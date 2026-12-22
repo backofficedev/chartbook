@@ -8,7 +8,7 @@
   
 >
   <head>
-    <title>Catalogs and Shared Stores &mdash; ChartBook Documentation</title>
+    <title>Share With Your Team &mdash; ChartBook Documentation</title>
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -38,13 +38,13 @@
 
     
 <meta property="og:type" content="website">
-<meta property="og:title" content="Catalogs and Shared Stores · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:title" content="Share With Your Team · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -336,112 +336,50 @@
   <span
     class="icon-[prime--arrow-right] text-secondary-content/50"
   ></span>
-  <span class="text-secondary-content/80">Catalogs and Shared Stores</span>
+  <span class="text-secondary-content/80">Share With Your Team</span>
 </nav>
 <!-- .#Breadcrumb -->
 
                   
                   <main role="main">
-  <section class="tex2jax_ignore mathjax_ignore" id="catalogs-and-shared-stores">
-<h1>Catalogs and Shared Stores<a class="headerlink" href="#catalogs-and-shared-stores" title="Link to this heading">¶</a></h1>
-<p>A <strong>store</strong> is a folder that holds versioned snapshots of your datasets, trained models, charts, and other build artifacts. A <strong>catalog</strong> is the searchable website (and CLI index) built over all the snapshots in your stores.</p>
-<p>Putting a store in a synced or shared folder lets you <strong>share artifacts across multiple machines, teammates, and parallel coding agents</strong>—with zero servers or infrastructure to maintain.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code> is the one command to remember: if new snapshots have landed since the last build, it asks to rebuild the site and opens it in your browser. (Use <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span></code> in scripts or CI when you don’t want to open a browser.)</p>
-<img alt="The catalog Versions page listing snapshots by commit and timestamp, and showing which pipelines pin each one" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
-<img alt="The catalog Versions page listing snapshots by commit and timestamp, and showing which pipelines pin each one" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
-<section id="what-the-catalog-shows">
-<h2>What the catalog shows<a class="headerlink" href="#what-the-catalog-shows" title="Link to this heading">¶</a></h2>
-<p>The catalog reads your stores, never a pipeline’s folder, and shows each pipeline as its <strong>newest snapshot</strong> records it.</p>
-<ul class="simple">
-<li><p><strong>A page for each dataframe, chart, model and files asset</strong>, with everything its snapshot says of it: the description and write-up, the columns and first rows (or the chart itself, a model’s scores, the files), where it came from, and its manifest. The catalog’s search finds it.</p></li>
-<li><p><strong>History</strong>, at the foot of each page: one line for each snapshot in which that asset changed, with its rows and last date then. A snapshot that left it as it was (a new commit, the same data) is counted on that line.</p></li>
-<li><p><strong>Versions</strong>: every snapshot of every pipeline. The newest snapshot of a pipeline has a site of its own, as it was when it was made, with its notebooks; so has any snapshot that another pipeline pins or that a git tag names. The others are listed. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span> <span class="pre">--all-versions</span></code> builds a site for every one.</p></li>
-</ul>
-</section>
-<section id="sharing-snapshots-with-your-team">
-<h2>Sharing snapshots with your team<a class="headerlink" href="#sharing-snapshots-with-your-team" title="Link to this heading">¶</a></h2>
-<p>Your personal store lives at <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>. To share snapshots with a team or research group, point everyone at a <strong>synced or shared folder</strong>—Google Drive, Dropbox, OneDrive, or a network drive:</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="share-with-your-team">
+<h1>Share With Your Team<a class="headerlink" href="#share-with-your-team" title="Link to this heading">¶</a></h1>
+<blockquote>
+<div><p>“Three of us use the same cleaned data. I want them to see what exists and read the same version, without running a server.”</p>
+</div></blockquote>
+<p>A ChartBook <strong>store</strong> is just a folder. Put it in Google Drive, Dropbox, OneDrive, or a network share, and everyone’s <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> read the same snapshots—with no database or server to maintain.</p>
+<section id="point-everyone-at-a-shared-store">
+<h2>1. Point everyone at a shared store<a class="headerlink" href="#point-everyone-at-a-shared-store" title="Link to this heading">¶</a></h2>
+<p>Create the shared folder first, then register it once on each machine:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>add<span class="w"> </span>team<span class="w"> </span><span class="s2">"~/Google Drive/chartbook-store-team"</span>
 </pre></div>
 </div>
-<p>When one teammate runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>, the synced folder delivers the snapshot to everyone else. Their <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> see it automatically.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Looking for S3 stores?
-S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked on the <a class="reference internal" href="../roadmap.html"><span class="doc">Roadmap</span></a>.</p>
-</div>
+<p>When a teammate runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in an upstream pipeline, the snapshot lands in that shared folder. When you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, you see it immediately.</p>
 </section>
-<section id="routing-pipelines-across-multiple-stores">
-<h2>Routing pipelines across multiple stores<a class="headerlink" href="#routing-pipelines-across-multiple-stores" title="Link to this heading">¶</a></h2>
-<p>Your machine’s catalog configuration lives in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/catalog.toml</span></code>. Add as many stores as you like—personal, team, per-collaborator, or read-only archives:</p>
-<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
-<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Team Analytics Catalog"</span>
-
-<span class="k">[stores.mine]</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/data/chartbook"</span>
-
-<span class="k">[stores.team]</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Google Drive/chartbook-store-team"</span>
-<span class="n">pipelines</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"acme/news_headlines"</span><span class="p">]</span>
-
-<span class="k">[stores.archive]</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"/mnt/archive/chartbook-store"</span>
-<span class="n">read_only</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<section id="open-the-team-catalog">
+<h2>2. Open the team catalog<a class="headerlink" href="#open-the-team-catalog" title="Link to this heading">¶</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open
 </pre></div>
 </div>
-<ul class="simple">
-<li><p>New snapshots go to the first store unless a store’s <code class="docutils literal notranslate"><span class="pre">pipelines</span></code> list routes a pipeline elsewhere.</p></li>
-<li><p>Move an existing pipeline’s snapshots between stores safely with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span> <span class="pre">&lt;id&gt;</span> <span class="pre">--to</span> <span class="pre">&lt;store_name&gt;</span></code>.</p></li>
-<li><p>Inspect your active stores anytime with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">info</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">stores</span></code>.</p></li>
-</ul>
+<p>ChartBook builds a static, searchable website over every pipeline, dataframe, chart, table, claim, and version in your stores, and opens it in your browser.</p>
+<img alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and versions" class="align-center only-light cb-screenshot" src="../_images/tutorial-catalog-home-light.png" />
+<img alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and versions" class="align-center only-dark cb-screenshot" src="../_images/tutorial-catalog-home-dark.png" />
+<p>Click <strong>Versions</strong> on any pipeline page to see every snapshot in the store by commit and timestamp.</p>
 </section>
-<section id="keeping-your-store-small">
-<h2>Keeping your store small<a class="headerlink" href="#keeping-your-store-small" title="Link to this heading">¶</a></h2>
-<p>Snapshots are stored either as <strong>complete</strong> folders (every file) or <strong>increments</strong> (only files that changed since the last complete snapshot). See what’s on disk with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">ls</span></code>:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>store<span class="w"> </span>ls<span class="w"> </span>acme/news_headlines
-<span class="go">acme/news_headlines (3 snapshot(s))</span>
-<span class="go">  2026-05-01T120000Z_a1b2c3d4e5f6  2026-05-01 12:00 UTC  a1b2c3d  complete   2.1 GB here</span>
-<span class="go">  2026-06-01T120000Z_e5f6a7b8c9d0  2026-06-01 12:00 UTC  e5f6a7b  increment  310.2 MB here, 41 file(s) in 2026-05-01T120000Z_a1b2c3d4e5f6</span>
-<span class="go">  2026-07-01T120000Z_c9d0e1f2a3b4  2026-07-01 12:00 UTC  c9d0e1f  increment  611.9 MB here, 41 file(s) in 2026-05-01T120000Z_a1b2c3d4e5f6</span>
+<section id="publish-a-site-outside-the-team">
+<h2>3. Publish a site outside the team<a class="headerlink" href="#publish-a-site-outside-the-team" title="Link to this heading">¶</a></h2>
+<p>To share a pipeline’s site with people who do not have access to your store, export its publishable files into a folder you can host anywhere:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>publish<span class="w"> </span>./public-site
 </pre></div>
 </div>
-<p>To free disk space, <strong>never delete snapshot folders manually</strong>—use <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>gc
-</pre></div>
+<p>Any asset marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> is left out of the published site.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Never delete snapshot folders by hand
+Old snapshots may still be pinned by another pipeline’s <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>. Use <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> to preview what is unreferenced and clean up safely (with undo support).</p>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> always previews what it will delete and asks before removing anything. What it removes goes to the store’s trash (<code class="docutils literal notranslate"><span class="pre">_chartbook/trash/</span></code>) for 30 days before the space is freed, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--undo</span></code> puts the last run back. It automatically protects:</p>
-<ul class="simple">
-<li><p>The newest snapshot of every pipeline</p></li>
-<li><p>Any snapshot pinned by a lockfile (across your local branches and tags)</p></li>
-<li><p>Any snapshot referenced by a model alias or a kept increment</p></li>
-<li><p>Any snapshot less than 7 days old</p></li>
-</ul>
-<details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3">
-<summary class="sd-summary-title sd-card-header">
-<span class="sd-summary-text">Inside a store folder (for the curious)</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>chartbook-store-team/
-  snapshots/
-    acme+news_headlines/
-      2026-05-01T120000Z_a1b2c3d4e5f6/     # complete snapshot (date_commit)
-        _data/articles/year=2023/...
-        _chartbook/snapshot.json           # manifest + file hashes
-  increments/
-    acme+news_headlines/
-      2026-06-01T120000Z_e5f6a7b8c9d0/     # only changed files
-        _data/articles/year=2024/...
-        _chartbook/snapshot.json
-        _chartbook/INCREMENT.txt
-  _chartbook/                              # internal metadata
-  store.json
-  README.txt
-</pre></div>
-</div>
-<p class="sd-card-text">Catalog builds only read snapshot indexes, charts, and docs—they never copy or scan your raw data files.</p>
-</div>
-</details></section>
+<p>For routing multiple stores, <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code>, and S3 stores, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a> and <a class="reference internal" href="../reference/cli.html"><span class="doc">CLI Reference</span></a>.</p>
+</section>
 </section>
 
 </main>
@@ -458,9 +396,9 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="depending-on-pipelines.html"
+          href="agents.html"
           title="Previous article"
-          >Linking Pipelines Together</a
+          >Let Your Agent Use It</a
         >
       
     </li>
@@ -472,9 +410,9 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="documenting-a-pipeline.html"
+          href="numbers-in-a-paper.html"
           title="Next article"
-          >Documenting a Pipeline</a
+          >Keep the Numbers in Your Paper True</a
         >
       
     </li>
@@ -525,36 +463,34 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -575,11 +511,10 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
       On this page
     </p>
     <ul>
-<li><a class="reference internal" href="#">Catalogs and Shared Stores</a><ul>
-<li><a class="reference internal" href="#what-the-catalog-shows">What the catalog shows</a></li>
-<li><a class="reference internal" href="#sharing-snapshots-with-your-team">Sharing snapshots with your team</a></li>
-<li><a class="reference internal" href="#routing-pipelines-across-multiple-stores">Routing pipelines across multiple stores</a></li>
-<li><a class="reference internal" href="#keeping-your-store-small">Keeping your store small</a></li>
+<li><a class="reference internal" href="#">Share With Your Team</a><ul>
+<li><a class="reference internal" href="#point-everyone-at-a-shared-store">1. Point everyone at a shared store</a></li>
+<li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
+<li><a class="reference internal" href="#publish-a-site-outside-the-team">3. Publish a site outside the team</a></li>
 </ul>
 </li>
 </ul>
@@ -689,11 +624,10 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
       On this page
     </p>
     <ul>
-<li><a class="reference internal" href="#">Catalogs and Shared Stores</a><ul>
-<li><a class="reference internal" href="#what-the-catalog-shows">What the catalog shows</a></li>
-<li><a class="reference internal" href="#sharing-snapshots-with-your-team">Sharing snapshots with your team</a></li>
-<li><a class="reference internal" href="#routing-pipelines-across-multiple-stores">Routing pipelines across multiple stores</a></li>
-<li><a class="reference internal" href="#keeping-your-store-small">Keeping your store small</a></li>
+<li><a class="reference internal" href="#">Share With Your Team</a><ul>
+<li><a class="reference internal" href="#point-everyone-at-a-shared-store">1. Point everyone at a shared store</a></li>
+<li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
+<li><a class="reference internal" href="#publish-a-site-outside-the-team">3. Publish a site outside the team</a></li>
 </ul>
 </li>
 </ul>
@@ -728,36 +662,34 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -785,7 +717,7 @@ S3 stores are temporarily unavailable on the 0.6.0 store layout and are tracked 
 
 
 
-  <script src="../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

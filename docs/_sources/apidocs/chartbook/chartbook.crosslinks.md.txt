@@ -1,0 +1,572 @@
+# {py:mod}`chartbook.crosslinks`
+
+```{py:module} chartbook.crosslinks
+```
+
+```{autodoc2-docstring} chartbook.crosslinks
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`EmbedBudget <chartbook.crosslinks.EmbedBudget>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.EmbedBudget
+    :summary:
+    ```
+* - {py:obj}`ProseEmbed <chartbook.crosslinks.ProseEmbed>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed
+    :summary:
+    ```
+* - {py:obj}`ProseLink <chartbook.crosslinks.ProseLink>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.ProseLink
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`blank_non_prose <chartbook.crosslinks.blank_non_prose>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.blank_non_prose
+    :summary:
+    ```
+* - {py:obj}`build_react_cb_embeds <chartbook.crosslinks.build_react_cb_embeds>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.build_react_cb_embeds
+    :summary:
+    ```
+* - {py:obj}`build_react_cb_links <chartbook.crosslinks.build_react_cb_links>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.build_react_cb_links
+    :summary:
+    ```
+* - {py:obj}`canonical_cb <chartbook.crosslinks.canonical_cb>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.canonical_cb
+    :summary:
+    ```
+* - {py:obj}`collect_record_prose <chartbook.crosslinks.collect_record_prose>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.collect_record_prose
+    :summary:
+    ```
+* - {py:obj}`extract_embeds <chartbook.crosslinks.extract_embeds>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.extract_embeds
+    :summary:
+    ```
+* - {py:obj}`extract_links <chartbook.crosslinks.extract_links>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.extract_links
+    :summary:
+    ```
+* - {py:obj}`extract_notebook_markdown <chartbook.crosslinks.extract_notebook_markdown>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.extract_notebook_markdown
+    :summary:
+    ```
+* - {py:obj}`link_from_href <chartbook.crosslinks.link_from_href>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.link_from_href
+    :summary:
+    ```
+* - {py:obj}`parse_cb_href <chartbook.crosslinks.parse_cb_href>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.parse_cb_href
+    :summary:
+    ```
+* - {py:obj}`populate_backlinks <chartbook.crosslinks.populate_backlinks>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.populate_backlinks
+    :summary:
+    ```
+* - {py:obj}`qualify_ref <chartbook.crosslinks.qualify_ref>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.qualify_ref
+    :summary:
+    ```
+* - {py:obj}`rewrite_embeds <chartbook.crosslinks.rewrite_embeds>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.rewrite_embeds
+    :summary:
+    ```
+* - {py:obj}`rewrite_sphinx_links <chartbook.crosslinks.rewrite_sphinx_links>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.rewrite_sphinx_links
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ALLOWED_QUERY_KEYS <chartbook.crosslinks.ALLOWED_QUERY_KEYS>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.ALLOWED_QUERY_KEYS
+    :summary:
+    ```
+* - {py:obj}`CB_SCHEME <chartbook.crosslinks.CB_SCHEME>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.CB_SCHEME
+    :summary:
+    ```
+* - {py:obj}`MAX_EMBEDS_PER_PAGE <chartbook.crosslinks.MAX_EMBEDS_PER_PAGE>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.MAX_EMBEDS_PER_PAGE
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} ALLOWED_QUERY_KEYS
+:canonical: chartbook.crosslinks.ALLOWED_QUERY_KEYS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.crosslinks.ALLOWED_QUERY_KEYS
+```
+
+````
+
+````{py:data} CB_SCHEME
+:canonical: chartbook.crosslinks.CB_SCHEME
+:value: >
+   'cb:'
+
+```{autodoc2-docstring} chartbook.crosslinks.CB_SCHEME
+```
+
+````
+
+````{py:exception} CrosslinkError()
+:canonical: chartbook.crosslinks.CrosslinkError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.crosslinks.CrosslinkError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.crosslinks.CrosslinkError.__init__
+```
+
+````
+
+`````{py:class} EmbedBudget()
+:canonical: chartbook.crosslinks.EmbedBudget
+
+```{autodoc2-docstring} chartbook.crosslinks.EmbedBudget
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.crosslinks.EmbedBudget.__init__
+```
+
+````{py:method} take(is_block: bool) -> bool
+:canonical: chartbook.crosslinks.EmbedBudget.take
+
+```{autodoc2-docstring} chartbook.crosslinks.EmbedBudget.take
+```
+
+````
+
+`````
+
+````{py:data} MAX_EMBEDS_PER_PAGE
+:canonical: chartbook.crosslinks.MAX_EMBEDS_PER_PAGE
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.crosslinks.MAX_EMBEDS_PER_PAGE
+```
+
+````
+
+`````{py:class} ProseEmbed
+:canonical: chartbook.crosslinks.ProseEmbed
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed
+```
+
+````{py:attribute} caption
+:canonical: chartbook.crosslinks.ProseEmbed.caption
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.caption
+```
+
+````
+
+````{py:attribute} end
+:canonical: chartbook.crosslinks.ProseEmbed.end
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.end
+```
+
+````
+
+````{py:attribute} error
+:canonical: chartbook.crosslinks.ProseEmbed.error
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.error
+```
+
+````
+
+````{py:attribute} is_block
+:canonical: chartbook.crosslinks.ProseEmbed.is_block
+:type: bool
+:value: >
+   True
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.is_block
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.crosslinks.ProseEmbed.line
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.line
+```
+
+````
+
+````{py:attribute} prefix
+:canonical: chartbook.crosslinks.ProseEmbed.prefix
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.prefix
+```
+
+````
+
+````{py:attribute} query
+:canonical: chartbook.crosslinks.ProseEmbed.query
+:type: dict[str, str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.query
+```
+
+````
+
+````{py:attribute} raw_href
+:canonical: chartbook.crosslinks.ProseEmbed.raw_href
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.raw_href
+```
+
+````
+
+````{py:attribute} ref
+:canonical: chartbook.crosslinks.ProseEmbed.ref
+:type: typing.Optional[chartbook.refs.AssetRef]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.ref
+```
+
+````
+
+````{py:attribute} ref_text
+:canonical: chartbook.crosslinks.ProseEmbed.ref_text
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.ref_text
+```
+
+````
+
+````{py:attribute} start
+:canonical: chartbook.crosslinks.ProseEmbed.start
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.start
+```
+
+````
+
+````{py:attribute} style
+:canonical: chartbook.crosslinks.ProseEmbed.style
+:type: str
+:value: >
+   'inline'
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseEmbed.style
+```
+
+````
+
+`````
+
+`````{py:class} ProseLink
+:canonical: chartbook.crosslinks.ProseLink
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink
+```
+
+````{py:attribute} end
+:canonical: chartbook.crosslinks.ProseLink.end
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.end
+```
+
+````
+
+````{py:attribute} error
+:canonical: chartbook.crosslinks.ProseLink.error
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.error
+```
+
+````
+
+````{py:attribute} href_end
+:canonical: chartbook.crosslinks.ProseLink.href_end
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.href_end
+```
+
+````
+
+````{py:attribute} href_start
+:canonical: chartbook.crosslinks.ProseLink.href_start
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.href_start
+```
+
+````
+
+````{py:attribute} is_local_shorthand
+:canonical: chartbook.crosslinks.ProseLink.is_local_shorthand
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.is_local_shorthand
+```
+
+````
+
+````{py:attribute} label
+:canonical: chartbook.crosslinks.ProseLink.label
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.label
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.crosslinks.ProseLink.line
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.line
+```
+
+````
+
+````{py:attribute} query
+:canonical: chartbook.crosslinks.ProseLink.query
+:type: dict[str, str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.query
+```
+
+````
+
+````{py:attribute} raw_href
+:canonical: chartbook.crosslinks.ProseLink.raw_href
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.raw_href
+```
+
+````
+
+````{py:attribute} ref
+:canonical: chartbook.crosslinks.ProseLink.ref
+:type: typing.Optional[chartbook.refs.AssetRef]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.ref
+```
+
+````
+
+````{py:attribute} ref_text
+:canonical: chartbook.crosslinks.ProseLink.ref_text
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.ref_text
+```
+
+````
+
+````{py:attribute} start
+:canonical: chartbook.crosslinks.ProseLink.start
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.start
+```
+
+````
+
+````{py:attribute} style
+:canonical: chartbook.crosslinks.ProseLink.style
+:type: str
+:value: >
+   'inline'
+
+```{autodoc2-docstring} chartbook.crosslinks.ProseLink.style
+```
+
+````
+
+`````
+
+````{py:function} blank_non_prose(markdown: str) -> str
+:canonical: chartbook.crosslinks.blank_non_prose
+
+```{autodoc2-docstring} chartbook.crosslinks.blank_non_prose
+```
+````
+
+````{py:function} build_react_cb_embeds(markdown: str, resolve_route: typing.Callable[[chartbook.crosslinks.ProseLink], typing.Optional[dict[str, typing.Any]]], *, require_kind: bool = True) -> dict[str, dict[str, typing.Any]]
+:canonical: chartbook.crosslinks.build_react_cb_embeds
+
+```{autodoc2-docstring} chartbook.crosslinks.build_react_cb_embeds
+```
+````
+
+````{py:function} build_react_cb_links(markdown: str, resolve_route: typing.Callable[[chartbook.crosslinks.ProseLink], typing.Optional[dict[str, typing.Any]]], *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> dict[str, dict[str, typing.Any]]
+:canonical: chartbook.crosslinks.build_react_cb_links
+
+```{autodoc2-docstring} chartbook.crosslinks.build_react_cb_links
+```
+````
+
+````{py:function} canonical_cb(href: str, pipeline_id: str, dependencies=None, known_pipeline_ids=None, *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> typing.Optional[str]
+:canonical: chartbook.crosslinks.canonical_cb
+
+```{autodoc2-docstring} chartbook.crosslinks.canonical_cb
+```
+````
+
+````{py:function} collect_record_prose(record: dict, base_dir: typing.Optional[pathlib.Path] = None) -> list[tuple[str, str, typing.Optional[str]]]
+:canonical: chartbook.crosslinks.collect_record_prose
+
+```{autodoc2-docstring} chartbook.crosslinks.collect_record_prose
+```
+````
+
+````{py:function} extract_embeds(markdown: str, *, require_kind: bool = True) -> list[chartbook.crosslinks.ProseEmbed]
+:canonical: chartbook.crosslinks.extract_embeds
+
+```{autodoc2-docstring} chartbook.crosslinks.extract_embeds
+```
+````
+
+````{py:function} extract_links(markdown: str, *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> list[chartbook.crosslinks.ProseLink]
+:canonical: chartbook.crosslinks.extract_links
+
+```{autodoc2-docstring} chartbook.crosslinks.extract_links
+```
+````
+
+````{py:function} extract_notebook_markdown(notebook_path: pathlib.Path) -> list[tuple[int, str]]
+:canonical: chartbook.crosslinks.extract_notebook_markdown
+
+```{autodoc2-docstring} chartbook.crosslinks.extract_notebook_markdown
+```
+````
+
+````{py:function} link_from_href(href: str, *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> typing.Optional[chartbook.crosslinks.ProseLink]
+:canonical: chartbook.crosslinks.link_from_href
+
+```{autodoc2-docstring} chartbook.crosslinks.link_from_href
+```
+````
+
+````{py:function} parse_cb_href(href: str, *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> typing.Optional[tuple[chartbook.refs.AssetRef, dict[str, str], str, bool]]
+:canonical: chartbook.crosslinks.parse_cb_href
+
+```{autodoc2-docstring} chartbook.crosslinks.parse_cb_href
+```
+````
+
+````{py:function} populate_backlinks(records: list[dict], *, require_kind: typing.Optional[bool] = None, unpublished_ids: typing.Optional[set[str]] = None) -> None
+:canonical: chartbook.crosslinks.populate_backlinks
+
+```{autodoc2-docstring} chartbook.crosslinks.populate_backlinks
+```
+````
+
+````{py:function} qualify_ref(ref: chartbook.refs.AssetRef, pipeline_id: str, dependencies: typing.Optional[dict[str, typing.Any]] = None, known_pipeline_ids: typing.Optional[set[str]] = None) -> tuple[typing.Optional[chartbook.refs.AssetRef], typing.Optional[str]]
+:canonical: chartbook.crosslinks.qualify_ref
+
+```{autodoc2-docstring} chartbook.crosslinks.qualify_ref
+```
+````
+
+````{py:function} rewrite_embeds(markdown: str, render: typing.Callable[[chartbook.crosslinks.ProseEmbed, bool], typing.Optional[str]], *, require_kind: bool = True, budget: typing.Optional[chartbook.crosslinks.EmbedBudget] = None, drawable: typing.Optional[typing.Callable[[chartbook.crosslinks.ProseEmbed], bool]] = None) -> str
+:canonical: chartbook.crosslinks.rewrite_embeds
+
+```{autodoc2-docstring} chartbook.crosslinks.rewrite_embeds
+```
+````
+
+````{py:function} rewrite_sphinx_links(markdown: str, resolve_url: typing.Callable[[chartbook.crosslinks.ProseLink], typing.Optional[tuple]], *, owner_claim: typing.Optional[str] = None, require_kind: bool = True) -> str
+:canonical: chartbook.crosslinks.rewrite_sphinx_links
+
+```{autodoc2-docstring} chartbook.crosslinks.rewrite_sphinx_links
+```
+````

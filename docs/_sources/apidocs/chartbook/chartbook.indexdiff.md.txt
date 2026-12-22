@@ -71,6 +71,10 @@
   - ```{autodoc2-docstring} chartbook.indexdiff.SHOWN_FIELDS
     :summary:
     ```
+* - {py:obj}`VALUED_KINDS <chartbook.indexdiff.VALUED_KINDS>`
+  - ```{autodoc2-docstring} chartbook.indexdiff.VALUED_KINDS
+    :summary:
+    ```
 ````
 
 ### API
@@ -240,6 +244,16 @@
    ('glimpse', 'last_dates', 'preview')
 
 ```{autodoc2-docstring} chartbook.indexdiff.SHOWN_FIELDS
+```
+
+````
+
+````{py:data} VALUED_KINDS
+:canonical: chartbook.indexdiff.VALUED_KINDS
+:value: >
+   ('Claim', 'Table')
+
+```{autodoc2-docstring} chartbook.indexdiff.VALUED_KINDS
 ```
 
 ````

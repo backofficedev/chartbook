@@ -23,6 +23,10 @@
   - ```{autodoc2-docstring} chartbook.tomlfile.loads
     :summary:
     ```
+* - {py:obj}`parse_for_edit <chartbook.tomlfile.parse_for_edit>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.parse_for_edit
+    :summary:
+    ```
 * - {py:obj}`read <chartbook.tomlfile.read>`
   - ```{autodoc2-docstring} chartbook.tomlfile.read
     :summary:
@@ -106,6 +110,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.tomlfile.loads
 
 ```{autodoc2-docstring} chartbook.tomlfile.loads
+```
+````
+
+````{py:function} parse_for_edit(path: typing.Union[str, pathlib.Path])
+:canonical: chartbook.tomlfile.parse_for_edit
+
+```{autodoc2-docstring} chartbook.tomlfile.parse_for_edit
 ```
 ````
 

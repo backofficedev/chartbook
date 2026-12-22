@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.sitefiles · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -353,6 +353,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -417,10 +418,24 @@
 <span class="sd">    """</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">docs_build_dir</span><span class="p">)</span>
     <span class="n">skipped</span><span class="p">,</span> <span class="n">kept</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">skip</span><span class="p">),</span> <span class="nb">set</span><span class="p">(</span><span class="n">reused</span><span class="p">)</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="n">_pipeline_folders</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
     <span class="n">plan</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">notebooks</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="n">kind</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Chart"</span><span class="p">,</span> <span class="s2">"Notebook"</span><span class="p">,</span> <span class="s2">"Note"</span><span class="p">,</span> <span class="s2">"Dataframe"</span><span class="p">,</span> <span class="s2">"File"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">skipped</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Notebook"</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">skipped</span><span class="p">:</span>
+            <span class="c1"># Copied and linked by its file name: two of one pipeline named alike would be one page, the second over the first</span>
+            <span class="n">written</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">written</span><span class="p">)</span><span class="o">.</span><span class="n">stem</span><span class="o">.</span><span class="n">casefold</span><span class="p">())</span>
+            <span class="n">other</span> <span class="o">=</span> <span class="n">notebooks</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">][</span><span class="s2">"name"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">written</span> <span class="ow">and</span> <span class="n">other</span> <span class="o">!=</span> <span class="n">record</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">][</span><span class="s2">"name"</span><span class="p">]:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Notebooks </span><span class="si">{</span><span class="n">other</span><span class="si">!r}</span><span class="s2"> and </span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> of </span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'pipeline'</span><span class="p">)</span><span class="si">}</span><span class="s2"> have one file name, "</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">Path</span><span class="p">(</span><span class="n">written</span><span class="p">)</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2"> (letter case aside, as on macOS and Windows), and the site gives each a page by its file name: "</span>
+                    <span class="sa">f</span><span class="s2">"one would replace the other. "</span>
+                    <span class="sa">f</span><span class="s2">"Rename one of the files."</span>
+                <span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Chart"</span><span class="p">,</span> <span class="s2">"Notebook"</span><span class="p">,</span> <span class="s2">"Note"</span><span class="p">,</span> <span class="s2">"Dataframe"</span><span class="p">,</span> <span class="s2">"File"</span><span class="p">,</span> <span class="s2">"Table"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">skipped</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Note"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">with_notes</span><span class="p">:</span>
             <span class="k">continue</span>
@@ -433,6 +448,11 @@
         <span class="k">if</span> <span class="n">not_built</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
             <span class="k">continue</span>  <span class="c1"># write_not_built stands in for it</span>
         <span class="n">slug</span><span class="p">,</span> <span class="n">name</span> <span class="o">=</span> <span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]),</span> <span class="n">record</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">][</span><span class="s2">"name"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Table"</span><span class="p">:</span>
+            <span class="n">shown</span> <span class="o">=</span> <span class="n">table_display_file</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">folders</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]))</span>
+            <span class="k">if</span> <span class="n">shown</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">plan</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">shown</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">root</span> <span class="o">/</span> <span class="n">shown</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+            <span class="k">continue</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Chart"</span><span class="p">:</span>
             <span class="n">plan</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"download_chart"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.html"</span><span class="p">))</span>
             <span class="n">plan</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"_static"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.html"</span><span class="p">))</span>
@@ -455,6 +475,54 @@
         <span class="k">elif</span> <span class="n">enable_data_download</span> <span class="ow">and</span> <span class="n">downloadable</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
             <span class="n">plan</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"download_dataframe"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="n">download_link</span><span class="p">(</span><span class="n">record</span><span class="p">)[</span><span class="s2">"download_file"</span><span class="p">]))</span>
     <span class="k">return</span> <span class="n">plan</span></div>
+
+
+
+<span class="c1">#: A table's display file a site shows, by its ending: in a sandboxed frame, as a picture, or as a PDF in a frame</span>
+<span class="n">TABLE_FILES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">".html"</span><span class="p">:</span> <span class="s2">"html"</span><span class="p">,</span> <span class="s2">".htm"</span><span class="p">:</span> <span class="s2">"html"</span><span class="p">,</span> <span class="s2">".png"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">".jpg"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">".jpeg"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span>
+               <span class="s2">".gif"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">".webp"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">".svg"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">".pdf"</span><span class="p">:</span> <span class="s2">"pdf"</span><span class="p">}</span>
+
+<span class="c1">#: The largest display file a table's embed copies into a site</span>
+<span class="n">MAX_TABLE_FILE_BYTES</span> <span class="o">=</span> <span class="mi">40</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+
+
+<div class="viewcode-block" id="table_display_file">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.table_display_file">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">table_display_file</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""A table's own file a Sphinx or MkDocs page draws it from: ``(source, where in the site, how it is shown)``.</span>
+
+<span class="sd">    Its file (``path``), or its ``preview_path`` in the pipeline's *folder*,</span>
+<span class="sd">    when it is one of :data:`TABLE_FILES` and is there: copied to</span>
+<span class="sd">    ``_static/&lt;slug&gt;/tables/&lt;name&gt;&lt;ending&gt;``, and shown as ``html``, ``image``</span>
+<span class="sd">    or ``pdf``, as the React site's ``ExhibitFile`` does. A ``.tex`` table is</span>
+<span class="sd">    drawn from its IR instead, and a structured one from its values. In a site</span>
+<span class="sd">    laid out from a store, an ``.svg`` file is never copied (a picture's file</span>
+<span class="sd">    can hold a script that runs in the site's origin when opened by its</span>
+<span class="sd">    address), nor a preview outside the pipeline's folder; an ``.html`` one</span>
+<span class="sd">    is copied with the frame policy first in it (:func:`copy_files`).</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hashing</span><span class="w"> </span><span class="kn">import</span> <span class="n">escapes</span>
+
+    <span class="n">location</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"file"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">candidates</span> <span class="o">=</span> <span class="p">[</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_path"</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">folder</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"preview_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">/</span> <span class="n">record</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]))</span>
+    <span class="n">untrusted</span> <span class="o">=</span> <span class="n">untrusted_source</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">found</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">found</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="n">TABLE_FILES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">shown</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">untrusted</span> <span class="ow">and</span> <span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">".svg"</span> <span class="ow">or</span> <span class="p">(</span><span class="n">folder</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">found</span> <span class="o">!=</span> <span class="n">candidates</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">and</span> <span class="n">escapes</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="o">&gt;</span> <span class="n">MAX_TABLE_FILE_BYTES</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"_static/</span><span class="si">{</span><span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s1">'pipeline'</span><span class="p">])</span><span class="si">}</span><span class="s2">/tables/</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}{</span><span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">shown</span>
+    <span class="k">return</span> <span class="kc">None</span></div>
 
 
 
@@ -516,10 +584,19 @@
 <div class="viewcode-block" id="copy_files">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_files">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">copy_files</span><span class="p">(</span><span class="n">plan</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="n">Path</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Copy each file to where the plan says, making the folders on the way."""</span>
+<span class="w">    </span><span class="sd">"""Copy each file to where the plan says, making the folders on the way.</span>
+
+<span class="sd">    An ``.html`` chart or table in a site laid out from a store is copied with</span>
+<span class="sd">    the frame policy first in it (:mod:`chartbook.framepolicy`).</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">framepolicy</span>
+
     <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">destination</span> <span class="ow">in</span> <span class="n">plan</span><span class="p">:</span>
         <span class="n">destination</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span></div>
+        <span class="k">if</span> <span class="n">framepolicy</span><span class="o">.</span><span class="n">needs_policy</span><span class="p">(</span><span class="n">destination</span><span class="p">):</span>
+            <span class="n">framepolicy</span><span class="o">.</span><span class="n">copy_with_policy</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span></div>
 
 
 
@@ -627,6 +704,34 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_notebook</span><span class="p">(</span><span class="n">copied</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A copied notebook's JSON, refused in one line that names the notebook where it is no Jupyter notebook.</span>
+
+<span class="sd">    A file that is not notebook JSON (a jupytext ``.ipynb.py``, a JSON list) ended the build with</span>
+<span class="sd">    ``Expecting value: line 1 column 1`` or a traceback, naming no file.</span>
+<span class="sd">    """</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">refused</span><span class="p">(</span><span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">copied</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">return</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> ([notebooks.</span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'ref'</span><span class="p">,</span><span class="w"> </span><span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'name'</span><span class="p">,</span><span class="w"> </span><span class="n">copied</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span><span class="si">}</span><span class="s2">] of </span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'pipeline'</span><span class="p">)</span><span class="si">}</span><span class="s2">) is not a "</span>
+            <span class="sa">f</span><span class="s2">"Jupyter notebook (</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">). A notebook's path names its .ipynb file, as Jupyter saves it; a jupytext "</span>
+            <span class="sa">f</span><span class="s2">"script is converted first (jupytext --to ipynb)."</span>
+        <span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+            <span class="n">notebook</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">UnicodeDecodeError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">refused</span><span class="p">(</span><span class="s2">"not UTF-8 text"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">refused</span><span class="p">(</span><span class="sa">f</span><span class="s2">"not JSON: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">,</span> <span class="p">[]),</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">for</span> <span class="n">cell</span> <span class="ow">in</span> <span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">,</span> <span class="p">[])</span>
+    <span class="p">):</span>
+        <span class="k">raise</span> <span class="n">refused</span><span class="p">(</span><span class="s2">"JSON, with no list of cells"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">notebook</span>
+
+
 <div class="viewcode-block" id="ensure_notebook_titles">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.ensure_notebook_titles">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">ensure_notebook_titles</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skip</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -646,8 +751,9 @@
         <span class="n">copied</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"notebooks"</span> <span class="o">/</span> <span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">])</span> <span class="o">/</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">name</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">copied</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="k">continue</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
-            <span class="n">notebook</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+        <span class="n">notebook</span> <span class="o">=</span> <span class="n">_read_notebook</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"cells"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">notebook</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"nbformat"</span><span class="p">),</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="n">notebook</span><span class="p">[</span><span class="s2">"nbformat"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">4</span><span class="p">:</span>
+            <span class="k">continue</span>  <span class="c1"># nbformat 3 keeps its cells under worksheets, where a title cell added here would not be read</span>
         <span class="n">cells</span> <span class="o">=</span> <span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">,</span> <span class="p">[])</span>
         <span class="k">if</span> <span class="n">cells</span> <span class="ow">and</span> <span class="n">cells</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cell_type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"markdown"</span><span class="p">:</span>
             <span class="k">if</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">cells</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"source"</span><span class="p">,</span> <span class="p">[]))</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">):</span>
@@ -748,27 +854,413 @@
 
 
 
+<span class="c1">#: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.</span>
+<span class="n">_RULE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$"</span><span class="p">)</span>
+<span class="c1">#: A line that opens or closes a fenced code block.</span>
+<span class="n">_FENCE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}(`{3,}|~{3,})"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_edge_rules</span><span class="p">(</span><span class="n">lines</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The rules of a Markdown text at its start and its end: the runs of rules and blank lines there.</span>
+
+<span class="sd">    A ``---`` under a line of text is that line's heading underline, and a</span>
+<span class="sd">    rule inside a code block left open is code: neither is one.</span>
+<span class="sd">    """</span>
+    <span class="n">plain</span> <span class="o">=</span> <span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">]</span>
+    <span class="n">rules</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">plain</span><span class="p">):</span>  <span class="c1"># from the start</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_RULE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+    <span class="n">fences</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">plain</span><span class="p">:</span>
+        <span class="n">fences</span> <span class="o">+=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_FENCE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">fences</span> <span class="o">%</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">rules</span>  <span class="c1"># its end is inside a code block</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">plain</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">):</span>  <span class="c1"># from the end</span>
+        <span class="n">line</span> <span class="o">=</span> <span class="n">plain</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="n">underline</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"-"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">i</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">plain</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_RULE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">plain</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_RULE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="ow">or</span> <span class="n">underline</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">rules</span><span class="p">))</span>
+
+
+<div class="viewcode-block" id="edge_rules_as_html">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.edge_rules_as_html">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">edge_rules_as_html</span><span class="p">(</span><span class="n">notebook</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write the horizontal rules at the start and the end of a Markdown output as ``&lt;hr&gt;``; how many were written so.</span>
+
+<span class="sd">    docutils keeps no rule (a *transition*) at the start or the end of what</span>
+<span class="sd">    holds it. With myst-nb 1.2 and docutils 0.20, one at the end of a</span>
+<span class="sd">    Markdown output stopped the whole Sphinx build (``KeyError:</span>
+<span class="sd">    'mime_type'``), and one at its start too (an ``AssertionError`` in</span>
+<span class="sd">    docutils): a notebook that displayed ``Markdown("...\n\n---")`` had no</span>
+<span class="sd">    page. As HTML, the rule is drawn the same and moved by nobody. Each</span>
+<span class="sd">    ``&lt;hr&gt;`` is followed by a blank line: a line starting ``&lt;hr`` begins an</span>
+<span class="sd">    HTML block, which would hold the text after it as HTML up to the next</span>
+<span class="sd">    blank line.</span>
+<span class="sd">    """</span>
+    <span class="n">written</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">cells</span> <span class="o">=</span> <span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">cell</span> <span class="ow">in</span> <span class="n">cells</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cells</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]:</span>
+        <span class="n">outputs</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"outputs"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">for</span> <span class="n">output</span> <span class="ow">in</span> <span class="n">outputs</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">outputs</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]:</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"data"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">output</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text/markdown"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">text</span><span class="p">):</span>
+                <span class="n">text</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">lines</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">rules</span> <span class="o">=</span> <span class="n">_edge_rules</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">rules</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">rules</span><span class="p">:</span>
+                <span class="n">lines</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"&lt;hr&gt;</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"text/markdown"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
+            <span class="n">written</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rules</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">written</span></div>
+
+
+
+<span class="c1">#: What a notebook's markdown may show as a picture from the pipeline's folder; an SVG, which can</span>
+<span class="c1">#: hold a script, not in a site laid out from a store</span>
+<span class="n">PICTURES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">".png"</span><span class="p">,</span> <span class="s2">".jpg"</span><span class="p">,</span> <span class="s2">".jpeg"</span><span class="p">,</span> <span class="s2">".gif"</span><span class="p">,</span> <span class="s2">".webp"</span><span class="p">,</span> <span class="s2">".svg"</span><span class="p">})</span>
+
+<span class="c1">#: The most of a notebook read for the pictures its markdown names</span>
+<span class="n">_NOTEBOOK_READ_LIMIT</span> <span class="o">=</span> <span class="mi">64</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+
+
+<div class="viewcode-block" id="markdown_cells">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.markdown_cells">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">markdown_cells</span><span class="p">(</span><span class="n">notebook</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The text of each markdown cell of a notebook, with its index among the cells."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">cells</span> <span class="o">=</span> <span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">cell</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">cells</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cells</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="n">cell</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cell_type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"markdown"</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"source"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">part</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">source</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">str</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="n">source</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">text</span><span class="p">:</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">number</span><span class="p">,</span> <span class="n">text</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
+<div class="viewcode-block" id="notebook_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.notebook_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">notebook_pictures</span><span class="p">(</span><span class="n">notebook</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">notebook_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">untrusted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The pictures a notebook's markdown names by a path relative to it, inside the pipeline's folder.</span>
+
+<span class="sd">    ``![Figure 4](../assets/figure_4.png)`` in ``_output/summary.ipynb``</span>
+<span class="sd">    names ``assets/figure_4.png``. Each is given by the link as written,</span>
+<span class="sd">    with its path in *root* (``/``-separated). Left out: a web link or an</span>
+<span class="sd">    absolute path, a file outside *root* (through a link too), a hidden one,</span>
+<span class="sd">    one that is not there, and anything that is not a picture</span>
+<span class="sd">    (:data:`PICTURES`; no SVG when *untrusted*).</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">markdown_pictures</span><span class="p">([</span><span class="n">text</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">markdown_cells</span><span class="p">(</span><span class="n">notebook</span><span class="p">)],</span> <span class="n">notebook_path</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">untrusted</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="markdown_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.markdown_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">markdown_pictures</span><span class="p">(</span><span class="n">texts</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">untrusted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The pictures markdown read from *path* names by a path relative to it, inside *root*: :func:`notebook_pictures`, for any markdown."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.react</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_the_page_reads</span><span class="p">,</span> <span class="n">link_targets</span><span class="p">,</span> <span class="n">relative_target</span>
+
+    <span class="n">allowed</span> <span class="o">=</span> <span class="n">PICTURES</span> <span class="o">-</span> <span class="p">{</span><span class="s2">".svg"</span><span class="p">}</span> <span class="k">if</span> <span class="n">untrusted</span> <span class="k">else</span> <span class="n">PICTURES</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">real_root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">root</span><span class="p">))</span>
+        <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">root</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">texts</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">written</span> <span class="ow">in</span> <span class="n">link_targets</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+            <span class="n">split</span> <span class="o">=</span> <span class="n">relative_target</span><span class="p">(</span><span class="n">as_the_page_reads</span><span class="p">(</span><span class="n">written</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">split</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">relative</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">split</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+            <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="ow">or</span> <span class="n">relative</span><span class="o">.</span><span class="n">parts</span><span class="p">[:</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="p">(</span><span class="s2">".."</span><span class="p">,)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">relative</span><span class="o">.</span><span class="n">parts</span> <span class="ow">or</span> <span class="n">relative</span><span class="o">.</span><span class="n">parts</span> <span class="o">==</span> <span class="p">(</span><span class="s2">"."</span><span class="p">,):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">relative</span><span class="o">.</span><span class="n">parts</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">source</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">/</span> <span class="n">relative</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">source</span><span class="p">))</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">real_root</span><span class="p">):</span>
+                    <span class="k">continue</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">found</span><span class="p">[</span><span class="n">written</span><span class="p">]</span> <span class="o">=</span> <span class="n">relative</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
+<div class="viewcode-block" id="read_notebook">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.read_notebook">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_notebook</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A notebook's markdown cells, as a notebook, or None for a file that is not one, or is too large to read for its pictures.</span>
+
+<span class="sd">    Only the markdown is kept, and the last one read is remembered by its</span>
+<span class="sd">    size and time, so that a snapshot, which asks twice, reads it once.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">stat</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">stat</span><span class="o">.</span><span class="n">st_size</span> <span class="o">&gt;</span> <span class="n">_NOTEBOOK_READ_LIMIT</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">stat</span><span class="o">.</span><span class="n">st_size</span><span class="p">,</span> <span class="n">stat</span><span class="o">.</span><span class="n">st_mtime_ns</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">_last_read</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_last_read</span><span class="p">[</span><span class="s2">"notebook"</span><span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">notebook</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">cells</span> <span class="o">=</span> <span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">notebook</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cells"</span><span class="p">),</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="n">kept</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"cells"</span><span class="p">:</span> <span class="p">[</span><span class="n">c</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">c</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cell_type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"markdown"</span> <span class="k">else</span> <span class="p">{}</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cells</span><span class="p">]}</span>
+    <span class="n">_last_read</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="n">key</span><span class="p">,</span> <span class="n">notebook</span><span class="o">=</span><span class="n">kept</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">kept</span></div>
+
+
+
+<span class="n">_last_read</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_rewritten</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">moved</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Markdown with each link as written that *moved* names put where it went: at the very places the links were found (:func:`~chartbook.writers.react.link_spans`), never in code."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.react</span><span class="w"> </span><span class="kn">import</span> <span class="n">link_spans</span>
+
+    <span class="k">for</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">written</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">link_spans</span><span class="p">(</span><span class="n">text</span><span class="p">),</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">written</span> <span class="ow">in</span> <span class="n">moved</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[:</span><span class="n">start</span><span class="p">]</span> <span class="o">+</span> <span class="n">moved</span><span class="p">[</span><span class="n">written</span><span class="p">]</span> <span class="o">+</span> <span class="n">text</span><span class="p">[</span><span class="n">end</span><span class="p">:]</span>
+    <span class="k">return</span> <span class="n">text</span>
+
+
+<span class="c1">#: Where a notebook's pictures are copied, beside the notebook in the site</span>
+<span class="n">NOTEBOOK_FILES_DIR</span> <span class="o">=</span> <span class="s2">"_files"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain_path</span><span class="p">(</span><span class="n">relative</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*relative* with each part a plain name: a space, ``%`` or a letter past ASCII made ``_``, and a</span>
+<span class="sd">    short hash of the part as written so two names never meet. Sphinx reads a link's ``%20`` or ``ü``</span>
+<span class="sd">    percent-encoded and finds no file by that name; a plain name it finds."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">relative</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">):</span>
+        <span class="n">plain</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^A-Za-z0-9._-]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">plain</span> <span class="o">!=</span> <span class="n">part</span><span class="p">:</span>
+            <span class="n">stem</span><span class="p">,</span> <span class="n">dot</span><span class="p">,</span> <span class="n">suffix</span> <span class="o">=</span> <span class="n">plain</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">if</span> <span class="s2">"."</span> <span class="ow">in</span> <span class="n">plain</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="n">plain</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+            <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha1</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">8</span><span class="p">]</span>
+            <span class="n">plain</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">digest</span><span class="si">}{</span><span class="n">dot</span><span class="si">}{</span><span class="n">suffix</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">dot</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">plain</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">digest</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">plain</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_copy_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">copied</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">under</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">NOTEBOOK_FILES_DIR</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy each picture to ``_files/&lt;its path in root&gt;`` beside *copied* (*under* names the folder), each part a plain name; the links as written, to what they are now."""</span>
+    <span class="n">moved</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">written</span><span class="p">,</span> <span class="n">relative</span> <span class="ow">in</span> <span class="n">pictures</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">plain</span> <span class="o">=</span> <span class="n">_plain_path</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">copied</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="n">under</span> <span class="o">/</span> <span class="n">plain</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">/</span> <span class="n">relative</span><span class="p">)</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="o">&gt;</span> <span class="n">size_threshold</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">/</span> <span class="n">relative</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">moved</span><span class="p">[</span><span class="n">written</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">under</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">plain</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">moved</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pipeline_folders</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Each pipeline's folder, by its ID: of a pipeline on disk, not one shown from a store."""</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]:</span> <span class="n">Path</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"location"</span><span class="p">][</span><span class="s2">"value"</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span>
+        <span class="ow">and</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"store"</span>
+        <span class="ow">and</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)</span>
+    <span class="p">}</span>
+
+
+<div class="viewcode-block" id="copy_note_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_note_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy_note_pictures</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skip</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy the pictures each copied note names from the pipeline's folder beside it, and point its links there.</span>
+
+<span class="sd">    A note is copied to ``cb/&lt;name&gt;.md``, away from the folder its links were</span>
+<span class="sd">    written from: ``![](../_output/plot.png)`` in ``docs_src/method.md``</span>
+<span class="sd">    would name nothing there. As for a notebook (:func:`copy_notebook_pictures`),</span>
+<span class="sd">    each picture inside the pipeline's folder goes to ``cb/_files/&lt;its path</span>
+<span class="sd">    there&gt;``, and the copy, never the note, links it there.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">SphinxWriter</span>
+
+    <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">docs_build_dir</span><span class="p">)</span>
+    <span class="n">skipped</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">skip</span><span class="p">)</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="n">_pipeline_folders</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+    <span class="n">cb_writer</span> <span class="o">=</span> <span class="n">SphinxWriter</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Note"</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">skipped</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_path"</span><span class="p">)</span>
+        <span class="n">copied</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">.md"</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">copied</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">copied</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+        <span class="n">pictures</span> <span class="o">=</span> <span class="n">markdown_pictures</span><span class="p">([</span><span class="n">text</span><span class="p">],</span> <span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">folders</span><span class="p">[</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]],</span> <span class="n">untrusted</span><span class="o">=</span><span class="n">untrusted_source</span><span class="p">())</span>
+        <span class="n">again</span> <span class="o">=</span> <span class="n">_rewritten</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_copy_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">,</span> <span class="n">copied</span><span class="p">,</span> <span class="n">folders</span><span class="p">[</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]],</span> <span class="n">size_threshold</span><span class="p">))</span> <span class="k">if</span> <span class="n">pictures</span> <span class="k">else</span> <span class="n">text</span>
+        <span class="n">again</span> <span class="o">=</span> <span class="n">cb_writer</span><span class="o">.</span><span class="n">rewrite_cb</span><span class="p">(</span><span class="n">again</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"cb/</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">.md"</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">])</span>
+        <span class="c1"># What links to the note, as every other page of an asset says it</span>
+        <span class="n">again</span> <span class="o">+=</span> <span class="n">cb_writer</span><span class="o">.</span><span class="n">cited_by_section</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"cb/</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">.md"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">again</span> <span class="o">!=</span> <span class="n">text</span><span class="p">:</span>
+            <span class="n">copied</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">again</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="copy_write_up_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_write_up_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy_write_up_pictures</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">page</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy the pictures an asset's write-up names from the pipeline's folder beside its page, and point the page's links there.</span>
+
+<span class="sd">    The write-up (``docs_path``) is read into the asset's page, at</span>
+<span class="sd">    ``cb/charts/&lt;id&gt;.md`` say, away from the folder its links were written</span>
+<span class="sd">    from; one written inline (``docs``) is read from the pipeline's folder.</span>
+<span class="sd">    As for a note (:func:`copy_note_pictures`), each picture goes to</span>
+<span class="sd">    ``_files/&lt;its path in the pipeline's folder&gt;`` beside the page.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_relative</span>
+
+    <span class="n">docs</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="s2">"write_up"</span> <span class="ow">in</span> <span class="n">record</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">page</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">return</span>  <span class="c1"># a write-up from the store, whose files are not here</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">docs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">docs</span><span class="p">[</span><span class="s2">"text"</span><span class="p">]:</span>
+        <span class="n">write_up</span><span class="p">,</span> <span class="n">written_in</span> <span class="o">=</span> <span class="n">docs</span><span class="p">[</span><span class="s2">"text"</span><span class="p">],</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span>  <span class="c1"># inline: read from the pipeline's folder</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">plain</span> <span class="o">=</span> <span class="n">safe_relative</span><span class="p">(</span><span class="n">docs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">docs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">docs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">plain</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">written_in</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">/</span> <span class="n">plain</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">write_up</span> <span class="o">=</span> <span class="n">written_in</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">return</span>
+    <span class="n">pictures</span> <span class="o">=</span> <span class="n">markdown_pictures</span><span class="p">([</span><span class="n">write_up</span><span class="p">],</span> <span class="n">written_in</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">untrusted</span><span class="o">=</span><span class="n">untrusted_source</span><span class="p">())</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">pictures</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span>
+    <span class="c1"># The chart pages of every pipeline share a folder: each pipeline's pictures have one of their own</span>
+    <span class="n">under</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">NOTEBOOK_FILES_DIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s1">'pipeline'</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Chart"</span> <span class="k">else</span> <span class="n">NOTEBOOK_FILES_DIR</span>
+    <span class="n">again</span> <span class="o">=</span> <span class="n">_rewritten</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_copy_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">,</span> <span class="n">under</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">again</span> <span class="o">!=</span> <span class="n">text</span><span class="p">:</span>
+        <span class="n">page</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">again</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="copy_readme_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_readme_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy_readme_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">page</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy the pictures a pipeline's README shows beside its page, where the writer linked them.</span>
+
+<span class="sd">    *pictures* is the writer's ``readme_pictures`` of the pipeline: each link</span>
+<span class="sd">    the page has (``_files/&lt;pipeline&gt;/...``) to the picture's path in *folder*.</span>
+<span class="sd">    One over *size_threshold* MB, or gone, is not copied.</span>
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">linked</span><span class="p">,</span> <span class="n">relative</span> <span class="ow">in</span> <span class="n">pictures</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">source</span><span class="p">,</span> <span class="n">target</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">/</span> <span class="n">relative</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="n">linked</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="o">&gt;</span> <span class="n">size_threshold</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">continue</span></div>
+
+
+
+<div class="viewcode-block" id="copy_notebook_pictures">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_notebook_pictures">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy_notebook_pictures</span><span class="p">(</span><span class="n">notebook</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">copied</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy the pictures a notebook's markdown names (:func:`notebook_pictures`) beside its copy in the site, and point its links there.</span>
+
+<span class="sd">    Each goes to ``_files/&lt;its path in the pipeline's folder&gt;`` beside the</span>
+<span class="sd">    copy, and the markdown of the copy (*notebook*, changed in place) links</span>
+<span class="sd">    it there; one over *size_threshold* MB is left as it was. A link</span>
+<span class="sd">    written with escapes (``my%20figure.png``) keeps them.</span>
+
+<span class="sd">    :returns: How many links were changed.</span>
+<span class="sd">    """</span>
+    <span class="n">pictures</span> <span class="o">=</span> <span class="n">notebook_pictures</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">untrusted</span><span class="o">=</span><span class="n">untrusted_source</span><span class="p">())</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">pictures</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mi">0</span>
+    <span class="n">moved</span> <span class="o">=</span> <span class="n">_copy_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">,</span> <span class="n">copied</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">size_threshold</span><span class="p">)</span>
+    <span class="n">changed</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">markdown_cells</span><span class="p">(</span><span class="n">notebook</span><span class="p">):</span>
+        <span class="n">again</span> <span class="o">=</span> <span class="n">_rewritten</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">moved</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">again</span> <span class="o">!=</span> <span class="n">text</span><span class="p">:</span>
+            <span class="n">notebook</span><span class="p">[</span><span class="s2">"cells"</span><span class="p">][</span><span class="n">number</span><span class="p">][</span><span class="s2">"source"</span><span class="p">]</span> <span class="o">=</span> <span class="n">again</span>
+            <span class="n">changed</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">changed</span></div>
+
+
+
 <div class="viewcode-block" id="draw_notebook_figures">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.draw_notebook_figures">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">draw_notebook_figures</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skip</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`).</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">draw_notebook_figures</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skip</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),</span>
+<span class="sd">    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), and the pictures its</span>
+<span class="sd">    markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).</span>
 
 <span class="sd">    The copy in the build tree is changed, never the pipeline's notebook.</span>
 <span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">SphinxWriter</span>
+
     <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">docs_build_dir</span><span class="p">)</span>
     <span class="n">skipped</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">skip</span><span class="p">)</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="n">_pipeline_folders</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+    <span class="n">cb_writer</span> <span class="o">=</span> <span class="n">SphinxWriter</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Notebook"</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">skipped</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">location</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">):</span>
             <span class="k">continue</span>
-        <span class="n">copied</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"notebooks"</span> <span class="o">/</span> <span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">])</span> <span class="o">/</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">name</span>
+        <span class="n">nb_rel</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"cb/notebooks/</span><span class="si">{</span><span class="n">_slug</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s1">'pipeline'</span><span class="p">])</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="p">[</span><span class="s1">'path'</span><span class="p">])</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">copied</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">nb_rel</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">copied</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="k">continue</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
-            <span class="n">notebook</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">draw_plotly_outputs</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]):</span>
+        <span class="n">notebook</span> <span class="o">=</span> <span class="n">_read_notebook</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+        <span class="c1"># Both, every time: `or` would skip the second once the first changed something</span>
+        <span class="n">changed</span> <span class="o">=</span> <span class="p">[</span><span class="n">draw_plotly_outputs</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]),</span> <span class="n">edge_rules_as_html</span><span class="p">(</span><span class="n">notebook</span><span class="p">)]</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_path"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">source</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">:</span>
+            <span class="n">changed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">copy_notebook_pictures</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">copied</span><span class="p">,</span> <span class="n">folders</span><span class="p">[</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]],</span> <span class="n">size_threshold</span><span class="p">))</span>
+        <span class="n">cb_changed</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.crosslinks</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmbedBudget</span>
+
+        <span class="n">budget</span> <span class="o">=</span> <span class="n">EmbedBudget</span><span class="p">()</span>  <span class="c1"># the cells are one page: it draws so many embeds in all</span>
+        <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">cell_text</span> <span class="ow">in</span> <span class="n">markdown_cells</span><span class="p">(</span><span class="n">notebook</span><span class="p">):</span>
+            <span class="n">rewritten</span> <span class="o">=</span> <span class="n">cb_writer</span><span class="o">.</span><span class="n">rewrite_cb</span><span class="p">(</span><span class="n">cell_text</span><span class="p">,</span> <span class="n">nb_rel</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">],</span> <span class="n">budget</span><span class="o">=</span><span class="n">budget</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">rewritten</span> <span class="o">!=</span> <span class="n">cell_text</span><span class="p">:</span>
+                <span class="n">notebook</span><span class="p">[</span><span class="s2">"cells"</span><span class="p">][</span><span class="n">number</span><span class="p">][</span><span class="s2">"source"</span><span class="p">]</span> <span class="o">=</span> <span class="n">rewritten</span>
+                <span class="n">cb_changed</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">changed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cb_changed</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">changed</span><span class="p">):</span>
             <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">copied</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
                 <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">notebook</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
                 <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
@@ -828,9 +1320,28 @@
     <span class="k">return</span> <span class="kc">True</span>
 
 
+<span class="c1">#: The pages Sphinx writes at a site's root itself; a site page by one of these names would be replaced.</span>
+<span class="n">SPHINX_OWN_PAGES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"search"</span><span class="p">,</span> <span class="s2">"genindex"</span><span class="p">,</span> <span class="s2">"py-modindex"</span><span class="p">})</span>
+
+
+<div class="viewcode-block" id="built_sites">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.built_sites">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">built_sites</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The sites ChartBook built inside a pipeline's site folder (`docs build ./docs_src/site/out`), each by its folder.</span>
+
+<span class="sd">    Their files are not the pipeline's pages: listed (a Sphinx site's ``_sources/*.md``) or</span>
+<span class="sd">    copied as pages, MkDocs, which publishes every file of its pages' folder, nested the</span>
+<span class="sd">    site in each build again.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">OWN_FILE</span>
+
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">marker</span><span class="o">.</span><span class="n">parent</span> <span class="k">for</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="n">OWN_FILE</span><span class="p">)})</span></div>
+
+
+
 <div class="viewcode-block" id="copy_site_pages">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.copy_site_pages">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">copy_site_pages</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy_site_pages</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">reserved</span><span class="p">:</span> <span class="nb">frozenset</span> <span class="o">=</span> <span class="n">SPHINX_OWN_PAGES</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.</span>
 
 <span class="sd">    Every file under the folder, but ``index_toc.md`` at its root, which the</span>
@@ -839,6 +1350,7 @@
 <span class="sd">    them, so a catalog copies none.</span>
 <span class="sd">    """</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">docs_build_dir</span><span class="p">)</span>
+    <span class="n">cb_writer</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
             <span class="k">continue</span>
@@ -846,8 +1358,23 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">==</span> <span class="n">folder</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="ow">or</span> <span class="n">root</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">folder</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+            <span class="c1"># Every file in it is copied into the build, which is in it: a copy into itself until the path was too</span>
+            <span class="c1"># long, .git and _data on the way. The React site reads only its pages, and is not stopped</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"[project] site_dir of </span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'id'</span><span class="p">)</span><span class="si">}</span><span class="s2"> is </span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2">, which holds the site's build folder (</span><span class="si">{</span><span class="n">root</span><span class="si">}</span><span class="s2">): "</span>
+                <span class="sa">f</span><span class="s2">"every file in a site folder is copied into the site, the build folder with them. Put the site's "</span>
+                <span class="sa">f</span><span class="s1">'pages in a folder of their own, e.g. site_dir = "./docs_src/site/".'</span>
+            <span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">built_sites</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">site</span> <span class="ow">in</span> <span class="n">built</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Leaving out '</span><span class="si">{</span><span class="n">site</span><span class="si">}</span><span class="s2">': it is a site ChartBook built, inside the site folder </span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"Build the site elsewhere, e.g. `chartbook docs build ./docs`."</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+            <span class="p">)</span>
         <span class="k">for</span> <span class="n">source</span> <span class="ow">in</span> <span class="n">folder</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*"</span><span class="p">):</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="k">for</span> <span class="n">site</span> <span class="ow">in</span> <span class="n">built</span><span class="p">):</span>
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hashing</span><span class="w"> </span><span class="kn">import</span> <span class="n">escapes</span>
@@ -873,9 +1400,107 @@
                     <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">parent</span> <span class="o">==</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="ow">and</span> <span class="n">relative</span><span class="o">.</span><span class="n">stem</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">reserved</span><span class="p">:</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Ignoring '</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">': </span><span class="si">{</span><span class="n">relative</span><span class="o">.</span><span class="n">stem</span><span class="si">}</span><span class="s2">.html is Sphinx's own page, which would replace "</span>
+                    <span class="sa">f</span><span class="s2">"it without a word. Give the page another name."</span><span class="p">,</span>
+                    <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+                <span class="p">)</span>
+                <span class="k">continue</span>
             <span class="n">destination</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">relative</span>
             <span class="n">destination</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span></div>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">".md"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">):</span>
+                <span class="n">_plain_site_pictures</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">destination</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"location"</span><span class="p">][</span><span class="s2">"value"</span><span class="p">]))</span>
+            <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">".md"</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">raw_md</span> <span class="o">=</span> <span class="n">destination</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span>
+                <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">):</span>
+                    <span class="n">raw_md</span> <span class="o">=</span> <span class="s2">""</span>
+                <span class="c1"># Only a page with a cb: link needs the writer, which needs the full index</span>
+                <span class="k">if</span> <span class="s2">"cb:"</span> <span class="ow">in</span> <span class="n">raw_md</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">cb_writer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">SphinxWriter</span>
+
+                        <span class="n">cb_writer</span> <span class="o">=</span> <span class="n">SphinxWriter</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+                    <span class="n">rewritten</span> <span class="o">=</span> <span class="n">cb_writer</span><span class="o">.</span><span class="n">rewrite_cb</span><span class="p">(</span><span class="n">raw_md</span><span class="p">,</span> <span class="n">relative</span><span class="o">.</span><span class="n">as_posix</span><span class="p">(),</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
+                    <span class="k">if</span> <span class="n">rewritten</span> <span class="o">!=</span> <span class="n">raw_md</span><span class="p">:</span>
+                        <span class="n">destination</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">rewritten</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain_site_pictures</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">copied</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">site_folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Point a copied site page's pictures that Sphinx would not find at plain-named copies beside it.</span>
+
+<span class="sd">    A picture whose name has a space, ``%`` or a letter past ASCII is read by</span>
+<span class="sd">    Sphinx percent-encoded, and found by no name (:func:`_plain_path`); one</span>
+<span class="sd">    outside the site folder, in the pipeline's folder, is not copied with</span>
+<span class="sd">    the pages. Each goes to ``_files/+site/&lt;its path in the pipeline's folder&gt;``</span>
+<span class="sd">    beside the copy (the front page has ``_files/&lt;pipeline&gt;/``); the rest are left as written.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">copied</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span>
+        <span class="n">site</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">site_folder</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">))</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="n">pictures</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">written</span><span class="p">:</span> <span class="n">relative</span>
+        <span class="k">for</span> <span class="n">written</span><span class="p">,</span> <span class="n">relative</span> <span class="ow">in</span> <span class="n">markdown_pictures</span><span class="p">([</span><span class="n">text</span><span class="p">],</span> <span class="n">source</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">,</span> <span class="n">untrusted</span><span class="o">=</span><span class="n">untrusted_source</span><span class="p">())</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">_plain_path</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span> <span class="o">!=</span> <span class="n">relative</span> <span class="ow">or</span> <span class="ow">not</span> <span class="p">(</span><span class="n">site</span> <span class="o">==</span> <span class="s2">"."</span> <span class="ow">or</span> <span class="n">relative</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">site</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">))</span>
+    <span class="p">}</span>
+    <span class="k">if</span> <span class="n">pictures</span><span class="p">:</span>
+        <span class="c1"># In a folder of their own: the front page's README pictures are under _files/&lt;pipeline&gt;/</span>
+        <span class="n">again</span> <span class="o">=</span> <span class="n">_rewritten</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_copy_pictures</span><span class="p">(</span><span class="n">pictures</span><span class="p">,</span> <span class="n">copied</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">NOTEBOOK_FILES_DIR</span><span class="si">}</span><span class="s2">/+site"</span><span class="p">))</span>  <span class="c1"># "+": in no pipeline ID</span>
+        <span class="k">if</span> <span class="n">again</span> <span class="o">!=</span> <span class="n">text</span><span class="p">:</span>
+            <span class="n">copied</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">again</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="refuse_pages_that_would_collide">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.sitefiles.html#chartbook.sitefiles.refuse_pages_that_would_collide">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_pages_that_would_collide</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">check_charts</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Stop a site two pipelines, or two charts, would share a page of.</span>
+
+<span class="sd">    A page's path writes a pipeline's ID with ``--`` for ``/``, and a chart's page is</span>
+<span class="sd">    ``&lt;pipeline&gt;.&lt;chart&gt;``: so pipelines ``a/b`` and ``a--b`` have one set of pages, and</span>
+<span class="sd">    pipeline ``x``'s chart ``y.z`` and pipeline ``x.y``'s chart ``z`` one chart page. The</span>
+<span class="sd">    second would overwrite the first without a word. Names are compared without letter case:</span>
+<span class="sd">    ``Acme/Upper`` and ``acme/upper`` are one file on macOS and Windows.</span>
+
+<span class="sd">    :param check_charts: Whether chart pages are checked too: not for the React site, whose chart</span>
+<span class="sd">        routes are separate path segments and never meet.</span>
+<span class="sd">    :raises ValueError: Naming both, and what to change.</span>
+<span class="sd">    """</span>
+    <span class="n">pipelines</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">charts</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+            <span class="c1"># Without case: a page named `Acme--Upper` is `acme--upper`'s too on macOS and Windows, and a link</span>
+            <span class="c1"># to the one 404s on a host that tells them apart</span>
+            <span class="n">pipelines</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">)</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
+        <span class="k">elif</span> <span class="n">check_charts</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Chart"</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ref"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">):</span>
+            <span class="n">page</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'pipeline'</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'/'</span><span class="p">,</span><span class="w"> </span><span class="s1">'--'</span><span class="p">)</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">charts</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">record</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">],</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'pipeline'</span><span class="p">]</span><span class="si">}</span><span class="s2">:chart/</span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">page</span><span class="p">,</span> <span class="n">ids</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">pipelines</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))[:</span><span class="mi">2</span><span class="p">]</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Pipelines </span><span class="si">{</span><span class="n">first</span><span class="si">!r}</span><span class="s2"> and </span><span class="si">{</span><span class="n">second</span><span class="si">!r}</span><span class="s2"> would share one set of pages (</span><span class="si">{</span><span class="n">page</span><span class="si">}</span><span class="s2">): the site writes a "</span>
+                <span class="sa">f</span><span class="s2">"'/' in an ID as '--', and a page's name is the same file in other letter case on macOS and Windows. Give one of them another ID with [project] id, or leave one out of the "</span>
+                <span class="sa">f</span><span class="s2">"catalog (`chartbook catalog disable`)."</span>
+            <span class="p">)</span>
+    <span class="k">for</span> <span class="n">page</span><span class="p">,</span> <span class="n">found</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">charts</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">chart</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">chart</span> <span class="ow">in</span> <span class="n">found</span><span class="p">]</span>
+        <span class="c1"># Two of one pipeline that letter case alone tells apart: refused as its manifest is read, and built</span>
+        <span class="c1"># with a warning from a snapshot nobody can change (manifest._as_a_stored_version_has_it)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">({</span><span class="n">pipeline</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">found</span><span class="p">})</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))[:</span><span class="mi">2</span><span class="p">]</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">first</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">second</span><span class="si">}</span><span class="s2"> would share one chart page (cb/charts/</span><span class="si">{</span><span class="n">page</span><span class="si">}</span><span class="s2">): a chart's page is its "</span>
+                <span class="sa">f</span><span class="s2">"pipeline's ID, a dot, and its key, the same file in other letter case on macOS and Windows. Rename one of the charts (a key without a dot), or give one "</span>
+                <span class="sa">f</span><span class="s2">"pipeline another ID."</span>
+            <span class="p">)</span></div>
 
 
 
@@ -932,18 +1557,24 @@
             <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">cache</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">site_look_of</span>
+
+    <span class="c1"># The React site's chart routes are path segments of their own, which never meet</span>
+    <span class="n">refuse_pages_that_would_collide</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">check_charts</span><span class="o">=</span><span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)[</span><span class="s2">"writer"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"react"</span><span class="p">)</span>
     <span class="n">enable_data_download</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enable_data_download"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
 
-    <span class="n">writer</span> <span class="o">=</span> <span class="n">writer_class</span><span class="p">(</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"writer"</span><span class="p">,</span> <span class="s2">"sphinx"</span><span class="p">))(</span>
+
+    <span class="n">writer</span> <span class="o">=</span> <span class="n">writer_class</span><span class="p">(</span><span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)[</span><span class="s2">"writer"</span><span class="p">])(</span>
         <span class="n">built_index</span><span class="p">,</span>
         <span class="n">theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span>
         <span class="n">docs_src_dir</span><span class="o">=</span><span class="n">docs_src_dir</span><span class="p">,</span>
         <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
         <span class="n">enable_data_download</span><span class="o">=</span><span class="n">enable_data_download</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="n">_pipeline_folders</span><span class="p">(</span><span class="n">built_index</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built_index</span><span class="p">[</span><span class="s2">"records"</span><span class="p">]:</span>
         <span class="n">kind</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Dataframe"</span><span class="p">,</span> <span class="s2">"Chart"</span><span class="p">,</span> <span class="s2">"Model"</span><span class="p">,</span> <span class="s2">"File"</span><span class="p">,</span> <span class="s2">"Pipeline"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Dataframe"</span><span class="p">,</span> <span class="s2">"Chart"</span><span class="p">,</span> <span class="s2">"Model"</span><span class="p">,</span> <span class="s2">"File"</span><span class="p">,</span> <span class="s2">"Claim"</span><span class="p">,</span> <span class="s2">"Table"</span><span class="p">,</span> <span class="s2">"Pipeline"</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="n">owner</span> <span class="o">=</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Pipeline"</span> <span class="k">else</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span>
         <span class="c1"># A pipeline site's front page is the site's, written whatever is reused</span>
@@ -955,6 +1586,10 @@
         <span class="n">page</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">writer</span><span class="o">.</span><span class="n">page</span><span class="p">(</span><span class="n">record</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Chart"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"store"</span><span class="p">:</span>
             <span class="n">check_front_matter</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">][</span><span class="s2">"name"</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"Pipeline"</span> <span class="ow">and</span> <span class="n">owner</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">:</span>
+            <span class="n">copy_readme_pictures</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">writer</span><span class="p">,</span> <span class="s2">"readme_pictures"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">owner</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{},</span> <span class="n">page</span><span class="p">,</span> <span class="n">folders</span><span class="p">[</span><span class="n">owner</span><span class="p">],</span> <span class="n">size_threshold</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">owner</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">:</span>
+            <span class="n">copy_write_up_pictures</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">folders</span><span class="p">[</span><span class="n">owner</span><span class="p">],</span> <span class="n">size_threshold</span><span class="p">)</span>
 
     <span class="n">copy_files</span><span class="p">(</span>
         <span class="n">copy_plan</span><span class="p">(</span>
@@ -966,13 +1601,16 @@
             <span class="n">with_notes</span><span class="o">=</span><span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
+        <span class="c1"># Notes are copied again on every build, so their pictures are too</span>
+        <span class="n">copy_note_pictures</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="nb">set</span><span class="p">(</span><span class="n">skip_pipelines</span> <span class="ow">or</span> <span class="p">()),</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
     <span class="n">write_not_built</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="n">not_generated</span><span class="p">)</span>
     <span class="n">ensure_notebook_titles</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="n">not_generated</span><span class="p">)</span>
-    <span class="n">draw_notebook_figures</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="n">not_generated</span><span class="p">)</span>
+    <span class="n">draw_notebook_figures</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="n">not_generated</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
     <span class="n">own_pages</span> <span class="o">=</span> <span class="n">writer</span><span class="o">.</span><span class="n">own_page_paths</span><span class="p">()</span>
     <span class="n">copy_theme_files</span><span class="p">(</span><span class="n">docs_src_dir</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="n">charts</span><span class="o">=</span><span class="s2">"cb/charts.md"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">own_pages</span><span class="p">,</span> <span class="n">templates</span><span class="o">=</span><span class="n">writer</span><span class="o">.</span><span class="n">THEME_TEMPLATES_IN_SITE</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
-        <span class="n">copy_site_pages</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">)</span>
+        <span class="n">copy_site_pages</span><span class="p">(</span><span class="n">built_index</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">writer</span><span class="p">,</span> <span class="s2">"RESERVED_PAGES"</span><span class="p">,</span> <span class="n">SPHINX_OWN_PAGES</span><span class="p">))</span>
     <span class="c1"># The site's own pages last: the theme's static copy of a page the writer renders would overwrite it</span>
     <span class="k">for</span> <span class="n">page_path</span> <span class="ow">in</span> <span class="n">own_pages</span><span class="p">:</span>
         <span class="n">page</span> <span class="o">=</span> <span class="n">docs_build_dir</span> <span class="o">/</span> <span class="n">page_path</span>
@@ -1028,36 +1666,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1199,36 +1835,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1256,7 +1890,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=c178482e"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

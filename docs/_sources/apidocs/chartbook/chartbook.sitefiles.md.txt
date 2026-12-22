@@ -15,12 +15,28 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`built_sites <chartbook.sitefiles.built_sites>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.built_sites
+    :summary:
+    ```
 * - {py:obj}`copy_files <chartbook.sitefiles.copy_files>`
   - ```{autodoc2-docstring} chartbook.sitefiles.copy_files
     :summary:
     ```
+* - {py:obj}`copy_note_pictures <chartbook.sitefiles.copy_note_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.copy_note_pictures
+    :summary:
+    ```
+* - {py:obj}`copy_notebook_pictures <chartbook.sitefiles.copy_notebook_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.copy_notebook_pictures
+    :summary:
+    ```
 * - {py:obj}`copy_plan <chartbook.sitefiles.copy_plan>`
   - ```{autodoc2-docstring} chartbook.sitefiles.copy_plan
+    :summary:
+    ```
+* - {py:obj}`copy_readme_pictures <chartbook.sitefiles.copy_readme_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.copy_readme_pictures
     :summary:
     ```
 * - {py:obj}`copy_site_pages <chartbook.sitefiles.copy_site_pages>`
@@ -29,6 +45,10 @@
     ```
 * - {py:obj}`copy_theme_files <chartbook.sitefiles.copy_theme_files>`
   - ```{autodoc2-docstring} chartbook.sitefiles.copy_theme_files
+    :summary:
+    ```
+* - {py:obj}`copy_write_up_pictures <chartbook.sitefiles.copy_write_up_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.copy_write_up_pictures
     :summary:
     ```
 * - {py:obj}`download_link <chartbook.sitefiles.download_link>`
@@ -47,8 +67,20 @@
   - ```{autodoc2-docstring} chartbook.sitefiles.draw_plotly_outputs
     :summary:
     ```
+* - {py:obj}`edge_rules_as_html <chartbook.sitefiles.edge_rules_as_html>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.edge_rules_as_html
+    :summary:
+    ```
 * - {py:obj}`ensure_notebook_titles <chartbook.sitefiles.ensure_notebook_titles>`
   - ```{autodoc2-docstring} chartbook.sitefiles.ensure_notebook_titles
+    :summary:
+    ```
+* - {py:obj}`markdown_cells <chartbook.sitefiles.markdown_cells>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.markdown_cells
+    :summary:
+    ```
+* - {py:obj}`markdown_pictures <chartbook.sitefiles.markdown_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.markdown_pictures
     :summary:
     ```
 * - {py:obj}`not_built <chartbook.sitefiles.not_built>`
@@ -59,8 +91,24 @@
   - ```{autodoc2-docstring} chartbook.sitefiles.not_built_text
     :summary:
     ```
+* - {py:obj}`notebook_pictures <chartbook.sitefiles.notebook_pictures>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.notebook_pictures
+    :summary:
+    ```
 * - {py:obj}`plotly_html <chartbook.sitefiles.plotly_html>`
   - ```{autodoc2-docstring} chartbook.sitefiles.plotly_html
+    :summary:
+    ```
+* - {py:obj}`read_notebook <chartbook.sitefiles.read_notebook>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.read_notebook
+    :summary:
+    ```
+* - {py:obj}`refuse_pages_that_would_collide <chartbook.sitefiles.refuse_pages_that_would_collide>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.refuse_pages_that_would_collide
+    :summary:
+    ```
+* - {py:obj}`table_display_file <chartbook.sitefiles.table_display_file>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.table_display_file
     :summary:
     ```
 * - {py:obj}`thumbnail_path <chartbook.sitefiles.thumbnail_path>`
@@ -83,6 +131,14 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`MAX_TABLE_FILE_BYTES <chartbook.sitefiles.MAX_TABLE_FILE_BYTES>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.MAX_TABLE_FILE_BYTES
+    :summary:
+    ```
+* - {py:obj}`NOTEBOOK_FILES_DIR <chartbook.sitefiles.NOTEBOOK_FILES_DIR>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.NOTEBOOK_FILES_DIR
+    :summary:
+    ```
 * - {py:obj}`NOT_BUILT <chartbook.sitefiles.NOT_BUILT>`
   - ```{autodoc2-docstring} chartbook.sitefiles.NOT_BUILT
     :summary:
@@ -91,8 +147,20 @@
   - ```{autodoc2-docstring} chartbook.sitefiles.NOT_BUILT_IN_VERSION
     :summary:
     ```
+* - {py:obj}`PICTURES <chartbook.sitefiles.PICTURES>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.PICTURES
+    :summary:
+    ```
 * - {py:obj}`PLOTLY_MIME <chartbook.sitefiles.PLOTLY_MIME>`
   - ```{autodoc2-docstring} chartbook.sitefiles.PLOTLY_MIME
+    :summary:
+    ```
+* - {py:obj}`SPHINX_OWN_PAGES <chartbook.sitefiles.SPHINX_OWN_PAGES>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.SPHINX_OWN_PAGES
+    :summary:
+    ```
+* - {py:obj}`TABLE_FILES <chartbook.sitefiles.TABLE_FILES>`
+  - ```{autodoc2-docstring} chartbook.sitefiles.TABLE_FILES
     :summary:
     ```
 * - {py:obj}`THEME_FILES_NOT_AT_ROOT <chartbook.sitefiles.THEME_FILES_NOT_AT_ROOT>`
@@ -106,6 +174,26 @@
 ````
 
 ### API
+
+````{py:data} MAX_TABLE_FILE_BYTES
+:canonical: chartbook.sitefiles.MAX_TABLE_FILE_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.sitefiles.MAX_TABLE_FILE_BYTES
+```
+
+````
+
+````{py:data} NOTEBOOK_FILES_DIR
+:canonical: chartbook.sitefiles.NOTEBOOK_FILES_DIR
+:value: >
+   '_files'
+
+```{autodoc2-docstring} chartbook.sitefiles.NOTEBOOK_FILES_DIR
+```
+
+````
 
 ````{py:data} NOT_BUILT
 :canonical: chartbook.sitefiles.NOT_BUILT
@@ -127,12 +215,42 @@
 
 ````
 
+````{py:data} PICTURES
+:canonical: chartbook.sitefiles.PICTURES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.sitefiles.PICTURES
+```
+
+````
+
 ````{py:data} PLOTLY_MIME
 :canonical: chartbook.sitefiles.PLOTLY_MIME
 :value: >
    'application/vnd.plotly.v1+json'
 
 ```{autodoc2-docstring} chartbook.sitefiles.PLOTLY_MIME
+```
+
+````
+
+````{py:data} SPHINX_OWN_PAGES
+:canonical: chartbook.sitefiles.SPHINX_OWN_PAGES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.sitefiles.SPHINX_OWN_PAGES
+```
+
+````
+
+````{py:data} TABLE_FILES
+:canonical: chartbook.sitefiles.TABLE_FILES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.sitefiles.TABLE_FILES
 ```
 
 ````
@@ -157,10 +275,31 @@
 
 ````
 
+````{py:function} built_sites(folder: pathlib.Path) -> list
+:canonical: chartbook.sitefiles.built_sites
+
+```{autodoc2-docstring} chartbook.sitefiles.built_sites
+```
+````
+
 ````{py:function} copy_files(plan: typing.Iterable[tuple[pathlib.Path, pathlib.Path]]) -> None
 :canonical: chartbook.sitefiles.copy_files
 
 ```{autodoc2-docstring} chartbook.sitefiles.copy_files
+```
+````
+
+````{py:function} copy_note_pictures(index: dict, docs_build_dir: pathlib.Path, skip: typing.Iterable[str] = (), size_threshold: float = 50) -> None
+:canonical: chartbook.sitefiles.copy_note_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.copy_note_pictures
+```
+````
+
+````{py:function} copy_notebook_pictures(notebook: dict, source: pathlib.Path, copied: pathlib.Path, root: pathlib.Path, size_threshold: float = 50) -> int
+:canonical: chartbook.sitefiles.copy_notebook_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.copy_notebook_pictures
 ```
 ````
 
@@ -171,7 +310,14 @@
 ```
 ````
 
-````{py:function} copy_site_pages(index: dict, docs_build_dir: pathlib.Path) -> None
+````{py:function} copy_readme_pictures(pictures: dict, page: pathlib.Path, folder: pathlib.Path, size_threshold: float = 50) -> None
+:canonical: chartbook.sitefiles.copy_readme_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.copy_readme_pictures
+```
+````
+
+````{py:function} copy_site_pages(index: dict, docs_build_dir: pathlib.Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None
 :canonical: chartbook.sitefiles.copy_site_pages
 
 ```{autodoc2-docstring} chartbook.sitefiles.copy_site_pages
@@ -182,6 +328,13 @@
 :canonical: chartbook.sitefiles.copy_theme_files
 
 ```{autodoc2-docstring} chartbook.sitefiles.copy_theme_files
+```
+````
+
+````{py:function} copy_write_up_pictures(record: dict, page: pathlib.Path, folder: pathlib.Path, size_threshold: float = 50) -> None
+:canonical: chartbook.sitefiles.copy_write_up_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.copy_write_up_pictures
 ```
 ````
 
@@ -199,7 +352,7 @@
 ```
 ````
 
-````{py:function} draw_notebook_figures(index: dict, docs_build_dir: pathlib.Path, skip: typing.Iterable[str] = ()) -> None
+````{py:function} draw_notebook_figures(index: dict, docs_build_dir: pathlib.Path, skip: typing.Iterable[str] = (), size_threshold: float = 50) -> None
 :canonical: chartbook.sitefiles.draw_notebook_figures
 
 ```{autodoc2-docstring} chartbook.sitefiles.draw_notebook_figures
@@ -213,10 +366,31 @@
 ```
 ````
 
+````{py:function} edge_rules_as_html(notebook: dict) -> int
+:canonical: chartbook.sitefiles.edge_rules_as_html
+
+```{autodoc2-docstring} chartbook.sitefiles.edge_rules_as_html
+```
+````
+
 ````{py:function} ensure_notebook_titles(index: dict, docs_build_dir: pathlib.Path, skip: typing.Iterable[str] = ()) -> None
 :canonical: chartbook.sitefiles.ensure_notebook_titles
 
 ```{autodoc2-docstring} chartbook.sitefiles.ensure_notebook_titles
+```
+````
+
+````{py:function} markdown_cells(notebook: dict) -> list
+:canonical: chartbook.sitefiles.markdown_cells
+
+```{autodoc2-docstring} chartbook.sitefiles.markdown_cells
+```
+````
+
+````{py:function} markdown_pictures(texts: typing.Iterable[str], path: pathlib.Path, root: pathlib.Path, untrusted: bool = False) -> dict
+:canonical: chartbook.sitefiles.markdown_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.markdown_pictures
 ```
 ````
 
@@ -234,10 +408,38 @@
 ```
 ````
 
+````{py:function} notebook_pictures(notebook: dict, notebook_path: pathlib.Path, root: pathlib.Path, untrusted: bool = False) -> dict
+:canonical: chartbook.sitefiles.notebook_pictures
+
+```{autodoc2-docstring} chartbook.sitefiles.notebook_pictures
+```
+````
+
 ````{py:function} plotly_html(figure: dict, element_id: str) -> str
 :canonical: chartbook.sitefiles.plotly_html
 
 ```{autodoc2-docstring} chartbook.sitefiles.plotly_html
+```
+````
+
+````{py:function} read_notebook(path: pathlib.Path) -> typing.Optional[dict]
+:canonical: chartbook.sitefiles.read_notebook
+
+```{autodoc2-docstring} chartbook.sitefiles.read_notebook
+```
+````
+
+````{py:function} refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None
+:canonical: chartbook.sitefiles.refuse_pages_that_would_collide
+
+```{autodoc2-docstring} chartbook.sitefiles.refuse_pages_that_would_collide
+```
+````
+
+````{py:function} table_display_file(record: dict, folder: typing.Optional[pathlib.Path] = None) -> typing.Optional[tuple[pathlib.Path, str, str]]
+:canonical: chartbook.sitefiles.table_display_file
+
+```{autodoc2-docstring} chartbook.sitefiles.table_display_file
 ```
 ````
 

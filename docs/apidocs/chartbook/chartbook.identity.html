@@ -39,12 +39,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.identity · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -378,6 +378,9 @@ rationale behind this scheme, and “Reserving a future global namespace” in
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.Checkout" title="chartbook.identity.Checkout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Checkout</span></code></a></p></td>
 <td><p>Where a folder is in git: which repository, and where in it.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.GitFileStatus" title="chartbook.identity.GitFileStatus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GitFileStatus</span></code></a></p></td>
+<td><p>Whether git tracks, ignores, or does not know each file of one folder, asked of git twice at most.</p></td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -397,11 +400,17 @@ rationale behind this scheme, and “Reserving a future global namespace” in
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.get_git_remote_url" title="chartbook.identity.get_git_remote_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_git_remote_url</span></code></a></p></td>
 <td><p>Return the git <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote URL for a directory, or None.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.id_from_address" title="chartbook.identity.id_from_address"><code class="xref py py-obj docutils literal notranslate"><span class="pre">id_from_address</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.git_ignores" title="chartbook.identity.git_ignores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">git_ignores</span></code></a></p></td>
+<td><p>Whether git ignores <em>file_path</em> (made or not) in the repository holding <em>repo_dir</em>; False where there is no git.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.id_from_address" title="chartbook.identity.id_from_address"><code class="xref py py-obj docutils literal notranslate"><span class="pre">id_from_address</span></code></a></p></td>
 <td><p>The ID a pipeline at the top of the repository at an address derives: <code class="docutils literal notranslate"><span class="pre">scope/name</span></code>, or a bare <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.in_another_case" title="chartbook.identity.in_another_case"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_another_case</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.in_another_case" title="chartbook.identity.in_another_case"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_another_case</span></code></a></p></td>
 <td><p>The one ID among <em>keys</em> that a reference names but for the case of its letters; None if none, or several.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.in_git_work_tree" title="chartbook.identity.in_git_work_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_git_work_tree</span></code></a></p></td>
+<td><p>Whether a directory is in a git work tree; False where there is no git.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.is_repository_top" title="chartbook.identity.is_repository_top"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_repository_top</span></code></a></p></td>
 <td><p>Whether a directory is the top folder of a git repository: of a clone, a worktree or a submodule.</p></td>
@@ -412,41 +421,53 @@ rationale behind this scheme, and “Reserving a future global namespace” in
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.match_pipeline_ref" title="chartbook.identity.match_pipeline_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">match_pipeline_ref</span></code></a></p></td>
 <td><p>Match a user-supplied pipeline reference against a set of pipeline IDs.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.normalize_ref_to_id" title="chartbook.identity.normalize_ref_to_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalize_ref_to_id</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.no_filters_unless_trusted" title="chartbook.identity.no_filters_unless_trusted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">no_filters_unless_trusted</span></code></a></p></td>
+<td><p><em>environment</em> for git in a folder, with each filter driver it names emptied where the folder is not trusted.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.normalize_ref_to_id" title="chartbook.identity.normalize_ref_to_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalize_ref_to_id</span></code></a></p></td>
 <td><p>Normalize any accepted pipeline reference form to an ID.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.plain_line" title="chartbook.identity.plain_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plain_line</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.plain_line" title="chartbook.identity.plain_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plain_line</span></code></a></p></td>
 <td><p>Text someone else wrote, as one line of what can be seen; empty if nothing can.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.read_version_file" title="chartbook.identity.read_version_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_version_file</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.portable_pipeline_id" title="chartbook.identity.portable_pipeline_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">portable_pipeline_id</span></code></a></p></td>
+<td><p>Validate an ID a pipeline declares or is given: also one every system can name folders after.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.previous_derived_pipeline_id" title="chartbook.identity.previous_derived_pipeline_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">previous_derived_pipeline_id</span></code></a></p></td>
+<td><p>The ID :func:<code class="docutils literal notranslate"><span class="pre">derive_pipeline_id</span></code> gave before 0.7.0, when accented letters changed it; else None.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.read_version_file" title="chartbook.identity.read_version_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_version_file</span></code></a></p></td>
 <td><p>What a laid-out version’s :data:<code class="docutils literal notranslate"><span class="pre">VERSION_FILE</span></code> says; empty unless the folder is one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.remote_to_web_url" title="chartbook.identity.remote_to_web_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remote_to_web_url</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.remote_to_web_url" title="chartbook.identity.remote_to_web_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remote_to_web_url</span></code></a></p></td>
 <td><p>Turn a git remote into the web address of the repository it names.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.repository_key" title="chartbook.identity.repository_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repository_key</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.repository_key" title="chartbook.identity.repository_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repository_key</span></code></a></p></td>
 <td><p>A repository’s address, reduced so that the ways of writing one repository give one key.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.resolve_pipeline_ref" title="chartbook.identity.resolve_pipeline_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_pipeline_ref</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.resolve_pipeline_ref" title="chartbook.identity.resolve_pipeline_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_pipeline_ref</span></code></a></p></td>
 <td><p>Resolve a user-supplied pipeline reference against catalog keys.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.same_pipeline_checked_out" title="chartbook.identity.same_pipeline_checked_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_pipeline_checked_out</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.same_pipeline_checked_out" title="chartbook.identity.same_pipeline_checked_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_pipeline_checked_out</span></code></a></p></td>
 <td><p>Whether two folders are one pipeline in two checkouts of one repository, at the same place in it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.split_registry" title="chartbook.identity.split_registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_registry</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.split_registry" title="chartbook.identity.split_registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_registry</span></code></a></p></td>
 <td><p>Split a registry prefix off a fully qualified pipeline ID.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.split_rev" title="chartbook.identity.split_rev"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_rev</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.split_rev" title="chartbook.identity.split_rev"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_rev</span></code></a></p></td>
 <td><p>Split an <code class="docutils literal notranslate"><span class="pre">&#64;rev</span></code> suffix off a pipeline reference.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.strip_url_credentials" title="chartbook.identity.strip_url_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strip_url_credentials</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.strip_url_credentials" title="chartbook.identity.strip_url_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strip_url_credentials</span></code></a></p></td>
 <td><p>Take any user name and password out of a repository URL.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.validate_pipeline_id" title="chartbook.identity.validate_pipeline_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_pipeline_id</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.validate_pipeline_id" title="chartbook.identity.validate_pipeline_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_pipeline_id</span></code></a></p></td>
 <td><p>Validate a pipeline ID against the <code class="docutils literal notranslate"><span class="pre">[scope/]name</span></code> grammar.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.web_link" title="chartbook.identity.web_link"><code class="xref py py-obj docutils literal notranslate"><span class="pre">web_link</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.web_link" title="chartbook.identity.web_link"><code class="xref py py-obj docutils literal notranslate"><span class="pre">web_link</span></code></a></p></td>
 <td><p>The value if it is a plain web address (<code class="docutils literal notranslate"><span class="pre">http</span></code> or <code class="docutils literal notranslate"><span class="pre">https</span></code>), with no credentials; else an empty string.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.with_git_config" title="chartbook.identity.with_git_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_git_config</span></code></a></p></td>
+<td><p><em>environment</em> with git settings added through <code class="docutils literal notranslate"><span class="pre">GIT_CONFIG_COUNT</span></code>, after any it gives already.</p></td>
 </tr>
 </tbody>
 </table>
@@ -456,6 +477,12 @@ rationale behind this scheme, and “Reserving a future global namespace” in
 <table class="autosummary longtable docutils align-left">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.ID_COMPONENT_PATTERN" title="chartbook.identity.ID_COMPONENT_PATTERN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ID_COMPONENT_PATTERN</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.MAX_ID_LENGTH" title="chartbook.identity.MAX_ID_LENGTH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_ID_LENGTH</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.identity.RESERVED_ON_WINDOWS" title="chartbook.identity.RESERVED_ON_WINDOWS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_ON_WINDOWS</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.identity.VERSION_FILE" title="chartbook.identity.VERSION_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VERSION_FILE</span></code></a></p></td>
@@ -511,10 +538,41 @@ empty when it has none or the remote names no host.</p>
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.identity.GitFileStatus">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">GitFileStatus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">repo_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/identity.html#GitFileStatus"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.GitFileStatus" title="Link to this definition">¶</a></dt>
+<dd><p>Whether git tracks, ignores, or does not know each file of one folder, asked of git twice at most.</p>
+<p>One <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">ls-files</span></code> lists what is tracked, one more lists what is
+ignored (an ignored folder once, not each file in it), so a pipeline of
+thousands of files costs two git processes, not two a file. Paths are
+compared literally: <code class="docutils literal notranslate"><span class="pre">t[1].csv</span></code> is that file, never a pattern. Names are
+compared in Unicode NFC (macOS gives a found name in NFD, git prints it
+in NFC), and in either case where git’s <code class="docutils literal notranslate"><span class="pre">core.ignorecase</span></code> is on.</p>
+<p class="rubric">Initialization</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.identity.GitFileStatus.status">
+<span class="sig-name descname"><span class="pre">status</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#GitFileStatus.status"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.GitFileStatus.status" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">'tracked'</span></code>, <code class="docutils literal notranslate"><span class="pre">'ignored'</span></code>, or <code class="docutils literal notranslate"><span class="pre">'untracked'</span></code>; <code class="docutils literal notranslate"><span class="pre">'tracked'</span></code> where git cannot be asked.</p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.identity.ID_COMPONENT_PATTERN">
 <span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">ID_COMPONENT_PATTERN</span></span><a class="headerlink" href="#chartbook.identity.ID_COMPONENT_PATTERN" title="Link to this definition">¶</a></dt>
 <dd><p>‘compile(…)’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.identity.MAX_ID_LENGTH">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">MAX_ID_LENGTH</span></span><a class="headerlink" href="#chartbook.identity.MAX_ID_LENGTH" title="Link to this definition">¶</a></dt>
+<dd><p>200</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.identity.RESERVED_ON_WINDOWS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">RESERVED_ON_WINDOWS</span></span><a class="headerlink" href="#chartbook.identity.RESERVED_ON_WINDOWS" title="Link to this definition">¶</a></dt>
+<dd><p>‘frozenset(…)’</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -605,6 +663,12 @@ manifest names its upstream keeps the upstream’s ID.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.git_ignores">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">git_ignores</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">repo_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#git_ignores"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.git_ignores" title="Link to this definition">¶</a></dt>
+<dd><p>Whether git ignores <em>file_path</em> (made or not) in the repository holding <em>repo_dir</em>; False where there is no git.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.identity.id_from_address">
 <span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">id_from_address</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#id_from_address"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.id_from_address" title="Link to this definition">¶</a></dt>
 <dd><p>The ID a pipeline at the top of the repository at an address derives: <code class="docutils literal notranslate"><span class="pre">scope/name</span></code>, or a bare <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p>
@@ -626,6 +690,12 @@ dots (<code class="docutils literal notranslate"><span class="pre">_.._</span></
 <p>A scope derived from a remote is in lowercase, so a reference written as
 a web page shows its owner (<code class="docutils literal notranslate"><span class="pre">Acme/rates</span></code>) misses it: this is what to
 suggest.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.in_git_work_tree">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">in_git_work_tree</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#in_git_work_tree"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.in_git_work_tree" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a directory is in a git work tree; False where there is no git.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -699,6 +769,16 @@ prefix.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.no_filters_unless_trusted">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">no_filters_unless_trusted</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#no_filters_unless_trusted"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.no_filters_unless_trusted" title="Link to this definition">¶</a></dt>
+<dd><p><em>environment</em> for git in a folder, with each filter driver it names emptied where the folder is not trusted.</p>
+<p>A filter’s <code class="docutils literal notranslate"><span class="pre">clean</span></code> or <code class="docutils literal notranslate"><span class="pre">process</span></code> program, named in the folder’s own
+<code class="docutils literal notranslate"><span class="pre">.git/config</span></code> and chosen by its <code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code>, runs on a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">status</span></code> of a file whose time changed: a folder that arrived with its
+<code class="docutils literal notranslate"><span class="pre">.git/</span></code> (an unpacked archive) would run code. In a folder trusted to
+render or run, filters stay (Git LFS is one), as the user set them.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.identity.normalize_ref_to_id">
 <span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">normalize_ref_to_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#normalize_ref_to_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.normalize_ref_to_id" title="Link to this definition">¶</a></dt>
 <dd><p>Normalize any accepted pipeline reference form to an ID.</p>
@@ -741,6 +821,30 @@ length kept, so that a long value costs nothing.</p>
 <dd class="field-odd"><p><strong>longest</strong> – Cut to this many characters.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.portable_pipeline_id">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">portable_pipeline_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#portable_pipeline_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.portable_pipeline_id" title="Link to this definition">¶</a></dt>
+<dd><p>Validate an ID a pipeline declares or is given: also one every system can name folders after.</p>
+<p>Each part names folders on every machine that builds or reads the
+pipeline (its store folder, its site pages, a cache). A store or a
+lockfile written before this rule may hold such an ID, and is read as it
+is (:func:<code class="docutils literal notranslate"><span class="pre">validate_pipeline_id</span></code>); a pipeline is not given one anew.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – Naming what Windows cannot hold, or the length.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.previous_derived_pipeline_id">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">previous_derived_pipeline_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#previous_derived_pipeline_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.previous_derived_pipeline_id" title="Link to this definition">¶</a></dt>
+<dd><p>The ID :func:<code class="docutils literal notranslate"><span class="pre">derive_pipeline_id</span></code> gave before 0.7.0, when accented letters changed it; else None.</p>
+<p>Returns None when <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">id</span></code> is declared explicitly, when a
+laid-out version file names the pipeline, or when the derived ID is
+unchanged.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -932,6 +1036,12 @@ link, or one that would break out of the page’s markup, is no link.</p>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.identity.with_git_config">
+<span class="sig-prename descclassname"><span class="pre">chartbook.identity.</span></span><span class="sig-name descname"><span class="pre">with_git_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/identity.html#with_git_config"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.identity.with_git_config" title="Link to this definition">¶</a></dt>
+<dd><p><em>environment</em> with git settings added through <code class="docutils literal notranslate"><span class="pre">GIT_CONFIG_COUNT</span></code>, after any it gives already.</p>
+</dd></dl>
+
 </section>
 </section>
 </section>
@@ -1017,28 +1127,28 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -1047,6 +1157,16 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1057,6 +1177,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
@@ -1076,6 +1197,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
@@ -1084,6 +1206,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -1094,16 +1217,15 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1138,7 +1260,13 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.Checkout.subfolder"><code class="docutils literal notranslate"><span class="pre">Checkout.subfolder</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.identity.GitFileStatus"><code class="docutils literal notranslate"><span class="pre">GitFileStatus</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.identity.GitFileStatus.status"><code class="docutils literal notranslate"><span class="pre">GitFileStatus.status()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.identity.ID_COMPONENT_PATTERN"><code class="docutils literal notranslate"><span class="pre">ID_COMPONENT_PATTERN</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.MAX_ID_LENGTH"><code class="docutils literal notranslate"><span class="pre">MAX_ID_LENGTH</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.RESERVED_ON_WINDOWS"><code class="docutils literal notranslate"><span class="pre">RESERVED_ON_WINDOWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.UnsupportedRegistryError"><code class="docutils literal notranslate"><span class="pre">UnsupportedRegistryError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.UnsupportedRevisionError"><code class="docutils literal notranslate"><span class="pre">UnsupportedRevisionError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.VERSION_FILE"><code class="docutils literal notranslate"><span class="pre">VERSION_FILE</span></code></a></li>
@@ -1146,13 +1274,18 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.clear_git_remote_cache"><code class="docutils literal notranslate"><span class="pre">clear_git_remote_cache()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.derive_pipeline_id"><code class="docutils literal notranslate"><span class="pre">derive_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.get_git_remote_url"><code class="docutils literal notranslate"><span class="pre">get_git_remote_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.git_ignores"><code class="docutils literal notranslate"><span class="pre">git_ignores()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.id_from_address"><code class="docutils literal notranslate"><span class="pre">id_from_address()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.in_another_case"><code class="docutils literal notranslate"><span class="pre">in_another_case()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.in_git_work_tree"><code class="docutils literal notranslate"><span class="pre">in_git_work_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.is_repository_top"><code class="docutils literal notranslate"><span class="pre">is_repository_top()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.looks_like_registry"><code class="docutils literal notranslate"><span class="pre">looks_like_registry()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.match_pipeline_ref"><code class="docutils literal notranslate"><span class="pre">match_pipeline_ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.no_filters_unless_trusted"><code class="docutils literal notranslate"><span class="pre">no_filters_unless_trusted()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.normalize_ref_to_id"><code class="docutils literal notranslate"><span class="pre">normalize_ref_to_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.plain_line"><code class="docutils literal notranslate"><span class="pre">plain_line()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.portable_pipeline_id"><code class="docutils literal notranslate"><span class="pre">portable_pipeline_id()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.previous_derived_pipeline_id"><code class="docutils literal notranslate"><span class="pre">previous_derived_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.read_version_file"><code class="docutils literal notranslate"><span class="pre">read_version_file()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.remote_to_web_url"><code class="docutils literal notranslate"><span class="pre">remote_to_web_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.repository_key"><code class="docutils literal notranslate"><span class="pre">repository_key()</span></code></a></li>
@@ -1163,6 +1296,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.strip_url_credentials"><code class="docutils literal notranslate"><span class="pre">strip_url_credentials()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.validate_pipeline_id"><code class="docutils literal notranslate"><span class="pre">validate_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.web_link"><code class="docutils literal notranslate"><span class="pre">web_link()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.with_git_config"><code class="docutils literal notranslate"><span class="pre">with_git_config()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1290,7 +1424,13 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.Checkout.subfolder"><code class="docutils literal notranslate"><span class="pre">Checkout.subfolder</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.identity.GitFileStatus"><code class="docutils literal notranslate"><span class="pre">GitFileStatus</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.identity.GitFileStatus.status"><code class="docutils literal notranslate"><span class="pre">GitFileStatus.status()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.identity.ID_COMPONENT_PATTERN"><code class="docutils literal notranslate"><span class="pre">ID_COMPONENT_PATTERN</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.MAX_ID_LENGTH"><code class="docutils literal notranslate"><span class="pre">MAX_ID_LENGTH</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.RESERVED_ON_WINDOWS"><code class="docutils literal notranslate"><span class="pre">RESERVED_ON_WINDOWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.UnsupportedRegistryError"><code class="docutils literal notranslate"><span class="pre">UnsupportedRegistryError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.UnsupportedRevisionError"><code class="docutils literal notranslate"><span class="pre">UnsupportedRevisionError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.VERSION_FILE"><code class="docutils literal notranslate"><span class="pre">VERSION_FILE</span></code></a></li>
@@ -1298,13 +1438,18 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.clear_git_remote_cache"><code class="docutils literal notranslate"><span class="pre">clear_git_remote_cache()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.derive_pipeline_id"><code class="docutils literal notranslate"><span class="pre">derive_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.get_git_remote_url"><code class="docutils literal notranslate"><span class="pre">get_git_remote_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.git_ignores"><code class="docutils literal notranslate"><span class="pre">git_ignores()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.id_from_address"><code class="docutils literal notranslate"><span class="pre">id_from_address()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.in_another_case"><code class="docutils literal notranslate"><span class="pre">in_another_case()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.in_git_work_tree"><code class="docutils literal notranslate"><span class="pre">in_git_work_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.is_repository_top"><code class="docutils literal notranslate"><span class="pre">is_repository_top()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.looks_like_registry"><code class="docutils literal notranslate"><span class="pre">looks_like_registry()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.match_pipeline_ref"><code class="docutils literal notranslate"><span class="pre">match_pipeline_ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.no_filters_unless_trusted"><code class="docutils literal notranslate"><span class="pre">no_filters_unless_trusted()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.normalize_ref_to_id"><code class="docutils literal notranslate"><span class="pre">normalize_ref_to_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.plain_line"><code class="docutils literal notranslate"><span class="pre">plain_line()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.portable_pipeline_id"><code class="docutils literal notranslate"><span class="pre">portable_pipeline_id()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.previous_derived_pipeline_id"><code class="docutils literal notranslate"><span class="pre">previous_derived_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.read_version_file"><code class="docutils literal notranslate"><span class="pre">read_version_file()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.remote_to_web_url"><code class="docutils literal notranslate"><span class="pre">remote_to_web_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.repository_key"><code class="docutils literal notranslate"><span class="pre">repository_key()</span></code></a></li>
@@ -1315,6 +1460,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li><a class="reference internal" href="#chartbook.identity.strip_url_credentials"><code class="docutils literal notranslate"><span class="pre">strip_url_credentials()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.validate_pipeline_id"><code class="docutils literal notranslate"><span class="pre">validate_pipeline_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.identity.web_link"><code class="docutils literal notranslate"><span class="pre">web_link()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.identity.with_git_config"><code class="docutils literal notranslate"><span class="pre">with_git_config()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1353,28 +1499,28 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -1383,6 +1529,16 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1393,6 +1549,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
@@ -1412,6 +1569,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
@@ -1420,6 +1578,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -1430,16 +1589,15 @@ link, or one that would break out of the page’s markup, is no link.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1467,7 +1625,7 @@ link, or one that would break out of the page’s markup, is no link.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

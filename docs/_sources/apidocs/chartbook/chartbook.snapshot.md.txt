@@ -103,12 +103,24 @@
   - ```{autodoc2-docstring} chartbook.snapshot.check_within
     :summary:
     ```
+* - {py:obj}`claim_record <chartbook.snapshot.claim_record>`
+  - ```{autodoc2-docstring} chartbook.snapshot.claim_record
+    :summary:
+    ```
 * - {py:obj}`claiming <chartbook.snapshot.claiming>`
   - ```{autodoc2-docstring} chartbook.snapshot.claiming
     :summary:
     ```
 * - {py:obj}`code_of <chartbook.snapshot.code_of>`
   - ```{autodoc2-docstring} chartbook.snapshot.code_of
+    :summary:
+    ```
+* - {py:obj}`code_remembered <chartbook.snapshot.code_remembered>`
+  - ```{autodoc2-docstring} chartbook.snapshot.code_remembered
+    :summary:
+    ```
+* - {py:obj}`companion_record <chartbook.snapshot.companion_record>`
+  - ```{autodoc2-docstring} chartbook.snapshot.companion_record
     :summary:
     ```
 * - {py:obj}`cut_short_said <chartbook.snapshot.cut_short_said>`
@@ -191,12 +203,24 @@
   - ```{autodoc2-docstring} chartbook.snapshot.materialize
     :summary:
     ```
+* - {py:obj}`materialize_claims <chartbook.snapshot.materialize_claims>`
+  - ```{autodoc2-docstring} chartbook.snapshot.materialize_claims
+    :summary:
+    ```
 * - {py:obj}`materialize_in_source <chartbook.snapshot.materialize_in_source>`
   - ```{autodoc2-docstring} chartbook.snapshot.materialize_in_source
     :summary:
     ```
+* - {py:obj}`materialize_tables <chartbook.snapshot.materialize_tables>`
+  - ```{autodoc2-docstring} chartbook.snapshot.materialize_tables
+    :summary:
+    ```
 * - {py:obj}`materialized_name <chartbook.snapshot.materialized_name>`
   - ```{autodoc2-docstring} chartbook.snapshot.materialized_name
+    :summary:
+    ```
+* - {py:obj}`missing_table_parts <chartbook.snapshot.missing_table_parts>`
+  - ```{autodoc2-docstring} chartbook.snapshot.missing_table_parts
     :summary:
     ```
 * - {py:obj}`newest_for <chartbook.snapshot.newest_for>`
@@ -235,6 +259,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.readable_snapshots
     :summary:
     ```
+* - {py:obj}`readme_missing <chartbook.snapshot.readme_missing>`
+  - ```{autodoc2-docstring} chartbook.snapshot.readme_missing
+    :summary:
+    ```
 * - {py:obj}`record_name <chartbook.snapshot.record_name>`
   - ```{autodoc2-docstring} chartbook.snapshot.record_name
     :summary:
@@ -267,6 +295,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.require_lineage
     :summary:
     ```
+* - {py:obj}`restorable_table <chartbook.snapshot.restorable_table>`
+  - ```{autodoc2-docstring} chartbook.snapshot.restorable_table
+    :summary:
+    ```
 * - {py:obj}`restore <chartbook.snapshot.restore>`
   - ```{autodoc2-docstring} chartbook.snapshot.restore
     :summary:
@@ -287,6 +319,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.source_record
     :summary:
     ```
+* - {py:obj}`stored_asset_text <chartbook.snapshot.stored_asset_text>`
+  - ```{autodoc2-docstring} chartbook.snapshot.stored_asset_text
+    :summary:
+    ```
 * - {py:obj}`stored_assets <chartbook.snapshot.stored_assets>`
   - ```{autodoc2-docstring} chartbook.snapshot.stored_assets
     :summary:
@@ -299,8 +335,32 @@
   - ```{autodoc2-docstring} chartbook.snapshot.stored_index
     :summary:
     ```
+* - {py:obj}`stored_parts <chartbook.snapshot.stored_parts>`
+  - ```{autodoc2-docstring} chartbook.snapshot.stored_parts
+    :summary:
+    ```
 * - {py:obj}`stored_pipeline_record <chartbook.snapshot.stored_pipeline_record>`
   - ```{autodoc2-docstring} chartbook.snapshot.stored_pipeline_record
+    :summary:
+    ```
+* - {py:obj}`structured_table_entry <chartbook.snapshot.structured_table_entry>`
+  - ```{autodoc2-docstring} chartbook.snapshot.structured_table_entry
+    :summary:
+    ```
+* - {py:obj}`summary_of <chartbook.snapshot.summary_of>`
+  - ```{autodoc2-docstring} chartbook.snapshot.summary_of
+    :summary:
+    ```
+* - {py:obj}`table_parts <chartbook.snapshot.table_parts>`
+  - ```{autodoc2-docstring} chartbook.snapshot.table_parts
+    :summary:
+    ```
+* - {py:obj}`table_presentation <chartbook.snapshot.table_presentation>`
+  - ```{autodoc2-docstring} chartbook.snapshot.table_presentation
+    :summary:
+    ```
+* - {py:obj}`table_record <chartbook.snapshot.table_record>`
+  - ```{autodoc2-docstring} chartbook.snapshot.table_record
     :summary:
     ```
 * - {py:obj}`to_be_kept <chartbook.snapshot.to_be_kept>`
@@ -313,6 +373,10 @@
     ```
 * - {py:obj}`uncommitted <chartbook.snapshot.uncommitted>`
   - ```{autodoc2-docstring} chartbook.snapshot.uncommitted
+    :summary:
+    ```
+* - {py:obj}`unportable_id_said <chartbook.snapshot.unportable_id_said>`
+  - ```{autodoc2-docstring} chartbook.snapshot.unportable_id_said
     :summary:
     ```
 * - {py:obj}`version_name <chartbook.snapshot.version_name>`
@@ -337,6 +401,10 @@
 
 * - {py:obj}`A_LINK <chartbook.snapshot.A_LINK>`
   - ```{autodoc2-docstring} chartbook.snapshot.A_LINK
+    :summary:
+    ```
+* - {py:obj}`CLAIMS_DIR <chartbook.snapshot.CLAIMS_DIR>`
+  - ```{autodoc2-docstring} chartbook.snapshot.CLAIMS_DIR
     :summary:
     ```
 * - {py:obj}`DATA_KINDS <chartbook.snapshot.DATA_KINDS>`
@@ -383,8 +451,16 @@
   - ```{autodoc2-docstring} chartbook.snapshot.NOT_A_PLAIN_PATH
     :summary:
     ```
+* - {py:obj}`NOT_ITS_BYTES <chartbook.snapshot.NOT_ITS_BYTES>`
+  - ```{autodoc2-docstring} chartbook.snapshot.NOT_ITS_BYTES
+    :summary:
+    ```
 * - {py:obj}`NOT_TRACKED <chartbook.snapshot.NOT_TRACKED>`
   - ```{autodoc2-docstring} chartbook.snapshot.NOT_TRACKED
+    :summary:
+    ```
+* - {py:obj}`NO_SNAPSHOT_HOLDS_IT <chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT>`
+  - ```{autodoc2-docstring} chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT
     :summary:
     ```
 * - {py:obj}`READS <chartbook.snapshot.READS>`
@@ -405,6 +481,10 @@
     ```
 * - {py:obj}`STORED_INDEX_LIMIT <chartbook.snapshot.STORED_INDEX_LIMIT>`
   - ```{autodoc2-docstring} chartbook.snapshot.STORED_INDEX_LIMIT
+    :summary:
+    ```
+* - {py:obj}`TABLE_BUNDLES_DIR <chartbook.snapshot.TABLE_BUNDLES_DIR>`
+  - ```{autodoc2-docstring} chartbook.snapshot.TABLE_BUNDLES_DIR
     :summary:
     ```
 * - {py:obj}`TOP <chartbook.snapshot.TOP>`
@@ -429,6 +509,16 @@
    'a link, or under one: only files that are themselves in the folder are kept'
 
 ```{autodoc2-docstring} chartbook.snapshot.A_LINK
+```
+
+````
+
+````{py:data} CLAIMS_DIR
+:canonical: chartbook.snapshot.CLAIMS_DIR
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.CLAIMS_DIR
 ```
 
 ````
@@ -824,12 +914,32 @@
 
 ````
 
+````{py:data} NOT_ITS_BYTES
+:canonical: chartbook.snapshot.NOT_ITS_BYTES
+:value: >
+   'its copy in the store is not what its record says'
+
+```{autodoc2-docstring} chartbook.snapshot.NOT_ITS_BYTES
+```
+
+````
+
 ````{py:data} NOT_TRACKED
 :canonical: chartbook.snapshot.NOT_TRACKED
 :value: >
    'not tracked by git'
 
 ```{autodoc2-docstring} chartbook.snapshot.NOT_TRACKED
+```
+
+````
+
+````{py:data} NO_SNAPSHOT_HOLDS_IT
+:canonical: chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT
+:value: >
+   'no snapshot of this pipeline holds it'
+
+```{autodoc2-docstring} chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT
 ```
 
 ````
@@ -901,7 +1011,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ````{py:data} READS
 :canonical: chartbook.snapshot.READS
 :value: >
-   ('chartbook/snapshot/v1',)
+   ('chartbook/snapshot/v1', 'chartbook/snapshot/v2')
 
 ```{autodoc2-docstring} chartbook.snapshot.READS
 ```
@@ -962,6 +1072,17 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 
 ````
 
+````{py:attribute} lost
+:canonical: chartbook.snapshot.Restored.lost
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.Restored.lost
+```
+
+````
+
 ````{py:attribute} put_back
 :canonical: chartbook.snapshot.Restored.put_back
 :type: list[tuple[str, str, chartbook.snapshot.Snapshot, int]]
@@ -978,7 +1099,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ````{py:data} SCHEMA
 :canonical: chartbook.snapshot.SCHEMA
 :value: >
-   'chartbook/snapshot/v2'
+   'chartbook/snapshot/v3'
 
 ```{autodoc2-docstring} chartbook.snapshot.SCHEMA
 ```
@@ -1057,6 +1178,14 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
    None
 
 ```{autodoc2-docstring} chartbook.snapshot.Snapshot.commit
+```
+
+````
+
+````{py:method} companion_content() -> dict[str, str]
+:canonical: chartbook.snapshot.Snapshot.companion_content
+
+```{autodoc2-docstring} chartbook.snapshot.Snapshot.companion_content
 ```
 
 ````
@@ -1574,6 +1703,16 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 
 ````
 
+````{py:data} TABLE_BUNDLES_DIR
+:canonical: chartbook.snapshot.TABLE_BUNDLES_DIR
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.TABLE_BUNDLES_DIR
+```
+
+````
+
 ````{py:data} TOP
 :canonical: chartbook.snapshot.TOP
 :value: >
@@ -1681,6 +1820,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} claim_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, spec_hash: typing.Optional[str], content, keep: bool = False, locked: bool = False) -> dict
+:canonical: chartbook.snapshot.claim_record
+
+```{autodoc2-docstring} chartbook.snapshot.claim_record
+```
+````
+
 ````{py:function} claiming(snapshots: list) -> list[dict]
 :canonical: chartbook.snapshot.claiming
 
@@ -1692,6 +1838,20 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.code_of
 
 ```{autodoc2-docstring} chartbook.snapshot.code_of
+```
+````
+
+````{py:function} code_remembered()
+:canonical: chartbook.snapshot.code_remembered
+
+```{autodoc2-docstring} chartbook.snapshot.code_remembered
+```
+````
+
+````{py:function} companion_record(record: dict, which: str, part: dict) -> typing.Optional[dict]
+:canonical: chartbook.snapshot.companion_record
+
+```{autodoc2-docstring} chartbook.snapshot.companion_record
 ```
 ````
 
@@ -1828,10 +1988,17 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} materialize(taken: chartbook.snapshot.Snapshot, into: typing.Union[str, pathlib.Path], store: typing.Optional[chartbook.store.Store] = None, data: bool = True) -> chartbook.snapshot.Materialized
+````{py:function} materialize(taken: chartbook.snapshot.Snapshot, into: typing.Union[str, pathlib.Path], store: typing.Optional[chartbook.store.Store] = None, data: bool = True, *, published_only: bool = False) -> chartbook.snapshot.Materialized
 :canonical: chartbook.snapshot.materialize
 
 ```{autodoc2-docstring} chartbook.snapshot.materialize
+```
+````
+
+````{py:function} materialize_claims(directory: pathlib.Path, pipeline: str, raw: dict, store: typing.Union[chartbook.store.Store, chartbook.store.PendingSnapshot], staging: typing.Optional[pathlib.Path] = None) -> list[tuple[chartbook.refs.AssetRef, dict, typing.Optional[str]]]
+:canonical: chartbook.snapshot.materialize_claims
+
+```{autodoc2-docstring} chartbook.snapshot.materialize_claims
 ```
 ````
 
@@ -1842,10 +2009,24 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} materialize_tables(directory: pathlib.Path, pipeline: str, raw: dict, store: typing.Union[chartbook.store.Store, chartbook.store.PendingSnapshot], staging: typing.Optional[pathlib.Path] = None) -> list[tuple[chartbook.refs.AssetRef, dict, typing.Optional[str]]]
+:canonical: chartbook.snapshot.materialize_tables
+
+```{autodoc2-docstring} chartbook.snapshot.materialize_tables
+```
+````
+
 ````{py:function} materialized_name(record: dict) -> str
 :canonical: chartbook.snapshot.materialized_name
 
 ```{autodoc2-docstring} chartbook.snapshot.materialized_name
+```
+````
+
+````{py:function} missing_table_parts(directory: pathlib.Path, entry: dict) -> list[tuple[str, str]]
+:canonical: chartbook.snapshot.missing_table_parts
+
+```{autodoc2-docstring} chartbook.snapshot.missing_table_parts
 ```
 ````
 
@@ -1912,6 +2093,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} readme_missing(directory: pathlib.Path, raw: typing.Optional[dict] = None) -> typing.Optional[str]
+:canonical: chartbook.snapshot.readme_missing
+
+```{autodoc2-docstring} chartbook.snapshot.readme_missing
+```
+````
+
 ````{py:function} record_name(subdirectory: str) -> str
 :canonical: chartbook.snapshot.record_name
 
@@ -1968,6 +2156,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} restorable_table(snapshots: list, store: chartbook.store.Store, name: str, missing: list) -> typing.Optional[chartbook.snapshot.Snapshot]
+:canonical: chartbook.snapshot.restorable_table
+
+```{autodoc2-docstring} chartbook.snapshot.restorable_table
+```
+````
+
 ````{py:function} restore(project_dir: typing.Union[str, pathlib.Path] = '.', names: typing.Optional[list] = None, store: typing.Optional[chartbook.store.Store] = None) -> chartbook.snapshot.Restored
 :canonical: chartbook.snapshot.restore
 
@@ -2003,7 +2198,14 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} stored_assets(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store) -> list[dict]
+````{py:function} stored_asset_text(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store, content_hash: object, limit: int = 1024 * 1024) -> typing.Optional[str]
+:canonical: chartbook.snapshot.stored_asset_text
+
+```{autodoc2-docstring} chartbook.snapshot.stored_asset_text
+```
+````
+
+````{py:function} stored_assets(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store, *, published_only: bool = False, index_records: typing.Optional[tuple] = None) -> list[dict]
 :canonical: chartbook.snapshot.stored_assets
 
 ```{autodoc2-docstring} chartbook.snapshot.stored_assets
@@ -2024,10 +2226,52 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} stored_pipeline_record(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store) -> dict
+````{py:function} stored_parts(stored: dict) -> list[dict]
+:canonical: chartbook.snapshot.stored_parts
+
+```{autodoc2-docstring} chartbook.snapshot.stored_parts
+```
+````
+
+````{py:function} stored_pipeline_record(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store, *, index_records: typing.Optional[list] = None) -> dict
 :canonical: chartbook.snapshot.stored_pipeline_record
 
 ```{autodoc2-docstring} chartbook.snapshot.stored_pipeline_record
+```
+````
+
+````{py:function} structured_table_entry(raw: dict, name: str) -> typing.Optional[dict]
+:canonical: chartbook.snapshot.structured_table_entry
+
+```{autodoc2-docstring} chartbook.snapshot.structured_table_entry
+```
+````
+
+````{py:function} summary_of(path: typing.Union[str, pathlib.Path], document: object) -> typing.Optional[dict]
+:canonical: chartbook.snapshot.summary_of
+
+```{autodoc2-docstring} chartbook.snapshot.summary_of
+```
+````
+
+````{py:function} table_parts(entry: dict) -> list[tuple[str, str]]
+:canonical: chartbook.snapshot.table_parts
+
+```{autodoc2-docstring} chartbook.snapshot.table_parts
+```
+````
+
+````{py:function} table_presentation(entry: collections.abc.Mapping) -> dict
+:canonical: chartbook.snapshot.table_presentation
+
+```{autodoc2-docstring} chartbook.snapshot.table_presentation
+```
+````
+
+````{py:function} table_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, spec_hash: typing.Optional[str], content, keep: bool = False, locked: bool = False) -> dict
+:canonical: chartbook.snapshot.table_record
+
+```{autodoc2-docstring} chartbook.snapshot.table_record
 ```
 ````
 
@@ -2049,6 +2293,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.uncommitted
 
 ```{autodoc2-docstring} chartbook.snapshot.uncommitted
+```
+````
+
+````{py:function} unportable_id_said(directory: typing.Union[str, pathlib.Path], pipeline: str) -> typing.Optional[str]
+:canonical: chartbook.snapshot.unportable_id_said
+
+```{autodoc2-docstring} chartbook.snapshot.unportable_id_said
 ```
 ````
 

@@ -1,0 +1,822 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>How the Build Works &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="How the Build Works · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">How the Build Works</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="how-the-build-works">
+<h1>How the Build Works<a class="headerlink" href="#how-the-build-works" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span></code> turns a repository into a site in three steps. Each leaves something you
+can look at, which is what you want when a build fails or a page looks wrong.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w"> </span>--keep-build-dirs
+<span class="gp">$ </span>cat<span class="w"> </span>_docs/index.json<span class="w">                                  </span><span class="c1"># 1. the index: every fact the pages show</span>
+<span class="gp">$ </span>cat<span class="w"> </span>_docs/cb/dataframes/acme--rates/repo_public.md<span class="w">    </span><span class="c1"># 2. the page, as Sphinx saw it</span>
+<span class="gp">$ </span>open<span class="w"> </span>docs/index.html<span class="w">                                  </span><span class="c1"># 3. the site</span>
+</pre></div>
+</div>
+<img alt="repository, resolved into an index, written into pages, built into a site" class="align-center only-light" src="../_images/chain-light.svg" />
+<img alt="repository, resolved into an index, written into pages, built into a site" class="align-center only-dark" src="../_images/chain-dark.svg" />
+<ol class="arabic simple">
+<li><p><strong>Resolve.</strong> Read <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and the files it names, and write the <strong>index</strong>: one record
+for every pipeline, dataframe, column, chart, notebook, note, model and files asset.</p></li>
+<li><p><strong>Write.</strong> A <strong>writer</strong> turns the index into Markdown <strong>pages</strong> for one site tool. It reads the
+index and the write-ups the index names, and nothing else.</p></li>
+<li><p><strong>Build.</strong> The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
+written beside the site.</p></li>
+</ol>
+<p>Before the three steps comes one question: whose folder this is. A folder you did not make is
+rendered as a version from a store is, no query run and no script run, until <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">trust</span></code> says
+it is yours. A project <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> made is trusted already.</p>
+<section id="resolve-the-index">
+<h2>1. Resolve: the index<a class="headerlink" href="#resolve-the-index" title="Link to this heading">¶</a></h2>
+<p>The index is a flat list of records, built before any page, so that every page says what it says:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Dataframe"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"chartbook/v1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ftsfr/fed_yield_curve:treasury_rates"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"pipeline"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ftsfr/fed_yield_curve"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"location"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"file"</span><span class="p">,</span><span class="w"> </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"./_data/treasury_rates.parquet"</span><span class="p">,</span><span class="w"> </span><span class="nt">"modified_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-14T07:54:35Z"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"content_hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:4b1f…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">2148374</span><span class="p">,</span><span class="w"> </span><span class="nt">"row_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">15842</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"date"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dtype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"date"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"DGS10"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dtype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"float64"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"date_range"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"first"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1962-01-02"</span><span class="p">,</span><span class="w"> </span><span class="nt">"last"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-10"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"glimpse"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Rows: 15842\nColumns: 2\n$ date  &lt;date&gt; 1962-01-02, …"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"last_dates"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"min"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-10 00:00:00"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-10 00:00:00"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"docs"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"./docs_src/dataframes/treasury_rates.md"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content_hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:9c0e…"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Every record has an ID in the form <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> takes, a content hash for every file, when the
+file was last written, and whatever the manifest declares. A dataframe’s record has its columns and
+row count, the span of its date column, and what its page shows of the data, the glimpse and the
+last dates, read once here so that no page reads the file again and a version rendered from the
+store shows them without the data. A chart’s record names the dataframe that feeds it, a model’s
+the data it was trained on and whether that has moved since. <a class="extlink-design reference external" href="https://github.com/backofficedev/chartbook/blob/main/docs_src/design/index-schema.md">index-schema</a>
+specifies every record.</p>
+<p>Two copies are written. <code class="docutils literal notranslate"><span class="pre">docs/index.json</span></code> beside the site is <strong>published</strong>, with no path from the
+machine that built it. <code class="docutils literal notranslate"><span class="pre">_docs/index.json</span></code> in the build directory is <strong>full</strong>, each location with its
+absolute <code class="docutils literal notranslate"><span class="pre">resolved_path</span></code>. Beside the site goes <code class="docutils literal notranslate"><span class="pre">docs/llms.txt</span></code>, one line per pipeline and asset, for
+an assistant that reads the site. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">index</span> <span class="pre">diff</span></code> says in words what changed between two
+builds.</p>
+</section>
+<section id="write-the-writer">
+<h2>2. Write: the writer<a class="headerlink" href="#write-the-writer" title="Link to this heading">¶</a></h2>
+<p>The writer reads the index and the files the index names, and nothing else: no manifest, no folder
+walk, no git. <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span></code> in the settings chooses the React shell (the default), Sphinx or
+MkDocs, the same for every site one builds (<a class="reference internal" href="configuration.html"><span class="doc">Configuration Guide</span></a>). One page per record:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Record</p></th>
+<th class="head"><p>Page</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Dataframe</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cb/dataframes/{pipeline}/{name}.md</span></code>: the write-up, the glimpse, the parts of a folder, the manifest tables, the provenance panel</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Chart</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cb/charts/{pipeline}.{name}.md</span></code>: the chart in an iframe, the write-up, the specs</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cb/models/{pipeline}/{name}.md</span></code>: scores, versions, what it was trained on, files</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">File</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cb/files/{pipeline}/{name}.md</span></code>: the files, a preview, how to read them</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Pipeline</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">index.md</span></code>: the README with the tables of contents, and what each dependency is pinned to</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">{pipeline}</span></code> is the ID with <code class="docutils literal notranslate"><span class="pre">/</span></code> written <code class="docutils literal notranslate"><span class="pre">--</span></code>. Everything generated lives under <code class="docutils literal notranslate"><span class="pre">cb/</span></code>, so your own
+site pages never collide with it. The build also copies the files the pages need: a chart’s HTML
+into <code class="docutils literal notranslate"><span class="pre">_static/</span></code>, a notebook into <code class="docutils literal notranslate"><span class="pre">cb/notebooks/</span></code>, a dataframe’s file for download when
+<code class="docutils literal notranslate"><span class="pre">enable_data_download</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+<p>Each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
+pipeline’s root: <code class="docutils literal notranslate"><span class="pre">freshness.md</span></code> (the “Data updated …” line), <code class="docutils literal notranslate"><span class="pre">chart_entry_top.md</span></code> and
+<code class="docutils literal notranslate"><span class="pre">chart_entry_bottom.md</span></code>, the manifest tables (<code class="docutils literal notranslate"><span class="pre">dataframe_manifest.md</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline_manifest.md</span></code>,
+<code class="docutils literal notranslate"><span class="pre">model_manifest.md</span></code>, <code class="docutils literal notranslate"><span class="pre">file_manifest.md</span></code>), <code class="docutils literal notranslate"><span class="pre">provenance.md</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline_dependencies.md</span></code> and
+<code class="docutils literal notranslate"><span class="pre">index.md</span></code>. The defaults are in <code class="docutils literal notranslate"><span class="pre">_docs_src/_templates/</span></code> (<code class="docutils literal notranslate"><span class="pre">index.md</span></code> in <code class="docutils literal notranslate"><span class="pre">_docs_src/</span></code> itself) after
+a build with <code class="docutils literal notranslate"><span class="pre">--keep-build-dirs</span></code>.
+In them a value set into a table’s cell (a name, a description, tags, sources, providers) goes through the <code class="docutils literal notranslate"><span class="pre">cell</span></code> filter,
+which writes a <code class="docutils literal notranslate"><span class="pre">|</span></code> as <code class="docutils literal notranslate"><span class="pre">\|</span></code> and a line break as a space, so that neither ends the cell: use it in a template of your own.</p>
+</section>
+<section id="build-sphinx">
+<h2>3. Build: Sphinx<a class="headerlink" href="#build-sphinx" title="Link to this heading">¶</a></h2>
+<p>ChartBook renders <code class="docutils literal notranslate"><span class="pre">conf.py</span></code> from the packaged theme and runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">sphinx</span> <span class="pre">-M</span> <span class="pre">html</span> <span class="pre">_docs</span> <span class="pre">_docs/_build</span></code> with the Python that is running ChartBook. The HTML is copied to <code class="docutils literal notranslate"><span class="pre">./docs</span></code> with a
+<code class="docutils literal notranslate"><span class="pre">.nojekyll</span></code> file for GitHub Pages. <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> and <code class="docutils literal notranslate"><span class="pre">_docs_src/</span></code> are deleted afterwards unless
+<code class="docutils literal notranslate"><span class="pre">--keep-build-dirs</span></code> keeps them, which is what you want when a build fails.</p>
+<p>The three folders are the build’s own: it replaces the site and empties the other two. It leaves
+a file named <code class="docutils literal notranslate"><span class="pre">.chartbook-built</span></code> in each, and a build that finds one of them holding files that
+ChartBook did not write stops before it changes anything and names the folder. A folder of any
+earlier version is known by what only a build leaves there (Sphinx’s <code class="docutils literal notranslate"><span class="pre">.buildinfo</span></code> in a site, the
+theme’s page templates in a working folder), never by <code class="docutils literal notranslate"><span class="pre">conf.py</span></code> or <code class="docutils literal notranslate"><span class="pre">index.md</span></code>, which a hand-written
+folder has too. <code class="docutils literal notranslate"><span class="pre">.git</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitkeep</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code> and <code class="docutils literal notranslate"><span class="pre">CNAME</span></code> at the top of the
+site’s folder are yours, and every build leaves them there.</p>
+</section>
+<section id="incremental-builds-and-watch-mode">
+<h2>Incremental builds and watch mode<a class="headerlink" href="#incremental-builds-and-watch-mode" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span> <span class="pre">--incremental</span></code> keeps <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> and makes the next build do less: a pipeline
+whose files have not changed is not rewritten, a page whose content did not change is not touched,
+and Sphinx re-renders only what changed. Deleting <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> is always safe, and a clean build is
+never wrong. <code class="docutils literal notranslate"><span class="pre">--watch</span></code> is the incremental build in a loop; open the site with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">open</span></code>
+and refresh.</p>
+</section>
+<section id="debugging">
+<h2>Debugging<a class="headerlink" href="#debugging" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>A value on a page is wrong.</strong> Find the record in <code class="docutils literal notranslate"><span class="pre">_docs/index.json</span></code>. If the record is right,
+the template is; if the record is wrong, the manifest or the file is.</p></li>
+<li><p><strong>A dataframe page shows an error instead of a glimpse.</strong> The file the record locates is missing
+or not of its format, or the database could not be opened; the page says which.</p></li>
+<li><p><strong>A chart does not show.</strong> Check <code class="docutils literal notranslate"><span class="pre">_static/{pipeline}/{name}.html</span></code> and the iframe’s <code class="docutils literal notranslate"><span class="pre">src</span></code> in the
+chart’s page.</p></li>
+<li><p><strong>A template override has no effect.</strong> It must be in the root of the pipeline whose pages it
+should change, under the template’s own name.</p></li>
+<li><p><strong>Sphinx errors</strong> name paths inside <code class="docutils literal notranslate"><span class="pre">_docs/</span></code>; <code class="docutils literal notranslate"><span class="pre">--keep-build-dirs</span></code> lets you open them.</p></li>
+</ul>
+<p><a class="reference internal" href="vocabulary.html"><span class="doc">Vocabulary</span></a> defines the words; <a class="reference internal" href="cli.html"><span class="doc">CLI Reference</span></a> has every option of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span></code>; <a class="extlink-design reference external" href="https://github.com/backofficedev/chartbook/blob/main/docs_src/design/writer.md">writer</a> the design of the writer.</p>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="plotting.html"
+          title="Previous article"
+          >Plotting Reference</a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+        <span class="flex items-center text-xs font-light">
+          Next
+          <span class="icon-[prime--angle-right]"></span>
+        </span>
+        <a
+          class="hover:text-accent-content pr-1 text-sm underline"
+          href="databricks.html"
+          title="Next article"
+          >Reading From a Databricks Warehouse</a
+        >
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../_sources/reference/sites.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">How the Build Works</a><ul>
+<li><a class="reference internal" href="#resolve-the-index">1. Resolve: the index</a></li>
+<li><a class="reference internal" href="#write-the-writer">2. Write: the writer</a></li>
+<li><a class="reference internal" href="#build-sphinx">3. Build: Sphinx</a></li>
+<li><a class="reference internal" href="#incremental-builds-and-watch-mode">Incremental builds and watch mode</a></li>
+<li><a class="reference internal" href="#debugging">Debugging</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">How the Build Works</a><ul>
+<li><a class="reference internal" href="#resolve-the-index">1. Resolve: the index</a></li>
+<li><a class="reference internal" href="#write-the-writer">2. Write: the writer</a></li>
+<li><a class="reference internal" href="#build-sphinx">3. Build: Sphinx</a></li>
+<li><a class="reference internal" href="#incremental-builds-and-watch-mode">Incremental builds and watch mode</a></li>
+<li><a class="reference internal" href="#debugging">Debugging</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../_static/documentation_options.js?v=0c585b9b"></script>
+  <script src="../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

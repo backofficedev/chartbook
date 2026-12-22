@@ -1,0 +1,546 @@
+# {py:mod}`chartbook.units`
+
+```{py:module} chartbook.units
+```
+
+```{autodoc2-docstring} chartbook.units
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`MatchResult <chartbook.units.MatchResult>`
+  - ```{autodoc2-docstring} chartbook.units.MatchResult
+    :summary:
+    ```
+* - {py:obj}`ParsedDate <chartbook.units.ParsedDate>`
+  - ```{autodoc2-docstring} chartbook.units.ParsedDate
+    :summary:
+    ```
+* - {py:obj}`ParsedLabel <chartbook.units.ParsedLabel>`
+  - ```{autodoc2-docstring} chartbook.units.ParsedLabel
+    :summary:
+    ```
+* - {py:obj}`UnitSpec <chartbook.units.UnitSpec>`
+  - ```{autodoc2-docstring} chartbook.units.UnitSpec
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`check_bounds <chartbook.units.check_bounds>`
+  - ```{autodoc2-docstring} chartbook.units.check_bounds
+    :summary:
+    ```
+* - {py:obj}`check_prose_match <chartbook.units.check_prose_match>`
+  - ```{autodoc2-docstring} chartbook.units.check_prose_match
+    :summary:
+    ```
+* - {py:obj}`convert <chartbook.units.convert>`
+  - ```{autodoc2-docstring} chartbook.units.convert
+    :summary:
+    ```
+* - {py:obj}`parse_prose_value <chartbook.units.parse_prose_value>`
+  - ```{autodoc2-docstring} chartbook.units.parse_prose_value
+    :summary:
+    ```
+* - {py:obj}`parse_unit <chartbook.units.parse_unit>`
+  - ```{autodoc2-docstring} chartbook.units.parse_unit
+    :summary:
+    ```
+* - {py:obj}`strip_tex_decorations <chartbook.units.strip_tex_decorations>`
+  - ```{autodoc2-docstring} chartbook.units.strip_tex_decorations
+    :summary:
+    ```
+* - {py:obj}`validate_bounds_spec <chartbook.units.validate_bounds_spec>`
+  - ```{autodoc2-docstring} chartbook.units.validate_bounds_spec
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`MAX_DECIMAL_EXPONENT <chartbook.units.MAX_DECIMAL_EXPONENT>`
+  - ```{autodoc2-docstring} chartbook.units.MAX_DECIMAL_EXPONENT
+    :summary:
+    ```
+* - {py:obj}`MAX_DECORATED <chartbook.units.MAX_DECORATED>`
+  - ```{autodoc2-docstring} chartbook.units.MAX_DECORATED
+    :summary:
+    ```
+* - {py:obj}`MAX_VALUE_CHARS <chartbook.units.MAX_VALUE_CHARS>`
+  - ```{autodoc2-docstring} chartbook.units.MAX_VALUE_CHARS
+    :summary:
+    ```
+* - {py:obj}`PERIODS <chartbook.units.PERIODS>`
+  - ```{autodoc2-docstring} chartbook.units.PERIODS
+    :summary:
+    ```
+* - {py:obj}`VALID_BOUNDS <chartbook.units.VALID_BOUNDS>`
+  - ```{autodoc2-docstring} chartbook.units.VALID_BOUNDS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} MAX_DECIMAL_EXPONENT
+:canonical: chartbook.units.MAX_DECIMAL_EXPONENT
+:value: >
+   100
+
+```{autodoc2-docstring} chartbook.units.MAX_DECIMAL_EXPONENT
+```
+
+````
+
+````{py:data} MAX_DECORATED
+:canonical: chartbook.units.MAX_DECORATED
+:value: >
+   200
+
+```{autodoc2-docstring} chartbook.units.MAX_DECORATED
+```
+
+````
+
+````{py:data} MAX_VALUE_CHARS
+:canonical: chartbook.units.MAX_VALUE_CHARS
+:value: >
+   256
+
+```{autodoc2-docstring} chartbook.units.MAX_VALUE_CHARS
+```
+
+````
+
+`````{py:class} MatchResult
+:canonical: chartbook.units.MatchResult
+
+```{autodoc2-docstring} chartbook.units.MatchResult
+```
+
+````{py:attribute} expected_display
+:canonical: chartbook.units.MatchResult.expected_display
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.MatchResult.expected_display
+```
+
+````
+
+````{py:attribute} message
+:canonical: chartbook.units.MatchResult.message
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.units.MatchResult.message
+```
+
+````
+
+````{py:attribute} ok
+:canonical: chartbook.units.MatchResult.ok
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.MatchResult.ok
+```
+
+````
+
+````{py:attribute} warnings
+:canonical: chartbook.units.MatchResult.warnings
+:type: tuple[str, ...]
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.units.MatchResult.warnings
+```
+
+````
+
+`````
+
+````{py:data} PERIODS
+:canonical: chartbook.units.PERIODS
+:value: >
+   ('sec', 'min', 'hr', 'day', 'wk', 'mo', 'qtr', 'yr')
+
+```{autodoc2-docstring} chartbook.units.PERIODS
+```
+
+````
+
+`````{py:class} ParsedDate
+:canonical: chartbook.units.ParsedDate
+
+```{autodoc2-docstring} chartbook.units.ParsedDate
+```
+
+````{py:attribute} day
+:canonical: chartbook.units.ParsedDate.day
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedDate.day
+```
+
+````
+
+````{py:attribute} granularity
+:canonical: chartbook.units.ParsedDate.granularity
+:type: typing.Literal[chartbook.units.ParsedDate.day, chartbook.units.ParsedDate.month, chartbook.units.ParsedDate.quarter, chartbook.units.ParsedDate.year]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedDate.granularity
+```
+
+````
+
+````{py:attribute} month
+:canonical: chartbook.units.ParsedDate.month
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedDate.month
+```
+
+````
+
+````{py:attribute} quarter
+:canonical: chartbook.units.ParsedDate.quarter
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedDate.quarter
+```
+
+````
+
+````{py:attribute} year
+:canonical: chartbook.units.ParsedDate.year
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedDate.year
+```
+
+````
+
+`````
+
+`````{py:class} ParsedLabel
+:canonical: chartbook.units.ParsedLabel
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel
+```
+
+````{py:attribute} approximate
+:canonical: chartbook.units.ParsedLabel.approximate
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.approximate
+```
+
+````
+
+````{py:attribute} decimals
+:canonical: chartbook.units.ParsedLabel.decimals
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.decimals
+```
+
+````
+
+````{py:attribute} error
+:canonical: chartbook.units.ParsedLabel.error
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.error
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.units.ParsedLabel.kind
+:type: typing.Literal[prose, numeric, datetime.date, mixed]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.kind
+```
+
+````
+
+````{py:attribute} parsed_date
+:canonical: chartbook.units.ParsedLabel.parsed_date
+:type: typing.Optional[chartbook.units.ParsedDate]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.parsed_date
+```
+
+````
+
+````{py:attribute} raw
+:canonical: chartbook.units.ParsedLabel.raw
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.raw
+```
+
+````
+
+````{py:attribute} unit
+:canonical: chartbook.units.ParsedLabel.unit
+:type: typing.Optional[chartbook.units.UnitSpec]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.unit
+```
+
+````
+
+````{py:attribute} value
+:canonical: chartbook.units.ParsedLabel.value
+:type: typing.Optional[decimal.Decimal]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.ParsedLabel.value
+```
+
+````
+
+`````
+
+````{py:exception} UnitError()
+:canonical: chartbook.units.UnitError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.units.UnitError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.units.UnitError.__init__
+```
+
+````
+
+`````{py:class} UnitSpec
+:canonical: chartbook.units.UnitSpec
+
+```{autodoc2-docstring} chartbook.units.UnitSpec
+```
+
+````{py:attribute} canonical
+:canonical: chartbook.units.UnitSpec.canonical
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.canonical
+```
+
+````
+
+````{py:attribute} currency
+:canonical: chartbook.units.UnitSpec.currency
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.currency
+```
+
+````
+
+````{py:attribute} custom
+:canonical: chartbook.units.UnitSpec.custom
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.custom
+```
+
+````
+
+````{py:attribute} dimension
+:canonical: chartbook.units.UnitSpec.dimension
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.dimension
+```
+
+````
+
+````{py:attribute} display
+:canonical: chartbook.units.UnitSpec.display
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.display
+```
+
+````
+
+````{py:method} from_dict(data: dict[str, typing.Any]) -> chartbook.units.UnitSpec
+:canonical: chartbook.units.UnitSpec.from_dict
+:classmethod:
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.from_dict
+```
+
+````
+
+````{py:attribute} period
+:canonical: chartbook.units.UnitSpec.period
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.period
+```
+
+````
+
+````{py:property} scale
+:canonical: chartbook.units.UnitSpec.scale
+:type: fractions.Fraction
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.scale
+```
+
+````
+
+````{py:attribute} scale_den
+:canonical: chartbook.units.UnitSpec.scale_den
+:type: int
+:value: >
+   1
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.scale_den
+```
+
+````
+
+````{py:attribute} scale_num
+:canonical: chartbook.units.UnitSpec.scale_num
+:type: int
+:value: >
+   1
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.scale_num
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.units.UnitSpec.to_dict
+
+```{autodoc2-docstring} chartbook.units.UnitSpec.to_dict
+```
+
+````
+
+`````
+
+````{py:data} VALID_BOUNDS
+:canonical: chartbook.units.VALID_BOUNDS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.units.VALID_BOUNDS
+```
+
+````
+
+````{py:function} check_bounds(value: typing.Union[int, float, decimal.Decimal, fractions.Fraction], unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, *, bounds: typing.Optional[str] = None, range_spec: typing.Optional[dict[str, typing.Any]] = None) -> typing.Optional[str]
+:canonical: chartbook.units.check_bounds
+
+```{autodoc2-docstring} chartbook.units.check_bounds
+```
+````
+
+````{py:function} check_prose_match(stored_value: typing.Any, label: str, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False) -> chartbook.units.MatchResult
+:canonical: chartbook.units.check_prose_match
+
+```{autodoc2-docstring} chartbook.units.check_prose_match
+```
+````
+
+````{py:function} convert(value: typing.Union[int, float, decimal.Decimal, fractions.Fraction], from_unit: typing.Union[str, chartbook.units.UnitSpec], to_unit: typing.Union[str, chartbook.units.UnitSpec], *, allow_strip_period: bool = False) -> fractions.Fraction
+:canonical: chartbook.units.convert
+
+```{autodoc2-docstring} chartbook.units.convert
+```
+````
+
+````{py:function} parse_prose_value(label: str, *, latex: bool = False) -> chartbook.units.ParsedLabel
+:canonical: chartbook.units.parse_prose_value
+
+```{autodoc2-docstring} chartbook.units.parse_prose_value
+```
+````
+
+````{py:function} parse_unit(text: str) -> chartbook.units.UnitSpec
+:canonical: chartbook.units.parse_unit
+
+```{autodoc2-docstring} chartbook.units.parse_unit
+```
+````
+
+````{py:function} strip_tex_decorations(raw: str) -> tuple[str, bool]
+:canonical: chartbook.units.strip_tex_decorations
+
+```{autodoc2-docstring} chartbook.units.strip_tex_decorations
+```
+````
+
+````{py:function} validate_bounds_spec(unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]], bounds: typing.Optional[str] = None, range_spec: typing.Optional[dict[str, typing.Any]] = None, *, where: str = '') -> None
+:canonical: chartbook.units.validate_bounds_spec
+
+```{autodoc2-docstring} chartbook.units.validate_bounds_spec
+```
+````

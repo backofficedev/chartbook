@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.identity.Checkout
     :summary:
     ```
+* - {py:obj}`GitFileStatus <chartbook.identity.GitFileStatus>`
+  - ```{autodoc2-docstring} chartbook.identity.GitFileStatus
+    :summary:
+    ```
 ````
 
 ### Functions
@@ -43,12 +47,20 @@
   - ```{autodoc2-docstring} chartbook.identity.get_git_remote_url
     :summary:
     ```
+* - {py:obj}`git_ignores <chartbook.identity.git_ignores>`
+  - ```{autodoc2-docstring} chartbook.identity.git_ignores
+    :summary:
+    ```
 * - {py:obj}`id_from_address <chartbook.identity.id_from_address>`
   - ```{autodoc2-docstring} chartbook.identity.id_from_address
     :summary:
     ```
 * - {py:obj}`in_another_case <chartbook.identity.in_another_case>`
   - ```{autodoc2-docstring} chartbook.identity.in_another_case
+    :summary:
+    ```
+* - {py:obj}`in_git_work_tree <chartbook.identity.in_git_work_tree>`
+  - ```{autodoc2-docstring} chartbook.identity.in_git_work_tree
     :summary:
     ```
 * - {py:obj}`is_repository_top <chartbook.identity.is_repository_top>`
@@ -63,12 +75,24 @@
   - ```{autodoc2-docstring} chartbook.identity.match_pipeline_ref
     :summary:
     ```
+* - {py:obj}`no_filters_unless_trusted <chartbook.identity.no_filters_unless_trusted>`
+  - ```{autodoc2-docstring} chartbook.identity.no_filters_unless_trusted
+    :summary:
+    ```
 * - {py:obj}`normalize_ref_to_id <chartbook.identity.normalize_ref_to_id>`
   - ```{autodoc2-docstring} chartbook.identity.normalize_ref_to_id
     :summary:
     ```
 * - {py:obj}`plain_line <chartbook.identity.plain_line>`
   - ```{autodoc2-docstring} chartbook.identity.plain_line
+    :summary:
+    ```
+* - {py:obj}`portable_pipeline_id <chartbook.identity.portable_pipeline_id>`
+  - ```{autodoc2-docstring} chartbook.identity.portable_pipeline_id
+    :summary:
+    ```
+* - {py:obj}`previous_derived_pipeline_id <chartbook.identity.previous_derived_pipeline_id>`
+  - ```{autodoc2-docstring} chartbook.identity.previous_derived_pipeline_id
     :summary:
     ```
 * - {py:obj}`read_version_file <chartbook.identity.read_version_file>`
@@ -111,6 +135,10 @@
   - ```{autodoc2-docstring} chartbook.identity.web_link
     :summary:
     ```
+* - {py:obj}`with_git_config <chartbook.identity.with_git_config>`
+  - ```{autodoc2-docstring} chartbook.identity.with_git_config
+    :summary:
+    ```
 ````
 
 ### Data
@@ -121,6 +149,14 @@
 
 * - {py:obj}`ID_COMPONENT_PATTERN <chartbook.identity.ID_COMPONENT_PATTERN>`
   - ```{autodoc2-docstring} chartbook.identity.ID_COMPONENT_PATTERN
+    :summary:
+    ```
+* - {py:obj}`MAX_ID_LENGTH <chartbook.identity.MAX_ID_LENGTH>`
+  - ```{autodoc2-docstring} chartbook.identity.MAX_ID_LENGTH
+    :summary:
+    ```
+* - {py:obj}`RESERVED_ON_WINDOWS <chartbook.identity.RESERVED_ON_WINDOWS>`
+  - ```{autodoc2-docstring} chartbook.identity.RESERVED_ON_WINDOWS
     :summary:
     ```
 * - {py:obj}`VERSION_FILE <chartbook.identity.VERSION_FILE>`
@@ -193,12 +229,54 @@
 
 `````
 
+`````{py:class} GitFileStatus(repo_dir: pathlib.Path | str)
+:canonical: chartbook.identity.GitFileStatus
+
+```{autodoc2-docstring} chartbook.identity.GitFileStatus
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.identity.GitFileStatus.__init__
+```
+
+````{py:method} status(file_path: pathlib.Path | str) -> str
+:canonical: chartbook.identity.GitFileStatus.status
+
+```{autodoc2-docstring} chartbook.identity.GitFileStatus.status
+```
+
+````
+
+`````
+
 ````{py:data} ID_COMPONENT_PATTERN
 :canonical: chartbook.identity.ID_COMPONENT_PATTERN
 :value: >
    'compile(...)'
 
 ```{autodoc2-docstring} chartbook.identity.ID_COMPONENT_PATTERN
+```
+
+````
+
+````{py:data} MAX_ID_LENGTH
+:canonical: chartbook.identity.MAX_ID_LENGTH
+:value: >
+   200
+
+```{autodoc2-docstring} chartbook.identity.MAX_ID_LENGTH
+```
+
+````
+
+````{py:data} RESERVED_ON_WINDOWS
+:canonical: chartbook.identity.RESERVED_ON_WINDOWS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.identity.RESERVED_ON_WINDOWS
 ```
 
 ````
@@ -273,6 +351,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} git_ignores(repo_dir: pathlib.Path | str, file_path: pathlib.Path | str) -> bool
+:canonical: chartbook.identity.git_ignores
+
+```{autodoc2-docstring} chartbook.identity.git_ignores
+```
+````
+
 ````{py:function} id_from_address(address: str) -> typing.Optional[str]
 :canonical: chartbook.identity.id_from_address
 
@@ -284,6 +369,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.identity.in_another_case
 
 ```{autodoc2-docstring} chartbook.identity.in_another_case
+```
+````
+
+````{py:function} in_git_work_tree(directory: pathlib.Path | str) -> bool
+:canonical: chartbook.identity.in_git_work_tree
+
+```{autodoc2-docstring} chartbook.identity.in_git_work_tree
 ```
 ````
 
@@ -308,6 +400,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} no_filters_unless_trusted(directory, environment: dict) -> dict
+:canonical: chartbook.identity.no_filters_unless_trusted
+
+```{autodoc2-docstring} chartbook.identity.no_filters_unless_trusted
+```
+````
+
 ````{py:function} normalize_ref_to_id(ref: str) -> str
 :canonical: chartbook.identity.normalize_ref_to_id
 
@@ -319,6 +418,20 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.identity.plain_line
 
 ```{autodoc2-docstring} chartbook.identity.plain_line
+```
+````
+
+````{py:function} portable_pipeline_id(pipeline_id: str) -> str
+:canonical: chartbook.identity.portable_pipeline_id
+
+```{autodoc2-docstring} chartbook.identity.portable_pipeline_id
+```
+````
+
+````{py:function} previous_derived_pipeline_id(project: dict, base_dir: pathlib.Path | str) -> typing.Optional[str]
+:canonical: chartbook.identity.previous_derived_pipeline_id
+
+```{autodoc2-docstring} chartbook.identity.previous_derived_pipeline_id
 ```
 ````
 
@@ -389,5 +502,12 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.identity.web_link
 
 ```{autodoc2-docstring} chartbook.identity.web_link
+```
+````
+
+````{py:function} with_git_config(environment: dict, settings: dict) -> dict
+:canonical: chartbook.identity.with_git_config
+
+```{autodoc2-docstring} chartbook.identity.with_git_config
 ```
 ````

@@ -74,6 +74,48 @@
     "units": {
       "type": "string"
     },
+    "unit": {
+      "type": "string",
+      "description": "Canonical dimensional unit string (e.g. 'pct', 'decimal', 'USD:M', 'pct/mo')."
+    },
+    "unit_spec": {
+      "type": "object",
+      "description": "Parsed canonical unit specification from chartbook.units.",
+      "additionalProperties": false,
+      "required": [
+        "canonical",
+        "dimension",
+        "scale_num",
+        "scale_den",
+        "currency",
+        "period",
+        "display",
+        "custom"
+      ],
+      "properties": {
+        "canonical": { "type": "string" },
+        "dimension": { "type": "string" },
+        "scale_num": { "type": "integer" },
+        "scale_den": { "type": "integer" },
+        "currency": { "type": ["string", "null"] },
+        "period": { "type": ["string", "null"] },
+        "display": { "type": "string" },
+        "custom": { "type": "boolean" }
+      }
+    },
+    "bounds": {
+      "type": "string",
+      "enum": ["probability", "correlation", "nonnegative"]
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "min": { "type": "number" },
+        "max": { "type": "number" }
+      }
+    },
     "frequency": {
       "type": "string"
     },

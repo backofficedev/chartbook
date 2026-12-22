@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.multi_store · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -600,6 +600,7 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">catalog</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entries</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">entries</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">missing_catalog</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_warned</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">entries</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"At least one store is required"</span><span class="p">)</span>
@@ -625,19 +626,33 @@
         <span class="k">if</span> <span class="n">path</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
             <span class="n">path</span> <span class="o">/=</span> <span class="s2">"catalog.toml"</span>
         <span class="n">raw</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c1"># Named by the settings, and not there (a synced or network folder not mounted): reads go on from the</span>
+        <span class="c1"># settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)</span>
+        <span class="n">missing</span> <span class="o">=</span> <span class="n">path</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">catalog</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">path</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">TOMLDecodeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">named</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">path</span><span class="si">}</span><span class="s2"> is not valid TOML: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">if</span> <span class="n">path</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"chartbook.toml"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"catalog"</span> <span class="ow">or</span> <span class="s2">"pipelines"</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is an old catalog. Run `chartbook catalog migrate`."</span><span class="p">)</span>
         <span class="n">definitions</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="n">where</span> <span class="o">=</span> <span class="n">named</span> <span class="ow">or</span> <span class="n">path</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">definitions</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"[stores] must be a table"</span><span class="p">)</span>
-        <span class="n">entries</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="p">[],</span> <span class="nb">set</span><span class="p">()</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: [stores] must be a table"</span><span class="p">)</span>
+        <span class="n">entries</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">definitions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[A-Za-z0-9_.-]+"</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"."</span><span class="p">,</span> <span class="s2">".."</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid store name </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">spec</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">set</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"url"</span><span class="p">,</span> <span class="s2">"read_only"</span><span class="p">,</span> <span class="s2">"pipelines"</span><span class="p">}:</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] accepts url, read_only and pipelines"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">spec</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: [stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] must be a table, e.g. [stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] on a line of its own, then url = </span><span class="se">\"</span><span class="s2">…</span><span class="se">\"</span><span class="s2">"</span>
+                <span class="p">)</span>
+            <span class="n">unknown</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"url"</span><span class="p">,</span> <span class="s2">"read_only"</span><span class="p">,</span> <span class="s2">"pipelines"</span><span class="p">})</span>
+            <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: [stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] has </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">; a store accepts url, read_only and pipelines"</span>
+                <span class="p">)</span>
             <span class="n">url</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
                 <span class="k">if</span> <span class="nb">set</span><span class="p">(</span><span class="n">url</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"unix"</span><span class="p">,</span> <span class="s2">"windows"</span><span class="p">}</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">v</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">url</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
@@ -647,14 +662,25 @@
                     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] has no URL for this platform (</span><span class="si">{</span><span class="n">platform_key</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
                 <span class="n">url</span> <span class="o">=</span> <span class="n">url</span><span class="p">[</span><span class="n">platform_key</span><span class="p">]</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] needs a nonempty url"</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: [stores.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] needs a url, the store's folder or URL"</span>
+                    <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; it is </span><span class="si">{</span><span class="n">url</span><span class="si">!r}</span><span class="s2">, not a string"</span> <span class="k">if</span> <span class="n">url</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+                <span class="p">)</span>
             <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">url</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span><span class="p">:</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">_absolute_if_folder</span>
                 <span class="n">url</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_absolute_if_folder</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
             <span class="n">identity</span> <span class="o">=</span> <span class="n">url</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">url</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span><span class="p">:</span>
+                <span class="c1"># By the folder itself, where it is there: a disk that ignores letter case (macOS, Windows) takes</span>
+                <span class="c1"># `…/Store` and `…/store` for one folder, which as text are two</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">found</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+                    <span class="n">identity</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"folder"</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">st_dev</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">st_ino</span><span class="p">)</span> <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">st_ino</span> <span class="k">else</span> <span class="n">identity</span>
+                <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                    <span class="k">pass</span>
             <span class="k">if</span> <span class="n">identity</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Store </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> names a store already listed"</span><span class="p">)</span>
-            <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">identity</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: store </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> names a store already listed, as </span><span class="si">{</span><span class="n">seen</span><span class="p">[</span><span class="n">identity</span><span class="p">]</span><span class="si">!r}</span><span class="s2">; list a store once"</span><span class="p">)</span>
+            <span class="n">seen</span><span class="p">[</span><span class="n">identity</span><span class="p">]</span> <span class="o">=</span> <span class="n">name</span>
             <span class="n">read_only</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"read_only"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
             <span class="n">pipelines</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipelines"</span><span class="p">,</span> <span class="p">[])</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">read_only</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
@@ -680,15 +706,39 @@
                     <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">catalog_name</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">name</span>
         <span class="k">if</span> <span class="n">entries</span><span class="p">:</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_store_setting</span>
-            <span class="n">_</span><span class="p">,</span> <span class="n">origin</span> <span class="o">=</span> <span class="n">get_store_setting</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">origin</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"user"</span><span class="p">,</span> <span class="s2">"system"</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">settings_warnings</span><span class="p">:</span>
+            <span class="n">setting</span><span class="p">,</span> <span class="n">origin</span> <span class="o">=</span> <span class="n">get_store_setting</span><span class="p">()</span>
+            <span class="n">plain</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">setting</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">setting</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span> <span class="k">else</span> <span class="n">setting</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+            <span class="n">listed</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">url</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">==</span> <span class="n">plain</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">origin</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"user"</span><span class="p">,</span> <span class="s2">"system"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">listed</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">settings_warnings</span><span class="p">:</span>
                 <span class="n">settings_warnings</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
                 <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="s2">"[store] url in settings is ignored because the catalog defines [stores]."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entries</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">FolderStore</span><span class="p">):</span>
                 <span class="n">_remember</span><span class="p">(</span><span class="n">entries</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">)</span>
             <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
         <span class="n">url</span> <span class="o">=</span> <span class="n">get_store_url</span><span class="p">()</span>
-        <span class="k">return</span> <span class="bp">cls</span><span class="p">([</span><span class="n">NamedStore</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">store_for_url</span><span class="p">(</span><span class="n">url</span><span class="p">),</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)],</span> <span class="n">path</span><span class="p">)</span></div>
+        <span class="n">stores</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">([</span><span class="n">NamedStore</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">store_for_url</span><span class="p">(</span><span class="n">url</span><span class="p">),</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)],</span> <span class="n">path</span><span class="p">)</span>
+        <span class="n">stores</span><span class="o">.</span><span class="n">missing_catalog</span> <span class="o">=</span> <span class="n">missing</span>
+        <span class="k">return</span> <span class="n">stores</span></div>
+
+
+<div class="viewcode-block" id="Stores.refuse_a_missing_catalog">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.refuse_a_missing_catalog">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">refuse_a_missing_catalog</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Stop where the settings name a catalog that is not there: what is written, or listed, would be another store's.</span>
+
+<span class="sd">        :raises ValueError: Naming the catalog and what to do.</span>
+<span class="sd">        """</span>
+        <span class="n">missing</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">missing_catalog</span>
+        <span class="k">if</span> <span class="n">missing</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_global_settings_path</span>
+
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2">, the catalog your settings name ([catalog] path), is not there, so the stores it lists "</span>
+            <span class="sa">f</span><span class="s2">"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "</span>
+            <span class="sa">f</span><span class="s2">"names another catalog; to use this machine's own instead, take [catalog] path out of "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">get_global_settings_path</span><span class="p">()</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Stores.find">
@@ -736,6 +786,7 @@
 <div class="viewcode-block" id="Stores.for_writing">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.for_writing">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">for_writing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">refuse_a_missing_catalog</span><span class="p">()</span>
         <span class="n">chosen</span> <span class="o">=</span> <span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">named</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span> <span class="k">if</span> <span class="n">names</span> <span class="k">else</span>
                   <span class="p">[</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">entries</span> <span class="k">if</span> <span class="n">pipeline</span> <span class="ow">in</span> <span class="n">e</span><span class="o">.</span><span class="n">pipelines</span><span class="p">]</span> <span class="ow">or</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">entries</span><span class="p">[</span><span class="mi">0</span><span class="p">]])</span>
         <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">:</span>
@@ -771,7 +822,14 @@
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.name_of">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">name_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">):</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">norm_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
         <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_available</span><span class="p">():</span>
+            <span class="n">root</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="s2">"root"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="s2">"_root"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">Path</span><span class="p">):</span>
+                <span class="n">norm_root</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">root</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">norm_path</span> <span class="o">==</span> <span class="n">norm_root</span> <span class="ow">or</span> <span class="n">norm_path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">norm_root</span> <span class="o">+</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">):</span>
+                    <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">name</span>
+                <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">all_snapshot_files</span><span class="p">():</span>
                     <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">name</span>
@@ -801,18 +859,28 @@
         <span class="c1"># logical record and hashes, never a path to bytes in another store.</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">_any_length</span>
+        <span class="c1"># The same record names the same pipeline and commit, and so is in a folder of the same pipeline whose</span>
+        <span class="c1"># name ends in the same commit: only records that share both are read and compared</span>
+        <span class="n">paths</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
+        <span class="n">groups</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
+            <span class="n">groups</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">Stores</span><span class="o">.</span><span class="n">_dedup_group</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">alone</span> <span class="o">=</span> <span class="p">{</span><span class="nb">id</span><span class="p">(</span><span class="n">group</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">}</span>
         <span class="n">found</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="p">[],</span> <span class="nb">set</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">id</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">in</span> <span class="n">alone</span><span class="p">:</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+                <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">content</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">path</span><span class="p">))</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">document</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
                     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot_parts</span>
+
                         <span class="n">document</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-                        <span class="n">parts</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]))</span> <span class="o">+</span> <span class="p">[</span><span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"documents"</span><span class="p">),</span> <span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"index"</span><span class="p">)]</span>
-                        <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
-                            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-                                <span class="n">part</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                        <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">snapshot_parts</span><span class="p">(</span><span class="n">document</span><span class="p">):</span>
+                            <span class="n">part</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
                     <span class="n">content</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
                 <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
                     <span class="k">pass</span>
@@ -823,16 +891,39 @@
                 <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">found</span>
 
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_dedup_group</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Records that may be one: a ``snapshot.json`` by its pipeline's folder and its commit's start; None for any other file."""</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"snapshot.json"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">folder</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span>
+        <span class="k">return</span> <span class="n">folder</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">folder</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_collect_dedup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">method</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Collect snapshot file paths across available stores, deduplicating only when &gt;1 store contributed."""</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">sources</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_available</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">items</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">method</span><span class="p">)(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+            <span class="k">except</span> <span class="p">(</span><span class="n">StoreUnreachableError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_unreachable</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">items</span><span class="p">:</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">items</span><span class="p">)</span>
+                <span class="n">sources</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deduplicated</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="k">if</span> <span class="n">sources</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">found</span>
+
 <div class="viewcode-block" id="Stores.all_snapshot_files">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.all_snapshot_files">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">all_snapshot_files</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deduplicated</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_collect</span><span class="p">(</span><span class="s2">"all_snapshot_files"</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collect_dedup</span><span class="p">(</span><span class="s2">"all_snapshot_files"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Stores.snapshot_files">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.snapshot_files">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">snapshot_files</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deduplicated</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_collect</span><span class="p">(</span><span class="s2">"snapshot_files"</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collect_dedup</span><span class="p">(</span><span class="s2">"snapshot_files"</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Stores.snapshot_commits">
@@ -844,7 +935,7 @@
 <div class="viewcode-block" id="Stores.pinned_snapshot_files">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.pinned_snapshot_files">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">pinned_snapshot_files</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deduplicated</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_collect</span><span class="p">(</span><span class="s2">"pinned_snapshot_files"</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collect_dedup</span><span class="p">(</span><span class="s2">"pinned_snapshot_files"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Stores.has">
@@ -1022,6 +1113,7 @@
 <div class="viewcode-block" id="Stores.put">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.put">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">put</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">refuse_a_missing_catalog</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">for_writing</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">entries</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="p">])</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span><span class="p">()</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
 
@@ -1308,36 +1400,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1479,36 +1569,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1536,7 +1624,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

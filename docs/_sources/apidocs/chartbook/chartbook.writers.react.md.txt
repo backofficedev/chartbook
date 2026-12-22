@@ -27,20 +27,64 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`as_the_page_reads <chartbook.writers.react.as_the_page_reads>`
+  - ```{autodoc2-docstring} chartbook.writers.react.as_the_page_reads
+    :summary:
+    ```
 * - {py:obj}`describe_frame <chartbook.writers.react.describe_frame>`
   - ```{autodoc2-docstring} chartbook.writers.react.describe_frame
+    :summary:
+    ```
+* - {py:obj}`drawable_widget <chartbook.writers.react.drawable_widget>`
+  - ```{autodoc2-docstring} chartbook.writers.react.drawable_widget
     :summary:
     ```
 * - {py:obj}`figure_from_html <chartbook.writers.react.figure_from_html>`
   - ```{autodoc2-docstring} chartbook.writers.react.figure_from_html
     :summary:
     ```
+* - {py:obj}`glue_plain_text <chartbook.writers.react.glue_plain_text>`
+  - ```{autodoc2-docstring} chartbook.writers.react.glue_plain_text
+    :summary:
+    ```
+* - {py:obj}`glue_reference <chartbook.writers.react.glue_reference>`
+  - ```{autodoc2-docstring} chartbook.writers.react.glue_reference
+    :summary:
+    ```
+* - {py:obj}`glued <chartbook.writers.react.glued>`
+  - ```{autodoc2-docstring} chartbook.writers.react.glued
+    :summary:
+    ```
 * - {py:obj}`is_installed <chartbook.writers.react.is_installed>`
   - ```{autodoc2-docstring} chartbook.writers.react.is_installed
     :summary:
     ```
+* - {py:obj}`link_spans <chartbook.writers.react.link_spans>`
+  - ```{autodoc2-docstring} chartbook.writers.react.link_spans
+    :summary:
+    ```
+* - {py:obj}`link_targets <chartbook.writers.react.link_targets>`
+  - ```{autodoc2-docstring} chartbook.writers.react.link_targets
+    :summary:
+    ```
 * - {py:obj}`notebook_cells <chartbook.writers.react.notebook_cells>`
   - ```{autodoc2-docstring} chartbook.writers.react.notebook_cells
+    :summary:
+    ```
+* - {py:obj}`notebook_page <chartbook.writers.react.notebook_page>`
+  - ```{autodoc2-docstring} chartbook.writers.react.notebook_page
+    :summary:
+    ```
+* - {py:obj}`paired_view <chartbook.writers.react.paired_view>`
+  - ```{autodoc2-docstring} chartbook.writers.react.paired_view
+    :summary:
+    ```
+* - {py:obj}`relative_target <chartbook.writers.react.relative_target>`
+  - ```{autodoc2-docstring} chartbook.writers.react.relative_target
+    :summary:
+    ```
+* - {py:obj}`saved_widgets <chartbook.writers.react.saved_widgets>`
+  - ```{autodoc2-docstring} chartbook.writers.react.saved_widgets
     :summary:
     ```
 * - {py:obj}`shell_path <chartbook.writers.react.shell_path>`
@@ -51,6 +95,10 @@
   - ```{autodoc2-docstring} chartbook.writers.react.thumbnail
     :summary:
     ```
+* - {py:obj}`widget_groups <chartbook.writers.react.widget_groups>`
+  - ```{autodoc2-docstring} chartbook.writers.react.widget_groups
+    :summary:
+    ```
 ````
 
 ### Data
@@ -59,12 +107,44 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`BRAND_DIR <chartbook.writers.react.BRAND_DIR>`
+  - ```{autodoc2-docstring} chartbook.writers.react.BRAND_DIR
+    :summary:
+    ```
+* - {py:obj}`BRAND_PICTURES <chartbook.writers.react.BRAND_PICTURES>`
+  - ```{autodoc2-docstring} chartbook.writers.react.BRAND_PICTURES
+    :summary:
+    ```
+* - {py:obj}`BUILTIN_WIDGET_MODULES <chartbook.writers.react.BUILTIN_WIDGET_MODULES>`
+  - ```{autodoc2-docstring} chartbook.writers.react.BUILTIN_WIDGET_MODULES
+    :summary:
+    ```
 * - {py:obj}`DATA_FILE <chartbook.writers.react.DATA_FILE>`
   - ```{autodoc2-docstring} chartbook.writers.react.DATA_FILE
     :summary:
     ```
+* - {py:obj}`GLUE_PREFIX <chartbook.writers.react.GLUE_PREFIX>`
+  - ```{autodoc2-docstring} chartbook.writers.react.GLUE_PREFIX
+    :summary:
+    ```
+* - {py:obj}`LINKED_FILES_DIR <chartbook.writers.react.LINKED_FILES_DIR>`
+  - ```{autodoc2-docstring} chartbook.writers.react.LINKED_FILES_DIR
+    :summary:
+    ```
 * - {py:obj}`MAX_DATA_BYTES <chartbook.writers.react.MAX_DATA_BYTES>`
   - ```{autodoc2-docstring} chartbook.writers.react.MAX_DATA_BYTES
+    :summary:
+    ```
+* - {py:obj}`MAX_WIDGET_BYTES <chartbook.writers.react.MAX_WIDGET_BYTES>`
+  - ```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_BYTES
+    :summary:
+    ```
+* - {py:obj}`MAX_WIDGET_DEPTH <chartbook.writers.react.MAX_WIDGET_DEPTH>`
+  - ```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_DEPTH
+    :summary:
+    ```
+* - {py:obj}`MAX_WIDGET_OUTPUTS <chartbook.writers.react.MAX_WIDGET_OUTPUTS>`
+  - ```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_OUTPUTS
     :summary:
     ```
 * - {py:obj}`MIME_ORDER <chartbook.writers.react.MIME_ORDER>`
@@ -75,6 +155,14 @@
   - ```{autodoc2-docstring} chartbook.writers.react.NOT_INSTALLED
     :summary:
     ```
+* - {py:obj}`OTHER_WIDGET_VIEWS <chartbook.writers.react.OTHER_WIDGET_VIEWS>`
+  - ```{autodoc2-docstring} chartbook.writers.react.OTHER_WIDGET_VIEWS
+    :summary:
+    ```
+* - {py:obj}`SEARCH_TEXT_CHARS <chartbook.writers.react.SEARCH_TEXT_CHARS>`
+  - ```{autodoc2-docstring} chartbook.writers.react.SEARCH_TEXT_CHARS
+    :summary:
+    ```
 * - {py:obj}`SHELL_DIR <chartbook.writers.react.SHELL_DIR>`
   - ```{autodoc2-docstring} chartbook.writers.react.SHELL_DIR
     :summary:
@@ -83,9 +171,51 @@
   - ```{autodoc2-docstring} chartbook.writers.react.SHELL_FILES
     :summary:
     ```
+* - {py:obj}`UNTRUSTED_POLICY <chartbook.writers.react.UNTRUSTED_POLICY>`
+  - ```{autodoc2-docstring} chartbook.writers.react.UNTRUSTED_POLICY
+    :summary:
+    ```
+* - {py:obj}`WIDGET_STATE <chartbook.writers.react.WIDGET_STATE>`
+  - ```{autodoc2-docstring} chartbook.writers.react.WIDGET_STATE
+    :summary:
+    ```
+* - {py:obj}`WIDGET_VIEW <chartbook.writers.react.WIDGET_VIEW>`
+  - ```{autodoc2-docstring} chartbook.writers.react.WIDGET_VIEW
+    :summary:
+    ```
 ````
 
 ### API
+
+````{py:data} BRAND_DIR
+:canonical: chartbook.writers.react.BRAND_DIR
+:value: >
+   '_static/brand'
+
+```{autodoc2-docstring} chartbook.writers.react.BRAND_DIR
+```
+
+````
+
+````{py:data} BRAND_PICTURES
+:canonical: chartbook.writers.react.BRAND_PICTURES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.writers.react.BRAND_PICTURES
+```
+
+````
+
+````{py:data} BUILTIN_WIDGET_MODULES
+:canonical: chartbook.writers.react.BUILTIN_WIDGET_MODULES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.BUILTIN_WIDGET_MODULES
+```
+
+````
 
 ````{py:data} DATA_FILE
 :canonical: chartbook.writers.react.DATA_FILE
@@ -97,12 +227,62 @@
 
 ````
 
+````{py:data} GLUE_PREFIX
+:canonical: chartbook.writers.react.GLUE_PREFIX
+:value: >
+   'application/papermill.record/'
+
+```{autodoc2-docstring} chartbook.writers.react.GLUE_PREFIX
+```
+
+````
+
+````{py:data} LINKED_FILES_DIR
+:canonical: chartbook.writers.react.LINKED_FILES_DIR
+:value: >
+   '_files'
+
+```{autodoc2-docstring} chartbook.writers.react.LINKED_FILES_DIR
+```
+
+````
+
 ````{py:data} MAX_DATA_BYTES
 :canonical: chartbook.writers.react.MAX_DATA_BYTES
 :value: >
    None
 
 ```{autodoc2-docstring} chartbook.writers.react.MAX_DATA_BYTES
+```
+
+````
+
+````{py:data} MAX_WIDGET_BYTES
+:canonical: chartbook.writers.react.MAX_WIDGET_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_BYTES
+```
+
+````
+
+````{py:data} MAX_WIDGET_DEPTH
+:canonical: chartbook.writers.react.MAX_WIDGET_DEPTH
+:value: >
+   64
+
+```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_DEPTH
+```
+
+````
+
+````{py:data} MAX_WIDGET_OUTPUTS
+:canonical: chartbook.writers.react.MAX_WIDGET_OUTPUTS
+:value: >
+   100
+
+```{autodoc2-docstring} chartbook.writers.react.MAX_WIDGET_OUTPUTS
 ```
 
 ````
@@ -120,9 +300,19 @@
 ````{py:data} NOT_INSTALLED
 :canonical: chartbook.writers.react.NOT_INSTALLED
 :value: >
-   'this site is built with the React shell ([project] writer = "react"), and this copy of ChartBook doe...'
+   'this site is built with the React shell ([site] writer = "react"), and this copy of ChartBook does n...'
 
 ```{autodoc2-docstring} chartbook.writers.react.NOT_INSTALLED
+```
+
+````
+
+````{py:data} OTHER_WIDGET_VIEWS
+:canonical: chartbook.writers.react.OTHER_WIDGET_VIEWS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.OTHER_WIDGET_VIEWS
 ```
 
 ````
@@ -134,6 +324,16 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 
 ```{autodoc2-docstring} chartbook.writers.react.ReactWriter
 ```
+
+````{py:attribute} MAX_MD_TABLE_BYTES
+:canonical: chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES
+```
+
+````
 
 ````{py:attribute} THEME_TEMPLATES_IN_SITE
 :canonical: chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE
@@ -149,6 +349,26 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 :canonical: chartbook.writers.react.ReactWriter.key
 
 ```{autodoc2-docstring} chartbook.writers.react.ReactWriter.key
+```
+
+````
+
+````{py:attribute} manifest
+:canonical: chartbook.writers.react.ReactWriter.manifest
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.manifest
+```
+
+````
+
+````{py:attribute} memory_file
+:canonical: chartbook.writers.react.ReactWriter.memory_file
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.memory_file
 ```
 
 ````
@@ -174,12 +394,30 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 
 ````
 
+````{py:attribute} produced
+:canonical: chartbook.writers.react.ReactWriter.produced
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.produced
+```
+
+````
+
 ````{py:attribute} recent
 :canonical: chartbook.writers.react.ReactWriter.recent
 :value: >
    None
 
 ```{autodoc2-docstring} chartbook.writers.react.ReactWriter.recent
+```
+
+````
+
+````{py:method} versions_page(record: dict) -> tuple
+:canonical: chartbook.writers.react.ReactWriter.versions_page
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.versions_page
 ```
 
 ````
@@ -194,6 +432,16 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 
 `````
 
+````{py:data} SEARCH_TEXT_CHARS
+:canonical: chartbook.writers.react.SEARCH_TEXT_CHARS
+:value: >
+   20000
+
+```{autodoc2-docstring} chartbook.writers.react.SEARCH_TEXT_CHARS
+```
+
+````
+
 ````{py:data} SHELL_DIR
 :canonical: chartbook.writers.react.SHELL_DIR
 :value: >
@@ -207,17 +455,61 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 ````{py:data} SHELL_FILES
 :canonical: chartbook.writers.react.SHELL_FILES
 :value: >
-   ('index.html', 'vendor/myst.js', 'vendor/plotly.min.js')
+   ('index.html', 'vendor/myst.js', 'vendor/plotly.min.js', 'vendor/widgets.js')
 
 ```{autodoc2-docstring} chartbook.writers.react.SHELL_FILES
 ```
 
 ````
 
+````{py:data} UNTRUSTED_POLICY
+:canonical: chartbook.writers.react.UNTRUSTED_POLICY
+:value: >
+   "img-src 'self' data: blob: file:; media-src 'self' data: blob: file:"
+
+```{autodoc2-docstring} chartbook.writers.react.UNTRUSTED_POLICY
+```
+
+````
+
+````{py:data} WIDGET_STATE
+:canonical: chartbook.writers.react.WIDGET_STATE
+:value: >
+   'application/vnd.jupyter.widget-state+json'
+
+```{autodoc2-docstring} chartbook.writers.react.WIDGET_STATE
+```
+
+````
+
+````{py:data} WIDGET_VIEW
+:canonical: chartbook.writers.react.WIDGET_VIEW
+:value: >
+   'application/vnd.jupyter.widget-view+json'
+
+```{autodoc2-docstring} chartbook.writers.react.WIDGET_VIEW
+```
+
+````
+
+````{py:function} as_the_page_reads(target: str) -> str
+:canonical: chartbook.writers.react.as_the_page_reads
+
+```{autodoc2-docstring} chartbook.writers.react.as_the_page_reads
+```
+````
+
 ````{py:function} describe_frame(path: pathlib.Path, date_col: typing.Optional[str]) -> dict
 :canonical: chartbook.writers.react.describe_frame
 
 ```{autodoc2-docstring} chartbook.writers.react.describe_frame
+```
+````
+
+````{py:function} drawable_widget(model: dict) -> bool
+:canonical: chartbook.writers.react.drawable_widget
+
+```{autodoc2-docstring} chartbook.writers.react.drawable_widget
 ```
 ````
 
@@ -228,6 +520,27 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 ```
 ````
 
+````{py:function} glue_plain_text(text: str, spec: str) -> typing.Optional[str]
+:canonical: chartbook.writers.react.glue_plain_text
+
+```{autodoc2-docstring} chartbook.writers.react.glue_plain_text
+```
+````
+
+````{py:function} glue_reference(written: str, names) -> tuple
+:canonical: chartbook.writers.react.glue_reference
+
+```{autodoc2-docstring} chartbook.writers.react.glue_reference
+```
+````
+
+````{py:function} glued(output: dict) -> tuple
+:canonical: chartbook.writers.react.glued
+
+```{autodoc2-docstring} chartbook.writers.react.glued
+```
+````
+
 ````{py:function} is_installed(shell: typing.Optional[pathlib.Path] = None) -> bool
 :canonical: chartbook.writers.react.is_installed
 
@@ -235,10 +548,52 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 ```
 ````
 
+````{py:function} link_spans(text: str) -> list
+:canonical: chartbook.writers.react.link_spans
+
+```{autodoc2-docstring} chartbook.writers.react.link_spans
+```
+````
+
+````{py:function} link_targets(text: str) -> list
+:canonical: chartbook.writers.react.link_targets
+
+```{autodoc2-docstring} chartbook.writers.react.link_targets
+```
+````
+
 ````{py:function} notebook_cells(notebook: dict) -> list
 :canonical: chartbook.writers.react.notebook_cells
 
 ```{autodoc2-docstring} chartbook.writers.react.notebook_cells
+```
+````
+
+````{py:function} notebook_page(notebook: dict) -> dict
+:canonical: chartbook.writers.react.notebook_page
+
+```{autodoc2-docstring} chartbook.writers.react.notebook_page
+```
+````
+
+````{py:function} paired_view(model_name, view_name) -> bool
+:canonical: chartbook.writers.react.paired_view
+
+```{autodoc2-docstring} chartbook.writers.react.paired_view
+```
+````
+
+````{py:function} relative_target(target: str) -> typing.Optional[tuple]
+:canonical: chartbook.writers.react.relative_target
+
+```{autodoc2-docstring} chartbook.writers.react.relative_target
+```
+````
+
+````{py:function} saved_widgets(notebook: dict) -> dict
+:canonical: chartbook.writers.react.saved_widgets
+
+```{autodoc2-docstring} chartbook.writers.react.saved_widgets
 ```
 ````
 
@@ -253,5 +608,12 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 :canonical: chartbook.writers.react.thumbnail
 
 ```{autodoc2-docstring} chartbook.writers.react.thumbnail
+```
+````
+
+````{py:function} widget_groups(models: dict) -> dict
+:canonical: chartbook.writers.react.widget_groups
+
+```{autodoc2-docstring} chartbook.writers.react.widget_groups
 ```
 ````

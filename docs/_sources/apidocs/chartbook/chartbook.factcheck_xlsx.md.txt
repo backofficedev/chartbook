@@ -1,0 +1,31 @@
+# {py:mod}`chartbook.factcheck_xlsx`
+
+```{py:module} chartbook.factcheck_xlsx
+```
+
+```{autodoc2-docstring} chartbook.factcheck_xlsx
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`write_factcheck_xlsx <chartbook.factcheck_xlsx.write_factcheck_xlsx>`
+  - ```{autodoc2-docstring} chartbook.factcheck_xlsx.write_factcheck_xlsx
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} write_factcheck_xlsx(output: pathlib.Path, results: typing.Sequence[typing.Any], *, base_dir: pathlib.Path, tex_files: typing.Sequence[pathlib.Path] = (), catalog_url: typing.Optional[str] = None) -> pathlib.Path
+:canonical: chartbook.factcheck_xlsx.write_factcheck_xlsx
+
+```{autodoc2-docstring} chartbook.factcheck_xlsx.write_factcheck_xlsx
+```
+````

@@ -31,8 +31,16 @@
   - ```{autodoc2-docstring} chartbook.built.began
     :summary:
     ```
+* - {py:obj}`building_now <chartbook.built.building_now>`
+  - ```{autodoc2-docstring} chartbook.built.building_now
+    :summary:
+    ```
 * - {py:obj}`built_files <chartbook.built.built_files>`
   - ```{autodoc2-docstring} chartbook.built.built_files
+    :summary:
+    ```
+* - {py:obj}`changed_by_the_build <chartbook.built.changed_by_the_build>`
+  - ```{autodoc2-docstring} chartbook.built.changed_by_the_build
     :summary:
     ```
 * - {py:obj}`check <chartbook.built.check>`
@@ -325,10 +333,24 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} building_now(path: typing.Union[str, pathlib.Path]) -> bool
+:canonical: chartbook.built.building_now
+
+```{autodoc2-docstring} chartbook.built.building_now
+```
+````
+
 ````{py:function} built_files(directory: typing.Union[str, pathlib.Path]) -> dict
 :canonical: chartbook.built.built_files
 
 ```{autodoc2-docstring} chartbook.built.built_files
+```
+````
+
+````{py:function} changed_by_the_build(building: chartbook.built.Building) -> list
+:canonical: chartbook.built.changed_by_the_build
+
+```{autodoc2-docstring} chartbook.built.changed_by_the_build
 ```
 ````
 

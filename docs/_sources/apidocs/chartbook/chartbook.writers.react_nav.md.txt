@@ -1,0 +1,202 @@
+# {py:mod}`chartbook.writers.react_nav`
+
+```{py:module} chartbook.writers.react_nav
+```
+
+```{autodoc2-docstring} chartbook.writers.react_nav
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`describe <chartbook.writers.react_nav.describe>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.describe
+    :summary:
+    ```
+* - {py:obj}`glob_regex <chartbook.writers.react_nav.glob_regex>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.glob_regex
+    :summary:
+    ```
+* - {py:obj}`is_web <chartbook.writers.react_nav.is_web>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.is_web
+    :summary:
+    ```
+* - {py:obj}`navigation <chartbook.writers.react_nav.navigation>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.navigation
+    :summary:
+    ```
+* - {py:obj}`not_drawn <chartbook.writers.react_nav.not_drawn>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.not_drawn
+    :summary:
+    ```
+* - {py:obj}`notebook_names <chartbook.writers.react_nav.notebook_names>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.notebook_names
+    :summary:
+    ```
+* - {py:obj}`resolve <chartbook.writers.react_nav.resolve>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.resolve
+    :summary:
+    ```
+* - {py:obj}`toc_children <chartbook.writers.react_nav.toc_children>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.toc_children
+    :summary:
+    ```
+* - {py:obj}`toctree_entries <chartbook.writers.react_nav.toctree_entries>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.toctree_entries
+    :summary:
+    ```
+* - {py:obj}`toctrees <chartbook.writers.react_nav.toctrees>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.toctrees
+    :summary:
+    ```
+* - {py:obj}`unshown_notebooks <chartbook.writers.react_nav.unshown_notebooks>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.unshown_notebooks
+    :summary:
+    ```
+* - {py:obj}`without_toctrees <chartbook.writers.react_nav.without_toctrees>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.without_toctrees
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DRAWN_DIRECTIVES <chartbook.writers.react_nav.DRAWN_DIRECTIVES>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.DRAWN_DIRECTIVES
+    :summary:
+    ```
+* - {py:obj}`DRAWN_ROLES <chartbook.writers.react_nav.DRAWN_ROLES>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.DRAWN_ROLES
+    :summary:
+    ```
+* - {py:obj}`INDEX_TOC <chartbook.writers.react_nav.INDEX_TOC>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.INDEX_TOC
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DRAWN_DIRECTIVES
+:canonical: chartbook.writers.react_nav.DRAWN_DIRECTIVES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.writers.react_nav.DRAWN_DIRECTIVES
+```
+
+````
+
+````{py:data} DRAWN_ROLES
+:canonical: chartbook.writers.react_nav.DRAWN_ROLES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.writers.react_nav.DRAWN_ROLES
+```
+
+````
+
+````{py:data} INDEX_TOC
+:canonical: chartbook.writers.react_nav.INDEX_TOC
+:value: >
+   'index_toc.md'
+
+```{autodoc2-docstring} chartbook.writers.react_nav.INDEX_TOC
+```
+
+````
+
+````{py:function} describe(found: list) -> str
+:canonical: chartbook.writers.react_nav.describe
+
+```{autodoc2-docstring} chartbook.writers.react_nav.describe
+```
+````
+
+````{py:function} glob_regex(pattern: str) -> re.Pattern
+:canonical: chartbook.writers.react_nav.glob_regex
+
+```{autodoc2-docstring} chartbook.writers.react_nav.glob_regex
+```
+````
+
+````{py:function} is_web(target: str) -> bool
+:canonical: chartbook.writers.react_nav.is_web
+
+```{autodoc2-docstring} chartbook.writers.react_nav.is_web
+```
+````
+
+````{py:function} navigation(pages: dict, index_toc: typing.Optional[str], unlisted: typing.Iterable[str] = (), notebooks: typing.Optional[dict] = None) -> list
+:canonical: chartbook.writers.react_nav.navigation
+
+```{autodoc2-docstring} chartbook.writers.react_nav.navigation
+```
+````
+
+````{py:function} not_drawn(text: str) -> list
+:canonical: chartbook.writers.react_nav.not_drawn
+
+```{autodoc2-docstring} chartbook.writers.react_nav.not_drawn
+```
+````
+
+````{py:function} notebook_names(pipeline_slug: str, notebooks: typing.Iterable[tuple], site_folder: typing.Optional[str]) -> dict
+:canonical: chartbook.writers.react_nav.notebook_names
+
+```{autodoc2-docstring} chartbook.writers.react_nav.notebook_names
+```
+````
+
+````{py:function} resolve(target: str, page: str, pages: typing.Iterable[str], glob: bool = False) -> list
+:canonical: chartbook.writers.react_nav.resolve
+
+```{autodoc2-docstring} chartbook.writers.react_nav.resolve
+```
+````
+
+````{py:function} toc_children(pages: dict, notebooks: typing.Optional[dict] = None) -> dict
+:canonical: chartbook.writers.react_nav.toc_children
+
+```{autodoc2-docstring} chartbook.writers.react_nav.toc_children
+```
+````
+
+````{py:function} toctree_entries(toc: dict, page: str, names: typing.Iterable[str]) -> list
+:canonical: chartbook.writers.react_nav.toctree_entries
+
+```{autodoc2-docstring} chartbook.writers.react_nav.toctree_entries
+```
+````
+
+````{py:function} toctrees(text: str) -> list
+:canonical: chartbook.writers.react_nav.toctrees
+
+```{autodoc2-docstring} chartbook.writers.react_nav.toctrees
+```
+````
+
+````{py:function} unshown_notebooks(index_toc: typing.Optional[str], pages: dict, notebooks: dict, site_files: typing.Iterable[str]) -> list
+:canonical: chartbook.writers.react_nav.unshown_notebooks
+
+```{autodoc2-docstring} chartbook.writers.react_nav.unshown_notebooks
+```
+````
+
+````{py:function} without_toctrees(text: str) -> str
+:canonical: chartbook.writers.react_nav.without_toctrees
+
+```{autodoc2-docstring} chartbook.writers.react_nav.without_toctrees
+```
+````

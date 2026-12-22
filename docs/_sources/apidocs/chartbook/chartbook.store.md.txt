@@ -87,6 +87,10 @@
   - ```{autodoc2-docstring} chartbook.store.default_store
     :summary:
     ```
+* - {py:obj}`file_parts <chartbook.store.file_parts>`
+  - ```{autodoc2-docstring} chartbook.store.file_parts
+    :summary:
+    ```
 * - {py:obj}`handed <chartbook.store.handed>`
   - ```{autodoc2-docstring} chartbook.store.handed
     :summary:
@@ -147,12 +151,24 @@
   - ```{autodoc2-docstring} chartbook.store.plain_parts
     :summary:
     ```
+* - {py:obj}`prune_summaries <chartbook.store.prune_summaries>`
+  - ```{autodoc2-docstring} chartbook.store.prune_summaries
+    :summary:
+    ```
 * - {py:obj}`read_kept_record <chartbook.store.read_kept_record>`
   - ```{autodoc2-docstring} chartbook.store.read_kept_record
     :summary:
     ```
 * - {py:obj}`read_root <chartbook.store.read_root>`
   - ```{autodoc2-docstring} chartbook.store.read_root
+    :summary:
+    ```
+* - {py:obj}`record_companions <chartbook.store.record_companions>`
+  - ```{autodoc2-docstring} chartbook.store.record_companions
+    :summary:
+    ```
+* - {py:obj}`record_summary <chartbook.store.record_summary>`
+  - ```{autodoc2-docstring} chartbook.store.record_summary
     :summary:
     ```
 * - {py:obj}`root_document <chartbook.store.root_document>`
@@ -167,8 +183,16 @@
   - ```{autodoc2-docstring} chartbook.store.snapshot_folder_name
     :summary:
     ```
+* - {py:obj}`snapshot_parts <chartbook.store.snapshot_parts>`
+  - ```{autodoc2-docstring} chartbook.store.snapshot_parts
+    :summary:
+    ```
 * - {py:obj}`store_for_url <chartbook.store.store_for_url>`
   - ```{autodoc2-docstring} chartbook.store.store_for_url
+    :summary:
+    ```
+* - {py:obj}`summarize_record <chartbook.store.summarize_record>`
+  - ```{autodoc2-docstring} chartbook.store.summarize_record
     :summary:
     ```
 * - {py:obj}`this_host <chartbook.store.this_host>`
@@ -219,6 +243,10 @@
   - ```{autodoc2-docstring} chartbook.store.why_not_read
     :summary:
     ```
+* - {py:obj}`windows_can_name <chartbook.store.windows_can_name>`
+  - ```{autodoc2-docstring} chartbook.store.windows_can_name
+    :summary:
+    ```
 * - {py:obj}`write_readme <chartbook.store.write_readme>`
   - ```{autodoc2-docstring} chartbook.store.write_readme
     :summary:
@@ -237,6 +265,10 @@
     ```
 * - {py:obj}`CLEARED_FILE <chartbook.store.CLEARED_FILE>`
   - ```{autodoc2-docstring} chartbook.store.CLEARED_FILE
+    :summary:
+    ```
+* - {py:obj}`COMPANIONS <chartbook.store.COMPANIONS>`
+  - ```{autodoc2-docstring} chartbook.store.COMPANIONS
     :summary:
     ```
 * - {py:obj}`FOLDER_MARK <chartbook.store.FOLDER_MARK>`
@@ -351,6 +383,10 @@
   - ```{autodoc2-docstring} chartbook.store.SNAPSHOTS_DIR
     :summary:
     ```
+* - {py:obj}`SNAPSHOT_SCHEMAS <chartbook.store.SNAPSHOT_SCHEMAS>`
+  - ```{autodoc2-docstring} chartbook.store.SNAPSHOT_SCHEMAS
+    :summary:
+    ```
 * - {py:obj}`STORE_PLUGIN_GROUP <chartbook.store.STORE_PLUGIN_GROUP>`
   - ```{autodoc2-docstring} chartbook.store.STORE_PLUGIN_GROUP
     :summary:
@@ -443,6 +479,16 @@ Bases: {py:obj}`chartbook.store.StoreError`
    'CLEARED.txt'
 
 ```{autodoc2-docstring} chartbook.store.CLEARED_FILE
+```
+
+````
+
+````{py:data} COMPANIONS
+:canonical: chartbook.store.COMPANIONS
+:value: >
+   ('display', 'preview')
+
+```{autodoc2-docstring} chartbook.store.COMPANIONS
 ```
 
 ````
@@ -642,7 +688,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} holds_whole(pipeline: str, content_hashes: typing.Iterable[str]) -> bool
+````{py:method} holds_whole(pipeline: str, content_hashes: typing.Iterable[str], commit: typing.Optional[str] = None, made_by: typing.Optional[str] = None) -> bool
 :canonical: chartbook.store.FolderStore.holds_whole
 
 ```{autodoc2-docstring} chartbook.store.FolderStore.holds_whole
@@ -1200,13 +1246,19 @@ Bases: {py:obj}`chartbook.store.Store`
 ```{autodoc2-docstring} chartbook.store.KeptRecord
 ```
 
-````{py:attribute} assets
+````{py:property} assets
 :canonical: chartbook.store.KeptRecord.assets
 :type: tuple[chartbook.store.KeptAsset, ...]
-:value: >
-   ()
 
 ```{autodoc2-docstring} chartbook.store.KeptRecord.assets
+```
+
+````
+
+````{py:method} assets_of(content_hash: str) -> tuple[chartbook.store.KeptAsset, ...]
+:canonical: chartbook.store.KeptRecord.assets_of
+
+```{autodoc2-docstring} chartbook.store.KeptRecord.assets_of
 ```
 
 ````
@@ -1236,6 +1288,17 @@ Bases: {py:obj}`chartbook.store.Store`
 :type: bool
 
 ```{autodoc2-docstring} chartbook.store.KeptRecord.complete
+```
+
+````
+
+````{py:attribute} detail
+:canonical: chartbook.store.KeptRecord.detail
+:type: typing.Optional[typing.Callable[..., tuple]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.store.KeptRecord.detail
 ```
 
 ````
@@ -1302,11 +1365,9 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:attribute} mentioned
+````{py:property} mentioned
 :canonical: chartbook.store.KeptRecord.mentioned
 :type: frozenset
-:value: >
-   'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.store.KeptRecord.mentioned
 ```
@@ -1320,6 +1381,17 @@ Bases: {py:obj}`chartbook.store.Store`
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.store.KeptRecord.named
+```
+
+````
+
+````{py:attribute} own_bytes
+:canonical: chartbook.store.KeptRecord.own_bytes
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.store.KeptRecord.own_bytes
 ```
 
 ````
@@ -1387,11 +1459,9 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:attribute} whole
+````{py:property} whole
 :canonical: chartbook.store.KeptRecord.whole
 :type: bool
-:value: >
-   True
 
 ```{autodoc2-docstring} chartbook.store.KeptRecord.whole
 ```
@@ -2059,6 +2129,16 @@ Bases: {py:obj}`chartbook.store.StoreError`
 
 ````
 
+````{py:data} SNAPSHOT_SCHEMAS
+:canonical: chartbook.store.SNAPSHOT_SCHEMAS
+:value: >
+   ('chartbook/snapshot/v1', 'chartbook/snapshot/v2', 'chartbook/snapshot/v3')
+
+```{autodoc2-docstring} chartbook.store.SNAPSHOT_SCHEMAS
+```
+
+````
+
 ````{py:data} STORE_PLUGIN_GROUP
 :canonical: chartbook.store.STORE_PLUGIN_GROUP
 :value: >
@@ -2225,7 +2305,7 @@ Bases: {py:obj}`abc.ABC`
 
 ````
 
-````{py:method} holds_whole(pipeline: str, content_hashes: typing.Iterable[str]) -> bool
+````{py:method} holds_whole(pipeline: str, content_hashes: typing.Iterable[str], commit: typing.Optional[str] = None, made_by: typing.Optional[str] = None) -> bool
 :canonical: chartbook.store.Store.holds_whole
 
 ```{autodoc2-docstring} chartbook.store.Store.holds_whole
@@ -2775,6 +2855,22 @@ Bases: {py:obj}`chartbook.store.TrashTakenError`
 
 ````
 
+````{py:exception} TrashLockedError()
+:canonical: chartbook.store.TrashLockedError
+
+Bases: {py:obj}`chartbook.store.TrashTakenError`
+
+```{autodoc2-docstring} chartbook.store.TrashLockedError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.store.TrashLockedError.__init__
+```
+
+````
+
 `````{py:class} TrashRun(store: chartbook.store.FolderStore, command: str = 'chartbook store gc')
 :canonical: chartbook.store.TrashRun
 
@@ -2999,6 +3095,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} file_parts(relative: str) -> typing.Optional[list[str]]
+:canonical: chartbook.store.file_parts
+
+```{autodoc2-docstring} chartbook.store.file_parts
+```
+````
+
 ````{py:function} handed(asset: chartbook.store.KeptAsset) -> chartbook.store.KeptFiles
 :canonical: chartbook.store.handed
 
@@ -3104,6 +3207,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} prune_summaries(store_root: typing.Optional[pathlib.Path] = None) -> int
+:canonical: chartbook.store.prune_summaries
+
+```{autodoc2-docstring} chartbook.store.prune_summaries
+```
+````
+
 ````{py:function} read_kept_record(path: pathlib.Path) -> chartbook.store.KeptRecord
 :canonical: chartbook.store.read_kept_record
 
@@ -3115,6 +3225,20 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.read_root
 
 ```{autodoc2-docstring} chartbook.store.read_root
+```
+````
+
+````{py:function} record_companions(record: dict) -> list[tuple[str, dict]]
+:canonical: chartbook.store.record_companions
+
+```{autodoc2-docstring} chartbook.store.record_companions
+```
+````
+
+````{py:function} record_summary(path: pathlib.Path, stamp: typing.Optional[tuple], snapshot: bool = False) -> typing.Optional[dict]
+:canonical: chartbook.store.record_summary
+
+```{autodoc2-docstring} chartbook.store.record_summary
 ```
 ````
 
@@ -3139,10 +3263,24 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} snapshot_parts(document: dict) -> list[dict]
+:canonical: chartbook.store.snapshot_parts
+
+```{autodoc2-docstring} chartbook.store.snapshot_parts
+```
+````
+
 ````{py:function} store_for_url(url: str) -> chartbook.store.Store
 :canonical: chartbook.store.store_for_url
 
 ```{autodoc2-docstring} chartbook.store.store_for_url
+```
+````
+
+````{py:function} summarize_record(path: pathlib.Path, stamp: typing.Optional[tuple], document: object) -> None
+:canonical: chartbook.store.summarize_record
+
+```{autodoc2-docstring} chartbook.store.summarize_record
 ```
 ````
 
@@ -3227,6 +3365,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.why_not_read
 
 ```{autodoc2-docstring} chartbook.store.why_not_read
+```
+````
+
+````{py:function} windows_can_name(part: str) -> bool
+:canonical: chartbook.store.windows_can_name
+
+```{autodoc2-docstring} chartbook.store.windows_can_name
 ```
 ````
 

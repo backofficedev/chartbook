@@ -15,8 +15,10 @@
 
 chartbook.writers.mkdocs
 chartbook.writers.react
+chartbook.writers.react_nav
 chartbook.writers.sphinx
 chartbook.writers.stored
+chartbook.writers.values
 ```
 
 ## Package Contents
@@ -51,6 +53,10 @@ chartbook.writers.stored
   - ```{autodoc2-docstring} chartbook.writers.PIPELINE_SITE_PAGES
     :summary:
     ```
+* - {py:obj}`RESERVED_PAGE_NAMES <chartbook.writers.RESERVED_PAGE_NAMES>`
+  - ```{autodoc2-docstring} chartbook.writers.RESERVED_PAGE_NAMES
+    :summary:
+    ```
 ````
 
 ### API
@@ -71,6 +77,16 @@ chartbook.writers.stored
    ('cb/charts.md',)
 
 ```{autodoc2-docstring} chartbook.writers.PIPELINE_SITE_PAGES
+```
+
+````
+
+````{py:data} RESERVED_PAGE_NAMES
+:canonical: chartbook.writers.RESERVED_PAGE_NAMES
+:value: >
+   ('tables',)
+
+```{autodoc2-docstring} chartbook.writers.RESERVED_PAGE_NAMES
 ```
 
 ````

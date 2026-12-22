@@ -64,6 +64,10 @@ chartbook.backends.databricks
   - ```{autodoc2-docstring} chartbook.backends.check_url
     :summary:
     ```
+* - {py:obj}`duckdb_connection <chartbook.backends.duckdb_connection>`
+  - ```{autodoc2-docstring} chartbook.backends.duckdb_connection
+    :summary:
+    ```
 * - {py:obj}`duckdb_path <chartbook.backends.duckdb_path>`
   - ```{autodoc2-docstring} chartbook.backends.duckdb_path
     :summary:
@@ -354,7 +358,7 @@ Bases: {py:obj}`chartbook.backends.Backend`
 
 ````
 
-````{py:method} sql(query: str, arrow: typing.Optional[dict] = None)
+````{py:method} sql(query: str, arrow: typing.Optional[dict] = None, one_read: bool = False)
 :canonical: chartbook.backends.DuckDBBackend.sql
 
 ```{autodoc2-docstring} chartbook.backends.DuckDBBackend.sql
@@ -472,6 +476,13 @@ Bases: {py:obj}`chartbook.backends.Backend`
 :canonical: chartbook.backends.check_url
 
 ```{autodoc2-docstring} chartbook.backends.check_url
+```
+````
+
+````{py:function} duckdb_connection(path: str, read_only: bool = False)
+:canonical: chartbook.backends.duckdb_connection
+
+```{autodoc2-docstring} chartbook.backends.duckdb_connection
 ```
 ````
 

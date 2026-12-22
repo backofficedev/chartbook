@@ -31,12 +31,24 @@
   - ```{autodoc2-docstring} chartbook.check.check_build_tool
     :summary:
     ```
+* - {py:obj}`check_claims <chartbook.check.check_claims>`
+  - ```{autodoc2-docstring} chartbook.check.check_claims
+    :summary:
+    ```
+* - {py:obj}`check_crosslinks <chartbook.check.check_crosslinks>`
+  - ```{autodoc2-docstring} chartbook.check.check_crosslinks
+    :summary:
+    ```
 * - {py:obj}`check_dependencies <chartbook.check.check_dependencies>`
   - ```{autodoc2-docstring} chartbook.check.check_dependencies
     :summary:
     ```
 * - {py:obj}`check_dependency_cycles <chartbook.check.check_dependency_cycles>`
   - ```{autodoc2-docstring} chartbook.check.check_dependency_cycles
+    :summary:
+    ```
+* - {py:obj}`check_depends_on_lineage <chartbook.check.check_depends_on_lineage>`
+  - ```{autodoc2-docstring} chartbook.check.check_depends_on_lineage
     :summary:
     ```
 * - {py:obj}`check_glob_names <chartbook.check.check_glob_names>`
@@ -63,10 +75,6 @@
   - ```{autodoc2-docstring} chartbook.check.check_model_labels
     :summary:
     ```
-* - {py:obj}`check_model_lineage <chartbook.check.check_model_lineage>`
-  - ```{autodoc2-docstring} chartbook.check.check_model_lineage
-    :summary:
-    ```
 * - {py:obj}`check_model_metrics <chartbook.check.check_model_metrics>`
   - ```{autodoc2-docstring} chartbook.check.check_model_metrics
     :summary:
@@ -83,8 +91,20 @@
   - ```{autodoc2-docstring} chartbook.check.check_required_fields
     :summary:
     ```
+* - {py:obj}`check_reviews_and_verifiers <chartbook.check.check_reviews_and_verifiers>`
+  - ```{autodoc2-docstring} chartbook.check.check_reviews_and_verifiers
+    :summary:
+    ```
+* - {py:obj}`check_series_bounds <chartbook.check.check_series_bounds>`
+  - ```{autodoc2-docstring} chartbook.check.check_series_bounds
+    :summary:
+    ```
 * - {py:obj}`check_siblings <chartbook.check.check_siblings>`
   - ```{autodoc2-docstring} chartbook.check.check_siblings
+    :summary:
+    ```
+* - {py:obj}`check_site_look <chartbook.check.check_site_look>`
+  - ```{autodoc2-docstring} chartbook.check.check_site_look
     :summary:
     ```
 * - {py:obj}`check_site_text <chartbook.check.check_site_text>`
@@ -157,6 +177,10 @@
     ```
 * - {py:obj}`SITE_TEXT_KEYS <chartbook.check.SITE_TEXT_KEYS>`
   - ```{autodoc2-docstring} chartbook.check.SITE_TEXT_KEYS
+    :summary:
+    ```
+* - {py:obj}`check_model_lineage <chartbook.check.check_model_lineage>`
+  - ```{autodoc2-docstring} chartbook.check.check_model_lineage
     :summary:
     ```
 ````
@@ -280,6 +304,20 @@
 ```
 ````
 
+````{py:function} check_claims(manifest: dict, base_dir: pathlib.Path, *, allow_untracked: bool = False, tex_warnings: bool = True) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_claims
+
+```{autodoc2-docstring} chartbook.check.check_claims
+```
+````
+
+````{py:function} check_crosslinks(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_crosslinks
+
+```{autodoc2-docstring} chartbook.check.check_crosslinks
+```
+````
+
 ````{py:function} check_dependencies(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_dependencies
 
@@ -291,6 +329,13 @@
 :canonical: chartbook.check.check_dependency_cycles
 
 ```{autodoc2-docstring} chartbook.check.check_dependency_cycles
+```
+````
+
+````{py:function} check_depends_on_lineage(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_depends_on_lineage
+
+```{autodoc2-docstring} chartbook.check.check_depends_on_lineage
 ```
 ````
 
@@ -336,11 +381,14 @@
 ```
 ````
 
-````{py:function} check_model_lineage(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
+````{py:data} check_model_lineage
 :canonical: chartbook.check.check_model_lineage
+:value: >
+   None
 
 ```{autodoc2-docstring} chartbook.check.check_model_lineage
 ```
+
 ````
 
 ````{py:function} check_model_metrics(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
@@ -364,10 +412,24 @@
 ```
 ````
 
-````{py:function} check_required_fields(manifest: dict, base_dir: pathlib.Path, policy_label: str = 'the active policy', warn_only: bool = False) -> list[chartbook.check.Problem]
+````{py:function} check_required_fields(manifest: dict, base_dir: pathlib.Path, policy_label: str = 'the active policy') -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_required_fields
 
 ```{autodoc2-docstring} chartbook.check.check_required_fields
+```
+````
+
+````{py:function} check_reviews_and_verifiers(manifest: dict, base_dir: typing.Union[str, pathlib.Path]) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_reviews_and_verifiers
+
+```{autodoc2-docstring} chartbook.check.check_reviews_and_verifiers
+```
+````
+
+````{py:function} check_series_bounds(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False, size_threshold_mb: float = 50.0) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_series_bounds
+
+```{autodoc2-docstring} chartbook.check.check_series_bounds
 ```
 ````
 
@@ -375,6 +437,13 @@
 :canonical: chartbook.check.check_siblings
 
 ```{autodoc2-docstring} chartbook.check.check_siblings
+```
+````
+
+````{py:function} check_site_look(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_site_look
+
+```{autodoc2-docstring} chartbook.check.check_site_look
 ```
 ````
 
@@ -441,7 +510,7 @@
 ```
 ````
 
-````{py:function} run_checks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], within_days: int = DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, policy_label: str = 'the active policy', skip_outputs: bool = False, policy_given: bool = True, not_built: typing.Optional[list] = None) -> list[chartbook.check.Problem]
+````{py:function} run_checks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], within_days: int = DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, policy_label: str = 'the active policy', skip_outputs: bool = False, not_built: typing.Optional[list] = None, allow_untracked: bool = False) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.run_checks
 
 ```{autodoc2-docstring} chartbook.check.run_checks

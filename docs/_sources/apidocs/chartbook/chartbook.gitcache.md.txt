@@ -59,8 +59,16 @@
   - ```{autodoc2-docstring} chartbook.gitcache.mark_built
     :summary:
     ```
+* - {py:obj}`read_blobs_in_repo <chartbook.gitcache.read_blobs_in_repo>`
+  - ```{autodoc2-docstring} chartbook.gitcache.read_blobs_in_repo
+    :summary:
+    ```
 * - {py:obj}`repository_slug <chartbook.gitcache.repository_slug>`
   - ```{autodoc2-docstring} chartbook.gitcache.repository_slug
+    :summary:
+    ```
+* - {py:obj}`tree_entries_in_repo <chartbook.gitcache.tree_entries_in_repo>`
+  - ```{autodoc2-docstring} chartbook.gitcache.tree_entries_in_repo
     :summary:
     ```
 ````
@@ -93,6 +101,10 @@
     ```
 * - {py:obj}`GIT_LOCATION_VARIABLES <chartbook.gitcache.GIT_LOCATION_VARIABLES>`
   - ```{autodoc2-docstring} chartbook.gitcache.GIT_LOCATION_VARIABLES
+    :summary:
+    ```
+* - {py:obj}`HARDENED_GIT <chartbook.gitcache.HARDENED_GIT>`
+  - ```{autodoc2-docstring} chartbook.gitcache.HARDENED_GIT
     :summary:
     ```
 * - {py:obj}`NO_ATTRIBUTES <chartbook.gitcache.NO_ATTRIBUTES>`
@@ -311,6 +323,14 @@
 
 ````
 
+````{py:method} read_blobs(url: str, commit: str, paths: typing.Iterable[str], *, entries: typing.Optional[dict[str, tuple[str, str]]] = None) -> dict[str, bytes]
+:canonical: chartbook.gitcache.GitCache.read_blobs
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.read_blobs
+```
+
+````
+
 ````{py:method} repo_path(url: str) -> pathlib.Path
 :canonical: chartbook.gitcache.GitCache.repo_path
 
@@ -327,10 +347,26 @@
 
 ````
 
+````{py:method} resolve_bare(url: str, rev: typing.Optional[str] = None, fetch: bool = True) -> str
+:canonical: chartbook.gitcache.GitCache.resolve_bare
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.resolve_bare
+```
+
+````
+
 ````{py:method} text_at(url: str, commit: str, path: str) -> typing.Optional[str]
 :canonical: chartbook.gitcache.GitCache.text_at
 
 ```{autodoc2-docstring} chartbook.gitcache.GitCache.text_at
+```
+
+````
+
+````{py:method} tree_entries(url: str, commit: str) -> dict[str, tuple[str, str]]
+:canonical: chartbook.gitcache.GitCache.tree_entries
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.tree_entries
 ```
 
 ````
@@ -365,6 +401,16 @@ Bases: {py:obj}`Exception`
 ```
 
 ```{autodoc2-docstring} chartbook.gitcache.GitError.__init__
+```
+
+````
+
+````{py:data} HARDENED_GIT
+:canonical: chartbook.gitcache.HARDENED_GIT
+:value: >
+   ('-c', 'core.hooksPath=', '-c', 'init.templateDir=', '-c', 'submodule.recurse=false', '-c', 'core.fs...
+
+```{autodoc2-docstring} chartbook.gitcache.HARDENED_GIT
 ```
 
 ````
@@ -458,9 +504,23 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} read_blobs_in_repo(repo_top: typing.Union[str, pathlib.Path], commit: str, paths: typing.Iterable[str], *, subdirectory: str = '', entries: typing.Optional[dict[str, tuple[str, str]]] = None) -> dict[str, bytes]
+:canonical: chartbook.gitcache.read_blobs_in_repo
+
+```{autodoc2-docstring} chartbook.gitcache.read_blobs_in_repo
+```
+````
+
 ````{py:function} repository_slug(url: str) -> pathlib.Path
 :canonical: chartbook.gitcache.repository_slug
 
 ```{autodoc2-docstring} chartbook.gitcache.repository_slug
+```
+````
+
+````{py:function} tree_entries_in_repo(repo_top: typing.Union[str, pathlib.Path], commit: str, subdirectory: str = '') -> dict[str, tuple[str, str]]
+:canonical: chartbook.gitcache.tree_entries_in_repo
+
+```{autodoc2-docstring} chartbook.gitcache.tree_entries_in_repo
 ```
 ````

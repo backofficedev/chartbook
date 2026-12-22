@@ -35,6 +35,10 @@
   - ```{autodoc2-docstring} chartbook.run.build_tool_runs_chartbook_build
     :summary:
     ```
+* - {py:obj}`date_cols_missing <chartbook.run.date_cols_missing>`
+  - ```{autodoc2-docstring} chartbook.run.date_cols_missing
+    :summary:
+    ```
 * - {py:obj}`execute <chartbook.run.execute>`
   - ```{autodoc2-docstring} chartbook.run.execute
     :summary:
@@ -415,6 +419,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.run.build_tool_runs_chartbook_build
 
 ```{autodoc2-docstring} chartbook.run.build_tool_runs_chartbook_build
+```
+````
+
+````{py:function} date_cols_missing(directory: typing.Union[str, pathlib.Path]) -> list[str]
+:canonical: chartbook.run.date_cols_missing
+
+```{autodoc2-docstring} chartbook.run.date_cols_missing
 ```
 ````
 

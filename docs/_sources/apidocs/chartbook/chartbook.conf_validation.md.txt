@@ -59,6 +59,22 @@
 
 ### API
 
+````{py:exception} FolderNotFileError(file, table: str, said: str)
+:canonical: chartbook.conf_validation.FolderNotFileError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.conf_validation.FolderNotFileError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.conf_validation.FolderNotFileError.__init__
+```
+
+````
+
 ````{py:data} OUTPUT_FILE_TYPES
 :canonical: chartbook.conf_validation.OUTPUT_FILE_TYPES
 :value: >

@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`ClaimLocation <chartbook.resolve.ClaimLocation>`
+  - ```{autodoc2-docstring} chartbook.resolve.ClaimLocation
+    :summary:
+    ```
 * - {py:obj}`FileLocation <chartbook.resolve.FileLocation>`
   - ```{autodoc2-docstring} chartbook.resolve.FileLocation
     :summary:
@@ -29,6 +33,10 @@
     ```
 * - {py:obj}`QueryLocation <chartbook.resolve.QueryLocation>`
   - ```{autodoc2-docstring} chartbook.resolve.QueryLocation
+    :summary:
+    ```
+* - {py:obj}`TableBundleLocation <chartbook.resolve.TableBundleLocation>`
+  - ```{autodoc2-docstring} chartbook.resolve.TableBundleLocation
     :summary:
     ```
 * - {py:obj}`TableLocation <chartbook.resolve.TableLocation>`
@@ -63,6 +71,10 @@
   - ```{autodoc2-docstring} chartbook.resolve.declared_in_source
     :summary:
     ```
+* - {py:obj}`declared_kinds <chartbook.resolve.declared_kinds>`
+  - ```{autodoc2-docstring} chartbook.resolve.declared_kinds
+    :summary:
+    ```
 * - {py:obj}`find_manifest_dir <chartbook.resolve.find_manifest_dir>`
   - ```{autodoc2-docstring} chartbook.resolve.find_manifest_dir
     :summary:
@@ -87,8 +99,20 @@
   - ```{autodoc2-docstring} chartbook.resolve.parse_declared_ref
     :summary:
     ```
+* - {py:obj}`pinned_companion <chartbook.resolve.pinned_companion>`
+  - ```{autodoc2-docstring} chartbook.resolve.pinned_companion
+    :summary:
+    ```
 * - {py:obj}`read_name <chartbook.resolve.read_name>`
   - ```{autodoc2-docstring} chartbook.resolve.read_name
+    :summary:
+    ```
+* - {py:obj}`reading_only <chartbook.resolve.reading_only>`
+  - ```{autodoc2-docstring} chartbook.resolve.reading_only
+    :summary:
+    ```
+* - {py:obj}`reads_only <chartbook.resolve.reads_only>`
+  - ```{autodoc2-docstring} chartbook.resolve.reads_only
     :summary:
     ```
 * - {py:obj}`require_file <chartbook.resolve.require_file>`
@@ -162,6 +186,126 @@
 ```
 
 ````
+
+`````{py:class} ClaimLocation
+:canonical: chartbook.resolve.ClaimLocation
+
+Bases: {py:obj}`chartbook.resolve.Location`
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation
+```
+
+````{py:attribute} base_dir
+:canonical: chartbook.resolve.ClaimLocation.base_dir
+:type: typing.Optional[pathlib.Path]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.base_dir
+```
+
+````
+
+````{py:attribute} content_hash
+:canonical: chartbook.resolve.ClaimLocation.content_hash
+:type: typing.Optional[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.content_hash
+```
+
+````
+
+````{py:attribute} data_format
+:canonical: chartbook.resolve.ClaimLocation.data_format
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.data_format
+```
+
+````
+
+````{py:attribute} definition_path
+:canonical: chartbook.resolve.ClaimLocation.definition_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.definition_path
+```
+
+````
+
+````{py:attribute} entry
+:canonical: chartbook.resolve.ClaimLocation.entry
+:type: typing.Mapping
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.entry
+```
+
+````
+
+````{py:attribute} inside
+:canonical: chartbook.resolve.ClaimLocation.inside
+:type: typing.Mapping
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.inside
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.resolve.ClaimLocation.kind
+:type: typing.ClassVar[str]
+:value: >
+   'claim'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.kind
+```
+
+````
+
+````{py:attribute} path
+:canonical: chartbook.resolve.ClaimLocation.path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.path
+```
+
+````
+
+````{py:attribute} provenance_path
+:canonical: chartbook.resolve.ClaimLocation.provenance_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.provenance_path
+```
+
+````
+
+````{py:attribute} spec_hash
+:canonical: chartbook.resolve.ClaimLocation.spec_hash
+:type: typing.Optional[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.ClaimLocation.spec_hash
+```
+
+````
+
+`````
 
 `````{py:class} FileLocation
 :canonical: chartbook.resolve.FileLocation
@@ -513,12 +657,110 @@ Bases: {py:obj}`chartbook.resolve.Location`
 ````{py:data} RESOLVABLE_KINDS
 :canonical: chartbook.resolve.RESOLVABLE_KINDS
 :value: >
-   ('dataframe', 'chart', 'notebook', 'note', 'model', 'file')
+   ('dataframe', 'chart', 'table', 'notebook', 'note', 'model', 'file', 'claim')
 
 ```{autodoc2-docstring} chartbook.resolve.RESOLVABLE_KINDS
 ```
 
 ````
+
+`````{py:class} TableBundleLocation
+:canonical: chartbook.resolve.TableBundleLocation
+
+Bases: {py:obj}`chartbook.resolve.FileLocation`
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation
+```
+
+````{py:attribute} data_format
+:canonical: chartbook.resolve.TableBundleLocation.data_format
+:type: str
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.data_format
+```
+
+````
+
+````{py:attribute} data_path
+:canonical: chartbook.resolve.TableBundleLocation.data_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.data_path
+```
+
+````
+
+````{py:attribute} definition_path
+:canonical: chartbook.resolve.TableBundleLocation.definition_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.definition_path
+```
+
+````
+
+````{py:attribute} entry
+:canonical: chartbook.resolve.TableBundleLocation.entry
+:type: typing.Mapping
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.entry
+```
+
+````
+
+````{py:attribute} key_cols
+:canonical: chartbook.resolve.TableBundleLocation.key_cols
+:type: tuple
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.key_cols
+```
+
+````
+
+````{py:attribute} preview_path
+:canonical: chartbook.resolve.TableBundleLocation.preview_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.preview_path
+```
+
+````
+
+````{py:attribute} spec_hash
+:canonical: chartbook.resolve.TableBundleLocation.spec_hash
+:type: typing.Optional[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.spec_hash
+```
+
+````
+
+````{py:attribute} tier
+:canonical: chartbook.resolve.TableBundleLocation.tier
+:type: int
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.TableBundleLocation.tier
+```
+
+````
+
+`````
 
 `````{py:class} TableLocation
 :canonical: chartbook.resolve.TableLocation
@@ -678,6 +920,13 @@ Bases: {py:obj}`UserWarning`
 ```
 ````
 
+````{py:function} declared_kinds(name: str, pipeline: typing.Optional[str], project_dir: typing.Union[str, pathlib.Path]) -> list[str]
+:canonical: chartbook.resolve.declared_kinds
+
+```{autodoc2-docstring} chartbook.resolve.declared_kinds
+```
+````
+
 ````{py:function} find_manifest_dir(*starts: typing.Union[str, pathlib.Path]) -> pathlib.Path
 :canonical: chartbook.resolve.find_manifest_dir
 
@@ -713,10 +962,17 @@ Bases: {py:obj}`UserWarning`
 ```
 ````
 
-````{py:function} parse_declared_ref(ref: typing.Union[str, chartbook.refs.AssetRef], kind: typing.Optional[str] = None, resolving: bool = False) -> chartbook.refs.AssetRef
+````{py:function} parse_declared_ref(ref: typing.Union[str, chartbook.refs.AssetRef], kind: typing.Optional[str] = None, resolving: bool = False, *, require_kind: bool = False) -> chartbook.refs.AssetRef
 :canonical: chartbook.resolve.parse_declared_ref
 
 ```{autodoc2-docstring} chartbook.resolve.parse_declared_ref
+```
+````
+
+````{py:function} pinned_companion(asset: chartbook.refs.AssetRef, which: str, start_dirs: typing.Iterable[typing.Union[str, pathlib.Path]] = ()) -> typing.Optional[pathlib.Path]
+:canonical: chartbook.resolve.pinned_companion
+
+```{autodoc2-docstring} chartbook.resolve.pinned_companion
 ```
 ````
 
@@ -724,6 +980,20 @@ Bases: {py:obj}`UserWarning`
 :canonical: chartbook.resolve.read_name
 
 ```{autodoc2-docstring} chartbook.resolve.read_name
+```
+````
+
+````{py:function} reading_only() -> bool
+:canonical: chartbook.resolve.reading_only
+
+```{autodoc2-docstring} chartbook.resolve.reading_only
+```
+````
+
+````{py:function} reads_only()
+:canonical: chartbook.resolve.reads_only
+
+```{autodoc2-docstring} chartbook.resolve.reads_only
 ```
 ````
 

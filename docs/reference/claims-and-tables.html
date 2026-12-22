@@ -1,0 +1,864 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>Claims, Tables, and Reviews Reference &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="Claims, Tables, and Reviews Reference · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">Claims, Tables, and Reviews Reference</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="claims-tables-and-reviews-reference">
+<h1>Claims, Tables, and Reviews Reference<a class="headerlink" href="#claims-tables-and-reviews-reference" title="Link to this heading">¶</a></h1>
+<p>Detailed rules for units, <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links, LaTeX tables and <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, review policies, <code class="docutils literal notranslate"><span class="pre">verified_by</span></code>, and auditor plugins. For the workflow, see <a class="reference internal" href="../guide/numbers-in-a-paper.html"><span class="doc">Keep the Numbers in Your Paper True</span></a> and <a class="reference internal" href="../guide/audit-a-result.html"><span class="doc">Audit What a Result Rests On</span></a>.</p>
+<section id="units-and-conversions">
+<h2>Units and conversions<a class="headerlink" href="#units-and-conversions" title="Link to this heading">¶</a></h2>
+<p>A declared unit lets ChartBook convert across conventions (<code class="docutils literal notranslate"><span class="pre">4.94</span> <span class="pre">pct</span></code> vs <code class="docutils literal notranslate"><span class="pre">0.0494</span> <span class="pre">decimal</span></code> vs <code class="docutils literal notranslate"><span class="pre">494</span> <span class="pre">bps</span></code>) and refuses to guess when none is declared.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Kind</p></th>
+<th class="head"><p>Units</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Ratios and returns</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">decimal</span></code>, <code class="docutils literal notranslate"><span class="pre">pct</span></code> (or <code class="docutils literal notranslate"><span class="pre">%</span></code>), <code class="docutils literal notranslate"><span class="pre">pp</span></code>, <code class="docutils literal notranslate"><span class="pre">bps</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Money</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">USD</span></code>, <code class="docutils literal notranslate"><span class="pre">USD:k</span></code>, <code class="docutils literal notranslate"><span class="pre">USD:M</span></code>, <code class="docutils literal notranslate"><span class="pre">USD:B</span></code>, <code class="docutils literal notranslate"><span class="pre">USD:T</span></code> (any ISO 4217 code, and <code class="docutils literal notranslate"><span class="pre">BTC</span></code>, <code class="docutils literal notranslate"><span class="pre">ETH</span></code>; currencies never convert into each other. Other capitals, <code class="docutils literal notranslate"><span class="pre">ROE</span></code> or <code class="docutils literal notranslate"><span class="pre">GDP</span></code>, are labels)</p></td>
+</tr>
+<tr class="row-even"><td><p>Counts</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">count</span></code>, <code class="docutils literal notranslate"><span class="pre">count:k</span></code>, <code class="docutils literal notranslate"><span class="pre">count:M</span></code>, <code class="docutils literal notranslate"><span class="pre">count:B</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Time</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sec</span></code>, <code class="docutils literal notranslate"><span class="pre">min</span></code>, <code class="docutils literal notranslate"><span class="pre">hr</span></code>, <code class="docutils literal notranslate"><span class="pre">day</span></code>, <code class="docutils literal notranslate"><span class="pre">wk</span></code>; and <code class="docutils literal notranslate"><span class="pre">mo</span></code>, <code class="docutils literal notranslate"><span class="pre">qtr</span></code>, <code class="docutils literal notranslate"><span class="pre">yr</span></code>, which never convert to days</p></td>
+</tr>
+<tr class="row-even"><td><p>Test statistics</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">stat</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Any unit can be per period: <code class="docutils literal notranslate"><span class="pre">pct/mo</span></code>, <code class="docutils literal notranslate"><span class="pre">USD:B/yr</span></code>. Values in the same period convert (<code class="docutils literal notranslate"><span class="pre">pct/mo</span></code> to <code class="docutils literal notranslate"><span class="pre">bps/mo</span></code>); different periods never do, since annualizing a return is a modeling choice. A unit ChartBook does not know (<code class="docutils literal notranslate"><span class="pre">&quot;index</span> <span class="pre">(2015=100)&quot;</span></code>) is kept as a label and never converted.</p>
+<section id="units-and-bounds-on-dataframe-columns">
+<h3>Units and bounds on dataframe columns<a class="headerlink" href="#units-and-bounds-on-dataframe-columns" title="Link to this heading">¶</a></h3>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[dataframes.yields.series.dgs10]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"10-year yield"</span>
+<span class="n">unit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"pct"</span>
+<span class="n">range</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mi">25</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">bounds</span> <span class="pre">=</span> <span class="pre">&quot;probability&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;correlation&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;nonnegative&quot;</span></code> are shorthands. Missing values are skipped; <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and infinities fail <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>. The older <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">=</span> <span class="pre">&quot;Percent&quot;</span></code> still loads as <code class="docutils literal notranslate"><span class="pre">pct</span></code>.</p>
+</section>
+</section>
+<section id="cb-links-and-query-parameters">
+<h2><code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and query parameters<a class="headerlink" href="#cb-links-and-query-parameters" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Inside a claim’s own <code class="docutils literal notranslate"><span class="pre">body</span></code>, <code class="docutils literal notranslate"><span class="pre">#key</span></code> names one of its values.</p></li>
+<li><p>Everywhere else (notes, site pages, write-ups, notebook Markdown), use <code class="docutils literal notranslate"><span class="pre">cb:</span></code> with the asset kind: <code class="docutils literal notranslate"><span class="pre">cb:dataframe/yields</span></code>, <code class="docutils literal notranslate"><span class="pre">cb:claim/peak_10y#peak</span></code>, <code class="docutils literal notranslate"><span class="pre">cb:table/fit#ols/beta</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">?tol=0.05</span></code> widens the numeric match tolerance.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">?as=bps</span></code> checks against a converted value when the stored value has a unit.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">?scale=100</span></code> checks a unitless value multiplied by that factor (<code class="docutils literal notranslate"><span class="pre">[42](cb:claim/fit#share?scale=100)</span></code> for a stored <code class="docutils literal notranslate"><span class="pre">0.42</span></code>). A value with a unit takes <code class="docutils literal notranslate"><span class="pre">?as=</span></code>, never <code class="docutils literal notranslate"><span class="pre">?scale=</span></code>.</p></li>
+<li><p>Only digits are checked; a label with no digit (<code class="docutils literal notranslate"><span class="pre">[the</span> <span class="pre">peak](#peak)</span></code>) checks only that the key exists. Mixing digits and words (<code class="docutils literal notranslate"><span class="pre">[about</span> <span class="pre">5</span> <span class="pre">percent](#peak)</span></code>) is refused.</p></li>
+<li><p>A standalone <code class="docutils literal notranslate"><span class="pre">![Caption](cb:chart/curve)</span></code> embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).</p></li>
+</ul>
+</section>
+<section id="tables-display-data-and-tex-limits">
+<h2>Tables: display, data, and <code class="docutils literal notranslate"><span class="pre">.tex</span></code> limits<a class="headerlink" href="#tables-display-data-and-tex-limits" title="Link to this heading">¶</a></h2>
+<p>A table can declare a display file (<code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">=</span> <span class="pre">&quot;./_output/t2.tex&quot;</span></code>), structured data in git (<code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">=</span> <span class="pre">&quot;./tables/summary.csv&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">.toml</span></code>), or both (<code class="docutils literal notranslate"><span class="pre">path</span></code> + <code class="docutils literal notranslate"><span class="pre">data_path</span></code> or <code class="docutils literal notranslate"><span class="pre">[tables.t2.data]</span></code>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">tables.write</span></code> writes a <code class="docutils literal notranslate"><span class="pre">.toml</span></code> data file or a <code class="docutils literal notranslate"><span class="pre">.csv</span></code> keyed by one <code class="docutils literal notranslate"><span class="pre">key_col</span></code>. A <code class="docutils literal notranslate"><span class="pre">.csv</span></code> keyed by several <code class="docutils literal notranslate"><span class="pre">key_cols</span></code> is written by your own script (<code class="docutils literal notranslate"><span class="pre">df.write_csv(tables.path(&quot;summary&quot;))</span></code> or <code class="docutils literal notranslate"><span class="pre">.toml</span></code>).</p></li>
+<li><p>Addressing a cell: <code class="docutils literal notranslate"><span class="pre">table/t2#ols/beta</span></code> (or <code class="docutils literal notranslate"><span class="pre">table/t2#ols/beta/se</span></code> for a standard error) in <code class="docutils literal notranslate"><span class="pre">.toml</span></code>; <code class="docutils literal notranslate"><span class="pre">table/summary#full/1/mean</span></code> in <code class="docutils literal notranslate"><span class="pre">.csv</span></code> with <code class="docutils literal notranslate"><span class="pre">key_cols</span> <span class="pre">=</span> <span class="pre">[&quot;sample&quot;,</span> <span class="pre">&quot;horizon&quot;]</span></code>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">.tex</span></code> rendering limits:</strong> ChartBook reads <code class="docutils literal notranslate"><span class="pre">tabular</span></code>, <code class="docutils literal notranslate"><span class="pre">tabularx</span></code>, <code class="docutils literal notranslate"><span class="pre">longtable</span></code>, <code class="docutils literal notranslate"><span class="pre">threeparttable</span></code>, booktabs rules, <code class="docutils literal notranslate"><span class="pre">\multicolumn</span></code>, <code class="docutils literal notranslate"><span class="pre">\multirow</span></code>, siunitx columns, <code class="docutils literal notranslate"><span class="pre">\sym{***}</span></code> stars, captions, and table notes without TeX installed. It does not read <code class="docutils literal notranslate"><span class="pre">tblr</span></code> (tabularray; use <code class="docutils literal notranslate"><span class="pre">output</span> <span class="pre">=</span> <span class="pre">&quot;latex_tabular&quot;</span></code> in <code class="docutils literal notranslate"><span class="pre">modelsummary</span></code>). Files are bounded to 512 KB, 500 rows, and 50 columns; <code class="docutils literal notranslate"><span class="pre">\input</span></code> and <code class="docutils literal notranslate"><span class="pre">\include</span></code> inside a table file are not followed.</p></li>
+</ul>
+</section>
+<section id="latex-checking-cbcheck-decorations-and-export-tex">
+<h2>LaTeX checking: <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, decorations, and <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">tex</span></code><a class="headerlink" href="#latex-checking-cbcheck-decorations-and-export-tex" title="Link to this heading">¶</a></h2>
+<p>In LaTeX, <code class="docutils literal notranslate"><span class="pre">\cbcheck{written}{ref}</span></code> checks <code class="docutils literal notranslate"><span class="pre">written</span></code> against a claim value or table cell (<code class="docutils literal notranslate"><span class="pre">claim/...</span></code> or <code class="docutils literal notranslate"><span class="pre">table/...</span></code>). <code class="docutils literal notranslate"><span class="pre">\#</span></code> and <code class="docutils literal notranslate"><span class="pre">\_</span></code> inside <code class="docutils literal notranslate"><span class="pre">ref</span></code> are read as <code class="docutils literal notranslate"><span class="pre">#</span></code> and <code class="docutils literal notranslate"><span class="pre">_</span></code>.</p>
+<p>Common regression-table decorations are stripped when parsing <code class="docutils literal notranslate"><span class="pre">written</span></code>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Written</p></th>
+<th class="head"><p>Read as</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.42</span></code>, <code class="docutils literal notranslate"><span class="pre">{-}.42</span></code>, <code class="docutils literal notranslate"><span class="pre">{0.42}</span></code>, <code class="docutils literal notranslate"><span class="pre">\num[round-precision=2]{0.42}</span></code></p></td>
+<td><p>0.42, −0.42</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">0.42\sym{***}</span></code>, <code class="docutils literal notranslate"><span class="pre">0.42$^{***}$</span></code>, <code class="docutils literal notranslate"><span class="pre">\mathbf{0.42}^{***}</span></code>, <code class="docutils literal notranslate"><span class="pre">0.42**</span></code>, <code class="docutils literal notranslate"><span class="pre">0.42\tnote{a}</span></code>, <code class="docutils literal notranslate"><span class="pre">.42\dagger</span></code></p></td>
+<td><p>0.42 (stars noted)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">(0.08)</span></code>, <code class="docutils literal notranslate"><span class="pre">{(0.08)}</span></code>, for a <code class="docutils literal notranslate"><span class="pre">/se</span></code> part</p></td>
+<td><p>0.08</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">\sym{...}</span></code> and <code class="docutils literal notranslate"><span class="pre">\textsuperscript{...}</span></code> are read as decorations only for stars, daggers, or a single note letter (<code class="docutils literal notranslate"><span class="pre">\textsuperscript{a}</span></code>). A value with stars whose <code class="docutils literal notranslate"><span class="pre">p_value</span></code> is above 0.10 produces a warning (not a failure).</p>
+<ul class="simple">
+<li><p><strong>Checking and fact-checking workbooks:</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span> <span class="pre">paper.tex</span> <span class="pre">--appendix</span> <span class="pre">appendix.tex</span> <span class="pre">--appendix</span> <span class="pre">fact-check.xlsx</span> <span class="pre">--catalog-url</span> <span class="pre">https://catalog.example/</span></code> checks all <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> citations (following <code class="docutils literal notranslate"><span class="pre">\input</span></code>) and writes numbered fact-checker appendices: LaTeX (<code class="docutils literal notranslate"><span class="pre">.tex</span></code>), Markdown (<code class="docutils literal notranslate"><span class="pre">.md</span></code>), or a styled Excel IV&amp;V / legal sign-off workbook (<code class="docutils literal notranslate"><span class="pre">.xlsx</span></code>) with <code class="docutils literal notranslate"><span class="pre">Document</span> <span class="pre">Citations</span></code> and <code class="docutils literal notranslate"><span class="pre">Assets</span> <span class="pre">&amp;</span> <span class="pre">Lineage</span></code> sheets and clickable catalog links. Listing <code class="docutils literal notranslate"><span class="pre">tex_files</span> <span class="pre">=</span> <span class="pre">[&quot;paper/main.tex&quot;]</span></code> in <code class="docutils literal notranslate"><span class="pre">[project]</span></code> makes <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> check them automatically.</p></li>
+<li><p><strong>Exporting macros:</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">export</span> <span class="pre">tex</span> <span class="pre">paper/chartbook-values.tex</span></code> writes <code class="docutils literal notranslate"><span class="pre">\cbval{claim/...}{key}</span></code>, <code class="docutils literal notranslate"><span class="pre">\cbvallink{claim/...}{key}</span></code>, <code class="docutils literal notranslate"><span class="pre">\cbtable{...}</span></code>, and <code class="docutils literal notranslate"><span class="pre">\cbchart{...}</span></code> macros for <code class="docutils literal notranslate"><span class="pre">\input</span></code> in LaTeX. Pass <code class="docutils literal notranslate"><span class="pre">--catalog-url</span> <span class="pre">https://catalog.example/</span></code> to enable clickable <code class="docutils literal notranslate"><span class="pre">\href</span></code> links in <code class="docutils literal notranslate"><span class="pre">\cbvallink</span></code> and <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> (toggleable in LaTeX with <code class="docutils literal notranslate"><span class="pre">\cbLinkstrue</span></code> / <code class="docutils literal notranslate"><span class="pre">\cbLinksfalse</span></code>; <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> stays purely expandable). (See also JSON <code class="docutils literal notranslate"><span class="pre">kind</span></code> values <code class="docutils literal notranslate"><span class="pre">cbcheck</span></code>, <code class="docutils literal notranslate"><span class="pre">cbval</span></code>, <code class="docutils literal notranslate"><span class="pre">cbtable</span></code>, <code class="docutils literal notranslate"><span class="pre">cbchart</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span> <span class="pre">--json</span></code>, and <code class="docutils literal notranslate"><span class="pre">asset</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span> <span class="pre">--json</span></code>.)</p></li>
+<li><p><strong>Splitting manifests:</strong> <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">includes</span> <span class="pre">=</span> <span class="pre">[&quot;./claims/*.toml&quot;]</span></code> lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.</p></li>
+</ul>
+</section>
+<section id="reading-claims-and-tables-from-python-or-cli">
+<h2>Reading claims and tables from Python or CLI<a class="headerlink" href="#reading-claims-and-tables-from-python-or-cli" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span><span class="p">,</span> <span class="n">tables</span>
+
+<span class="n">c</span> <span class="o">=</span> <span class="n">claims</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"peak_10y"</span><span class="p">)</span>
+<span class="n">c</span><span class="p">[</span><span class="s2">"peak"</span><span class="p">]</span><span class="o">.</span><span class="n">value</span>          <span class="c1"># 5.0213</span>
+<span class="n">c</span><span class="p">[</span><span class="s2">"peak"</span><span class="p">]</span><span class="o">.</span><span class="n">as_unit</span><span class="p">(</span><span class="s2">"bps"</span><span class="p">)</span> <span class="c1"># 502.13</span>
+
+<span class="n">tables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"table/table6#S1B1/alpha"</span><span class="p">)</span><span class="o">.</span><span class="n">as_unit</span><span class="p">(</span><span class="s2">"bps/mo"</span><span class="p">)</span>
+<span class="n">tables</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"table/table6"</span><span class="p">)</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>  <span class="c1"># polars DataFrame</span>
+</pre></div>
+</div>
+<p>CLI commands: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">claims</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">show</span> <span class="pre">&lt;name&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">get</span> <span class="pre">claim/&lt;name&gt;#&lt;key&gt;</span> <span class="pre">--as</span> <span class="pre">bps</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">write</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">tables</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">tables</span> <span class="pre">show</span> <span class="pre">&lt;name&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">tables</span> <span class="pre">get</span> <span class="pre">table/&lt;name&gt;#&lt;row&gt;/&lt;col&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">tables</span> <span class="pre">write</span></code>.</p>
+</section>
+<section id="reviews-scopes-policies-verified-by-and-auditors">
+<h2>Reviews: scopes, policies, <code class="docutils literal notranslate"><span class="pre">verified_by</span></code>, and auditors<a class="headerlink" href="#reviews-scopes-policies-verified-by-and-auditors" title="Link to this heading">¶</a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">--scope</span></code></p></th>
+<th class="head"><p>Vouches for</p></th>
+<th class="head"><p>Goes stale when</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">value</span></code> (default)</p></td>
+<td><p>these exact numbers</p></td>
+<td><p>the data changes, or the definition changes (write-up included)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">definition</span></code></p></td>
+<td><p>the method: text, lineage, units, and checks</p></td>
+<td><p>the definition changes; a data refresh leaves it current</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p><strong>Where reviews live:</strong> <code class="docutils literal notranslate"><span class="pre">./reviews/&lt;asset&gt;.toml</span></code> by default (or <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">reviews</span></code>: e.g., <code class="docutils literal notranslate"><span class="pre">reviews</span> <span class="pre">=</span> <span class="pre">[&quot;./audit/*.toml&quot;]</span></code> writes <code class="docutils literal notranslate"><span class="pre">./audit/&lt;asset&gt;.toml</span></code>). Files are append-only in git and never change the asset’s own hash.</p></li>
+<li><p><strong>Policies (<code class="docutils literal notranslate"><span class="pre">[[policy.reviews]]</span></code> and <code class="docutils literal notranslate"><span class="pre">[policy.units]</span></code>):</strong></p></li>
+</ul>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[[policy.reviews]]</span>
+<span class="n">kinds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"claim"</span><span class="p">]</span>
+<span class="n">scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"value"</span>
+<span class="n">min_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">match</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">reviewer_type</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"human"</span><span class="p">,</span><span class="w"> </span><span class="n">verdict</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"approved"</span><span class="w"> </span><span class="p">}</span>
+<span class="n">label</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"A person approved the current numbers"</span>
+
+<span class="k">[policy.units]</span>
+<span class="n">require_units</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">  </span><span class="c1"># or ["claims", "tables"]</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><strong>Dependencies (<code class="docutils literal notranslate"><span class="pre">[policy.dependencies]</span></code>):</strong></p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">reviews</span> <span class="pre">=</span> <span class="pre">&quot;own&quot;</span></code> (default): only reviews in this repository count; review dependency assets locally with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">review</span> <span class="pre">add</span> <span class="pre">dep:claim/name</span> <span class="pre">...</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">reviews</span> <span class="pre">=</span> <span class="pre">&quot;adopt&quot;</span></code>: adopt current reviews from the dependency’s pinned commit or snapshot.</p></li>
+<li><p>Whole-dependency review: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">review</span> <span class="pre">add</span> <span class="pre">acme/rates</span> <span class="pre">--set</span> <span class="pre">reviewer=desk</span> <span class="pre">...</span></code> vouches for all of <code class="docutils literal notranslate"><span class="pre">acme/rates</span></code> at the pinned commit/snapshot.</p></li>
+</ul>
+</li>
+<li><p><strong>Automated verifiers (<code class="docutils literal notranslate"><span class="pre">verified_by</span></code>):</strong></p></li>
+</ul>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">verified_by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="n">tool</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"pytest"</span><span class="p">,</span><span class="w"> </span><span class="n">target</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"tests/test_spreads.py::test_bounds"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="n">tool</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"command"</span><span class="p">,</span><span class="w"> </span><span class="n">run</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"Rscript tests/check_spreads.R"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="n">tool</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"lean"</span><span class="p">,</span><span class="w"> </span><span class="n">file</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"proofs/Bounds.lean"</span><span class="p">,</span><span class="w"> </span><span class="n">theorem</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"spread_nonneg"</span><span class="w"> </span><span class="p">},</span>
+<span class="p">]</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> verifies the files exist; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span> <span class="pre">--run-verifiers</span></code> executes them (only in trusted folders; dependency verifiers are never run).</p>
+<ul class="simple">
+<li><p><strong>Auditor plugins:</strong> Packages can register <code class="docutils literal notranslate"><span class="pre">chartbook.auditors</span></code> entry points, run via <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span> <span class="pre">--auditor</span> <span class="pre">NAME</span></code> or enabled in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> (<code class="docutils literal notranslate"><span class="pre">[auditors]</span> <span class="pre">enabled</span> <span class="pre">=</span> <span class="pre">[&quot;my_auditor&quot;]</span></code>).</p></li>
+</ul>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="configuration.html"
+          title="Previous article"
+          >Configuration Guide</a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+        <span class="flex items-center text-xs font-light">
+          Next
+          <span class="icon-[prime--angle-right]"></span>
+        </span>
+        <a
+          class="hover:text-accent-content pr-1 text-sm underline"
+          href="plotting.html"
+          title="Next article"
+          >Plotting Reference</a
+        >
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../_sources/reference/claims-and-tables.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Claims, Tables, and Reviews Reference</a><ul>
+<li><a class="reference internal" href="#units-and-conversions">Units and conversions</a><ul>
+<li><a class="reference internal" href="#units-and-bounds-on-dataframe-columns">Units and bounds on dataframe columns</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cb-links-and-query-parameters"><code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and query parameters</a></li>
+<li><a class="reference internal" href="#tables-display-data-and-tex-limits">Tables: display, data, and <code class="docutils literal notranslate"><span class="pre">.tex</span></code> limits</a></li>
+<li><a class="reference internal" href="#latex-checking-cbcheck-decorations-and-export-tex">LaTeX checking: <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, decorations, and <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">tex</span></code></a></li>
+<li><a class="reference internal" href="#reading-claims-and-tables-from-python-or-cli">Reading claims and tables from Python or CLI</a></li>
+<li><a class="reference internal" href="#reviews-scopes-policies-verified-by-and-auditors">Reviews: scopes, policies, <code class="docutils literal notranslate"><span class="pre">verified_by</span></code>, and auditors</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Claims, Tables, and Reviews Reference</a><ul>
+<li><a class="reference internal" href="#units-and-conversions">Units and conversions</a><ul>
+<li><a class="reference internal" href="#units-and-bounds-on-dataframe-columns">Units and bounds on dataframe columns</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cb-links-and-query-parameters"><code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and query parameters</a></li>
+<li><a class="reference internal" href="#tables-display-data-and-tex-limits">Tables: display, data, and <code class="docutils literal notranslate"><span class="pre">.tex</span></code> limits</a></li>
+<li><a class="reference internal" href="#latex-checking-cbcheck-decorations-and-export-tex">LaTeX checking: <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, decorations, and <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">tex</span></code></a></li>
+<li><a class="reference internal" href="#reading-claims-and-tables-from-python-or-cli">Reading claims and tables from Python or CLI</a></li>
+<li><a class="reference internal" href="#reviews-scopes-policies-verified-by-and-auditors">Reviews: scopes, policies, <code class="docutils literal notranslate"><span class="pre">verified_by</span></code>, and auditors</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../_static/documentation_options.js?v=0c585b9b"></script>
+  <script src="../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

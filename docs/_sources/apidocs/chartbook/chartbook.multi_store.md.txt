@@ -403,6 +403,14 @@
 
 ````
 
+````{py:method} refuse_a_missing_catalog() -> None
+:canonical: chartbook.multi_store.Stores.refuse_a_missing_catalog
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.refuse_a_missing_catalog
+```
+
+````
+
 ````{py:method} remove_root(lockfile, machine=None)
 :canonical: chartbook.multi_store.Stores.remove_root
 

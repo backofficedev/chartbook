@@ -1,0 +1,384 @@
+# {py:mod}`chartbook.texir`
+
+```{py:module} chartbook.texir
+```
+
+```{autodoc2-docstring} chartbook.texir
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`math_html <chartbook.texir.math_html>`
+  - ```{autodoc2-docstring} chartbook.texir.math_html
+    :summary:
+    ```
+* - {py:obj}`no_line_ends <chartbook.texir.no_line_ends>`
+  - ```{autodoc2-docstring} chartbook.texir.no_line_ends
+    :summary:
+    ```
+* - {py:obj}`parse <chartbook.texir.parse>`
+  - ```{autodoc2-docstring} chartbook.texir.parse
+    :summary:
+    ```
+* - {py:obj}`plain_text <chartbook.texir.plain_text>`
+  - ```{autodoc2-docstring} chartbook.texir.plain_text
+    :summary:
+    ```
+* - {py:obj}`read <chartbook.texir.read>`
+  - ```{autodoc2-docstring} chartbook.texir.read
+    :summary:
+    ```
+* - {py:obj}`to_html <chartbook.texir.to_html>`
+  - ```{autodoc2-docstring} chartbook.texir.to_html
+    :summary:
+    ```
+* - {py:obj}`unescape_ref <chartbook.texir.unescape_ref>`
+  - ```{autodoc2-docstring} chartbook.texir.unescape_ref
+    :summary:
+    ```
+* - {py:obj}`well_formed <chartbook.texir.well_formed>`
+  - ```{autodoc2-docstring} chartbook.texir.well_formed
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ALIGNS <chartbook.texir.ALIGNS>`
+  - ```{autodoc2-docstring} chartbook.texir.ALIGNS
+    :summary:
+    ```
+* - {py:obj}`CONTROL_RE <chartbook.texir.CONTROL_RE>`
+  - ```{autodoc2-docstring} chartbook.texir.CONTROL_RE
+    :summary:
+    ```
+* - {py:obj}`MAX_BYTES <chartbook.texir.MAX_BYTES>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_BYTES
+    :summary:
+    ```
+* - {py:obj}`MAX_COLS <chartbook.texir.MAX_COLS>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_COLS
+    :summary:
+    ```
+* - {py:obj}`MAX_DEPTH <chartbook.texir.MAX_DEPTH>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_DEPTH
+    :summary:
+    ```
+* - {py:obj}`MAX_NOTES <chartbook.texir.MAX_NOTES>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_NOTES
+    :summary:
+    ```
+* - {py:obj}`MAX_OPTIONAL <chartbook.texir.MAX_OPTIONAL>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_OPTIONAL
+    :summary:
+    ```
+* - {py:obj}`MAX_REF <chartbook.texir.MAX_REF>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_REF
+    :summary:
+    ```
+* - {py:obj}`MAX_REPEAT <chartbook.texir.MAX_REPEAT>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_REPEAT
+    :summary:
+    ```
+* - {py:obj}`MAX_ROWS <chartbook.texir.MAX_ROWS>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_ROWS
+    :summary:
+    ```
+* - {py:obj}`MAX_RUNS <chartbook.texir.MAX_RUNS>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_RUNS
+    :summary:
+    ```
+* - {py:obj}`MAX_RUN_TEXT <chartbook.texir.MAX_RUN_TEXT>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_RUN_TEXT
+    :summary:
+    ```
+* - {py:obj}`MAX_SPAN <chartbook.texir.MAX_SPAN>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_SPAN
+    :summary:
+    ```
+* - {py:obj}`MAX_TIP <chartbook.texir.MAX_TIP>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_TIP
+    :summary:
+    ```
+* - {py:obj}`RULES <chartbook.texir.RULES>`
+  - ```{autodoc2-docstring} chartbook.texir.RULES
+    :summary:
+    ```
+* - {py:obj}`RUN_TYPES <chartbook.texir.RUN_TYPES>`
+  - ```{autodoc2-docstring} chartbook.texir.RUN_TYPES
+    :summary:
+    ```
+* - {py:obj}`SECTIONS <chartbook.texir.SECTIONS>`
+  - ```{autodoc2-docstring} chartbook.texir.SECTIONS
+    :summary:
+    ```
+* - {py:obj}`UNSAFE_MATH_RE <chartbook.texir.UNSAFE_MATH_RE>`
+  - ```{autodoc2-docstring} chartbook.texir.UNSAFE_MATH_RE
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} ALIGNS
+:canonical: chartbook.texir.ALIGNS
+:value: >
+   ('l', 'c', 'r')
+
+```{autodoc2-docstring} chartbook.texir.ALIGNS
+```
+
+````
+
+````{py:data} CONTROL_RE
+:canonical: chartbook.texir.CONTROL_RE
+:value: >
+   'compile(...)'
+
+```{autodoc2-docstring} chartbook.texir.CONTROL_RE
+```
+
+````
+
+````{py:data} MAX_BYTES
+:canonical: chartbook.texir.MAX_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.texir.MAX_BYTES
+```
+
+````
+
+````{py:data} MAX_COLS
+:canonical: chartbook.texir.MAX_COLS
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.texir.MAX_COLS
+```
+
+````
+
+````{py:data} MAX_DEPTH
+:canonical: chartbook.texir.MAX_DEPTH
+:value: >
+   32
+
+```{autodoc2-docstring} chartbook.texir.MAX_DEPTH
+```
+
+````
+
+````{py:data} MAX_NOTES
+:canonical: chartbook.texir.MAX_NOTES
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.texir.MAX_NOTES
+```
+
+````
+
+````{py:data} MAX_OPTIONAL
+:canonical: chartbook.texir.MAX_OPTIONAL
+:value: >
+   256
+
+```{autodoc2-docstring} chartbook.texir.MAX_OPTIONAL
+```
+
+````
+
+````{py:data} MAX_REF
+:canonical: chartbook.texir.MAX_REF
+:value: >
+   512
+
+```{autodoc2-docstring} chartbook.texir.MAX_REF
+```
+
+````
+
+````{py:data} MAX_REPEAT
+:canonical: chartbook.texir.MAX_REPEAT
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.texir.MAX_REPEAT
+```
+
+````
+
+````{py:data} MAX_ROWS
+:canonical: chartbook.texir.MAX_ROWS
+:value: >
+   500
+
+```{autodoc2-docstring} chartbook.texir.MAX_ROWS
+```
+
+````
+
+````{py:data} MAX_RUNS
+:canonical: chartbook.texir.MAX_RUNS
+:value: >
+   64
+
+```{autodoc2-docstring} chartbook.texir.MAX_RUNS
+```
+
+````
+
+````{py:data} MAX_RUN_TEXT
+:canonical: chartbook.texir.MAX_RUN_TEXT
+:value: >
+   2000
+
+```{autodoc2-docstring} chartbook.texir.MAX_RUN_TEXT
+```
+
+````
+
+````{py:data} MAX_SPAN
+:canonical: chartbook.texir.MAX_SPAN
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.texir.MAX_SPAN
+```
+
+````
+
+````{py:data} MAX_TIP
+:canonical: chartbook.texir.MAX_TIP
+:value: >
+   1000
+
+```{autodoc2-docstring} chartbook.texir.MAX_TIP
+```
+
+````
+
+````{py:data} RULES
+:canonical: chartbook.texir.RULES
+:value: >
+   ('top', 'mid', 'bottom', 'line', 'partial')
+
+```{autodoc2-docstring} chartbook.texir.RULES
+```
+
+````
+
+````{py:data} RUN_TYPES
+:canonical: chartbook.texir.RUN_TYPES
+:value: >
+   ('text', 'math', 'sup', 'b', 'i')
+
+```{autodoc2-docstring} chartbook.texir.RUN_TYPES
+```
+
+````
+
+````{py:data} SECTIONS
+:canonical: chartbook.texir.SECTIONS
+:value: >
+   ('head', 'body', 'foot')
+
+```{autodoc2-docstring} chartbook.texir.SECTIONS
+```
+
+````
+
+````{py:exception} TexTableError()
+:canonical: chartbook.texir.TexTableError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.texir.TexTableError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.texir.TexTableError.__init__
+```
+
+````
+
+````{py:data} UNSAFE_MATH_RE
+:canonical: chartbook.texir.UNSAFE_MATH_RE
+:value: >
+   'compile(...)'
+
+```{autodoc2-docstring} chartbook.texir.UNSAFE_MATH_RE
+```
+
+````
+
+````{py:function} math_html(tex: str, *, display: bool = False) -> str
+:canonical: chartbook.texir.math_html
+
+```{autodoc2-docstring} chartbook.texir.math_html
+```
+````
+
+````{py:function} no_line_ends(text: str) -> str
+:canonical: chartbook.texir.no_line_ends
+
+```{autodoc2-docstring} chartbook.texir.no_line_ends
+```
+````
+
+````{py:function} parse(source: str | bytes) -> dict
+:canonical: chartbook.texir.parse
+
+```{autodoc2-docstring} chartbook.texir.parse
+```
+````
+
+````{py:function} plain_text(runs: list[dict]) -> str
+:canonical: chartbook.texir.plain_text
+
+```{autodoc2-docstring} chartbook.texir.plain_text
+```
+````
+
+````{py:function} read(path) -> dict
+:canonical: chartbook.texir.read
+
+```{autodoc2-docstring} chartbook.texir.read
+```
+````
+
+````{py:function} to_html(ir: dict) -> str
+:canonical: chartbook.texir.to_html
+
+```{autodoc2-docstring} chartbook.texir.to_html
+```
+````
+
+````{py:function} unescape_ref(ref: str) -> str
+:canonical: chartbook.texir.unescape_ref
+
+```{autodoc2-docstring} chartbook.texir.unescape_ref
+```
+````
+
+````{py:function} well_formed(value: object) -> bool
+:canonical: chartbook.texir.well_formed
+
+```{autodoc2-docstring} chartbook.texir.well_formed
+```
+````

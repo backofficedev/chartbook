@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.config · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -370,7 +370,10 @@
 <span class="sd">``CHARTBOOK_GIT_CACHE`` do the same for the git cache, ``[cache] path`` and</span>
 <span class="sd">``CHARTBOOK_CACHE`` for the cache of a remote store; ``[catalog] path``</span>
 <span class="sd">names the default catalog. Which store a machine uses is never a fact</span>
-<span class="sd">about a pipeline, so none of this is in a ``chartbook.toml``.</span>
+<span class="sd">about a pipeline, so none of this is in a ``chartbook.toml``. Nor is how a</span>
+<span class="sd">site looks: ``[site] writer``, ``theme`` and ``accent_color``, the same for</span>
+<span class="sd">every pipeline and catalog one user or one organization builds</span>
+<span class="sd">(:func:`get_site_look`).</span>
 <span class="sd">"""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
@@ -400,6 +403,14 @@
 <span class="c1">#: Set by a catalog build for the build of a version laid out from the store, whose files</span>
 <span class="c1">#: anyone who can write the store may have written: see :func:`untrusted_source`.</span>
 <span class="n">UNTRUSTED_ENV_VAR</span> <span class="o">=</span> <span class="s2">"CHARTBOOK_UNTRUSTED_SOURCE"</span>
+<span class="c1">#: Set by a catalog build, beside :data:`UNTRUSTED_ENV_VAR`, for the build of a version laid out from</span>
+<span class="c1">#: the store, and only there: a version is history no one can edit, so its manifest's old lines of a</span>
+<span class="c1">#: look are passed over (:func:`chartbook.manifest._site_keys_said`). A folder the user has not</span>
+<span class="c1">#: trusted is untrusted too, but it is theirs to edit, and is not passed over.</span>
+<span class="n">STORED_VERSION_ENV_VAR</span> <span class="o">=</span> <span class="s2">"CHARTBOOK_STORED_VERSION"</span>
+<span class="c1">#: Set by a catalog version build (:mod:`chartbook.versions`) so ``publish = false`` assets,</span>
+<span class="c1">#: their Series, Reviews, and cross-link references are hard-excluded from version sites.</span>
+<span class="n">PUBLISHED_ONLY_ENV_VAR</span> <span class="o">=</span> <span class="s2">"CHARTBOOK_PUBLISHED_ONLY"</span>
 
 
 <div class="viewcode-block" id="untrusted_source">
@@ -412,6 +423,22 @@
 <span class="sd">    from outside the site (``docs_src/design/versioned-catalog.md``).</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">UNTRUSTED_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"1"</span></div>
+
+
+
+<div class="viewcode-block" id="stored_version_build">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.stored_version_build">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">stored_version_build</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this build is of a version laid out from the store by a catalog build (:data:`STORED_VERSION_ENV_VAR`)."""</span>
+    <span class="k">return</span> <span class="n">untrusted_source</span><span class="p">()</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">STORED_VERSION_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"1"</span></div>
+
+
+
+<div class="viewcode-block" id="published_only_build">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.published_only_build">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">published_only_build</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this build excludes ``publish = false`` assets (catalog version sub-sites)."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">PUBLISHED_ONLY_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"1"</span></div>
 
 
 
@@ -544,13 +571,16 @@
 <span class="sd">    :raises ValueError: If the user's file cannot be read or parsed, or a</span>
 <span class="sd">        table in it is malformed; the message names the file.</span>
 <span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">merged</span> <span class="o">=</span> <span class="n">_normalized</span><span class="p">(</span><span class="n">read_system_settings</span><span class="p">(),</span> <span class="n">get_system_settings_path</span><span class="p">())</span>
-    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="c1"># The organization's file is one file for every user on the machine:</span>
-        <span class="c1"># a fault in it is said, and must not stop every command</span>
-        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-        <span class="n">merged</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">merged</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">origin</span> <span class="o">=</span> <span class="n">get_system_settings_path</span><span class="p">()</span>
+    <span class="c1"># The organization's file is one file for every user on the machine: a fault in it is said, and must not</span>
+    <span class="c1"># stop every command. Table by table, so that a fault in its [cache] does not drop its [store] too, and</span>
+    <span class="c1"># move every machine's snapshots to the default store without a word</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">read_system_settings</span><span class="p">()</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">merged</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_normalized</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span><span class="p">},</span> <span class="n">origin</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> That table is ignored; the rest of the file is read."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">_normalized</span><span class="p">(</span><span class="n">read_global_settings</span><span class="p">(),</span> <span class="n">get_global_settings_path</span><span class="p">())</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="n">merged</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
@@ -574,15 +604,20 @@
     <span class="n">result</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">result</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
-    <span class="k">for</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"store"</span><span class="p">,</span> <span class="s2">"git"</span><span class="p">,</span> <span class="s2">"cache"</span><span class="p">,</span> <span class="s2">"catalog"</span><span class="p">,</span> <span class="s2">"resolve"</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"store"</span><span class="p">,</span> <span class="s2">"git"</span><span class="p">,</span> <span class="s2">"cache"</span><span class="p">,</span> <span class="s2">"catalog"</span><span class="p">,</span> <span class="s2">"resolve"</span><span class="p">,</span> <span class="s2">"auditors"</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">result</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">result</span><span class="p">[</span><span class="n">table</span><span class="p">],</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">] must be a table, e.g. [</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">] with "</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'url'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">table</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'store'</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'path'</span><span class="si">}</span><span class="s2"> = </span><span class="se">\"</span><span class="s2">...</span><span class="se">\"</span><span class="s2">."</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="w"> </span><span class="p">{</span><span class="s1">'store'</span><span class="p">:</span><span class="w"> </span><span class="s1">'url'</span><span class="p">,</span><span class="w"> </span><span class="s1">'resolve'</span><span class="p">:</span><span class="w"> </span><span class="s1">'default_host'</span><span class="p">,</span><span class="w"> </span><span class="s1">'auditors'</span><span class="p">:</span><span class="w"> </span><span class="s1">'enabled'</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">table</span><span class="p">,</span><span class="w"> </span><span class="s1">'path'</span><span class="p">)</span><span class="w"> </span><span class="si">}</span><span class="s2"> = </span><span class="se">\"</span><span class="s2">...</span><span class="se">\"</span><span class="s2">."</span>
             <span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"store"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">url</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">url</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [store] url must be a string, the store's folder or URL, e.g. "</span>
+                <span class="sa">f</span><span class="s2">"url = </span><span class="se">\"</span><span class="s2">/a/bigger/disk/chartbook-store</span><span class="se">\"</span><span class="s2">; it is </span><span class="si">{</span><span class="n">url</span><span class="si">!r}</span><span class="s2">."</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">()):</span>
             <span class="n">path</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
@@ -602,20 +637,22 @@
     <span class="k">if</span> <span class="n">git</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">git</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [git] needs a 'path', e.g. path = </span><span class="se">\"</span><span class="s2">/a/bigger/disk/chartbook-git</span><span class="se">\"</span><span class="s2">."</span><span class="p">)</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" It is </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2">, not a folder's name."</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [git] needs a 'path', e.g. path = </span><span class="se">\"</span><span class="s2">/a/bigger/disk/chartbook-git</span><span class="se">\"</span><span class="s2">.</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">git</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">_absolute_if_folder</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">origin</span><span class="p">))</span>
     <span class="n">cache</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cache"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">cache</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [cache] needs a 'path', e.g. path = </span><span class="se">\"</span><span class="s2">/a/bigger/disk/chartbook-cache</span><span class="se">\"</span><span class="s2">."</span><span class="p">)</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" It is </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2">, not a folder's name."</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [cache] needs a 'path', e.g. path = </span><span class="se">\"</span><span class="s2">/a/bigger/disk/chartbook-cache</span><span class="se">\"</span><span class="s2">.</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">cache</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">_absolute_if_folder</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">origin</span><span class="p">))</span>
     <span class="n">catalog</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"catalog"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="s2">"path"</span> <span class="ow">in</span> <span class="n">catalog</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">catalog</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [catalog] path must be a string, e.g. path = </span><span class="se">\"</span><span class="s2">~/catalogs/rates/chartbook.toml</span><span class="se">\"</span><span class="s2">."</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [catalog] path must be a string, e.g. path = </span><span class="se">\"</span><span class="s2">~/catalogs/rates/catalog.toml</span><span class="se">\"</span><span class="s2">."</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
             <span class="c1"># As the store, the git cache and the cache are: relative to the</span>
@@ -638,7 +675,50 @@
         <span class="k">if</span> <span class="n">_is_folder</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
             <span class="n">host</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">_absolute_if_folder</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">host</span><span class="p">),</span> <span class="n">origin</span><span class="p">))</span>  <span class="c1"># a folder of repositories</span>
         <span class="n">resolve</span><span class="p">[</span><span class="s2">"default_host"</span><span class="p">]</span> <span class="o">=</span> <span class="n">host</span>
+    <span class="n">auditors</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"auditors"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">auditors</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">unknown_a</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">auditors</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="s2">"options"</span><span class="p">})</span>
+        <span class="k">if</span> <span class="n">unknown_a</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors] has unknown key(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown_a</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"Allowed: enabled, options."</span>
+            <span class="p">)</span>
+        <span class="n">enabled</span> <span class="o">=</span> <span class="n">auditors</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">enabled</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">enabled</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors] enabled must be a list of non-empty auditor names, "</span>
+                <span class="sa">f</span><span class="s1">'e.g. enabled = ["my_auditor"].'</span>
+            <span class="p">)</span>
+        <span class="n">auditors</span><span class="p">[</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">enabled</span><span class="p">]</span>
+        <span class="n">opts</span> <span class="o">=</span> <span class="n">auditors</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"options"</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">opts</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors.options] must be a table of per-auditor option tables."</span><span class="p">)</span>
+        <span class="n">clean_opts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">aname</span><span class="p">,</span> <span class="n">aval</span> <span class="ow">in</span> <span class="n">opts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">aval</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors.options.</span><span class="si">{</span><span class="n">aname</span><span class="si">}</span><span class="s2">] must be a table of key = value options."</span><span class="p">)</span>
+            <span class="n">clean_opts</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">aname</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">):</span> <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">aval</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="n">auditors</span><span class="p">[</span><span class="s2">"options"</span><span class="p">]</span> <span class="o">=</span> <span class="n">clean_opts</span>
     <span class="k">return</span> <span class="n">result</span>
+
+
+<div class="viewcode-block" id="configured_auditors">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.configured_auditors">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">configured_auditors</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]:</span>
+<span class="w">    </span><span class="sd">"""Return ``(enabled_names, options_by_name)`` configured under ``[auditors]`` in settings.toml."""</span>
+    <span class="n">settings</span> <span class="o">=</span> <span class="n">read_settings</span><span class="p">()</span>
+    <span class="n">aud</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"auditors"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">aud</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="p">{}</span>
+    <span class="n">enabled</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="p">(</span><span class="n">aud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">strip</span><span class="p">()]</span>
+    <span class="n">opts_raw</span> <span class="o">=</span> <span class="n">aud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"options"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">aud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"options"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="n">opts</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">):</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">):</span> <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">opts_raw</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+    <span class="p">}</span>
+    <span class="k">return</span> <span class="n">enabled</span><span class="p">,</span> <span class="n">opts</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_absolute_if_folder</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -669,6 +749,8 @@
     <span class="n">text</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="s2">"file://"</span><span class="p">):])</span>
     <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^/[A-Za-z]:"</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
         <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>  <span class="c1"># file:///C:/x names the drive, not a root folder</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^/{3,}[^/]"</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="s2">"//"</span> <span class="o">+</span> <span class="n">text</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>  <span class="c1"># file://///server/share, as Explorer writes a network folder: //server/share</span>
     <span class="c1"># On Windows a drive may follow at once (file://C:/x). Anything else is</span>
     <span class="c1"># a host: user:password@host would otherwise be read as drive U:</span>
     <span class="n">on_a_drive</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[A-Za-z]:([</span><span class="se">\\</span><span class="s2">/]|$)"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
@@ -774,7 +856,7 @@
 
 <div class="viewcode-block" id="get_store_setting">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_store_setting">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">get_store_setting</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_store_setting</span><span class="p">(</span><span class="n">ignore_env</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Where the store is (:func:`get_store_url`), and which layer said so.</span>
 
 <span class="sd">    :returns: The URL, and where it came from: ``"environment"``</span>
@@ -783,7 +865,7 @@
 <span class="sd">        ``"default"``.</span>
 <span class="sd">    :raises ValueError: If the user's settings file is faulty.</span>
 <span class="sd">    """</span>
-    <span class="n">from_environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">STORE_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="n">from_environment</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">ignore_env</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">STORE_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">from_environment</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">from_environment</span><span class="p">,</span> <span class="s2">"environment"</span>
     <span class="n">configured</span> <span class="o">=</span> <span class="n">read_settings</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"store"</span><span class="p">)</span>
@@ -819,7 +901,13 @@
         <span class="n">text</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
         <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">_ADDRESS</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">match</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">+</span> <span class="n">text</span><span class="p">[</span><span class="n">match</span><span class="o">.</span><span class="n">end</span><span class="p">():]</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+            <span class="n">rest</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">match</span><span class="o">.</span><span class="n">end</span><span class="p">():]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^\s*[A-Za-z]"</span><span class="p">,</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_USER_OF_A_HOST_PATH</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">rest</span><span class="p">):</span>
+                <span class="c1"># A path to another host (no scheme): `\\nas\share\me@corp.com\store` and WebDAV's</span>
+                <span class="c1"># `\\host@SSL\DavWWWRoot` are folders, not a user name. Only a password, after a `:`,</span>
+                <span class="c1"># which no folder's name on Windows has, is taken out</span>
+                <span class="k">return</span> <span class="n">text</span>
+            <span class="k">return</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">+</span> <span class="n">rest</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
         <span class="k">return</span> <span class="n">text</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
 
     <span class="n">main</span><span class="p">,</span> <span class="o">*</span><span class="n">rest</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\?(?=[A-Za-z_][A-Za-z0-9_]*=)"</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">maxsplit</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -841,9 +929,11 @@
 <span class="sd">    it was given: an ``OSError`` names its file, and a store at</span>
 <span class="sd">    ``//user:pass@host/share`` is one, as is the path Windows makes of it,</span>
 <span class="sd">    which begins with two backslashes (four, in a message that quotes it). All up to the last ``@`` of a line that has an address</span>
-<span class="sd">    goes, since a password may hold a space or a quote.</span>
+<span class="sd">    goes, since a password may hold a space or a quote. A path with no scheme</span>
+<span class="sd">    loses it only where a ``:`` comes before the ``@``: ``\\\\nas\\share\\me@corp.com``</span>
+<span class="sd">    is a folder.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">_ADDRESS_IN_TEXT</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\1"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">_ADDRESS_IN_TEXT</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">text</span><span class="p">)</span></div>
 
 
 
@@ -854,7 +944,19 @@
 <span class="c1">#: it, so that a message quoting an address and then an ``'@'`` keeps its</span>
 <span class="c1">#: words. Two backslashes (four, quoted) only where a path begins: those after</span>
 <span class="c1">#: ``C:`` begin none</span>
-<span class="n">_ADDRESS_IN_TEXT</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"((?:[A-Za-z][A-Za-z0-9+.-]*:)?//|(?&lt;![^\s'</span><span class="se">\"</span><span class="s2">(=])</span><span class="se">\\\\</span><span class="s2">(?:</span><span class="se">\\\\</span><span class="s2">)?)[^\s'</span><span class="se">\"</span><span class="s2">&lt;&gt;]*@"</span>
+<span class="n">_ADDRESS_IN_TEXT</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"([A-Za-z][A-Za-z0-9+.-]*://)[^\s'</span><span class="se">\"</span><span class="s2">&lt;&gt;]*@"</span>
+    <span class="c1"># A path to another host with no scheme: only a user name and password, which a `:` tells, before its `@`</span>
+    <span class="sa">r</span><span class="s2">"|((?&lt;!/)//|(?&lt;![^\s'</span><span class="se">\"</span><span class="s2">(=])</span><span class="se">\\\\</span><span class="s2">(?:</span><span class="se">\\\\</span><span class="s2">)?)"</span>
+    <span class="sa">r</span><span class="s2">"(?:[^\s'</span><span class="se">\"</span><span class="s2">&lt;&gt;]*(?::|%3[Aa])[^\s'</span><span class="se">\"</span><span class="s2">&lt;&gt;]*@|[^\s'</span><span class="se">\"</span><span class="s2">&lt;&gt;/</span><span class="se">\\</span><span class="s2">]*@(?!(?:SSL(?:@\d+)?|\d+)(?=[</span><span class="se">\\</span><span class="s2">/\s'</span><span class="se">\"</span><span class="s2">]|$)))"</span>
+<span class="p">)</span>
+
+<span class="c1">#: What follows ``//`` or ``\\\\`` in a path to another host that is a user name: one with a password (a</span>
+<span class="c1">#: ``:``, which no folder's name on Windows has), or an ``@`` in the host's own part that is not WebDAV's</span>
+<span class="c1">#: ``host@SSL`` or ``host@port``. ``\\\\nas\\share\\me@corp.com`` is a folder</span>
+<span class="n">_USER_OF_A_HOST_PATH</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"^(?:[^@]*(?::|%3[Aa])[^@]*@|[^/</span><span class="se">\\</span><span class="s2">@]*@(?!(?:SSL(?:@\d+)?|\d+)(?:[</span><span class="se">\\</span><span class="s2">/]|$)))"</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="store_kind">
@@ -1122,6 +1224,9 @@
 
 
 
+<span class="n">_trust_cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+
+
 <div class="viewcode-block" id="read_trust">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.read_trust">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">read_trust</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -1144,33 +1249,53 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">repository_key</span>
 
     <span class="n">path</span> <span class="o">=</span> <span class="n">get_trust_path</span><span class="p">()</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">stamp</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">st</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">stamp</span> <span class="o">=</span> <span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">st_mtime_ns</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">st_size</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">st_ino</span><span class="p">)</span>
+        <span class="n">cached</span> <span class="o">=</span> <span class="n">_trust_cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">cached</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">stamp</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">cached</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
+            <span class="n">_trust_cache</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">[]</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">pass</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="n">_read_toml</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"the trust record"</span><span class="p">)</span>
     <span class="n">entries</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"pipeline"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"repository"</span><span class="p">,</span> <span class="s2">"url"</span><span class="p">)):</span>
+    <span class="n">warned</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">field_key</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"pipeline"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"repository"</span><span class="p">,</span> <span class="s2">"url"</span><span class="p">)):</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">listed</span> <span class="o">=</span> <span class="n">raw</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">listed</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [[</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">]] is not an array of tables, and is passed over. Each entry is written "</span>
-                <span class="sa">f</span><span class="s1">'as [[</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s1">]] on a line of its own, then </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "…" and level = "run" or "render".'</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s1">'as [[</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s1">]] on a line of its own, then </span><span class="si">{</span><span class="n">field_key</span><span class="si">}</span><span class="s1"> = "…" and level = "run" or "render".'</span><span class="p">,</span>
                 <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">continue</span>
         <span class="k">for</span> <span class="n">position</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">listed</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field_key</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
             <span class="n">level</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"level"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span> <span class="ow">or</span> <span class="n">level</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TRUST_LEVELS</span><span class="p">:</span>
+                <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
                 <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [[</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">]] entry </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">_shown_entry</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span><span class="si">}</span><span class="s2">) is passed over: an entry has "</span>
-                    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "…" and level = "run" or "render".'</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">field_key</span><span class="si">}</span><span class="s1"> = "…" and level = "run" or "render".'</span><span class="p">,</span>
                     <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
                 <span class="k">try</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="s2">"</span><span class="se">\x00</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">value</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a NUL character"</span><span class="p">)</span>
                     <span class="n">expanded</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
-                <span class="k">except</span> <span class="p">(</span><span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">):</span>
+                <span class="k">except</span> <span class="p">(</span><span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+                    <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [[pipeline]] entry </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">_shown_entry</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span><span class="si">}</span><span class="s2">) names a folder this "</span>
                         <span class="sa">f</span><span class="s2">"machine cannot resolve, and is passed over."</span><span class="p">,</span>
@@ -1180,6 +1305,7 @@
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">expanded</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
                     <span class="c1"># Resolved against the working directory, it would name a</span>
                     <span class="c1"># different folder from each folder a command is run in</span>
+                    <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [[pipeline]] entry </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">_shown_entry</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span><span class="si">}</span><span class="s2">) has a relative path, "</span>
                         <span class="sa">f</span><span class="s2">"which would name another folder from each folder a command is run in, and is passed "</span>
@@ -1187,7 +1313,7 @@
                         <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
                     <span class="p">)</span>
                     <span class="k">continue</span>
-                <span class="n">resolved</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">expanded</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+                <span class="n">resolved</span> <span class="o">=</span> <span class="n">_trusted_path</span><span class="p">(</span><span class="n">expanded</span><span class="p">)</span>
                 <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                     <span class="p">{</span>
                         <span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"pipeline"</span><span class="p">,</span>
@@ -1201,6 +1327,7 @@
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">url</span> <span class="o">=</span> <span class="n">repository_key</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">url</span><span class="p">:</span>
+                    <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [[repository]] entry </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">_shown_entry</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span><span class="si">}</span><span class="s2">) names no repository "</span>
                         <span class="sa">f</span><span class="s2">"(a url is https://host/owner/name or git@host:owner/name), and is passed over."</span><span class="p">,</span>
@@ -1208,6 +1335,8 @@
                     <span class="p">)</span>
                     <span class="k">continue</span>
                 <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"repository"</span><span class="p">,</span> <span class="s2">"url"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span> <span class="s2">"level"</span><span class="p">:</span> <span class="n">level</span><span class="p">,</span> <span class="s2">"since"</span><span class="p">:</span> <span class="n">_since_text</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"since"</span><span class="p">))})</span>
+    <span class="k">if</span> <span class="n">stamp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">warned</span><span class="p">:</span>
+        <span class="n">_trust_cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">stamp</span><span class="p">,</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">])</span>
     <span class="k">return</span> <span class="n">entries</span></div>
 
 
@@ -1254,7 +1383,8 @@
 <span class="sd">    - ``CHARTBOOK_TRUST=all`` trusts every folder at ``run``; the variable</span>
 <span class="sd">      takes no other value, and another is warned about once and ignored,</span>
 <span class="sd">      so what follows applies under it as under no value at all;</span>
-<span class="sd">    - under ``CI`` (the environment variable, set to anything), the</span>
+<span class="sd">    - under ``CI`` (the environment variable, set to anything but a no:</span>
+<span class="sd">      :func:`in_ci`), the</span>
 <span class="sd">      checkout is trusted at ``run``: a folder in the git repository the</span>
 <span class="sd">      working directory is in, or in the working directory itself when it</span>
 <span class="sd">      is in none.</span>
@@ -1276,7 +1406,7 @@
             <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">here</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CI"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_covers</span><span class="p">(</span><span class="n">_ci_checkout</span><span class="p">(),</span> <span class="n">here</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">in_ci</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_covers</span><span class="p">(</span><span class="n">_ci_checkout</span><span class="p">(),</span> <span class="n">here</span><span class="p">):</span>
         <span class="k">return</span> <span class="s2">"run"</span>
     <span class="k">return</span> <span class="n">recorded_trust</span><span class="p">(</span><span class="n">here</span><span class="p">)</span></div>
 
@@ -1315,9 +1445,55 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_trusted_path</span><span class="p">(</span><span class="n">written</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A trust entry's folder: the folders above it resolved (``/tmp`` is ``/private/tmp``, ``~`` a link),</span>
+<span class="sd">    the folder itself as written. A trusted folder that has since become a symlink (a pull can</span>
+<span class="sd">    make one) does not carry the trust to wherever it now points, such as ``/``."""</span>
+    <span class="n">plain</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">written</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">plain</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">/</span> <span class="n">plain</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="n">plain</span><span class="o">.</span><span class="n">name</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">plain</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_covers</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether a trusted folder covers *folder*: it is that folder, or a folder inside it."""</span>
-    <span class="k">return</span> <span class="n">folder</span> <span class="o">==</span> <span class="n">root</span> <span class="ow">or</span> <span class="n">root</span> <span class="ow">in</span> <span class="n">folder</span><span class="o">.</span><span class="n">parents</span>
+<span class="w">    </span><span class="sd">"""Whether a trusted folder covers *folder*: it is that folder, or a folder inside it.</span>
+
+<span class="sd">    By the path, or, where both are on disk, by the folder itself: on a disk</span>
+<span class="sd">    that does not tell case apart (macOS's, Windows'), ``~/repos/Rates``</span>
+<span class="sd">    typed to `chartbook trust` is the folder ``~/repos/rates``, which a</span>
+<span class="sd">    build resolves under the case it has on disk.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">folder</span> <span class="o">==</span> <span class="n">root</span> <span class="ow">or</span> <span class="n">root</span> <span class="ow">in</span> <span class="n">folder</span><span class="o">.</span><span class="n">parents</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">trusted</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># a folder trusted and since moved or removed: its path alone says</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">for</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="o">*</span><span class="n">folder</span><span class="o">.</span><span class="n">parents</span><span class="p">):</span>
+        <span class="c1"># only a name the same but for case is asked of the disk: the disk never</span>
+        <span class="c1"># matches two different names (a share that numbers every folder 0 would)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_same_but_case</span><span class="p">(</span><span class="n">candidate</span><span class="p">,</span> <span class="n">root</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">candidate</span><span class="o">.</span><span class="n">stat</span><span class="p">(),</span> <span class="n">trusted</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">continue</span>
+    <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_same_but_case</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether two paths are written the same but for letter case or Unicode form (the only differences a disk is asked about)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">unicodedata</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">plain</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="c1"># macOS keeps a name as typed (é one character) or decomposed (e and an accent), and matches either</span>
+        <span class="k">return</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFC"</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)))</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">plain</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="o">==</span> <span class="n">plain</span><span class="p">(</span><span class="n">other</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_same_folder</span><span class="p">(</span><span class="n">one</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">stat_result</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">stat_result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether two stats are of one folder: by device and inode, never by an inode of 0 (a disk that numbers none)."""</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">st_ino</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">other</span><span class="o">.</span><span class="n">st_ino</span><span class="p">)</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">samestat</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_ci_checkout</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
@@ -1408,9 +1584,15 @@
     <span class="n">raw</span> <span class="o">=</span> <span class="n">_raw_for_write</span><span class="p">(</span><span class="n">trust_path</span><span class="p">)</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The folder resolved, and as named: an entry whose folder has since become a link</span>
+        <span class="c1"># (which then trusts nothing) is still forgotten by the path it lists</span>
         <span class="n">resolved</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="p">{</span><span class="n">resolved</span><span class="p">}</span>
+        <span class="n">as_named</span> <span class="o">=</span> <span class="n">_trusted_path</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">absolute</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">as_named</span><span class="p">)</span> <span class="o">==</span> <span class="n">resolved</span><span class="p">:</span>  <span class="c1"># never a `..` that, by its text, names another folder</span>
+            <span class="n">named</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">as_named</span><span class="p">)</span>
         <span class="n">before</span> <span class="o">=</span> <span class="n">_raw_entries</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="s2">"pipeline"</span><span class="p">)</span>
-        <span class="n">raw</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">entry</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">before</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_records_folder</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">resolved</span><span class="p">)]</span>
+        <span class="n">raw</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">entry</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">before</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">_records_folder</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">named</span><span class="p">)]</span>
         <span class="n">removed</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">before</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">raw</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">])</span>
     <span class="k">if</span> <span class="n">url</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">repository_key</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
@@ -1420,6 +1602,18 @@
     <span class="k">if</span> <span class="n">removed</span><span class="p">:</span>
         <span class="n">_write_trust</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">removed</span></div>
+
+
+
+<div class="viewcode-block" id="in_ci">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.in_ci">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">in_ci</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this runs in CI, as CI services say: ``CI`` set to a value that is not one of saying no.</span>
+
+<span class="sd">    ``CI=false`` (``CI=false npm run build``), ``0``, ``no``, ``off`` and an empty value say this is not CI,</span>
+<span class="sd">    and grant nothing: in CI the checkout is trusted to run.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CI"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">)</span></div>
 
 
 
@@ -1434,7 +1628,7 @@
     <span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"pipeline"</span><span class="p">,</span> <span class="s2">"repository"</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">raw</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">[</span><span class="n">kind</span><span class="p">],</span> <span class="nb">list</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">] is a table, not an array of tables, and writing the file would drop it. "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">] is </span><span class="si">{</span><span class="s1">'a table'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">[</span><span class="n">kind</span><span class="p">],</span><span class="w"> </span><span class="nb">dict</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="nb">type</span><span class="p">(</span><span class="n">raw</span><span class="p">[</span><span class="n">kind</span><span class="p">])</span><span class="o">.</span><span class="vm">__name__</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'str'</span><span class="p">,</span><span class="w"> </span><span class="s1">'a string'</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'int'</span><span class="p">,</span><span class="w"> </span><span class="s1">'a number'</span><span class="p">)</span><span class="si">}</span><span class="s2">, not an array of tables, and writing the file would drop it. "</span>
                 <span class="sa">f</span><span class="s1">'Each entry is written as [[</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s1">]] on a line of its own, then </span><span class="si">{</span><span class="s2">"path"</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">kind</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"pipeline"</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s2">"url"</span><span class="si">}</span><span class="s1"> = "…" '</span>
                 <span class="sa">f</span><span class="s1">'and level = "run" or "render"; fix it or remove it, and run this again.'</span>
             <span class="p">)</span>
@@ -1448,13 +1642,22 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_records_folder</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">resolved</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names; a relative path is of none."""</span>
+<span class="w">    </span><span class="sd">"""Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names (by its path, or as the same folder on disk); a relative path is of none."""</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">written</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">written</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="o">==</span> <span class="n">resolved</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">written</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">_trusted_path</span><span class="p">(</span><span class="n">written</span><span class="p">)</span> <span class="o">==</span> <span class="n">resolved</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="c1"># The same folder in another case, on a disk that does not tell case apart</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="n">_same_but_case</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">resolved</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">written</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
+            <span class="ow">and</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">stat</span><span class="p">(),</span> <span class="n">Path</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span><span class="o">.</span><span class="n">stat</span><span class="p">())</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>  <span class="c1"># ValueError: a NUL in a hand-edited path, which is of no folder</span>
         <span class="k">return</span> <span class="kc">False</span>
 
 
@@ -1503,6 +1706,276 @@
 <span class="sd">    :raises ValueError: If the user's settings file is faulty.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="p">((</span><span class="n">read_settings</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolve"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"default_host"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span></div>
+
+
+
+<span class="c1">#: The environment variables that set the site's look for one shell or one CI job, above every settings file.</span>
+<span class="n">SITE_ENV_VARS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"writer"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_WRITER"</span><span class="p">,</span>
+    <span class="s2">"theme"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_THEME"</span><span class="p">,</span>
+    <span class="s2">"accent_color"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_ACCENT_COLOR"</span><span class="p">,</span>
+    <span class="s2">"catalog_url"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_CATALOG_URL"</span><span class="p">,</span>
+<span class="p">}</span>
+
+<span class="c1">#: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.</span>
+<span class="n">WRITERS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"sphinx"</span><span class="p">,</span> <span class="s2">"mkdocs"</span><span class="p">,</span> <span class="s2">"react"</span><span class="p">)</span>
+
+<span class="c1">#: The writer a site is built with when no layer names one.</span>
+<span class="n">DEFAULT_WRITER</span> <span class="o">=</span> <span class="s2">"react"</span>
+
+<span class="c1">#: Each writer's looks, its default first. A Sphinx look other than "classic" is a folder of</span>
+<span class="c1">#: ``docs_src_pipeline/themes`` laid over the classic one; a React look is a block of colours in</span>
+<span class="c1">#: the shell (``web/src/index.css``); MkDocs has one.</span>
+<span class="n">WRITER_THEMES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"sphinx"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"classic"</span><span class="p">,</span> <span class="s2">"report"</span><span class="p">),</span>
+    <span class="s2">"react"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"mono"</span><span class="p">,</span> <span class="s2">"navy"</span><span class="p">,</span> <span class="s2">"slate"</span><span class="p">,</span> <span class="s2">"warm"</span><span class="p">),</span>
+    <span class="s2">"mkdocs"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"material"</span><span class="p">,),</span>
+<span class="p">}</span>
+
+<span class="c1">#: What ``[site] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.</span>
+<span class="n">ACCENT_COLOR</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"#(?:[0-9a-fA-F]</span><span class="si">{3}</span><span class="s2">){1,2}"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_site_table</span><span class="p">(</span><span class="n">settings</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One settings file's ``[site]``: each key it sets, as a string, and the file it is in.</span>
+
+<span class="sd">    A key set to ``""`` is set, to the default (the writer's first theme, no accent colour), as</span>
+<span class="sd">    an environment variable set empty is: a user's ``accent_color = ""`` is the look's own, not</span>
+<span class="sd">    the organization's accent showing through.</span>
+
+<span class="sd">    :raises ValueError: Naming *origin*, if ``[site]`` is not a table, names a key ChartBook does</span>
+<span class="sd">        not read, or gives a value that is not a string.</span>
+<span class="sd">    """</span>
+    <span class="n">site</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">site</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s1">: [site] must be a table, e.g. [site] with writer = "react".'</span><span class="p">)</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">site</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">SITE_ENV_VARS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [site] has no key </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">; its keys are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">SITE_ENV_VARS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s1">: [site] </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> must be a string, e.g. </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "</span><span class="si">{</span><span class="n">_SITE_EXAMPLES</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">}</span><span class="s1">".'</span><span class="p">)</span>
+        <span class="n">found</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s1">: [site] </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "</span><span class="si">{</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="n">_SITE_EXAMPLES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"writer"</span><span class="p">:</span> <span class="s2">"react"</span><span class="p">,</span>
+    <span class="s2">"theme"</span><span class="p">:</span> <span class="s2">"navy"</span><span class="p">,</span>
+    <span class="s2">"accent_color"</span><span class="p">:</span> <span class="s2">"#1f6feb"</span><span class="p">,</span>
+    <span class="s2">"catalog_url"</span><span class="p">:</span> <span class="s2">"https://catalog.example.com"</span><span class="p">,</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_site_value_fault</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is wrong with one ``[site]`` value on its own, or "" if nothing is: a writer or a theme ChartBook does not have, or an accent that is not a colour."""</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"writer"</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">WRITERS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"names a site tool ChartBook does not write for; the writers are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">WRITERS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"theme"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">value</span> <span class="ow">in</span> <span class="n">looks</span> <span class="k">for</span> <span class="n">looks</span> <span class="ow">in</span> <span class="n">WRITER_THEMES</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+        <span class="k">return</span> <span class="s2">"is not a look ChartBook has."</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"accent_color"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ACCENT_COLOR</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s1">'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"catalog_url"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
+
+        <span class="n">parsed</span> <span class="o">=</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">value</span><span class="p">)</span> <span class="ow">or</span> <span class="n">parsed</span><span class="o">.</span><span class="n">scheme</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"http"</span><span class="p">,</span> <span class="s2">"https"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s1">'is not a web address ChartBook reads. Write an http:// or https:// URL, e.g. "https://catalog.example.com".'</span>
+    <span class="k">return</span> <span class="s2">""</span>
+
+
+<div class="viewcode-block" id="get_site_look">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_site_look">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_site_look</span><span class="p">(</span><span class="n">where</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How every site this user builds looks: ``{"writer", "theme", "accent_color"}``.</span>
+
+<span class="sd">    The look is a setting of the user or the organization, never of a project, so that all of</span>
+<span class="sd">    one's pipelines and catalogs look alike. It is read in layers, key by key, each only where</span>
+<span class="sd">    the one above it is silent:</span>
+
+<span class="sd">    1. ``CHARTBOOK_SITE_WRITER``, ``CHARTBOOK_SITE_THEME``, ``CHARTBOOK_SITE_ACCENT_COLOR``: one that</span>
+<span class="sd">       is set decides, even when empty, which says the default (a file's key set to ``""`` too);</span>
+<span class="sd">    2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;</span>
+<span class="sd">    3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);</span>
+<span class="sd">    4. the writer ``"react"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.</span>
+
+<span class="sd">    A value of the organization's file that ChartBook cannot use is warned about and passed</span>
+<span class="sd">    over, as every fault of that file is (:func:`read_system_settings`).</span>
+
+<span class="sd">    :raises ValueError: If the environment or the user's file names a writer ChartBook does not</span>
+<span class="sd">        have, a theme the writer does not have, or an accent colour that is not one; the message</span>
+<span class="sd">        names the layer.</span>
+
+<span class="sd">    :param where: If given, filled with what said each key: the variable's name, the settings file,</span>
+<span class="sd">        or ``"the default"`` (``"the writer's first"`` for a theme that gave way to the writer).</span>
+<span class="sd">    """</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_global_settings</span><span class="p">(),</span> <span class="n">get_global_settings_path</span><span class="p">())</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">system</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_system_settings</span><span class="p">(),</span> <span class="n">get_system_settings_path</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+        <span class="n">system</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="c1"># A fault in the organization's file must not stop every build on the machine</span>
+    <span class="c1"># (read_system_settings): a value it gives that ChartBook cannot use is warned about and passed over</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">value</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="k">del</span> <span class="n">system</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+    <span class="n">chosen</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">layer</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># which layer said each key: 0 the environment, 1 the user, 2 the organization, 3 none</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">SITE_ENV_VARS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">layer</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="mi">3</span>
+        <span class="k">if</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
+            <span class="c1"># Set, it decides, even empty: "" is the default (no accent colour, the writer's first theme)</span>
+            <span class="n">layer</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="n">from_environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">from_environment</span><span class="p">:</span>
+                <span class="n">chosen</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">from_environment</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">from_environment</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># A file's key set to "" is set too, to the default, as a variable set empty is</span>
+            <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="n">user</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">system</span><span class="p">)):</span>
+                <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">table</span><span class="p">:</span>
+                    <span class="n">layer</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">number</span>
+                    <span class="k">if</span> <span class="n">table</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="mi">0</span><span class="p">]:</span>
+                        <span class="n">chosen</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">table</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                    <span class="k">break</span>
+
+    <span class="n">writer</span><span class="p">,</span> <span class="n">writer_from</span> <span class="o">=</span> <span class="n">chosen</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"writer"</span><span class="p">,</span> <span class="p">(</span><span class="n">DEFAULT_WRITER</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'the default writer, "</span><span class="si">{</span><span class="n">DEFAULT_WRITER</span><span class="si">}</span><span class="s1">"'</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">writer</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">WRITERS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">writer_from</span><span class="si">}</span><span class="s2"> names a site tool ChartBook does not write for; the writers are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">WRITERS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="n">themes</span> <span class="o">=</span> <span class="n">WRITER_THEMES</span><span class="p">[</span><span class="n">writer</span><span class="p">]</span>
+    <span class="n">theme</span><span class="p">,</span> <span class="n">theme_from</span> <span class="o">=</span> <span class="n">chosen</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"theme"</span><span class="p">,</span> <span class="p">(</span><span class="n">themes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="n">labels</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">get_global_settings_path</span><span class="p">()),</span> <span class="mi">2</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">get_system_settings_path</span><span class="p">()),</span> <span class="mi">3</span><span class="p">:</span> <span class="s2">"the default"</span><span class="p">}</span>
+    <span class="n">said_by</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">labels</span><span class="p">[</span><span class="n">layer</span><span class="p">[</span><span class="n">key</span><span class="p">]]</span> <span class="ow">or</span> <span class="n">SITE_ENV_VARS</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">SITE_ENV_VARS</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">theme</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">themes</span> <span class="ow">and</span> <span class="n">layer</span><span class="p">[</span><span class="s2">"theme"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">layer</span><span class="p">[</span><span class="s2">"writer"</span><span class="p">]</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">theme</span> <span class="ow">in</span> <span class="n">looks</span> <span class="k">for</span> <span class="n">looks</span> <span class="ow">in</span> <span class="n">WRITER_THEMES</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+        <span class="c1"># A theme said below the writer is of the look the writer below chose: the organization's</span>
+        <span class="c1"># "react" and "navy", say, under CHARTBOOK_SITE_WRITER=sphinx for one build. It gives way</span>
+        <span class="n">theme</span><span class="p">,</span> <span class="n">said_by</span><span class="p">[</span><span class="s2">"theme"</span><span class="p">]</span> <span class="o">=</span> <span class="n">themes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="sa">f</span><span class="s2">"the writer's first (</span><span class="si">{</span><span class="n">theme_from</span><span class="si">}</span><span class="s2"> is a look of another writer)"</span>
+    <span class="k">elif</span> <span class="n">theme</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">themes</span> <span class="ow">and</span> <span class="n">layer</span><span class="p">[</span><span class="s2">"theme"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="c1"># The organization's theme does not go with the writer in force (its own, or the default):</span>
+        <span class="c1"># warned about and passed over, as any fault of its file is</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">theme_from</span><span class="si">}</span><span class="s2"> is not a look of the </span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="s2"> site (</span><span class="si">{</span><span class="n">writer_from</span><span class="si">}</span><span class="s2">); its themes are: "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">themes</span><span class="p">)</span><span class="si">}</span><span class="s2">. It is ignored."</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">theme</span><span class="p">,</span> <span class="n">said_by</span><span class="p">[</span><span class="s2">"theme"</span><span class="p">]</span> <span class="o">=</span> <span class="n">themes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"the writer's first"</span>
+    <span class="k">if</span> <span class="n">theme</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">themes</span><span class="p">:</span>
+        <span class="n">owner</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">looks</span> <span class="ow">in</span> <span class="n">WRITER_THEMES</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">theme</span> <span class="ow">in</span> <span class="n">looks</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"is a look of the </span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s2"> site, and the writer is </span><span class="si">{</span><span class="n">writer</span><span class="si">!r}</span><span class="s2"> (</span><span class="si">{</span><span class="n">writer_from</span><span class="si">}</span><span class="s2">)"</span>
+            <span class="k">if</span> <span class="n">owner</span>
+            <span class="k">else</span> <span class="s2">"is not a look ChartBook has"</span>
+        <span class="p">)</span>
+        <span class="n">hint</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">owner</span> <span class="o">==</span> <span class="s2">"sphinx"</span><span class="p">:</span>
+            <span class="n">hint</span> <span class="o">=</span> <span class="s1">' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'</span>
+        <span class="k">elif</span> <span class="n">owner</span><span class="p">:</span>
+            <span class="n">hint</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">' Set writer = "</span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s1">" to use it.'</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">theme_from</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">. The </span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="s2"> site's themes are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">themes</span><span class="p">)</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">hint</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">accent</span><span class="p">,</span> <span class="n">accent_from</span> <span class="o">=</span> <span class="n">chosen</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accent_color"</span><span class="p">,</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">accent</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ACCENT_COLOR</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">accent</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">accent_from</span><span class="si">}</span><span class="s1"> is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">where</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">where</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">said_by</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"writer"</span><span class="p">:</span> <span class="n">writer</span><span class="p">,</span> <span class="s2">"theme"</span><span class="p">:</span> <span class="n">theme</span><span class="p">,</span> <span class="s2">"accent_color"</span><span class="p">:</span> <span class="n">accent</span><span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="get_site_catalog_url">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_site_catalog_url">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_site_catalog_url</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""</span>
+    <span class="n">var</span> <span class="o">=</span> <span class="n">SITE_ENV_VARS</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">raw</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_global_settings</span><span class="p">(),</span> <span class="n">get_global_settings_path</span><span class="p">())</span>
+    <span class="k">if</span> <span class="s2">"catalog_url"</span> <span class="ow">in</span> <span class="n">user</span><span class="p">:</span>
+        <span class="n">raw</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">user</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">system</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_system_settings</span><span class="p">(),</span> <span class="n">get_system_settings_path</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+        <span class="n">system</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="s2">"catalog_url"</span> <span class="ow">in</span> <span class="n">system</span><span class="p">:</span>
+        <span class="n">raw</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">system</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">""</span></div>
+
+
+
+<div class="viewcode-block" id="describe_site_look">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.describe_site_look">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">describe_site_look</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One line for a build to say which look it uses and where that was set, or "" if the settings are faulty (the build says so)."""</span>
+    <span class="n">where</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">look</span> <span class="o">=</span> <span class="n">get_site_look</span><span class="p">(</span><span class="n">where</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"writer </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'writer'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'writer'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"theme </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'theme'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'theme'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">look</span><span class="p">[</span><span class="s2">"accent_color"</span><span class="p">]:</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"accent colour </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'accent_color'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'accent_color'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"Site look: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="site_look_of">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.site_look_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The look (:func:`get_site_look`) a build of *manifest* uses: read once, then kept with it.</span>
+
+<span class="sd">    One build reads the settings once, so that every page, the fingerprint of an incremental</span>
+<span class="sd">    build and the shell agree, whatever changes in the settings while it runs. Every build asks</span>
+<span class="sd">    this first, so a manifest that still sets its own look stops it here</span>
+<span class="sd">    (:func:`chartbook.manifest._site_keys_said`), before anything is written.</span>
+
+<span class="sd">    :raises ValueError: If the manifest sets ``[project] writer``, ``theme`` or ``accent_color``,</span>
+<span class="sd">        or the settings are faulty (:func:`get_site_look`).</span>
+<span class="sd">    """</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_site_keys_said"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">said</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">said</span><span class="p">)</span>
+    <span class="n">look</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_site_look"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">look</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">look</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"_site_look"</span><span class="p">]</span> <span class="o">=</span> <span class="n">get_site_look</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">look</span></div>
+
+
+
+<div class="viewcode-block" id="site_look_environment">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.site_look_environment">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">site_look_environment</span><span class="p">(</span><span class="n">look</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The environment variables that give a ``chartbook`` this one starts the same look (:func:`get_site_look`)."""</span>
+    <span class="n">look</span> <span class="o">=</span> <span class="n">look</span> <span class="k">if</span> <span class="n">look</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">get_site_look</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">SITE_ENV_VARS</span><span class="p">[</span><span class="n">key</span><span class="p">]:</span> <span class="n">look</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"writer"</span><span class="p">,</span> <span class="s2">"theme"</span><span class="p">,</span> <span class="s2">"accent_color"</span><span class="p">)}</span></div>
 
 
 
@@ -1607,11 +2080,44 @@
 <span class="sd">    :param settings: The settings dictionary to write.</span>
 <span class="sd">    :type settings: dict</span>
 <span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">tomlkit</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+
     <span class="n">config_dir</span> <span class="o">=</span> <span class="n">get_global_config_dir</span><span class="p">()</span>
     <span class="n">config_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">get_global_settings_path</span><span class="p">(),</span> <span class="s2">"wb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-        <span class="n">tomli_w</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span></div>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
+
+    <span class="c1"># Through a link (a dotfiles repository's copy), to the file itself</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">get_global_settings_path</span><span class="p">()))</span>
+    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is not a file; ChartBook's settings file is a TOML file there."</span><span class="p">)</span>
+    <span class="c1"># Edited in place, so the comments and the order a person wrote are kept</span>
+    <span class="n">document</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">parse_for_edit</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">document</span><span class="p">()</span>
+    <span class="n">_keep_in_step</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span>
+    <span class="n">staged</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">getpid</span><span class="p">()</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">tomlkit</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copymode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">staged</span><span class="p">)</span>  <span class="c1"># a file kept private stays so</span>
+        <span class="n">replace_when_let</span><span class="p">(</span><span class="n">staged</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">raise</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keep_in_step</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Make the tomlkit *document* hold what *settings* holds, changing only what differs."""</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">[</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">document</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">settings</span><span class="p">]:</span>
+        <span class="k">del</span> <span class="n">document</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">_keep_in_step</span><span class="p">(</span><span class="n">document</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="n">value</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">document</span> <span class="ow">or</span> <span class="n">document</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">!=</span> <span class="n">value</span><span class="p">:</span>
+            <span class="n">document</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
 
 
 <div class="viewcode-block" id="set_default_catalog_path">
@@ -1619,18 +2125,17 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">set_default_catalog_path</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Set the default catalog path in global settings.</span>
 
-<span class="sd">    Validates that *catalog_path* points to an existing catalog-type</span>
-<span class="sd">    ``chartbook.toml``.  If a directory is given, ``chartbook.toml`` is</span>
-<span class="sd">    appended automatically.</span>
+<span class="sd">    Validates that *catalog_path* points to an existing ``catalog.toml``.</span>
+<span class="sd">    If a directory is given, ``catalog.toml`` is appended automatically.</span>
 
-<span class="sd">    :param catalog_path: Path to the catalog's ``chartbook.toml`` or its parent directory.</span>
+<span class="sd">    :param catalog_path: Path to the catalog's ``catalog.toml`` or its parent directory.</span>
 <span class="sd">    :type catalog_path: Path</span>
 <span class="sd">    :raises FileNotFoundError: If the resolved path does not exist.</span>
-<span class="sd">    :raises ValueError: If the file is not a catalog-type ``chartbook.toml``.</span>
+<span class="sd">    :raises ValueError: If the file is not a catalog's ``catalog.toml``.</span>
 <span class="sd">    """</span>
     <span class="n">catalog_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
-    <span class="c1"># If a directory is given, append chartbook.toml</span>
+    <span class="c1"># If a directory is given, append catalog.toml</span>
     <span class="k">if</span> <span class="n">catalog_path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
         <span class="n">catalog_path</span> <span class="o">=</span> <span class="n">catalog_path</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span>
 
@@ -1703,6 +2208,10 @@
         <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Global catalog already exists: </span><span class="si">{</span><span class="n">catalog_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="n">url</span> <span class="o">=</span> <span class="n">get_store_url</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">url</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"~"</span><span class="p">,</span> <span class="s2">"file:"</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">Path</span><span class="p">(</span><span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
+        <span class="c1"># A relative CHARTBOOK_STORE is the folder it names from where the command ran: the catalog, read from</span>
+        <span class="c1"># its own folder, records that folder and not the words</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">folder_of_store_url</span><span class="p">(</span><span class="n">url</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">url</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"s3"</span><span class="p">:</span>
         <span class="c1"># Refused before a catalog is written that every later command would refuse</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">store_for_url</span>
@@ -1809,36 +2318,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1980,36 +2487,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2037,7 +2542,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -1,0 +1,481 @@
+# {py:mod}`chartbook.reviews`
+
+```{py:module} chartbook.reviews
+```
+
+```{autodoc2-docstring} chartbook.reviews
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ReviewEntry <chartbook.reviews.ReviewEntry>`
+  - ```{autodoc2-docstring} chartbook.reviews.ReviewEntry
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`add_review <chartbook.reviews.add_review>`
+  - ```{autodoc2-docstring} chartbook.reviews.add_review
+    :summary:
+    ```
+* - {py:obj}`adopted_reviews <chartbook.reviews.adopted_reviews>`
+  - ```{autodoc2-docstring} chartbook.reviews.adopted_reviews
+    :summary:
+    ```
+* - {py:obj}`as_the_lock_names_it <chartbook.reviews.as_the_lock_names_it>`
+  - ```{autodoc2-docstring} chartbook.reviews.as_the_lock_names_it
+    :summary:
+    ```
+* - {py:obj}`canonical_asset_id <chartbook.reviews.canonical_asset_id>`
+  - ```{autodoc2-docstring} chartbook.reviews.canonical_asset_id
+    :summary:
+    ```
+* - {py:obj}`canonical_dependency_id <chartbook.reviews.canonical_dependency_id>`
+  - ```{autodoc2-docstring} chartbook.reviews.canonical_dependency_id
+    :summary:
+    ```
+* - {py:obj}`deterministic_review_id <chartbook.reviews.deterministic_review_id>`
+  - ```{autodoc2-docstring} chartbook.reviews.deterministic_review_id
+    :summary:
+    ```
+* - {py:obj}`discover_review_files <chartbook.reviews.discover_review_files>`
+  - ```{autodoc2-docstring} chartbook.reviews.discover_review_files
+    :summary:
+    ```
+* - {py:obj}`evaluate_review_freshness <chartbook.reviews.evaluate_review_freshness>`
+  - ```{autodoc2-docstring} chartbook.reviews.evaluate_review_freshness
+    :summary:
+    ```
+* - {py:obj}`load_reviews <chartbook.reviews.load_reviews>`
+  - ```{autodoc2-docstring} chartbook.reviews.load_reviews
+    :summary:
+    ```
+* - {py:obj}`match_review_rule <chartbook.reviews.match_review_rule>`
+  - ```{autodoc2-docstring} chartbook.reviews.match_review_rule
+    :summary:
+    ```
+* - {py:obj}`normalize_review_fields <chartbook.reviews.normalize_review_fields>`
+  - ```{autodoc2-docstring} chartbook.reviews.normalize_review_fields
+    :summary:
+    ```
+* - {py:obj}`normalize_review_value <chartbook.reviews.normalize_review_value>`
+  - ```{autodoc2-docstring} chartbook.reviews.normalize_review_value
+    :summary:
+    ```
+* - {py:obj}`pinned_commits <chartbook.reviews.pinned_commits>`
+  - ```{autodoc2-docstring} chartbook.reviews.pinned_commits
+    :summary:
+    ```
+* - {py:obj}`pinned_snapshots <chartbook.reviews.pinned_snapshots>`
+  - ```{autodoc2-docstring} chartbook.reviews.pinned_snapshots
+    :summary:
+    ```
+* - {py:obj}`unread_old_reviews <chartbook.reviews.unread_old_reviews>`
+  - ```{autodoc2-docstring} chartbook.reviews.unread_old_reviews
+    :summary:
+    ```
+* - {py:obj}`utc_now_iso <chartbook.reviews.utc_now_iso>`
+  - ```{autodoc2-docstring} chartbook.reviews.utc_now_iso
+    :summary:
+    ```
+* - {py:obj}`with_pinned_ids <chartbook.reviews.with_pinned_ids>`
+  - ```{autodoc2-docstring} chartbook.reviews.with_pinned_ids
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DEFAULT_REVIEWS_DIR <chartbook.reviews.DEFAULT_REVIEWS_DIR>`
+  - ```{autodoc2-docstring} chartbook.reviews.DEFAULT_REVIEWS_DIR
+    :summary:
+    ```
+* - {py:obj}`OLD_REVIEWS_DIR <chartbook.reviews.OLD_REVIEWS_DIR>`
+  - ```{autodoc2-docstring} chartbook.reviews.OLD_REVIEWS_DIR
+    :summary:
+    ```
+* - {py:obj}`OLD_REVIEWS_GLOB <chartbook.reviews.OLD_REVIEWS_GLOB>`
+  - ```{autodoc2-docstring} chartbook.reviews.OLD_REVIEWS_GLOB
+    :summary:
+    ```
+* - {py:obj}`PIPELINE_SCOPE <chartbook.reviews.PIPELINE_SCOPE>`
+  - ```{autodoc2-docstring} chartbook.reviews.PIPELINE_SCOPE
+    :summary:
+    ```
+* - {py:obj}`RESERVED_REVIEW_KEYS <chartbook.reviews.RESERVED_REVIEW_KEYS>`
+  - ```{autodoc2-docstring} chartbook.reviews.RESERVED_REVIEW_KEYS
+    :summary:
+    ```
+* - {py:obj}`REVIEW_SCOPES <chartbook.reviews.REVIEW_SCOPES>`
+  - ```{autodoc2-docstring} chartbook.reviews.REVIEW_SCOPES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DEFAULT_REVIEWS_DIR
+:canonical: chartbook.reviews.DEFAULT_REVIEWS_DIR
+:value: >
+   'reviews'
+
+```{autodoc2-docstring} chartbook.reviews.DEFAULT_REVIEWS_DIR
+```
+
+````
+
+````{py:data} OLD_REVIEWS_DIR
+:canonical: chartbook.reviews.OLD_REVIEWS_DIR
+:value: >
+   'claims/reviews'
+
+```{autodoc2-docstring} chartbook.reviews.OLD_REVIEWS_DIR
+```
+
+````
+
+````{py:data} OLD_REVIEWS_GLOB
+:canonical: chartbook.reviews.OLD_REVIEWS_GLOB
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.OLD_REVIEWS_GLOB
+```
+
+````
+
+````{py:data} PIPELINE_SCOPE
+:canonical: chartbook.reviews.PIPELINE_SCOPE
+:value: >
+   'pipeline'
+
+```{autodoc2-docstring} chartbook.reviews.PIPELINE_SCOPE
+```
+
+````
+
+````{py:data} RESERVED_REVIEW_KEYS
+:canonical: chartbook.reviews.RESERVED_REVIEW_KEYS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.reviews.RESERVED_REVIEW_KEYS
+```
+
+````
+
+````{py:data} REVIEW_SCOPES
+:canonical: chartbook.reviews.REVIEW_SCOPES
+:value: >
+   ('value', 'definition')
+
+```{autodoc2-docstring} chartbook.reviews.REVIEW_SCOPES
+```
+
+````
+
+`````{py:class} ReviewEntry
+:canonical: chartbook.reviews.ReviewEntry
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry
+```
+
+````{py:attribute} adopted
+:canonical: chartbook.reviews.ReviewEntry.adopted
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.adopted
+```
+
+````
+
+````{py:attribute} already
+:canonical: chartbook.reviews.ReviewEntry.already
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.already
+```
+
+````
+
+````{py:attribute} asset
+:canonical: chartbook.reviews.ReviewEntry.asset
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.asset
+```
+
+````
+
+````{py:attribute} current
+:canonical: chartbook.reviews.ReviewEntry.current
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.current
+```
+
+````
+
+````{py:attribute} fields
+:canonical: chartbook.reviews.ReviewEntry.fields
+:type: dict[str, typing.Any]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.fields
+```
+
+````
+
+````{py:attribute} id
+:canonical: chartbook.reviews.ReviewEntry.id
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.id
+```
+
+````
+
+````{py:attribute} pipeline
+:canonical: chartbook.reviews.ReviewEntry.pipeline
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.pipeline
+```
+
+````
+
+````{py:attribute} raw_asset
+:canonical: chartbook.reviews.ReviewEntry.raw_asset
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.raw_asset
+```
+
+````
+
+````{py:attribute} scope
+:canonical: chartbook.reviews.ReviewEntry.scope
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.scope
+```
+
+````
+
+````{py:attribute} source_path
+:canonical: chartbook.reviews.ReviewEntry.source_path
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.source_path
+```
+
+````
+
+````{py:attribute} spec_hash
+:canonical: chartbook.reviews.ReviewEntry.spec_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.spec_hash
+```
+
+````
+
+````{py:attribute} status
+:canonical: chartbook.reviews.ReviewEntry.status
+:type: str
+:value: >
+   'unmatched'
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.status
+```
+
+````
+
+````{py:attribute} target_hash
+:canonical: chartbook.reviews.ReviewEntry.target_hash
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.target_hash
+```
+
+````
+
+````{py:method} to_record() -> dict[str, typing.Any]
+:canonical: chartbook.reviews.ReviewEntry.to_record
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.to_record
+```
+
+````
+
+````{py:attribute} why
+:canonical: chartbook.reviews.ReviewEntry.why
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.why
+```
+
+````
+
+`````
+
+````{py:function} add_review(project_dir: typing.Union[str, pathlib.Path], asset_ref: str, *, scope: typing.Optional[str] = None, file_path: typing.Optional[typing.Union[str, pathlib.Path]] = None, extra_fields: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> chartbook.reviews.ReviewEntry
+:canonical: chartbook.reviews.add_review
+
+```{autodoc2-docstring} chartbook.reviews.add_review
+```
+````
+
+````{py:function} adopted_reviews(base_dir: typing.Union[str, pathlib.Path], records_by_id: typing.Mapping[str, typing.Mapping[str, typing.Any]], *, git_cache=None, store=None) -> tuple[list[chartbook.reviews.ReviewEntry], list[str]]
+:canonical: chartbook.reviews.adopted_reviews
+
+```{autodoc2-docstring} chartbook.reviews.adopted_reviews
+```
+````
+
+````{py:function} as_the_lock_names_it(asset_id: str, dependencies: typing.Optional[typing.Mapping[str, typing.Any]]) -> str
+:canonical: chartbook.reviews.as_the_lock_names_it
+
+```{autodoc2-docstring} chartbook.reviews.as_the_lock_names_it
+```
+````
+
+````{py:function} canonical_asset_id(asset_ref_text: str, pipeline_id: str, dependencies: typing.Optional[typing.Mapping[str, typing.Any]] = None, *, where: str = 'review', require_kind: bool = False) -> str
+:canonical: chartbook.reviews.canonical_asset_id
+
+```{autodoc2-docstring} chartbook.reviews.canonical_asset_id
+```
+````
+
+````{py:function} canonical_dependency_id(name: str, dependencies: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[str]
+:canonical: chartbook.reviews.canonical_dependency_id
+
+```{autodoc2-docstring} chartbook.reviews.canonical_dependency_id
+```
+````
+
+````{py:function} deterministic_review_id(pipeline_id: str, source_path: str, asset_id: str, target_hash: str, scope: str, fields: typing.Mapping[str, typing.Any], seq: int = 0) -> str
+:canonical: chartbook.reviews.deterministic_review_id
+
+```{autodoc2-docstring} chartbook.reviews.deterministic_review_id
+```
+````
+
+````{py:function} discover_review_files(raw_manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], *, source: str = 'chartbook.toml') -> list[pathlib.Path]
+:canonical: chartbook.reviews.discover_review_files
+
+```{autodoc2-docstring} chartbook.reviews.discover_review_files
+```
+````
+
+````{py:function} evaluate_review_freshness(scope: str, target_hash: str, target_record: typing.Optional[typing.Mapping[str, typing.Any]], definition_hash: typing.Optional[str] = None) -> tuple[bool, str]
+:canonical: chartbook.reviews.evaluate_review_freshness
+
+```{autodoc2-docstring} chartbook.reviews.evaluate_review_freshness
+```
+````
+
+````{py:function} load_reviews(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], *, records_by_id: typing.Optional[typing.Mapping[str, typing.Mapping[str, typing.Any]]] = None, commits: typing.Optional[typing.Mapping[str, str]] = None) -> list[chartbook.reviews.ReviewEntry]
+:canonical: chartbook.reviews.load_reviews
+
+```{autodoc2-docstring} chartbook.reviews.load_reviews
+```
+````
+
+````{py:function} match_review_rule(review: typing.Mapping[str, typing.Any], rule: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.reviews.match_review_rule
+
+```{autodoc2-docstring} chartbook.reviews.match_review_rule
+```
+````
+
+````{py:function} normalize_review_fields(raw_fields: typing.Mapping[str, typing.Any], *, where: str = 'review') -> dict[str, typing.Any]
+:canonical: chartbook.reviews.normalize_review_fields
+
+```{autodoc2-docstring} chartbook.reviews.normalize_review_fields
+```
+````
+
+````{py:function} normalize_review_value(value: typing.Any, *, where: str = 'review') -> typing.Any
+:canonical: chartbook.reviews.normalize_review_value
+
+```{autodoc2-docstring} chartbook.reviews.normalize_review_value
+```
+````
+
+````{py:function} pinned_commits(base_dir: typing.Union[str, pathlib.Path]) -> dict[str, str]
+:canonical: chartbook.reviews.pinned_commits
+
+```{autodoc2-docstring} chartbook.reviews.pinned_commits
+```
+````
+
+````{py:function} pinned_snapshots(base_dir: typing.Union[str, pathlib.Path]) -> dict[str, str]
+:canonical: chartbook.reviews.pinned_snapshots
+
+```{autodoc2-docstring} chartbook.reviews.pinned_snapshots
+```
+````
+
+````{py:function} unread_old_reviews(raw_manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path]) -> typing.Optional[str]
+:canonical: chartbook.reviews.unread_old_reviews
+
+```{autodoc2-docstring} chartbook.reviews.unread_old_reviews
+```
+````
+
+````{py:function} utc_now_iso() -> str
+:canonical: chartbook.reviews.utc_now_iso
+
+```{autodoc2-docstring} chartbook.reviews.utc_now_iso
+```
+````
+
+````{py:function} with_pinned_ids(dependencies: typing.Optional[typing.Mapping[str, typing.Any]], base_dir: typing.Union[str, pathlib.Path]) -> dict[str, typing.Any]
+:canonical: chartbook.reviews.with_pinned_ids
+
+```{autodoc2-docstring} chartbook.reviews.with_pinned_ids
+```
+````

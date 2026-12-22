@@ -39,12 +39,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="Quickstart · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -344,14 +344,13 @@
                   <main role="main">
   <section class="tex2jax_ignore mathjax_ignore" id="quickstart">
 <h1>Quickstart<a class="headerlink" href="#quickstart" title="Link to this heading">¶</a></h1>
-<p>Build your first ChartBook pipeline, take a verified snapshot, and open your searchable catalog in <strong>five minutes</strong>—starting from three minimal files with zero framework lock-in.</p>
-<video class="cb-terminal" autoplay loop muted playsinline aria-label="A terminal walking through the ChartBook Quickstart: chartbook.toml, build script, running, snapshotting, and opening the catalog">
-<source src="_static/tapes/quickstart.webm" type="video/webm">
-<source src="_static/tapes/quickstart.mp4" type="video/mp4">
-</video><p><strong>Prerequisites:</strong> Python 3.10+ and <code class="docutils literal notranslate"><span class="pre">git</span></code>.</p>
+<blockquote>
+<div><p>“I have a script that writes a dataset and a chart. I want them documented and findable, without changing how I build them.”</p>
+</div></blockquote>
+<p>ChartBook wraps your existing scripts with three small files (<code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, and <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>) so your build tool stays as it is.</p>
+<p><strong>Prerequisites:</strong> Python 3.10+ and <code class="docutils literal notranslate"><span class="pre">git</span></code>.</p>
 <section id="create-a-folder-and-install-chartbook">
 <h2>1. Create a folder and install ChartBook<a class="headerlink" href="#create-a-folder-and-install-chartbook" title="Link to this heading">¶</a></h2>
-<p>A pipeline is just a regular git folder. Create one, set up a virtual environment, and install ChartBook:</p>
 <div class="sd-tab-set docutils">
 <input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" data-sync-group="shell" data-sync-id="bash" for="sd-tab-item-0">
@@ -388,14 +387,12 @@ Windows PowerShell</label><div class="sd-tab-content docutils">
 <span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span>
 </pre></div>
 </div>
-<p>If PowerShell blocks script activation, run <code class="docutils literal notranslate"><span class="pre">Set-ExecutionPolicy</span> <span class="pre">-Scope</span> <span class="pre">CurrentUser</span> <span class="pre">RemoteSigned</span></code> once and activate again.</p>
 </div>
 </div>
-<p>One install includes everything: the CLI, data loading, plotting, and the catalog site builder.</p>
 </section>
 <section id="declare-what-your-pipeline-builds">
 <h2>2. Declare what your pipeline builds<a class="headerlink" href="#declare-what-your-pipeline-builds" title="Link to this heading">¶</a></h2>
-<p>Add a small <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> manifest in <code class="docutils literal notranslate"><span class="pre">my-pipeline/</span></code>. It tells ChartBook two things: <strong>how to run your build</strong> (<code class="docutils literal notranslate"><span class="pre">[scripts]</span></code>) and <strong>what datasets or charts it produces</strong>:</p>
+<p>Add <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> to tell ChartBook <strong>how to run your build</strong> and <strong>what it produces</strong>:</p>
 <div class="literal-block-wrapper docutils container" id="id1">
 <div class="code-block-caption"><span class="caption-text">chartbook.toml</span><a class="headerlink" href="#id1" title="Link to this code">¶</a></div>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
@@ -416,13 +413,13 @@ Windows PowerShell</label><div class="sd-tab-content docutils">
 <span class="k">[charts.random_walks]</span>
 <span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Two Random Walks"</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Cumulative sums of daily standard-normal draws"</span>
-<span class="n">dataframe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"walks"</span>
+<span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"dataframe/walks"</span><span class="p">]</span>
 <span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/random_walks.html"</span>
 <span class="n">docs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Both series are pure noise. Any pattern you see is your brain's doing."</span>
 </pre></div>
 </div>
 </div>
-<p>Add a short <code class="docutils literal notranslate"><span class="pre">README.md</span></code> (which becomes your pipeline’s landing page in the catalog) and a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> so git tracks your code while ignoring generated data and HTML:</p>
+<p>Add <code class="docutils literal notranslate"><span class="pre">README.md</span></code> (your pipeline’s home page in the catalog) and <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>:</p>
 <div class="literal-block-wrapper docutils container" id="id2">
 <div class="code-block-caption"><span class="caption-text"><a class="reference external" href="http://README.md">README.md</a></span><a class="headerlink" href="#id2" title="Link to this code">¶</a></div>
 <div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span><span class="gh"># My Pipeline</span>
@@ -444,7 +441,7 @@ docs/
 </section>
 <section id="write-your-build-script">
 <h2>3. Write your build script<a class="headerlink" href="#write-your-build-script" title="Link to this heading">¶</a></h2>
-<p>ChartBook doesn’t care how you generate your outputs—Python, R, Stata, SQL, or a Makefile all work. Here’s a short Python script that writes the <code class="docutils literal notranslate"><span class="pre">walks</span></code> dataset (asking ChartBook where <code class="docutils literal notranslate"><span class="pre">walks</span></code> lives instead of hardcoding paths) and saves a chart:</p>
+<p>Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script that asks ChartBook where <code class="docutils literal notranslate"><span class="pre">walks</span></code> lives instead of hardcoding a path:</p>
 <div class="literal-block-wrapper docutils container" id="id4">
 <div class="code-block-caption"><span class="caption-text">src/build_chart.py</span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -470,12 +467,12 @@ docs/
 </section>
 <section id="run-commit-and-snapshot">
 <h2>4. Run, commit, and snapshot<a class="headerlink" href="#run-commit-and-snapshot" title="Link to this heading">¶</a></h2>
-<p>Now use the core ChartBook loop: <strong>run</strong> to build and verify outputs, <strong>commit</strong> your code, and <strong>snapshot</strong> to freeze the result into your store.</p>
+<p>Run the build:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
 </pre></div>
 </div>
-<p>The first time you run a new folder, ChartBook asks you to confirm you trust it (type <code class="docutils literal notranslate"><span class="pre">y</span></code>). Then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> executes <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build_chart.py</span></code> and confirms that both <code class="docutils literal notranslate"><span class="pre">_data/walks.parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">_output/random_walks.html</span></code> were created.</p>
-<p>Next, commit your code and take a snapshot:</p>
+<p>The first time you run a new folder, ChartBook asks once whether you trust it (type <code class="docutils literal notranslate"><span class="pre">y</span></code>). Then it runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build_chart.py</span></code>, confirms that <code class="docutils literal notranslate"><span class="pre">_data/walks.parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">_output/random_walks.html</span></code> were created, and reminds you that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes the build for other pipelines.</p>
+<p>Commit your code and take a snapshot:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>add<span class="w"> </span>-A
 git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"First pipeline"</span>
 chartbook<span class="w"> </span>snapshot
@@ -488,106 +485,62 @@ No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 </pre></div>
 </div>
-<p>Press <strong>Enter</strong> to create your local catalog over <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code> (ChartBook only asks once).</p>
+<p>Press <strong>Enter</strong> to create your local catalog over your store (the folder at <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code> where ChartBook saves snapshots).</p>
 </section>
 <section id="open-your-catalog">
 <h2>5. Open your catalog<a class="headerlink" href="#open-your-catalog" title="Link to this heading">¶</a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open
 </pre></div>
 </div>
-<p>ChartBook builds your catalog website (confirm with <strong>Enter</strong> when prompted) and opens it in your browser.</p>
+<p>ChartBook builds your searchable catalog site and opens it in your browser.</p>
 <img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-light cb-screenshot" src="_images/quickstart-site-light.png" />
 <img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-dark cb-screenshot" src="_images/quickstart-site-dark.png" />
-<p>Click <strong>Two Random Walks</strong> to inspect the chart page, then click the <strong>Random Walks</strong> dataframe link:</p>
-<a class="only-light cb-screenshot reference internal image-reference" href="_images/quickstart-chart-light.png"><img alt="The chart page showing the interactive plot, write-up, and verified provenance table" class="align-center only-light cb-screenshot" src="_images/quickstart-chart-light.png" style="width: 560px;" />
-</a>
-<a class="only-dark cb-screenshot reference internal image-reference" href="_images/quickstart-chart-dark.png"><img alt="The chart page showing the interactive plot, write-up, and verified provenance table" class="align-center only-dark cb-screenshot" src="_images/quickstart-chart-dark.png" style="width: 560px;" />
-</a>
-<a class="only-light cb-screenshot reference internal image-reference" href="_images/quickstart-dataframe-light.png"><img alt="The dataframe page showing a data glimpse, columns, row count, and content hash" class="align-center only-light cb-screenshot" src="_images/quickstart-dataframe-light.png" style="width: 560px;" />
-</a>
-<a class="only-dark cb-screenshot reference internal image-reference" href="_images/quickstart-dataframe-dark.png"><img alt="The dataframe page showing a data glimpse, columns, row count, and content hash" class="align-center only-dark cb-screenshot" src="_images/quickstart-dataframe-dark.png" style="width: 560px;" />
-</a>
 </section>
-<section id="what-you-just-unlocked">
-<h2>What you just unlocked<a class="headerlink" href="#what-you-just-unlocked" title="Link to this heading">¶</a></h2>
-<ul class="simple">
-<li><p><strong>Your agents can now discover and load this data.</strong> Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">my_pipeline:walks</span></code> in any terminal—or run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code> to teach Claude Code, Cursor, and other coding agents automatically.</p></li>
-<li><p><strong>Other pipelines can depend on it like a package.</strong> Any project can now call <code class="docutils literal notranslate"><span class="pre">data.load(&quot;my_pipeline:walks&quot;)</span></code> and get these exact, hash-verified bytes without touching this folder.</p></li>
-<li><p><strong>Every number has an audit trail.</strong> Change the random seed in <code class="docutils literal notranslate"><span class="pre">src/build_chart.py</span></code>, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, commit, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>—the chart, data glimpse, and hashes update together while keeping the old version intact.</p></li>
-</ul>
-</section>
-<section id="the-four-everyday-commands">
-<h2>The four everyday commands<a class="headerlink" href="#the-four-everyday-commands" title="Link to this heading">¶</a></h2>
-<p>You just used almost everything you need day to day:</p>
+<section id="the-everyday-commands">
+<h2>The everyday commands<a class="headerlink" href="#the-everyday-commands" title="Link to this heading">¶</a></h2>
+<p>Six commands handle almost everything you do day to day:</p>
 <table class="docutils align-default">
 <thead>
-<tr class="row-odd"><th class="head"><p>Command</p></th>
-<th class="head"><p>When you use it</p></th>
+<tr class="row-odd"><th class="head"><p>You type</p></th>
+<th class="head"><p>It does</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
-<td><p>Build your pipeline, pin any new dependencies, and verify outputs</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code></p></td>
+<td><p>Once: starts a project from the template, in a new folder</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
-<td><p>Freeze a committed build into your store for other pipelines and the catalog</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
+<td><p>Builds this pipeline: pins what it reads, runs its build script, and looks for everything <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> declares</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code></p></td>
-<td><p>Pull the latest snapshots from upstream pipelines you depend on</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
+<td><p>Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
-<td><p>Build (if needed) and open the catalog in your browser</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code></p></td>
+<td><p>Takes the newest snapshot of each pipeline it reads</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
+<td><p>Opens the catalog in your browser: every snapshot in your stores</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code></p></td>
+<td><p>Once per project: teaches your coding agent ChartBook</p></td>
 </tr>
 </tbody>
 </table>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
-<p>Want a batteries-included project template?
-This Quickstart stayed minimal on purpose. If you want a ready-made project with a <code class="docutils literal notranslate"><span class="pre">doit</span></code> task runner, example notebooks, and pre-wired data sources (FRED, Fed yield curve, OFR, Bloomberg, CRSP), run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code>—see <a class="reference internal" href="guide/starting-a-project.html"><span class="doc">Start from the Full Template</span></a>.</p>
+<p>Want a full project template?
+If you want a ready-made project with <code class="docutils literal notranslate"><span class="pre">doit</span></code>, example notebooks, and pre-wired data sources, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code>.</p>
 </div>
 </section>
-<section id="next-steps">
-<h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading">¶</a></h2>
-<div class="sd-container-fluid sd-sphinx-override sd-mb-4 docutils">
-<div class="sd-row sd-row-cols-1 sd-row-cols-xs-1 sd-row-cols-sm-2 sd-row-cols-md-2 sd-row-cols-lg-2 sd-g-3 sd-g-xs-3 sd-g-sm-3 sd-g-md-3 sd-g-lg-3 docutils">
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-hubot" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 8a8 8 0 0 1 16 0v5.25a.75.75 0 0 1-1.5 0V8a6.5 6.5 0 1 0-13 0v5.25a.75.75 0 0 1-1.5 0Zm3-1.25C3 5.784 3.784 5 4.75 5h6.5c.966 0 1.75.784 1.75 1.75v1.5A1.75 1.75 0 0 1 11.25 10h-6.5A1.75 1.75 0 0 1 3 8.25Zm1.47-.53a.75.75 0 0 0 0 1.06l1.5 1.5a.75.75 0 0 0 1.06 0L8 7.81l.97.97a.75.75 0 0 0 1.06 0l1.5-1.5a.749.749 0 0 0-.326-1.275.749.749 0 0 0-.734.215l-.97.97-.97-.97a.75.75 0 0 0-1.06 0l-.97.97-.97-.97a.75.75 0 0 0-1.06 0Zm1.03 6.03a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75Z"></path></svg> Working with AI Agents</div>
-<p class="sd-card-text">Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code> and turn your catalog into a living skills layer for your coding agents.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/agents.html"><span class="doc">Working with AI Agents</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-repo-forked" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z"></path></svg> Linking Pipelines Together</div>
-<p class="sd-card-text">Depend on another pipeline’s snapshot, lock versions in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, and update on your schedule.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Linking Pipelines Together</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-book" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"></path></svg> Explore a Real Catalog</div>
-<p class="sd-card-text">Clone and connect three public-data pipelines, browse their versions, and trace a model back to its source.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="tutorials/explore-a-catalog.html"><span class="doc">Explore a Catalog</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-file-directory" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 2.75C0 1.784.784 1 1.75 1H5c.55 0 1.07.26 1.4.7l.9 1.2a.25.25 0 0 0 .2.1h6.75c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm1.75-.25a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-8.5a.25.25 0 0 0-.25-.25H7.5c-.55 0-1.07-.26-1.4-.7l-.9-1.2a.25.25 0 0 0-.2-.1Z"></path></svg> Start from the Full Template</div>
-<p class="sd-card-text">Use <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> to scaffold a full project with <code class="docutils literal notranslate"><span class="pre">doit</span></code>, notebooks, and built-in data pullers.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/starting-a-project.html"><span class="doc">Start from the Full Template</span></a></div>
-</div>
-</div>
-</div>
+<section id="pick-your-use-case">
+<h2>Pick your use case<a class="headerlink" href="#pick-your-use-case" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="guide/find-your-work.html"><span class="doc">Find Your Work Again</span></a> — organize a pipeline’s charts, datasets, and docs</p></li>
+<li><p><a class="reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a> — read another project’s data at a pinned version</p></li>
+<li><p><a class="reference internal" href="guide/agents.html"><span class="doc">Let Your Agent Use It</span></a> — teach Claude Code, Cursor, or other agents to use your catalog</p></li>
+<li><p><a class="reference internal" href="guide/numbers-in-a-paper.html"><span class="doc">Keep the Numbers in Your Paper True</span></a> — check every number in your prose and LaTeX against the build</p></li>
+<li><p><a class="reference internal" href="tutorials/explore-a-catalog.html"><span class="doc">Explore a Catalog</span></a> — tour the four example pipelines end to end</p></li>
+</ul>
 </section>
 </section>
 
@@ -672,36 +625,34 @@ This Quickstart stayed minimal on purpose. If you want a ready-made project with
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contributing.html">Contributing</a></li>
@@ -728,9 +679,8 @@ This Quickstart stayed minimal on purpose. If you want a ready-made project with
 <li><a class="reference internal" href="#write-your-build-script">3. Write your build script</a></li>
 <li><a class="reference internal" href="#run-commit-and-snapshot">4. Run, commit, and snapshot</a></li>
 <li><a class="reference internal" href="#open-your-catalog">5. Open your catalog</a></li>
-<li><a class="reference internal" href="#what-you-just-unlocked">What you just unlocked</a></li>
-<li><a class="reference internal" href="#the-four-everyday-commands">The four everyday commands</a></li>
-<li><a class="reference internal" href="#next-steps">Next steps</a></li>
+<li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
+<li><a class="reference internal" href="#pick-your-use-case">Pick your use case</a></li>
 </ul>
 </li>
 </ul>
@@ -846,9 +796,8 @@ This Quickstart stayed minimal on purpose. If you want a ready-made project with
 <li><a class="reference internal" href="#write-your-build-script">3. Write your build script</a></li>
 <li><a class="reference internal" href="#run-commit-and-snapshot">4. Run, commit, and snapshot</a></li>
 <li><a class="reference internal" href="#open-your-catalog">5. Open your catalog</a></li>
-<li><a class="reference internal" href="#what-you-just-unlocked">What you just unlocked</a></li>
-<li><a class="reference internal" href="#the-four-everyday-commands">The four everyday commands</a></li>
-<li><a class="reference internal" href="#next-steps">Next steps</a></li>
+<li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
+<li><a class="reference internal" href="#pick-your-use-case">Pick your use case</a></li>
 </ul>
 </li>
 </ul>
@@ -883,36 +832,34 @@ This Quickstart stayed minimal on purpose. If you want a ready-made project with
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contributing.html">Contributing</a></li>
@@ -940,7 +887,7 @@ This Quickstart stayed minimal on purpose. If you want a ready-made project with
 
 
 
-  <script src="_static/documentation_options.js?v=f12864dd"></script>
+  <script src="_static/documentation_options.js?v=0c585b9b"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

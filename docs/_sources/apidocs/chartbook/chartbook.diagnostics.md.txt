@@ -31,12 +31,20 @@
   - ```{autodoc2-docstring} chartbook.diagnostics.build_diagnostics
     :summary:
     ```
+* - {py:obj}`default_policy <chartbook.diagnostics.default_policy>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.default_policy
+    :summary:
+    ```
 * - {py:obj}`generate_metadata_diagnostics <chartbook.diagnostics.generate_metadata_diagnostics>`
   - ```{autodoc2-docstring} chartbook.diagnostics.generate_metadata_diagnostics
     :summary:
     ```
 * - {py:obj}`get_active_policy <chartbook.diagnostics.get_active_policy>`
   - ```{autodoc2-docstring} chartbook.diagnostics.get_active_policy
+    :summary:
+    ```
+* - {py:obj}`policy_fields <chartbook.diagnostics.policy_fields>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.policy_fields
     :summary:
     ```
 * - {py:obj}`write_diagnostics_csv <chartbook.diagnostics.write_diagnostics_csv>`
@@ -55,12 +63,16 @@
   - ```{autodoc2-docstring} chartbook.diagnostics.CHART_FIELDS
     :summary:
     ```
+* - {py:obj}`CLAIM_FIELDS <chartbook.diagnostics.CLAIM_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.CLAIM_FIELDS
+    :summary:
+    ```
 * - {py:obj}`DATAFRAME_FIELDS <chartbook.diagnostics.DATAFRAME_FIELDS>`
   - ```{autodoc2-docstring} chartbook.diagnostics.DATAFRAME_FIELDS
     :summary:
     ```
-* - {py:obj}`DEFAULT_REQUIRED_FIELDS <chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS>`
-  - ```{autodoc2-docstring} chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS
+* - {py:obj}`DEFAULT_RECOMMENDED_FIELDS <chartbook.diagnostics.DEFAULT_RECOMMENDED_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.DEFAULT_RECOMMENDED_FIELDS
     :summary:
     ```
 * - {py:obj}`DOCS_FIELDS <chartbook.diagnostics.DOCS_FIELDS>`
@@ -79,12 +91,20 @@
   - ```{autodoc2-docstring} chartbook.diagnostics.NOTEBOOK_FIELDS
     :summary:
     ```
+* - {py:obj}`NOTE_FIELDS <chartbook.diagnostics.NOTE_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.NOTE_FIELDS
+    :summary:
+    ```
 * - {py:obj}`OPTIONAL_CHART_FIELDS <chartbook.diagnostics.OPTIONAL_CHART_FIELDS>`
   - ```{autodoc2-docstring} chartbook.diagnostics.OPTIONAL_CHART_FIELDS
     :summary:
     ```
 * - {py:obj}`PROJECT_FIELDS <chartbook.diagnostics.PROJECT_FIELDS>`
   - ```{autodoc2-docstring} chartbook.diagnostics.PROJECT_FIELDS
+    :summary:
+    ```
+* - {py:obj}`TABLE_FIELDS <chartbook.diagnostics.TABLE_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.diagnostics.TABLE_FIELDS
     :summary:
     ```
 ````
@@ -95,9 +115,20 @@
 :canonical: chartbook.diagnostics.CHART_FIELDS
 :type: list[str]
 :value: >
-   ['name', 'description', 'dataframe', 'tags', 'frequency', 'observation_period', 'release_lag', 'rele...
+   ['name', 'description', 'depends_on', 'tags', 'frequency', 'observation_period', 'release_lag', 'rel...
 
 ```{autodoc2-docstring} chartbook.diagnostics.CHART_FIELDS
+```
+
+````
+
+````{py:data} CLAIM_FIELDS
+:canonical: chartbook.diagnostics.CLAIM_FIELDS
+:type: list[str]
+:value: >
+   []
+
+```{autodoc2-docstring} chartbook.diagnostics.CLAIM_FIELDS
 ```
 
 ````
@@ -113,13 +144,13 @@
 
 ````
 
-````{py:data} DEFAULT_REQUIRED_FIELDS
-:canonical: chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS
+````{py:data} DEFAULT_RECOMMENDED_FIELDS
+:canonical: chartbook.diagnostics.DEFAULT_RECOMMENDED_FIELDS
 :type: dict[str, list[str]]
 :value: >
    None
 
-```{autodoc2-docstring} chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS
+```{autodoc2-docstring} chartbook.diagnostics.DEFAULT_RECOMMENDED_FIELDS
 ```
 
 ````
@@ -243,7 +274,7 @@
 :canonical: chartbook.diagnostics.MODEL_FIELDS
 :type: list[str]
 :value: >
-   ['name', 'description', 'trained_on', 'docs', 'path']
+   ['name', 'description', 'depends_on', 'docs', 'path']
 
 ```{autodoc2-docstring} chartbook.diagnostics.MODEL_FIELDS
 ```
@@ -257,6 +288,17 @@
    []
 
 ```{autodoc2-docstring} chartbook.diagnostics.NOTEBOOK_FIELDS
+```
+
+````
+
+````{py:data} NOTE_FIELDS
+:canonical: chartbook.diagnostics.NOTE_FIELDS
+:type: list[str]
+:value: >
+   []
+
+```{autodoc2-docstring} chartbook.diagnostics.NOTE_FIELDS
 ```
 
 ````
@@ -283,14 +325,32 @@
 
 ````
 
-````{py:function} build_diagnostics(manifest: dict[str, typing.Any], skip_pipelines: collections.abc.Iterable[str] = ()) -> list[chartbook.diagnostics.DiagnosticRow]
+````{py:data} TABLE_FIELDS
+:canonical: chartbook.diagnostics.TABLE_FIELDS
+:type: list[str]
+:value: >
+   []
+
+```{autodoc2-docstring} chartbook.diagnostics.TABLE_FIELDS
+```
+
+````
+
+````{py:function} build_diagnostics(manifest: dict[str, typing.Any], skip_pipelines: collections.abc.Iterable[str] = (), built: typing.Optional[dict] = None, lists: collections.abc.Iterable[str] = ('required', 'recommended')) -> list[chartbook.diagnostics.DiagnosticRow]
 :canonical: chartbook.diagnostics.build_diagnostics
 
 ```{autodoc2-docstring} chartbook.diagnostics.build_diagnostics
 ```
 ````
 
-````{py:function} generate_metadata_diagnostics(manifest: dict[str, typing.Any], docs_build_dir: pathlib.Path, skip_pipelines: collections.abc.Iterable[str] = ()) -> list[chartbook.diagnostics.DiagnosticRow]
+````{py:function} default_policy() -> dict[str, typing.Any]
+:canonical: chartbook.diagnostics.default_policy
+
+```{autodoc2-docstring} chartbook.diagnostics.default_policy
+```
+````
+
+````{py:function} generate_metadata_diagnostics(manifest: dict[str, typing.Any], docs_build_dir: pathlib.Path, skip_pipelines: collections.abc.Iterable[str] = (), built: typing.Optional[dict] = None) -> list[chartbook.diagnostics.DiagnosticRow]
 :canonical: chartbook.diagnostics.generate_metadata_diagnostics
 
 ```{autodoc2-docstring} chartbook.diagnostics.generate_metadata_diagnostics
@@ -301,6 +361,13 @@
 :canonical: chartbook.diagnostics.get_active_policy
 
 ```{autodoc2-docstring} chartbook.diagnostics.get_active_policy
+```
+````
+
+````{py:function} policy_fields(policy: dict[str, typing.Any], lists: collections.abc.Iterable[str] = ('required', 'recommended')) -> dict[str, list[str]]
+:canonical: chartbook.diagnostics.policy_fields
+
+```{autodoc2-docstring} chartbook.diagnostics.policy_fields
 ```
 ````
 

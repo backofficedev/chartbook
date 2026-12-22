@@ -43,6 +43,26 @@
   - ```{autodoc2-docstring} chartbook.hashing.arriving_parts
     :summary:
     ```
+* - {py:obj}`asset_spec_dict <chartbook.hashing.asset_spec_dict>`
+  - ```{autodoc2-docstring} chartbook.hashing.asset_spec_dict
+    :summary:
+    ```
+* - {py:obj}`claim_bundle_files <chartbook.hashing.claim_bundle_files>`
+  - ```{autodoc2-docstring} chartbook.hashing.claim_bundle_files
+    :summary:
+    ```
+* - {py:obj}`claim_data_format <chartbook.hashing.claim_data_format>`
+  - ```{autodoc2-docstring} chartbook.hashing.claim_data_format
+    :summary:
+    ```
+* - {py:obj}`claim_definition_bytes <chartbook.hashing.claim_definition_bytes>`
+  - ```{autodoc2-docstring} chartbook.hashing.claim_definition_bytes
+    :summary:
+    ```
+* - {py:obj}`claim_definition_dict <chartbook.hashing.claim_definition_dict>`
+  - ```{autodoc2-docstring} chartbook.hashing.claim_definition_dict
+    :summary:
+    ```
 * - {py:obj}`cut_short <chartbook.hashing.cut_short>`
   - ```{autodoc2-docstring} chartbook.hashing.cut_short
     :summary:
@@ -75,6 +95,14 @@
   - ```{autodoc2-docstring} chartbook.hashing.glob_root
     :summary:
     ```
+* - {py:obj}`hash_asset_spec <chartbook.hashing.hash_asset_spec>`
+  - ```{autodoc2-docstring} chartbook.hashing.hash_asset_spec
+    :summary:
+    ```
+* - {py:obj}`hash_claim <chartbook.hashing.hash_claim>`
+  - ```{autodoc2-docstring} chartbook.hashing.hash_claim
+    :summary:
+    ```
 * - {py:obj}`hash_directory <chartbook.hashing.hash_directory>`
   - ```{autodoc2-docstring} chartbook.hashing.hash_directory
     :summary:
@@ -95,6 +123,10 @@
   - ```{autodoc2-docstring} chartbook.hashing.hash_path
     :summary:
     ```
+* - {py:obj}`hash_table <chartbook.hashing.hash_table>`
+  - ```{autodoc2-docstring} chartbook.hashing.hash_table
+    :summary:
+    ```
 * - {py:obj}`is_arriving <chartbook.hashing.is_arriving>`
   - ```{autodoc2-docstring} chartbook.hashing.is_arriving
     :summary:
@@ -107,8 +139,44 @@
   - ```{autodoc2-docstring} chartbook.hashing.is_pattern
     :summary:
     ```
+* - {py:obj}`parts_below <chartbook.hashing.parts_below>`
+  - ```{autodoc2-docstring} chartbook.hashing.parts_below
+    :summary:
+    ```
+* - {py:obj}`real_path <chartbook.hashing.real_path>`
+  - ```{autodoc2-docstring} chartbook.hashing.real_path
+    :summary:
+    ```
 * - {py:obj}`split_glob <chartbook.hashing.split_glob>`
   - ```{autodoc2-docstring} chartbook.hashing.split_glob
+    :summary:
+    ```
+* - {py:obj}`stage_claim_bundle <chartbook.hashing.stage_claim_bundle>`
+  - ```{autodoc2-docstring} chartbook.hashing.stage_claim_bundle
+    :summary:
+    ```
+* - {py:obj}`stage_table_bundle <chartbook.hashing.stage_table_bundle>`
+  - ```{autodoc2-docstring} chartbook.hashing.stage_table_bundle
+    :summary:
+    ```
+* - {py:obj}`table_bundle_files <chartbook.hashing.table_bundle_files>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_bundle_files
+    :summary:
+    ```
+* - {py:obj}`table_data_file <chartbook.hashing.table_data_file>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_data_file
+    :summary:
+    ```
+* - {py:obj}`table_data_format <chartbook.hashing.table_data_format>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_data_format
+    :summary:
+    ```
+* - {py:obj}`table_definition_dict <chartbook.hashing.table_definition_dict>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_definition_dict
+    :summary:
+    ```
+* - {py:obj}`table_is_structured <chartbook.hashing.table_is_structured>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_is_structured
     :summary:
     ```
 * - {py:obj}`under_arriving <chartbook.hashing.under_arriving>`
@@ -145,6 +213,10 @@
     ```
 * - {py:obj}`IGNORED_PREFIX <chartbook.hashing.IGNORED_PREFIX>`
   - ```{autodoc2-docstring} chartbook.hashing.IGNORED_PREFIX
+    :summary:
+    ```
+* - {py:obj}`TABLE_BUNDLE_DATA_FILES <chartbook.hashing.TABLE_BUNDLE_DATA_FILES>`
+  - ```{autodoc2-docstring} chartbook.hashing.TABLE_BUNDLE_DATA_FILES
     :summary:
     ```
 ````
@@ -364,10 +436,55 @@
 
 `````
 
+````{py:data} TABLE_BUNDLE_DATA_FILES
+:canonical: chartbook.hashing.TABLE_BUNDLE_DATA_FILES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.hashing.TABLE_BUNDLE_DATA_FILES
+```
+
+````
+
 ````{py:function} arriving_parts(name: typing.Union[str, pathlib.Path]) -> typing.Optional[tuple[str, int]]
 :canonical: chartbook.hashing.arriving_parts
 
 ```{autodoc2-docstring} chartbook.hashing.arriving_parts
+```
+````
+
+````{py:function} asset_spec_dict(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, inputs: typing.Optional[typing.Iterable[str]] = None) -> dict
+:canonical: chartbook.hashing.asset_spec_dict
+
+```{autodoc2-docstring} chartbook.hashing.asset_spec_dict
+```
+````
+
+````{py:function} claim_bundle_files(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> list[tuple[str, bytes]]
+:canonical: chartbook.hashing.claim_bundle_files
+
+```{autodoc2-docstring} chartbook.hashing.claim_bundle_files
+```
+````
+
+````{py:function} claim_data_format(entry: dict) -> str
+:canonical: chartbook.hashing.claim_data_format
+
+```{autodoc2-docstring} chartbook.hashing.claim_data_format
+```
+````
+
+````{py:function} claim_definition_bytes(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None) -> bytes
+:canonical: chartbook.hashing.claim_definition_bytes
+
+```{autodoc2-docstring} chartbook.hashing.claim_definition_bytes
+```
+````
+
+````{py:function} claim_definition_dict(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None) -> dict
+:canonical: chartbook.hashing.claim_definition_dict
+
+```{autodoc2-docstring} chartbook.hashing.claim_definition_dict
 ```
 ````
 
@@ -427,6 +544,20 @@
 ```
 ````
 
+````{py:function} hash_asset_spec(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, inputs: typing.Optional[typing.Iterable[str]] = None) -> str
+:canonical: chartbook.hashing.hash_asset_spec
+
+```{autodoc2-docstring} chartbook.hashing.hash_asset_spec
+```
+````
+
+````{py:function} hash_claim(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+:canonical: chartbook.hashing.hash_claim
+
+```{autodoc2-docstring} chartbook.hashing.hash_claim
+```
+````
+
 ````{py:function} hash_directory(directory: typing.Union[str, pathlib.Path], cache: typing.Optional[chartbook.hashing.HashCache] = None) -> chartbook.hashing.ContentHash
 :canonical: chartbook.hashing.hash_directory
 
@@ -462,6 +593,13 @@
 ```
 ````
 
+````{py:function} hash_table(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+:canonical: chartbook.hashing.hash_table
+
+```{autodoc2-docstring} chartbook.hashing.hash_table
+```
+````
+
 ````{py:function} is_arriving(name: typing.Union[str, pathlib.Path]) -> bool
 :canonical: chartbook.hashing.is_arriving
 
@@ -483,10 +621,73 @@
 ```
 ````
 
+````{py:function} parts_below(path: typing.Union[str, pathlib.PurePath], folder: typing.Union[str, pathlib.PurePath]) -> typing.Optional[tuple[str, ...]]
+:canonical: chartbook.hashing.parts_below
+
+```{autodoc2-docstring} chartbook.hashing.parts_below
+```
+````
+
+````{py:function} real_path(path: typing.Union[str, pathlib.Path], folders: dict) -> str
+:canonical: chartbook.hashing.real_path
+
+```{autodoc2-docstring} chartbook.hashing.real_path
+```
+````
+
 ````{py:function} split_glob(pattern: typing.Union[str, pathlib.Path]) -> tuple[pathlib.Path, str]
 :canonical: chartbook.hashing.split_glob
 
 ```{autodoc2-docstring} chartbook.hashing.split_glob
+```
+````
+
+````{py:function} stage_claim_bundle(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]], dest_dir: typing.Union[str, pathlib.Path], *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+:canonical: chartbook.hashing.stage_claim_bundle
+
+```{autodoc2-docstring} chartbook.hashing.stage_claim_bundle
+```
+````
+
+````{py:function} stage_table_bundle(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]], dest_dir: typing.Union[str, pathlib.Path], *, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+:canonical: chartbook.hashing.stage_table_bundle
+
+```{autodoc2-docstring} chartbook.hashing.stage_table_bundle
+```
+````
+
+````{py:function} table_bundle_files(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> list[tuple[str, bytes]]
+:canonical: chartbook.hashing.table_bundle_files
+
+```{autodoc2-docstring} chartbook.hashing.table_bundle_files
+```
+````
+
+````{py:function} table_data_file(entry: dict) -> typing.Optional[str]
+:canonical: chartbook.hashing.table_data_file
+
+```{autodoc2-docstring} chartbook.hashing.table_data_file
+```
+````
+
+````{py:function} table_data_format(entry: dict) -> str
+:canonical: chartbook.hashing.table_data_format
+
+```{autodoc2-docstring} chartbook.hashing.table_data_format
+```
+````
+
+````{py:function} table_definition_dict(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None) -> dict
+:canonical: chartbook.hashing.table_definition_dict
+
+```{autodoc2-docstring} chartbook.hashing.table_definition_dict
+```
+````
+
+````{py:function} table_is_structured(entry: dict) -> bool
+:canonical: chartbook.hashing.table_is_structured
+
+```{autodoc2-docstring} chartbook.hashing.table_is_structured
 ```
 ````
 

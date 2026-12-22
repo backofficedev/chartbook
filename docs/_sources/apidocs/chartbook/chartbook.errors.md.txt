@@ -35,6 +35,10 @@
   - ```{autodoc2-docstring} chartbook.errors.handle_validation_error
     :summary:
     ```
+* - {py:obj}`no_manifest_said <chartbook.errors.no_manifest_said>`
+  - ```{autodoc2-docstring} chartbook.errors.no_manifest_said
+    :summary:
+    ```
 ````
 
 ### API
@@ -408,5 +412,12 @@ Bases: {py:obj}`LookupError`
 :canonical: chartbook.errors.handle_validation_error
 
 ```{autodoc2-docstring} chartbook.errors.handle_validation_error
+```
+````
+
+````{py:function} no_manifest_said(directory) -> str
+:canonical: chartbook.errors.no_manifest_said
+
+```{autodoc2-docstring} chartbook.errors.no_manifest_said
 ```
 ````

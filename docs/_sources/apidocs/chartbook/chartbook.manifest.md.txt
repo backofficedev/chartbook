@@ -31,12 +31,24 @@
   - ```{autodoc2-docstring} chartbook.manifest.catalog_member_dirs
     :summary:
     ```
+* - {py:obj}`chart_page_too_long <chartbook.manifest.chart_page_too_long>`
+  - ```{autodoc2-docstring} chartbook.manifest.chart_page_too_long
+    :summary:
+    ```
+* - {py:obj}`claim_table_key_said <chartbook.manifest.claim_table_key_said>`
+  - ```{autodoc2-docstring} chartbook.manifest.claim_table_key_said
+    :summary:
+    ```
 * - {py:obj}`dependency_line <chartbook.manifest.dependency_line>`
   - ```{autodoc2-docstring} chartbook.manifest.dependency_line
     :summary:
     ```
 * - {py:obj}`detect_v1_format <chartbook.manifest.detect_v1_format>`
   - ```{autodoc2-docstring} chartbook.manifest.detect_v1_format
+    :summary:
+    ```
+* - {py:obj}`expand_project_globs <chartbook.manifest.expand_project_globs>`
+  - ```{autodoc2-docstring} chartbook.manifest.expand_project_globs
     :summary:
     ```
 * - {py:obj}`find_latest_code_change <chartbook.manifest.find_latest_code_change>`
@@ -83,6 +95,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.load_manifest
     :summary:
     ```
+* - {py:obj}`name_windows_cannot_hold <chartbook.manifest.name_windows_cannot_hold>`
+  - ```{autodoc2-docstring} chartbook.manifest.name_windows_cannot_hold
+    :summary:
+    ```
 * - {py:obj}`names_only_case_tells_apart <chartbook.manifest.names_only_case_tells_apart>`
   - ```{autodoc2-docstring} chartbook.manifest.names_only_case_tells_apart
     :summary:
@@ -93,6 +109,14 @@
     ```
 * - {py:obj}`raised_to <chartbook.manifest.raised_to>`
   - ```{autodoc2-docstring} chartbook.manifest.raised_to
+    :summary:
+    ```
+* - {py:obj}`read_merged_manifest <chartbook.manifest.read_merged_manifest>`
+  - ```{autodoc2-docstring} chartbook.manifest.read_merged_manifest
+    :summary:
+    ```
+* - {py:obj}`read_merged_manifest_with_files <chartbook.manifest.read_merged_manifest_with_files>`
+  - ```{autodoc2-docstring} chartbook.manifest.read_merged_manifest_with_files
     :summary:
     ```
 * - {py:obj}`read_scripts <chartbook.manifest.read_scripts>`
@@ -119,12 +143,20 @@
   - ```{autodoc2-docstring} chartbook.manifest.validate_aliases
     :summary:
     ```
+* - {py:obj}`validate_claims <chartbook.manifest.validate_claims>`
+  - ```{autodoc2-docstring} chartbook.manifest.validate_claims
+    :summary:
+    ```
 * - {py:obj}`validate_dataframe_location <chartbook.manifest.validate_dataframe_location>`
   - ```{autodoc2-docstring} chartbook.manifest.validate_dataframe_location
     :summary:
     ```
 * - {py:obj}`validate_dependencies <chartbook.manifest.validate_dependencies>`
   - ```{autodoc2-docstring} chartbook.manifest.validate_dependencies
+    :summary:
+    ```
+* - {py:obj}`validate_depends_on <chartbook.manifest.validate_depends_on>`
+  - ```{autodoc2-docstring} chartbook.manifest.validate_depends_on
     :summary:
     ```
 * - {py:obj}`validate_doc_fields <chartbook.manifest.validate_doc_fields>`
@@ -153,6 +185,14 @@
     ```
 * - {py:obj}`validate_sources <chartbook.manifest.validate_sources>`
   - ```{autodoc2-docstring} chartbook.manifest.validate_sources
+    :summary:
+    ```
+* - {py:obj}`validate_tables <chartbook.manifest.validate_tables>`
+  - ```{autodoc2-docstring} chartbook.manifest.validate_tables
+    :summary:
+    ```
+* - {py:obj}`validate_verified_by_all <chartbook.manifest.validate_verified_by_all>`
+  - ```{autodoc2-docstring} chartbook.manifest.validate_verified_by_all
     :summary:
     ```
 * - {py:obj}`with_dependency <chartbook.manifest.with_dependency>`
@@ -195,6 +235,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.DEPENDENCY_KEYS
     :summary:
     ```
+* - {py:obj}`DEPENDENCY_MODES <chartbook.manifest.DEPENDENCY_MODES>`
+  - ```{autodoc2-docstring} chartbook.manifest.DEPENDENCY_MODES
+    :summary:
+    ```
 * - {py:obj}`DOCS_BUILD_DIR <chartbook.manifest.DOCS_BUILD_DIR>`
   - ```{autodoc2-docstring} chartbook.manifest.DOCS_BUILD_DIR
     :summary:
@@ -205,6 +249,10 @@
     ```
 * - {py:obj}`ENTITY_SECTIONS <chartbook.manifest.ENTITY_SECTIONS>`
   - ```{autodoc2-docstring} chartbook.manifest.ENTITY_SECTIONS
+    :summary:
+    ```
+* - {py:obj}`LONGEST_NAME <chartbook.manifest.LONGEST_NAME>`
+  - ```{autodoc2-docstring} chartbook.manifest.LONGEST_NAME
     :summary:
     ```
 * - {py:obj}`MANIFEST_OF_A_VERSION <chartbook.manifest.MANIFEST_OF_A_VERSION>`
@@ -239,6 +287,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.RESERVED_PIPELINES_KEYS
     :summary:
     ```
+* - {py:obj}`SITE_KEYS <chartbook.manifest.SITE_KEYS>`
+  - ```{autodoc2-docstring} chartbook.manifest.SITE_KEYS
+    :summary:
+    ```
 * - {py:obj}`SOURCE_KEYS <chartbook.manifest.SOURCE_KEYS>`
   - ```{autodoc2-docstring} chartbook.manifest.SOURCE_KEYS
     :summary:
@@ -247,16 +299,20 @@
   - ```{autodoc2-docstring} chartbook.manifest.SOURCE_PATHS
     :summary:
     ```
+* - {py:obj}`TABLE_DATA_EXTENSIONS <chartbook.manifest.TABLE_DATA_EXTENSIONS>`
+  - ```{autodoc2-docstring} chartbook.manifest.TABLE_DATA_EXTENSIONS
+    :summary:
+    ```
+* - {py:obj}`TABLE_DISPLAY_EXTENSIONS <chartbook.manifest.TABLE_DISPLAY_EXTENSIONS>`
+  - ```{autodoc2-docstring} chartbook.manifest.TABLE_DISPLAY_EXTENSIONS
+    :summary:
+    ```
 * - {py:obj}`V1_MARKER_SECTIONS <chartbook.manifest.V1_MARKER_SECTIONS>`
   - ```{autodoc2-docstring} chartbook.manifest.V1_MARKER_SECTIONS
     :summary:
     ```
 * - {py:obj}`VERSION_PATTERN <chartbook.manifest.VERSION_PATTERN>`
   - ```{autodoc2-docstring} chartbook.manifest.VERSION_PATTERN
-    :summary:
-    ```
-* - {py:obj}`WRITERS <chartbook.manifest.WRITERS>`
-  - ```{autodoc2-docstring} chartbook.manifest.WRITERS
     :summary:
     ```
 ````
@@ -316,9 +372,19 @@
 ````{py:data} DEPENDENCY_KEYS
 :canonical: chartbook.manifest.DEPENDENCY_KEYS
 :value: >
-   ('path', 'git', 'rev', 'id', 'commit', 'repository', 'first_commit', 'store')
+   ('path', 'git', 'rev', 'id', 'commit', 'repository', 'first_commit', 'store', 'mode')
 
 ```{autodoc2-docstring} chartbook.manifest.DEPENDENCY_KEYS
+```
+
+````
+
+````{py:data} DEPENDENCY_MODES
+:canonical: chartbook.manifest.DEPENDENCY_MODES
+:value: >
+   ('results',)
+
+```{autodoc2-docstring} chartbook.manifest.DEPENDENCY_MODES
 ```
 
 ````
@@ -346,9 +412,19 @@
 ````{py:data} ENTITY_SECTIONS
 :canonical: chartbook.manifest.ENTITY_SECTIONS
 :value: >
-   ('charts', 'dataframes', 'notebooks', 'notes', 'models', 'files')
+   ('charts', 'dataframes', 'tables', 'notebooks', 'notes', 'models', 'files', 'claims')
 
 ```{autodoc2-docstring} chartbook.manifest.ENTITY_SECTIONS
+```
+
+````
+
+````{py:data} LONGEST_NAME
+:canonical: chartbook.manifest.LONGEST_NAME
+:value: >
+   255
+
+```{autodoc2-docstring} chartbook.manifest.LONGEST_NAME
 ```
 
 ````
@@ -449,6 +525,16 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:data} SITE_KEYS
+:canonical: chartbook.manifest.SITE_KEYS
+:value: >
+   ('writer', 'theme', 'accent_color')
+
+```{autodoc2-docstring} chartbook.manifest.SITE_KEYS
+```
+
+````
+
 ````{py:data} SOURCE_KEYS
 :canonical: chartbook.manifest.SOURCE_KEYS
 :value: >
@@ -469,7 +555,27 @@ Bases: {py:obj}`ValueError`
 
 ````
 
-````{py:exception} V1FormatError(source: typing.Union[str, pathlib.Path])
+````{py:data} TABLE_DATA_EXTENSIONS
+:canonical: chartbook.manifest.TABLE_DATA_EXTENSIONS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.manifest.TABLE_DATA_EXTENSIONS
+```
+
+````
+
+````{py:data} TABLE_DISPLAY_EXTENSIONS
+:canonical: chartbook.manifest.TABLE_DISPLAY_EXTENSIONS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.manifest.TABLE_DISPLAY_EXTENSIONS
+```
+
+````
+
+````{py:exception} V1FormatError(source: typing.Union[str, pathlib.Path], project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None)
 :canonical: chartbook.manifest.V1FormatError
 
 Bases: {py:obj}`ValueError`
@@ -505,16 +611,6 @@ Bases: {py:obj}`ValueError`
 
 ````
 
-````{py:data} WRITERS
-:canonical: chartbook.manifest.WRITERS
-:value: >
-   ('sphinx', 'mkdocs', 'react')
-
-```{autodoc2-docstring} chartbook.manifest.WRITERS
-```
-
-````
-
 ````{py:function} admits_before(value: str, since: str) -> bool
 :canonical: chartbook.manifest.admits_before
 
@@ -543,6 +639,20 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} chart_page_too_long(manifest: dict, source: str) -> typing.Optional[str]
+:canonical: chartbook.manifest.chart_page_too_long
+
+```{autodoc2-docstring} chartbook.manifest.chart_page_too_long
+```
+````
+
+````{py:function} claim_table_key_said(bad: str, key: str) -> str
+:canonical: chartbook.manifest.claim_table_key_said
+
+```{autodoc2-docstring} chartbook.manifest.claim_table_key_said
+```
+````
+
 ````{py:function} dependency_line(key: str, entry: dict) -> str
 :canonical: chartbook.manifest.dependency_line
 
@@ -554,6 +664,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.detect_v1_format
 
 ```{autodoc2-docstring} chartbook.manifest.detect_v1_format
+```
+````
+
+````{py:function} expand_project_globs(patterns: list, base_dir: typing.Union[str, pathlib.Path], *, field: str = 'includes', source: str = 'chartbook.toml') -> list[pathlib.Path]
+:canonical: chartbook.manifest.expand_project_globs
+
+```{autodoc2-docstring} chartbook.manifest.expand_project_globs
 ```
 ````
 
@@ -634,6 +751,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} name_windows_cannot_hold(manifest: dict, source: str) -> typing.Optional[str]
+:canonical: chartbook.manifest.name_windows_cannot_hold
+
+```{autodoc2-docstring} chartbook.manifest.name_windows_cannot_hold
+```
+````
+
 ````{py:function} names_only_case_tells_apart(manifest: dict, source: str) -> typing.Optional[str]
 :canonical: chartbook.manifest.names_only_case_tells_apart
 
@@ -652,6 +776,20 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.raised_to
 
 ```{autodoc2-docstring} chartbook.manifest.raised_to
+```
+````
+
+````{py:function} read_merged_manifest(base_dir: typing.Union[str, pathlib.Path]) -> tuple[dict, dict[tuple[str, str], pathlib.Path]]
+:canonical: chartbook.manifest.read_merged_manifest
+
+```{autodoc2-docstring} chartbook.manifest.read_merged_manifest
+```
+````
+
+````{py:function} read_merged_manifest_with_files(base_dir: typing.Union[str, pathlib.Path], *, stored_version: typing.Optional[bool] = None, raw_root: typing.Optional[dict] = None) -> tuple[dict, dict[tuple[str, str], pathlib.Path], list[pathlib.Path], list[str]]
+:canonical: chartbook.manifest.read_merged_manifest_with_files
+
+```{autodoc2-docstring} chartbook.manifest.read_merged_manifest_with_files
 ```
 ````
 
@@ -697,6 +835,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} validate_claims(manifest: dict, base_dir: pathlib.Path, source_map: typing.Optional[typing.Mapping[tuple[str, str], pathlib.Path]] = None, *, stored_version: bool = False) -> dict
+:canonical: chartbook.manifest.validate_claims
+
+```{autodoc2-docstring} chartbook.manifest.validate_claims
+```
+````
+
 ````{py:function} validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -> str
 :canonical: chartbook.manifest.validate_dataframe_location
 
@@ -711,7 +856,14 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} validate_doc_fields(manifest: dict, object_type: str, object_id: str) -> tuple[str, str]
+````{py:function} validate_depends_on(manifest: dict, base_dir: pathlib.Path, source_map: typing.Optional[typing.Mapping[tuple[str, str], pathlib.Path]] = None, *, stored_version: bool = False) -> None
+:canonical: chartbook.manifest.validate_depends_on
+
+```{autodoc2-docstring} chartbook.manifest.validate_depends_on
+```
+````
+
+````{py:function} validate_doc_fields(manifest: dict, object_type: str, object_id: str) -> tuple[typing.Optional[str], typing.Optional[str]]
 :canonical: chartbook.manifest.validate_doc_fields
 
 ```{autodoc2-docstring} chartbook.manifest.validate_doc_fields
@@ -732,7 +884,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} validate_models(manifest: dict, base_dir: pathlib.Path) -> dict
+````{py:function} validate_models(manifest: dict, base_dir: pathlib.Path, source_map: typing.Optional[dict] = None) -> dict
 :canonical: chartbook.manifest.validate_models
 
 ```{autodoc2-docstring} chartbook.manifest.validate_models
@@ -757,6 +909,20 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.validate_sources
 
 ```{autodoc2-docstring} chartbook.manifest.validate_sources
+```
+````
+
+````{py:function} validate_tables(manifest: dict, base_dir: pathlib.Path, source_map: typing.Optional[typing.Mapping[tuple[str, str], pathlib.Path]] = None) -> dict
+:canonical: chartbook.manifest.validate_tables
+
+```{autodoc2-docstring} chartbook.manifest.validate_tables
+```
+````
+
+````{py:function} validate_verified_by_all(manifest: dict, base_dir: pathlib.Path, source_map: typing.Optional[typing.Mapping[tuple[str, str], pathlib.Path]] = None) -> None
+:canonical: chartbook.manifest.validate_verified_by_all
+
+```{autodoc2-docstring} chartbook.manifest.validate_verified_by_all
 ```
 ````
 

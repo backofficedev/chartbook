@@ -1,118 +1,41 @@
-# Working with AI Agents
+# Let Your Agent Use It
 
-Coding agents are great at writing analysis scripts, but they struggle in real data projects: they guess file paths, lose track of which CSV is current, or rebuild tables that another team member already cleaned.
+> "My agent writes good analysis code, but it guesses file paths and rebuilds data my team already cleaned."
 
-ChartBook turns your team's pipelines into a **living skills and data catalog** for your agents—while snapshots give you the **audit trail** to verify everything they build.
+One command teaches your coding agent how to discover and reuse your catalog instead of guessing paths or duplicating work. You review its work in git as a `chartbook.lock` diff.
 
-```{raw} html
-<video class="cb-terminal" autoplay loop muted playsinline aria-label="A terminal: chartbook ls --json listing every asset, chartbook get-docs printing a model's write-up, chartbook add pinning the yield curve, and chartbook lineage checking it">
-<source src="../_static/tapes/agent.webm" type="video/webm">
-<source src="../_static/tapes/agent.mp4" type="video/mp4">
-</video>
-```
-
-## 1. Teach your agent ChartBook (one command)
-
-Run this once inside any pipeline folder:
+## Install the agent instructions
 
 ```bash
 chartbook install agents
 ```
 
-This does two things automatically:
-- **Claude Code:** Installs a ChartBook skill so Claude knows when and how to search your catalog, read dataset schemas, pin dependencies, and verify lineage.
-- **Cursor, Codex, and other agents:** Writes a concise ChartBook section into your project's `AGENTS.md` (wrapped in marker comments so future upgrades update cleanly without touching your own notes). Commit `AGENTS.md` so the whole team gets it.
+This installs the ChartBook skill for Claude Code (`~/.claude/skills/chartbook/`) and adds a ChartBook section to `AGENTS.md` for Cursor, Codex, and other coding agents. Pass `--project` to install into the current repository instead of your user directory.
 
-:::{note}
-Want only the Claude Code skill? Run `chartbook install claude-skill`. Every catalog site also publishes an [`llms.txt`](https://llmstxt.org/) at its root for web-based or RAG agents.
-:::
+## How your agent uses ChartBook
 
-## 2. How an agent uses your catalog
-
-An agent works through your catalog progressively, keeping its context window lean—one short listing first, documentation only for the assets that matter, and data last:
+Once taught, an agent follows four steps before writing analysis code:
 
 | Step | What the agent runs | What it gets |
 |---|---|---|
-| **Discover** | `chartbook ls --json` | Compact list of every pipeline, dataset, chart, and model with descriptions |
-| **Inspect** | `chartbook get-docs <id>` | Full documentation, data sources, date ranges, row counts, and column schema |
-| **Load & Pin** | `chartbook add <pipeline>` + `data.load(...)` | Clean data pinned to an exact snapshot in `chartbook.lock` |
-| **Verify** | `chartbook lineage --json` | Full upstream chain, checked by commit and content hash |
+| 1. Search | `chartbook ls --json` | Every pipeline, dataframe, chart, table, and claim in your stores |
+| 2. Read docs | `chartbook get-docs yield_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
+| 3. Depend & load | `chartbook add backofficedev/yield_curve` + `data.load(...)` | Adds the dependency, pins `chartbook.lock`, and loads pinned bytes |
+| 4. Trace | `chartbook lineage --json` | Verifies upstream commits, hashes, and freshness |
 
-### Discover what exists
-
-```console
-$ chartbook ls --json
-[
-  {"kind": "pipeline", "id": "tutorial/treasury_curve", "name": "Treasury Curve",
-   "description": "The Federal Reserve Board's zero-coupon Treasury yield curve, daily since 1961."},
-  {"kind": "chart", "id": "tutorial/treasury_curve:chart/yields", "name": "Treasury Yields Since 1961",
-   "description": "The 2-, 10- and 30-year zero-coupon yields", "pipeline": "tutorial/treasury_curve"},
-  {"kind": "dataframe", "id": "tutorial/treasury_curve:zero_coupon_yields", ...}
-]
-```
-
-Filter to a single kind anytime with `chartbook ls dataframes --json` (or `charts`, `pipelines`), or filter the `kind` field of `chartbook ls --json` for `model`, `notebook`, and `files` assets.
-
-### Read schemas and docs without loading gigabytes
+For example:
 
 ```console
-$ chartbook get-docs treasury_curve:zero_coupon_yields
+$ chartbook ls dataframes --json
+[{"pipeline": "backofficedev/yield_curve", "name": "fed_yield_curve", ...}]
+
+$ chartbook get-docs backofficedev/yield_curve:fed_yield_curve
+# Federal Reserve Yield Curve (GSW)
+Columns: DATE (date), SVENY01..SVENY30 (pct) ...
 ```
 
-`chartbook get-docs` prints the exact same facts a human sees on the catalog website—sources, license, row count, date coverage, write-up, and column names/types—without touching the underlying parquet file.
+The agent then writes `data.load("yield_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../yield_curve/`.
 
-- Pass a pipeline name (`treasury_curve`) to read its README.
-- Pass `pipeline:dataframe` (`treasury_curve:zero_coupon_yields`) to read a dataframe's full spec.
-- Pass `pipeline:kind/name` (`rate_outlook:model/spread_ar1`) for charts, models, notes, or files.
+## Agents build; people snapshot
 
-### Load clean, pinned data
-
-Once the agent finds the dataset it needs, it adds the dependency and loads it by name:
-
-```bash
-chartbook add tutorial/treasury_curve
-```
-
-```python
-from chartbook import data
-
-yields = data.load("treasury_curve:zero_coupon_yields", format="pandas")
-```
-
-Working in R, Stata, or a shell script? `chartbook path treasury_curve:zero_coupon_yields` prints the exact path to the pinned file.
-
-## 3. How *you* verify what your agents built
-
-Letting agents build larger, multi-pipeline projects only works if you can trust the numbers at the end. ChartBook gives you three built-in guardrails:
-
-1. **Agents build; humans approve snapshots.** `chartbook run` builds and checks outputs locally, but never publishes to a shared store. The installed agent instructions explicitly tell agents *not* to run `chartbook snapshot` without your go-ahead.
-2. **Every dependency change is a clean `git diff`.** Because `chartbook.lock` pins exact snapshots and content hashes, reviewing an agent's pull request shows immediately which datasets it pulled in and whether any upstream numbers moved.
-3. **One-command audit trail.** Run `chartbook lineage` to trace every upstream snapshot back to its source and verify every hash:
-
-```console
-$ chartbook lineage
-tutorial/rate_outlook (this folder)
-├── tutorial/macro_basics: tutorial/macro_basics 59a435b, made 2026-11-02 22:14:54 UTC, pins checked
-└── tutorial/treasury_curve: tutorial/treasury_curve 59a435b, made 2026-11-02 22:14:45 UTC, pins checked
-2 snapshot(s) upstream; no gaps.
-```
-
-```{image} ../_static/diagrams/provenance-light.svg
-:alt: Upstream source data flowing through verified snapshots and pins into charts and models
-:class: only-light
-:align: center
-```
-
-```{image} ../_static/diagrams/provenance-dark.svg
-:alt: Upstream source data flowing through verified snapshots and pins into charts and models
-:class: only-dark
-:align: center
-```
-
-Run `chartbook lineage --check` in CI to fail automatically if any upstream link is broken or unverified.
-
-## Next steps
-
-- {doc}`../tutorials/explore-a-catalog` — try these commands live on a three-pipeline catalog
-- {doc}`depending-on-pipelines` — how snapshots, pins, and `chartbook.lock` connect larger projects
-- {doc}`../reference/cli` — full CLI reference for `ls`, `get-docs`, `lineage`, and `install agents`
+Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **Snapshotting (`chartbook snapshot`) is for people**, after reviewing the git diff and `chartbook.lock` changes.

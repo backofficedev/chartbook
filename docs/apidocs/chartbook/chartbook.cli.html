@@ -39,12 +39,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.cli · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -361,86 +361,116 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.add_command" title="chartbook.cli.add_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_command</span></code></a></p></td>
 <td><p>Declare a dependency on another pipeline by its ID, and pin its newest snapshot from the store.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog" title="chartbook.cli.catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.audit_cmd" title="chartbook.cli.audit_cmd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">audit_cmd</span></code></a></p></td>
+<td><p>Audit one asset’s pedigree (claim/x, table/y, dataframe/z, …), or every claim and table.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog" title="chartbook.cli.catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog</span></code></a></p></td>
 <td><p>Manage the chartbook catalog.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_disable" title="chartbook.cli.catalog_disable"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_disable</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_disable" title="chartbook.cli.catalog_disable"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_disable</span></code></a></p></td>
 <td><p>Disable a pipeline in the catalog.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_enable" title="chartbook.cli.catalog_enable"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_enable</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_enable" title="chartbook.cli.catalog_enable"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_enable</span></code></a></p></td>
 <td><p>Re-enable a previously disabled pipeline in the catalog.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_generate" title="chartbook.cli.catalog_generate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_generate</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_generate" title="chartbook.cli.catalog_generate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_generate</span></code></a></p></td>
 <td><p>Render the global catalog’s site, into docs/ beside its catalog.toml.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_init" title="chartbook.cli.catalog_init"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_init</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_init" title="chartbook.cli.catalog_init"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_init</span></code></a></p></td>
 <td><p>Make this machine’s catalog, ~/.chartbook/catalog.toml, over its store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_migrate" title="chartbook.cli.catalog_migrate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_migrate</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_migrate" title="chartbook.cli.catalog_migrate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_migrate</span></code></a></p></td>
 <td><p>Replace a folder catalog with catalog.toml, keeping an exact backup.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.catalog_open" title="chartbook.cli.catalog_open"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_open</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.catalog_open" title="chartbook.cli.catalog_open"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_open</span></code></a></p></td>
 <td><p>Open the global catalog’s site in your default browser.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.config" title="chartbook.cli.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.claims_audit" title="chartbook.cli.claims_audit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_audit</span></code></a></p></td>
+<td><p>Run Layer 1 deterministic pedigree audit over claims (or compute –impact blast radius).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.claims_check_tex" title="chartbook.cli.claims_check_tex"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_check_tex</span></code></a></p></td>
+<td><p>Check \cbcheck{val}{ref} citations in LaTeX files against declared claims.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.claims_get" title="chartbook.cli.claims_get"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_get</span></code></a></p></td>
+<td><p>Print a single #part value from a claim (script-friendly for shell/R/Stata).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.claims_group" title="chartbook.cli.claims_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_group</span></code></a></p></td>
+<td><p>Inspect, read, write, and verify declared claims.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.claims_show" title="chartbook.cli.claims_show"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_show</span></code></a></p></td>
+<td><p>Display a claim’s body, metadata, values/table, derived_from, and hashes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.claims_write" title="chartbook.cli.claims_write"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claims_write</span></code></a></p></td>
+<td><p>Atomically write canonical TOML data to a claim’s declared data_path.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.config" title="chartbook.cli.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
 <td><p>Configure the default catalog path for data loading.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.create_data_glimpses" title="chartbook.cli.create_data_glimpses"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_data_glimpses</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.create_data_glimpses" title="chartbook.cli.create_data_glimpses"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_data_glimpses</span></code></a></p></td>
 <td><p>Create a data glimpses report for the project’s declared dataframes.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.data" title="chartbook.cli.data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.data" title="chartbook.cli.data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data</span></code></a></p></td>
 <td><p>Data operations (get paths, docs).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.data_get_docs" title="chartbook.cli.data_get_docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_docs</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.data_get_docs" title="chartbook.cli.data_get_docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_docs</span></code></a></p></td>
 <td><p>Print a dataframe’s page: its facts, its write-up and its columns.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.data_get_docs_path" title="chartbook.cli.data_get_docs_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_docs_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.data_get_docs_path" title="chartbook.cli.data_get_docs_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_docs_path</span></code></a></p></td>
 <td><p>Get the path to a dataframe’s documentation source.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.data_get_path" title="chartbook.cli.data_get_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.data_get_path" title="chartbook.cli.data_get_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_get_path</span></code></a></p></td>
 <td><p>Get the path to a dataframe’s parquet file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.docs" title="chartbook.cli.docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.docs" title="chartbook.cli.docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs</span></code></a></p></td>
 <td><p>The documentation site: <code class="docutils literal notranslate"><span class="pre">build</span></code> renders it, <code class="docutils literal notranslate"><span class="pre">open</span></code> opens it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.docs_generate" title="chartbook.cli.docs_generate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs_generate</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.docs_generate" title="chartbook.cli.docs_generate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs_generate</span></code></a></p></td>
 <td><p>Render the documentation site, in OUTPUT_DIR (./docs by default).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.docs_open" title="chartbook.cli.docs_open"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs_open</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.docs_open" title="chartbook.cli.docs_open"><code class="xref py py-obj docutils literal notranslate"><span class="pre">docs_open</span></code></a></p></td>
 <td><p>Open the generated site in your default browser.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.get_docs_command" title="chartbook.cli.get_docs_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_command</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.export_group" title="chartbook.cli.export_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">export_group</span></code></a></p></td>
+<td><p>Write a pipeline’s values and exhibits in a form another tool reads.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.export_tex_cmd" title="chartbook.cli.export_tex_cmd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">export_tex_cmd</span></code></a></p></td>
+<td><p>Write OUTPUT, a .tex file of \cbval, \cbtable and \cbchart macros a paper \inputs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.get_docs_command" title="chartbook.cli.get_docs_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_command</span></code></a></p></td>
 <td><p>Print the documentation of a cataloged pipeline’s asset, or with no asset its README.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.index_diff" title="chartbook.cli.index_diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_diff</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.index_diff" title="chartbook.cli.index_diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_diff</span></code></a></p></td>
 <td><p>Say what changed between two builds, from their index.json files.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.index_group" title="chartbook.cli.index_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_group</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.index_group" title="chartbook.cli.index_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_group</span></code></a></p></td>
 <td><p>Read the index.json a build writes beside the site.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.init" title="chartbook.cli.init"><code class="xref py py-obj docutils literal notranslate"><span class="pre">init</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.init" title="chartbook.cli.init"><code class="xref py py-obj docutils literal notranslate"><span class="pre">init</span></code></a></p></td>
 <td><p>Initialize a new chartbook project from the cookiecutter template.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.install" title="chartbook.cli.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
-<td><p>Install bundled resources: user-level by default, or into the current directory with –project.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.install" title="chartbook.cli.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
+<td><p>Install bundled resources: user-level by default, or, for <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">claude-skill</span></code>, into the current directory with –project.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.install_agents" title="chartbook.cli.install_agents"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_agents</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.install_agents" title="chartbook.cli.install_agents"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_agents</span></code></a></p></td>
 <td><p>Set a project up for coding agents: the Claude Code skill, and a ChartBook section in <a class="reference external" href="http://AGENTS.md">AGENTS.md</a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.install_claude_skill" title="chartbook.cli.install_claude_skill"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_claude_skill</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.install_claude_skill" title="chartbook.cli.install_claude_skill"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_claude_skill</span></code></a></p></td>
 <td><p>Install the Claude Code skill that comes with this ChartBook.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.lineage_command" title="chartbook.cli.lineage_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineage_command</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.lineage_command" title="chartbook.cli.lineage_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineage_command</span></code></a></p></td>
 <td><p>Show where this pipeline’s data comes from: every snapshot upstream, and any gap.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.link_command" title="chartbook.cli.link_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_command</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.link_command" title="chartbook.cli.link_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_command</span></code></a></p></td>
 <td><p>Read a dependency’s working files until chartbook.links.toml is removed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.ls" title="chartbook.cli.ls"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls</span></code></a></p></td>
-<td><p>List catalog objects (pipelines, dataframes, charts).</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.ls" title="chartbook.cli.ls"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls</span></code></a></p></td>
+<td><p>List catalog objects (pipelines, dataframes, charts, tables, claims).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.ls_charts" title="chartbook.cli.ls_charts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_charts</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.ls_charts" title="chartbook.cli.ls_charts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_charts</span></code></a></p></td>
 <td><p>List all charts across pipelines.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.ls_claims" title="chartbook.cli.ls_claims"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_claims</span></code></a></p></td>
+<td><p>List declared claims in this pipeline with ID, name, format, and hashes.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.ls_dataframes" title="chartbook.cli.ls_dataframes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_dataframes</span></code></a></p></td>
 <td><p>List all dataframes across pipelines.</p></td>
@@ -451,32 +481,44 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.ls_stores" title="chartbook.cli.ls_stores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_stores</span></code></a></p></td>
 <td><p>List stores in catalog order.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.ls_versions" title="chartbook.cli.ls_versions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_versions</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.ls_tables" title="chartbook.cli.ls_tables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_tables</span></code></a></p></td>
+<td><p>List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.ls_versions" title="chartbook.cli.ls_versions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ls_versions</span></code></a></p></td>
 <td><p>List every snapshot, newest first, with its store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.main" title="chartbook.cli.main"><code class="xref py py-obj docutils literal notranslate"><span class="pre">main</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.main" title="chartbook.cli.main"><code class="xref py py-obj docutils literal notranslate"><span class="pre">main</span></code></a></p></td>
 <td><p>ChartBook builds a pipeline, keeps what it built as a snapshot that other pipelines pin, and shows every snapshot in a catalog.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.path_command" title="chartbook.cli.path_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">path_command</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.path_command" title="chartbook.cli.path_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">path_command</span></code></a></p></td>
 <td><p>Print the path of an asset: this pipeline’s, or a pinned copy of another’s.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.pin" title="chartbook.cli.pin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pin</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.pin" title="chartbook.cli.pin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pin</span></code></a></p></td>
 <td><p>Freeze what this pipeline depends on, in chartbook.lock.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.publish" title="chartbook.cli.publish"><code class="xref py py-obj docutils literal notranslate"><span class="pre">publish</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.publish" title="chartbook.cli.publish"><code class="xref py py-obj docutils literal notranslate"><span class="pre">publish</span></code></a></p></td>
 <td><p>Stage a pipeline’s publishable files into a directory.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.push" title="chartbook.cli.push"><code class="xref py py-obj docutils literal notranslate"><span class="pre">push</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.push" title="chartbook.cli.push"><code class="xref py py-obj docutils literal notranslate"><span class="pre">push</span></code></a></p></td>
 <td><p>Reserved: send a pipeline to a registry. Not yet supported.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.resolve_project_dir" title="chartbook.cli.resolve_project_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_project_dir</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.resolve_project_dir" title="chartbook.cli.resolve_project_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_project_dir</span></code></a></p></td>
 <td><p>Resolve the project directory to an absolute path.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.restore_command" title="chartbook.cli.restore_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restore_command</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.restore_command" title="chartbook.cli.restore_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restore_command</span></code></a></p></td>
 <td><p>Put this pipeline’s own assets back on disk, from its snapshots in the store.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.run_command" title="chartbook.cli.run_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_command</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.review_add" title="chartbook.cli.review_add"><code class="xref py py-obj docutils literal notranslate"><span class="pre">review_add</span></code></a></p></td>
+<td><p>Append one hash-bound [[review]] entry for ASSET_REF using tomlkit.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.review_group" title="chartbook.cli.review_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">review_group</span></code></a></p></td>
+<td><p>Record append-only, hash-bound, free-form reviews on any ChartBook asset.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.run_command" title="chartbook.cli.run_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_command</span></code></a></p></td>
 <td><p>Build this pipeline: pin what it reads, run its build, look for what it made.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.search_cmd" title="chartbook.cli.search_cmd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">search_cmd</span></code></a></p></td>
+<td><p>Fuzzy and full-text search across catalog or pipeline assets.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.snapshot" title="chartbook.cli.snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot</span></code></a></p></td>
 <td><p>Declare this pipeline’s build ready for the pipelines that depend on it.</p></td>
@@ -514,8 +556,23 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.store_verify" title="chartbook.cli.store_verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_verify</span></code></a></p></td>
 <td><p>Hash every object in the store again; exit nonzero if one has changed.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.tables_get" title="chartbook.cli.tables_get"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables_get</span></code></a></p></td>
+<td><p>Print one cell or value of a table, by table/x#row/column or table/x#group/value.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.tables_group" title="chartbook.cli.tables_group"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables_group</span></code></a></p></td>
+<td><p>Inspect, read and write the structured data of declared tables.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.tables_show" title="chartbook.cli.tables_show"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables_show</span></code></a></p></td>
+<td><p>Display a table’s files (display, data, or both), hashes, and its values or rows.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.tables_write" title="chartbook.cli.tables_write"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables_write</span></code></a></p></td>
+<td><p>Atomically write a table’s structured data to its declared .toml or .csv.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.cli.trust" title="chartbook.cli.trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trust</span></code></a></p></td>
 <td><p>Trust a pipeline’s folder, so that a build of it runs as your own.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.cli.upgrade_command" title="chartbook.cli.upgrade_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">upgrade_command</span></code></a></p></td>
+<td><p>Rewrite chartbook.toml from an older ChartBook in 0.7.0’s grammar.</p></td>
 </tr>
 </tbody>
 </table>
@@ -568,6 +625,14 @@ chartbook add acme/rates –commit 3f2a9c1</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.audit_cmd">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">audit_cmd</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">impact_ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_verifiers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auditor_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auditor_opts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_mode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_untracked</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.audit_cmd" title="Link to this definition">¶</a></dt>
+<dd><p>Audit one asset’s pedigree (claim/x, table/y, dataframe/z, …), or every claim and table.</p>
+<p>Checks reviews, licenses, verifiers, \cbcheck citations and policies across
+what the asset rests on; –impact lists what rests on it instead.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.catalog">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">catalog</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/cli.html#catalog"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.cli.catalog" title="Link to this definition">¶</a></dt>
 <dd><p>Manage the chartbook catalog.</p>
@@ -612,7 +677,8 @@ Nothing runs in between; it is a record on disk that the next build
 reads. –clean discards it and rebuilds everything. –watch keeps
 rebuilding as files change.</p>
 <p>After the build, one line says what <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> would clear,
-if anything; –gc runs it then, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--yes</span></code> would.
+if anything; –gc runs it first instead, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--yes</span></code>
+would, and the site shows what it leaves.
 Nothing is removed from the store unless you ask.</p>
 </dd></dl>
 
@@ -646,10 +712,46 @@ behind it is. <code class="docutils literal notranslate"><span class="pre">chart
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_audit">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_audit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">impact_ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_verifiers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auditor_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auditor_opts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_mode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_untracked</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_audit" title="Link to this definition">¶</a></dt>
+<dd><p>Run Layer 1 deterministic pedigree audit over claims (or compute –impact blast radius).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_check_tex">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_check_tex</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">paths</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">appendices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_follow_inputs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_check_tex" title="Link to this definition">¶</a></dt>
+<dd><p>Check \cbcheck{val}{ref} citations in LaTeX files against declared claims.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_get">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_unit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_get" title="Link to this definition">¶</a></dt>
+<dd><p>Print a single #part value from a claim (script-friendly for shell/R/Stata).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_group">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_group</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_group" title="Link to this definition">¶</a></dt>
+<dd><p>Inspect, read, write, and verify declared claims.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_show">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_show</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_show" title="Link to this definition">¶</a></dt>
+<dd><p>Display a claim’s body, metadata, values/table, derived_from, and hashes.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.claims_write">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">claims_write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.claims_write" title="Link to this definition">¶</a></dt>
+<dd><p>Atomically write canonical TOML data to a claim’s declared data_path.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.config">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">config</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.config" title="Link to this definition">¶</a></dt>
 <dd><p>Configure the default catalog path for data loading.</p>
-<p>Sets the path to a catalog’s <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> in
+<p>Sets the path to a catalog’s <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> in
 <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> so that <code class="docutils literal notranslate"><span class="pre">data.load()</span></code> can find
 pipelines without an explicit <code class="docutils literal notranslate"><span class="pre">catalog_path</span></code> argument.</p>
 </dd></dl>
@@ -754,8 +856,25 @@ chartbook docs open –project-dir /path/to/project</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.export_group">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">export_group</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.export_group" title="Link to this definition">¶</a></dt>
+<dd><p>Write a pipeline’s values and exhibits in a form another tool reads.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.export_tex_cmd">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">export_tex_cmd</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">relative_to</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog_url</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.export_tex_cmd" title="Link to this definition">¶</a></dt>
+<dd><p>Write OUTPUT, a .tex file of \cbval, \cbtable and \cbchart macros a paper \inputs.</p>
+<p>
+\cbval{claim/fit}{r2}     a claim’s or a table’s value, expandable (works in \num{…})
+\cbvallink{claim/fit}{r2} the same value wrapped in a catalog hyperlink when –catalog-url is set
+\cbtable{returns}        a table: \input of its .tex, or \includegraphics of its .pdf/.png
+\cbchart[width=\linewidth]{yields}   a chart’s .pdf/.png (or its preview_path)</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.get_docs_command">
-<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">get_docs_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">asset_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dataframe</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chart</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.get_docs_command" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">get_docs_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">asset_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dataframe</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chart</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">table</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">claim</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.get_docs_command" title="Link to this definition">¶</a></dt>
 <dd><p>Print the documentation of a cataloged pipeline’s asset, or with no asset its README.</p>
 <p>What a person reads on the asset’s page in the catalog, for a script or
 an agent, in Markdown. A dataframe’s is its whole page: its name,
@@ -823,7 +942,7 @@ chartbook init –github –public</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.install">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">install</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/cli.html#install"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.cli.install" title="Link to this definition">¶</a></dt>
-<dd><p>Install bundled resources: user-level by default, or into the current directory with –project.</p>
+<dd><p>Install bundled resources: user-level by default, or, for <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">claude-skill</span></code>, into the current directory with –project.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -897,8 +1016,9 @@ chartbook lineage –rehash –json</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.ls">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">ls</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/cli.html#ls"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.cli.ls" title="Link to this definition">¶</a></dt>
-<dd><p>List catalog objects (pipelines, dataframes, charts).</p>
-<p>Without a subcommand, lists all objects in a tree format.
+<dd><p>List catalog objects (pipelines, dataframes, charts, tables, claims).</p>
+<p>Without a subcommand, lists pipelines and their dataframes, charts,
+tables and claims in a tree format.
 Use subcommands to list specific object types.</p>
 <p>With –json, a list of records, one per pipeline and per asset of every
 kind (models, files, notes and notebooks too): kind, id, name,
@@ -916,6 +1036,12 @@ chartbook ls –json</p>
 <dt class="sig sig-object py" id="chartbook.cli.ls_charts">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">ls_charts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.ls_charts" title="Link to this definition">¶</a></dt>
 <dd><p>List all charts across pipelines.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.ls_claims">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">ls_claims</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.ls_claims" title="Link to this definition">¶</a></dt>
+<dd><p>List declared claims in this pipeline with ID, name, format, and hashes.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -937,6 +1063,12 @@ chartbook ls –json</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.ls_tables">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">ls_tables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.ls_tables" title="Link to this definition">¶</a></dt>
+<dd><p>List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.ls_versions">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">ls_versions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.ls_versions" title="Link to this definition">¶</a></dt>
 <dd><p>List every snapshot, newest first, with its store.</p>
@@ -953,24 +1085,25 @@ chartbook ls –json</p>
 <dt class="sig sig-object py" id="chartbook.cli.path_command">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">path_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">list_files</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.path_command" title="Link to this definition">¶</a></dt>
 <dd><p>Print the path of an asset: this pipeline’s, or a pinned copy of another’s.</p>
-<p>REF names an asset declared in the enclosing chartbook.toml. A dataframe
-is named by its key alone; anything else has its kind in front:</p>
+<p>REF names an asset declared in the enclosing chartbook.toml, its kind
+in front (or the kind given with –kind):</p>
 <p>
-treasury_rates          [dataframes.treasury_rates]
-chart/yield_curve       [charts.yield_curve]
-notebook/analysis       [notebooks.analysis]
-note/methodology        [notes.methodology]
-model/rate_forecaster   [models.rate_forecaster]
-file/filings            [files.filings]</p>
+dataframe/treasury_rates  [dataframes.treasury_rates]
+chart/yield_curve         [charts.yield_curve]
+table/summary             [tables.summary]
+notebook/analysis         [notebooks.analysis]
+note/methodology          [notes.methodology]
+model/rate_forecaster     [models.rate_forecaster]
+file/filings              [files.filings]</p>
 <p>The path is printed absolute, whether or not the file exists yet, so a
 build tool can use it for inputs and outputs alike. This is
 <code class="docutils literal notranslate"><span class="pre">chartbook.assets.path()</span></code> for Make, shell, R and Stata:</p>
 <p>
-MERGED := $(shell chartbook path merged_rates)</p>
+MERGED := $(shell chartbook path dataframe/merged_rates)</p>
 <p>An undeclared name fails, naming the table to add.</p>
 <p>An asset of another pipeline has that pipeline in front:</p>
 <p>
-fed_yield_curve:treasury_rates
+fed_yield_curve:dataframe/treasury_rates
 fed_yield_curve:chart/curve_today</p>
 <p>The pipeline must be in [dependencies], and what is printed is the path
 of the copy that chartbook.lock pins, in the store: not the other
@@ -988,10 +1121,10 @@ file, a folder’s files, or a glob’s matches, as
 <code class="docutils literal notranslate"><span class="pre">chartbook.assets.files()</span></code> gives them.</p>
 <p>
 Examples:
-chartbook path repo_public
+chartbook path dataframe/repo_public
 chartbook path chart/repo_rates
 chartbook path repo_rates –kind chart –project-dir …/yield_curve
-chartbook path fed_yield_curve:treasury_rates
+chartbook path fed_yield_curve:dataframe/treasury_rates
 chartbook path file/filings –files</p>
 </dd></dl>
 
@@ -1005,12 +1138,13 @@ chartbook pin –update [NAMES…] move pins to the newest snapshot
 chartbook pin –check             can everything pinned be read here?</p>
 <p>Each pipeline in [dependencies] is pinned to a snapshot of it: what its
 owner built at a commit (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>). The content hash of each of
-its dataframes and models is written to chartbook.lock. Commit that
+its dataframes, models and claims, and of each table with data (a .csv,
+a .toml or a data_path), is written to chartbook.lock. Commit that
 file: a change to what the project depends on then shows in a diff.</p>
-<p>A chart, a notebook, a note or a plain file is not pinned unless its
-owner’s chartbook.toml says lock = true on it: every build draws one
-anew, so no rebuild gives its bytes again. It is read from the snapshot
-the lockfile names.</p>
+<p>A chart, a display-only table, a notebook, a note or a plain file is
+not pinned unless its owner’s chartbook.toml says lock = true on it:
+every build draws one anew, so no rebuild gives its bytes again. It is
+read from the snapshot the lockfile names.</p>
 <p>None of the other pipeline’s data in its folder is read. It can be
 half-way through a change, and what you pin is still the build that
 was snapshotted. Its chartbook.toml and chartbook.lock are read, to
@@ -1051,7 +1185,7 @@ chartbook pin –check</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.publish">
-<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">publish</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">publish_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.publish" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">publish</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">publish_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_unpublished_links</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.publish" title="Link to this definition">¶</a></dt>
 <dd><p>Stage a pipeline’s publishable files into a directory.</p>
 <p>With –publish-dir FOLDER the files are staged into FOLDER/<pipeline
 id>; without it, into _output/to_be_published in the project. The
@@ -1096,14 +1230,17 @@ claimed here so that nothing else takes it first.</p>
 <dd><p>Put this pipeline’s own assets back on disk, from its snapshots in the store.</p>
 <p>With no NAMES, every asset chartbook.toml marks <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> that is
 not on disk: a costly output, after a clean or in a fresh clone. Name
-assets to put those back, kept or not, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> names them:
-<code class="docutils literal notranslate"><span class="pre">embeddings</span></code>, <code class="docutils literal notranslate"><span class="pre">model/forecaster</span></code>, <code class="docutils literal notranslate"><span class="pre">chart/curve</span></code>.</p>
+assets to put those back, kept or not, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> names them,
+kind first: <code class="docutils literal notranslate"><span class="pre">dataframe/embeddings</span></code>, <code class="docutils literal notranslate"><span class="pre">model/forecaster</span></code>, <code class="docutils literal notranslate"><span class="pre">chart/curve</span></code>.</p>
 <p>Each comes from the newest snapshot of this pipeline that holds it,
 with its bytes in the store, and is written at the path the manifest
 declares now; the command says which commit and date it came from.
-Nothing on disk is written over: an asset that is there is left, and
-said. An asset arrives whole or not at all: interrupted, the command
-leaves no part of one at its path, and is run again. This is the
+The store’s copy is hashed first: one that is not what its record
+says is not put back (the same bytes in an older snapshot are, where
+one holds them whole). Nothing on disk is written over: an asset that
+is there is left, and said. An asset arrives whole or not at all:
+interrupted, the command leaves no part of one at its path, and is run
+again. This is the
 mirror of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>, which copies the
 folder into the store. Whether your build tool then skips the step
 that makes the asset is its own rule; the guide on keeping costly
@@ -1116,13 +1253,27 @@ shallow clone (CI’s <code class="docutils literal notranslate"><span class="pr
 <p>
 Examples:
 chartbook restore
-chartbook restore embeddings
+chartbook restore dataframe/embeddings
 chartbook restore model/forecaster chart/curve</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.review_add">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">review_add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">asset_ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scope</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_strings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_toml</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.review_add" title="Link to this definition">¶</a></dt>
+<dd><p>Append one hash-bound [[review]] entry for ASSET_REF using tomlkit.</p>
+<p>ASSET_REF names an asset, or one of the pipeline’s dependencies: a review of the whole dependency at the
+commit chartbook.lock pins, which vouches for every asset of it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.review_group">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">review_group</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.review_group" title="Link to this definition">¶</a></dt>
+<dd><p>Record append-only, hash-bound, free-form reviews on any ChartBook asset.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.run_command">
-<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">run_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">script</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make_snapshot</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozen</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remake</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upstream</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">complete</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_gc_reminder</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">within_days</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy_path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.run_command" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">run_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">script</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make_snapshot</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozen</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remake</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upstream</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">complete</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_gc_reminder</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">within_days</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_untracked</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.run_command" title="Link to this definition">¶</a></dt>
 <dd><p>Build this pipeline: pin what it reads, run its build, look for what it made.</p>
 <p>
 What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> does, in order:</p>
@@ -1197,6 +1348,19 @@ that this one can pin it; its own the same way, each before what
 depends on it. Each must be trusted to run, have a <code class="docutils literal notranslate"><span class="pre">build</span></code> script and
 have everything committed, and its build must leave it so. The first
 that fails stops the run.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.search_cmd">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">search_cmd</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kinds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipelines</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sort</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.search_cmd" title="Link to this definition">¶</a></dt>
+<dd><p>Fuzzy and full-text search across catalog or pipeline assets.</p>
+<p>Supports multi-word queries, ordered-subsequence fuzzy matching, and
+filtering by asset type, pipeline, and tag with parity to the web UI.</p>
+<p>
+Examples:
+chartbook search “capex” –type claim
+chartbook search –type data –pipeline edgar_fundamentals
+chartbook search “cpi inflation” –tag macro –json</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1509,6 +1673,30 @@ CHARTBOOK_STORE=/shared/store chartbook store verify</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.tables_get">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">tables_get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_unit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.tables_get" title="Link to this definition">¶</a></dt>
+<dd><p>Print one cell or value of a table, by table/x#row/column or table/x#group/value.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.tables_group">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">tables_group</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.tables_group" title="Link to this definition">¶</a></dt>
+<dd><p>Inspect, read and write the structured data of declared tables.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.tables_show">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">tables_show</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.tables_show" title="Link to this definition">¶</a></dt>
+<dd><p>Display a table’s files (display, data, or both), hashes, and its values or rows.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.tables_write">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">tables_write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.tables_write" title="Link to this definition">¶</a></dt>
+<dd><p>Atomically write a table’s structured data to its declared .toml or .csv.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.cli.trust">
 <span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">trust</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">render_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repository</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">list_</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forget</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.trust" title="Link to this definition">¶</a></dt>
 <dd><p>Trust a pipeline’s folder, so that a build of it runs as your own.</p>
@@ -1521,8 +1709,9 @@ is trusted when you say so, here.</p>
 <p>With no PATH, this folder. A folder’s trust covers the folders inside
 it, so <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">trust</span> <span class="pre">~/GitRepositories/ftsfr</span></code> trusts every pipeline
 under it. –repository trusts the folder’s origin repository instead:
-every clone of it, wherever it is. Catalogs render stored snapshots
-and need no member trust.</p>
+every clone of it, wherever it is. A catalog’s folder is trusted the
+same way (its logo, favicon and pages go into its site); the snapshots it
+renders need none, and are rendered as files from a store.</p>
 <p>Two levels. <code class="docutils literal notranslate"><span class="pre">run</span></code>, the default, lets the build script run. –render
 lets queries run and the files the manifest names be read, wherever
 they are, and no more. The record is ~/.chartbook/trust.toml, yours;
@@ -1538,6 +1727,27 @@ chartbook trust …/rates
 chartbook trust –repository
 chartbook trust –list
 chartbook trust –forget</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.cli.upgrade_command">
+<span class="sig-prename descclassname"><span class="pre">chartbook.cli.</span></span><span class="sig-name descname"><span class="pre">upgrade_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">private_notebooks</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">publish_notebooks</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#chartbook.cli.upgrade_command" title="Link to this definition">¶</a></dt>
+<dd><p>Rewrite chartbook.toml from an older ChartBook in 0.7.0’s grammar.</p>
+<p>Shows the changes as a diff and changes nothing; –write makes them.
+The files [project] includes names are upgraded with it, and comments,
+the order of the keys and the line endings are kept. A manifest in the
+v1 format ([config], [site], [pipeline]) is taken to 0.7.0 in one go.</p>
+<p>In ChartBook 0.6 a notebook with neither publish nor publishable was
+left out of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code> but shown on sites and catalogs; 0.7.0
+publishes it everywhere unless it says publish = false. Where there is
+one, –write waits for a choice: –private-notebooks (publish = false)
+or –publish-notebooks (publish = true).</p>
+<p>What no rule can decide is listed for you to do by hand. Exits 0 when
+there is nothing to change, and 1 when there is (or something is left).</p>
+<p>
+Examples:
+chartbook upgrade
+chartbook upgrade –write –private-notebooks</p>
 </dd></dl>
 
 </section>
@@ -1625,28 +1835,28 @@ chartbook trust –forget</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -1655,6 +1865,16 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1694,6 +1914,7 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -1704,16 +1925,15 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1742,6 +1962,7 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.STORE_ONLY"><code class="docutils literal notranslate"><span class="pre">STORE_ONLY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.TO_KNOW"><code class="docutils literal notranslate"><span class="pre">TO_KNOW</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.add_command"><code class="docutils literal notranslate"><span class="pre">add_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.audit_cmd"><code class="docutils literal notranslate"><span class="pre">audit_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog"><code class="docutils literal notranslate"><span class="pre">catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_disable"><code class="docutils literal notranslate"><span class="pre">catalog_disable()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_enable"><code class="docutils literal notranslate"><span class="pre">catalog_enable()</span></code></a></li>
@@ -1749,6 +1970,12 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.catalog_init"><code class="docutils literal notranslate"><span class="pre">catalog_init()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_migrate"><code class="docutils literal notranslate"><span class="pre">catalog_migrate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_open"><code class="docutils literal notranslate"><span class="pre">catalog_open()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_audit"><code class="docutils literal notranslate"><span class="pre">claims_audit()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_check_tex"><code class="docutils literal notranslate"><span class="pre">claims_check_tex()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_get"><code class="docutils literal notranslate"><span class="pre">claims_get()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_group"><code class="docutils literal notranslate"><span class="pre">claims_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_show"><code class="docutils literal notranslate"><span class="pre">claims_show()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_write"><code class="docutils literal notranslate"><span class="pre">claims_write()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.config"><code class="docutils literal notranslate"><span class="pre">config()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.create_data_glimpses"><code class="docutils literal notranslate"><span class="pre">create_data_glimpses()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.data"><code class="docutils literal notranslate"><span class="pre">data()</span></code></a></li>
@@ -1758,6 +1985,8 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.docs"><code class="docutils literal notranslate"><span class="pre">docs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.docs_generate"><code class="docutils literal notranslate"><span class="pre">docs_generate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.docs_open"><code class="docutils literal notranslate"><span class="pre">docs_open()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.export_group"><code class="docutils literal notranslate"><span class="pre">export_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.export_tex_cmd"><code class="docutils literal notranslate"><span class="pre">export_tex_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.get_docs_command"><code class="docutils literal notranslate"><span class="pre">get_docs_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.index_diff"><code class="docutils literal notranslate"><span class="pre">index_diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.index_group"><code class="docutils literal notranslate"><span class="pre">index_group()</span></code></a></li>
@@ -1769,9 +1998,11 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.link_command"><code class="docutils literal notranslate"><span class="pre">link_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls"><code class="docutils literal notranslate"><span class="pre">ls()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_charts"><code class="docutils literal notranslate"><span class="pre">ls_charts()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.ls_claims"><code class="docutils literal notranslate"><span class="pre">ls_claims()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_dataframes"><code class="docutils literal notranslate"><span class="pre">ls_dataframes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_pipelines"><code class="docutils literal notranslate"><span class="pre">ls_pipelines()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_stores"><code class="docutils literal notranslate"><span class="pre">ls_stores()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.ls_tables"><code class="docutils literal notranslate"><span class="pre">ls_tables()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_versions"><code class="docutils literal notranslate"><span class="pre">ls_versions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.main"><code class="docutils literal notranslate"><span class="pre">main()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.path_command"><code class="docutils literal notranslate"><span class="pre">path_command()</span></code></a></li>
@@ -1780,7 +2011,10 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.push"><code class="docutils literal notranslate"><span class="pre">push()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.resolve_project_dir"><code class="docutils literal notranslate"><span class="pre">resolve_project_dir()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.restore_command"><code class="docutils literal notranslate"><span class="pre">restore_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.review_add"><code class="docutils literal notranslate"><span class="pre">review_add()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.review_group"><code class="docutils literal notranslate"><span class="pre">review_group()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.run_command"><code class="docutils literal notranslate"><span class="pre">run_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.search_cmd"><code class="docutils literal notranslate"><span class="pre">search_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.snapshot"><code class="docutils literal notranslate"><span class="pre">snapshot()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store"><code class="docutils literal notranslate"><span class="pre">store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_add"><code class="docutils literal notranslate"><span class="pre">store_add()</span></code></a></li>
@@ -1793,7 +2027,12 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.store_move"><code class="docutils literal notranslate"><span class="pre">store_move()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_remove"><code class="docutils literal notranslate"><span class="pre">store_remove()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_verify"><code class="docutils literal notranslate"><span class="pre">store_verify()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_get"><code class="docutils literal notranslate"><span class="pre">tables_get()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_group"><code class="docutils literal notranslate"><span class="pre">tables_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_show"><code class="docutils literal notranslate"><span class="pre">tables_show()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_write"><code class="docutils literal notranslate"><span class="pre">tables_write()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.trust"><code class="docutils literal notranslate"><span class="pre">trust()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.upgrade_command"><code class="docutils literal notranslate"><span class="pre">upgrade_command()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1915,6 +2154,7 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.STORE_ONLY"><code class="docutils literal notranslate"><span class="pre">STORE_ONLY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.TO_KNOW"><code class="docutils literal notranslate"><span class="pre">TO_KNOW</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.add_command"><code class="docutils literal notranslate"><span class="pre">add_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.audit_cmd"><code class="docutils literal notranslate"><span class="pre">audit_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog"><code class="docutils literal notranslate"><span class="pre">catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_disable"><code class="docutils literal notranslate"><span class="pre">catalog_disable()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_enable"><code class="docutils literal notranslate"><span class="pre">catalog_enable()</span></code></a></li>
@@ -1922,6 +2162,12 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.catalog_init"><code class="docutils literal notranslate"><span class="pre">catalog_init()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_migrate"><code class="docutils literal notranslate"><span class="pre">catalog_migrate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.catalog_open"><code class="docutils literal notranslate"><span class="pre">catalog_open()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_audit"><code class="docutils literal notranslate"><span class="pre">claims_audit()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_check_tex"><code class="docutils literal notranslate"><span class="pre">claims_check_tex()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_get"><code class="docutils literal notranslate"><span class="pre">claims_get()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_group"><code class="docutils literal notranslate"><span class="pre">claims_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_show"><code class="docutils literal notranslate"><span class="pre">claims_show()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.claims_write"><code class="docutils literal notranslate"><span class="pre">claims_write()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.config"><code class="docutils literal notranslate"><span class="pre">config()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.create_data_glimpses"><code class="docutils literal notranslate"><span class="pre">create_data_glimpses()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.data"><code class="docutils literal notranslate"><span class="pre">data()</span></code></a></li>
@@ -1931,6 +2177,8 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.docs"><code class="docutils literal notranslate"><span class="pre">docs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.docs_generate"><code class="docutils literal notranslate"><span class="pre">docs_generate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.docs_open"><code class="docutils literal notranslate"><span class="pre">docs_open()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.export_group"><code class="docutils literal notranslate"><span class="pre">export_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.export_tex_cmd"><code class="docutils literal notranslate"><span class="pre">export_tex_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.get_docs_command"><code class="docutils literal notranslate"><span class="pre">get_docs_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.index_diff"><code class="docutils literal notranslate"><span class="pre">index_diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.index_group"><code class="docutils literal notranslate"><span class="pre">index_group()</span></code></a></li>
@@ -1942,9 +2190,11 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.link_command"><code class="docutils literal notranslate"><span class="pre">link_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls"><code class="docutils literal notranslate"><span class="pre">ls()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_charts"><code class="docutils literal notranslate"><span class="pre">ls_charts()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.ls_claims"><code class="docutils literal notranslate"><span class="pre">ls_claims()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_dataframes"><code class="docutils literal notranslate"><span class="pre">ls_dataframes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_pipelines"><code class="docutils literal notranslate"><span class="pre">ls_pipelines()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_stores"><code class="docutils literal notranslate"><span class="pre">ls_stores()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.ls_tables"><code class="docutils literal notranslate"><span class="pre">ls_tables()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.ls_versions"><code class="docutils literal notranslate"><span class="pre">ls_versions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.main"><code class="docutils literal notranslate"><span class="pre">main()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.path_command"><code class="docutils literal notranslate"><span class="pre">path_command()</span></code></a></li>
@@ -1953,7 +2203,10 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.push"><code class="docutils literal notranslate"><span class="pre">push()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.resolve_project_dir"><code class="docutils literal notranslate"><span class="pre">resolve_project_dir()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.restore_command"><code class="docutils literal notranslate"><span class="pre">restore_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.review_add"><code class="docutils literal notranslate"><span class="pre">review_add()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.review_group"><code class="docutils literal notranslate"><span class="pre">review_group()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.run_command"><code class="docutils literal notranslate"><span class="pre">run_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.search_cmd"><code class="docutils literal notranslate"><span class="pre">search_cmd()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.snapshot"><code class="docutils literal notranslate"><span class="pre">snapshot()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store"><code class="docutils literal notranslate"><span class="pre">store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_add"><code class="docutils literal notranslate"><span class="pre">store_add()</span></code></a></li>
@@ -1966,7 +2219,12 @@ chartbook trust –forget</p>
 <li><a class="reference internal" href="#chartbook.cli.store_move"><code class="docutils literal notranslate"><span class="pre">store_move()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_remove"><code class="docutils literal notranslate"><span class="pre">store_remove()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.store_verify"><code class="docutils literal notranslate"><span class="pre">store_verify()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_get"><code class="docutils literal notranslate"><span class="pre">tables_get()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_group"><code class="docutils literal notranslate"><span class="pre">tables_group()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_show"><code class="docutils literal notranslate"><span class="pre">tables_show()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.tables_write"><code class="docutils literal notranslate"><span class="pre">tables_write()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.cli.trust"><code class="docutils literal notranslate"><span class="pre">trust()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.cli.upgrade_command"><code class="docutils literal notranslate"><span class="pre">upgrade_command()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -2005,28 +2263,28 @@ chartbook trust –forget</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -2035,6 +2293,16 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -2074,6 +2342,7 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -2084,16 +2353,15 @@ chartbook trust –forget</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2121,7 +2389,7 @@ chartbook trust –forget</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

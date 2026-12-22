@@ -42,7 +42,7 @@
 ```
 ````
 
-````{py:function} edit_store(name, spec=None, catalog=None)
+````{py:function} edit_store(name, spec=None, catalog=None, said=None)
 :canonical: chartbook.catalog_config.edit_store
 
 ```{autodoc2-docstring} chartbook.catalog_config.edit_store

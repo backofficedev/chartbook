@@ -27,6 +27,22 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`declared_in <chartbook.refs.declared_in>`
+  - ```{autodoc2-docstring} chartbook.refs.declared_in
+    :summary:
+    ```
+* - {py:obj}`declared_kinds_of <chartbook.refs.declared_kinds_of>`
+  - ```{autodoc2-docstring} chartbook.refs.declared_kinds_of
+    :summary:
+    ```
+* - {py:obj}`kindless_said <chartbook.refs.kindless_said>`
+  - ```{autodoc2-docstring} chartbook.refs.kindless_said
+    :summary:
+    ```
+* - {py:obj}`legacy_ref_explicit <chartbook.refs.legacy_ref_explicit>`
+  - ```{autodoc2-docstring} chartbook.refs.legacy_ref_explicit
+    :summary:
+    ```
 * - {py:obj}`parse_asset_ref <chartbook.refs.parse_asset_ref>`
   - ```{autodoc2-docstring} chartbook.refs.parse_asset_ref
     :summary:
@@ -60,6 +76,23 @@
 
 ```{autodoc2-docstring} chartbook.refs.AssetRef
 ```
+
+````{py:property} explicit_local_name
+:canonical: chartbook.refs.AssetRef.explicit_local_name
+:type: str
+
+```{autodoc2-docstring} chartbook.refs.AssetRef.explicit_local_name
+```
+
+````
+
+````{py:method} explicit_str() -> str
+:canonical: chartbook.refs.AssetRef.explicit_str
+
+```{autodoc2-docstring} chartbook.refs.AssetRef.explicit_str
+```
+
+````
 
 ````{py:method} from_dict(fields: dict) -> chartbook.refs.AssetRef
 :canonical: chartbook.refs.AssetRef.from_dict
@@ -214,7 +247,7 @@
 ````{py:data} KINDS
 :canonical: chartbook.refs.KINDS
 :value: >
-   ('dataframe', 'chart', 'notebook', 'note', 'model', 'file')
+   ('dataframe', 'chart', 'table', 'notebook', 'note', 'model', 'file', 'claim')
 
 ```{autodoc2-docstring} chartbook.refs.KINDS
 ```
@@ -247,7 +280,35 @@ Bases: {py:obj}`ValueError`
 
 ````
 
-````{py:function} parse_asset_ref(text: typing.Union[str, chartbook.refs.AssetRef], kind: typing.Optional[str] = None) -> chartbook.refs.AssetRef
+````{py:function} declared_in(project_dir)
+:canonical: chartbook.refs.declared_in
+
+```{autodoc2-docstring} chartbook.refs.declared_in
+```
+````
+
+````{py:function} declared_kinds_of(manifest: dict) -> dict
+:canonical: chartbook.refs.declared_kinds_of
+
+```{autodoc2-docstring} chartbook.refs.declared_kinds_of
+```
+````
+
+````{py:function} kindless_said(original: str, pipeline_text: typing.Optional[str], name: str, part: typing.Optional[str], rev: typing.Optional[str]) -> str
+:canonical: chartbook.refs.kindless_said
+
+```{autodoc2-docstring} chartbook.refs.kindless_said
+```
+````
+
+````{py:function} legacy_ref_explicit(text: str, kind: typing.Optional[str], declared: dict) -> tuple
+:canonical: chartbook.refs.legacy_ref_explicit
+
+```{autodoc2-docstring} chartbook.refs.legacy_ref_explicit
+```
+````
+
+````{py:function} parse_asset_ref(text: typing.Union[str, chartbook.refs.AssetRef], kind: typing.Optional[str] = None, *, require_kind: bool = False) -> chartbook.refs.AssetRef
 :canonical: chartbook.refs.parse_asset_ref
 
 ```{autodoc2-docstring} chartbook.refs.parse_asset_ref

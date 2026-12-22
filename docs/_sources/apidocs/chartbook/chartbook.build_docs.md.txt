@@ -35,6 +35,10 @@
   - ```{autodoc2-docstring} chartbook.build_docs.get_docs_src_path
     :summary:
     ```
+* - {py:obj}`python_module <chartbook.build_docs.python_module>`
+  - ```{autodoc2-docstring} chartbook.build_docs.python_module
+    :summary:
+    ```
 * - {py:obj}`run_build_markdown <chartbook.build_docs.run_build_markdown>`
   - ```{autodoc2-docstring} chartbook.build_docs.run_build_markdown
     :summary:
@@ -47,9 +51,47 @@
   - ```{autodoc2-docstring} chartbook.build_docs.run_sphinx_build
     :summary:
     ```
+* - {py:obj}`site_theme_dirs <chartbook.build_docs.site_theme_dirs>`
+  - ```{autodoc2-docstring} chartbook.build_docs.site_theme_dirs
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ACCENT_CSS <chartbook.build_docs.ACCENT_CSS>`
+  - ```{autodoc2-docstring} chartbook.build_docs.ACCENT_CSS
+    :summary:
+    ```
+* - {py:obj}`REACT_MEMORY_FILE <chartbook.build_docs.REACT_MEMORY_FILE>`
+  - ```{autodoc2-docstring} chartbook.build_docs.REACT_MEMORY_FILE
+    :summary:
+    ```
+* - {py:obj}`REACT_STATE_FILE <chartbook.build_docs.REACT_STATE_FILE>`
+  - ```{autodoc2-docstring} chartbook.build_docs.REACT_STATE_FILE
+    :summary:
+    ```
+* - {py:obj}`THEME_SOURCE_ONLY <chartbook.build_docs.THEME_SOURCE_ONLY>`
+  - ```{autodoc2-docstring} chartbook.build_docs.THEME_SOURCE_ONLY
+    :summary:
+    ```
 ````
 
 ### API
+
+````{py:data} ACCENT_CSS
+:canonical: chartbook.build_docs.ACCENT_CSS
+:value: >
+   'chartbook-accent.css'
+
+```{autodoc2-docstring} chartbook.build_docs.ACCENT_CSS
+```
+
+````
 
 `````{py:class} IncrementalBuildSummary
 :canonical: chartbook.build_docs.IncrementalBuildSummary
@@ -166,6 +208,36 @@
 
 `````
 
+````{py:data} REACT_MEMORY_FILE
+:canonical: chartbook.build_docs.REACT_MEMORY_FILE
+:value: >
+   'react-memory.json'
+
+```{autodoc2-docstring} chartbook.build_docs.REACT_MEMORY_FILE
+```
+
+````
+
+````{py:data} REACT_STATE_FILE
+:canonical: chartbook.build_docs.REACT_STATE_FILE
+:value: >
+   'react-build.json'
+
+```{autodoc2-docstring} chartbook.build_docs.REACT_STATE_FILE
+```
+
+````
+
+````{py:data} THEME_SOURCE_ONLY
+:canonical: chartbook.build_docs.THEME_SOURCE_ONLY
+:value: >
+   ('themes', 'conf_theme.py.j2')
+
+```{autodoc2-docstring} chartbook.build_docs.THEME_SOURCE_ONLY
+```
+
+````
+
 ````{py:function} generate_docs(output_dir: pathlib.Path, project_dir: pathlib.Path, publish_dir: pathlib.Path = Path('./_output/to_be_published/'), _docs_dir: pathlib.Path = Path('./_docs'), keep_build_dirs: bool = False, temp_docs_src_dir: pathlib.Path = Path('_docs_src'), should_remove_existing: bool = False, size_threshold: float = 50, strict: typing.Optional[bool] = None, strip_mathjax2: bool = True, incremental: bool = False, after_build: bool = False, all_versions: bool = False)
 :canonical: chartbook.build_docs.generate_docs
 
@@ -177,6 +249,13 @@
 :canonical: chartbook.build_docs.get_docs_src_path
 
 ```{autodoc2-docstring} chartbook.build_docs.get_docs_src_path
+```
+````
+
+````{py:function} python_module(module: str) -> list
+:canonical: chartbook.build_docs.python_module
+
+```{autodoc2-docstring} chartbook.build_docs.python_module
 ```
 ````
 
@@ -198,5 +277,12 @@
 :canonical: chartbook.build_docs.run_sphinx_build
 
 ```{autodoc2-docstring} chartbook.build_docs.run_sphinx_build
+```
+````
+
+````{py:function} site_theme_dirs(manifest: dict, pipeline_theme: str = 'pipeline', writer: str = 'sphinx') -> list[pathlib.Path]
+:canonical: chartbook.build_docs.site_theme_dirs
+
+```{autodoc2-docstring} chartbook.build_docs.site_theme_dirs
 ```
 ````

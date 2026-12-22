@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.versions · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -384,7 +384,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
@@ -636,7 +635,7 @@
         <span class="k">if</span> <span class="n">note</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"disabled"</span><span class="p">):</span>
             <span class="k">continue</span>  <span class="c1"># not shown, by the catalog's own word</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">chosen</span> <span class="o">=</span> <span class="n">selected_snapshots</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="o">**</span><span class="n">said_which</span><span class="p">(</span><span class="n">note</span><span class="p">))</span>
+            <span class="n">chosen</span> <span class="o">=</span> <span class="n">selected_snapshots</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="o">**</span><span class="n">said_which</span><span class="p">(</span><span class="n">note</span><span class="p">),</span> <span class="n">complete</span><span class="o">=</span><span class="ow">not</span> <span class="n">away</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">unreadable</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="c1"># Several repositories claim it: its build stops and says so, until the catalog is told which</span>
             <span class="n">refused</span> <span class="o">=</span> <span class="n">refused</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
@@ -716,13 +715,24 @@
     <span class="k">return</span> <span class="n">get_cache_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">VERSIONS_DIR</span> <span class="o">/</span> <span class="n">slug</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span> <span class="o">/</span> <span class="n">name</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_built_with</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a kept site is built with: this ChartBook (:func:`fingerprint`) and the look the settings give.</span>
+
+<span class="sd">    A change of either builds the versions again: a catalog's snapshot sites look as its own pages do.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_site_look</span>
+
+    <span class="n">look</span> <span class="o">=</span> <span class="n">get_site_look</span><span class="p">()</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">fingerprint</span><span class="p">()</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'writer'</span><span class="p">]</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'theme'</span><span class="p">]</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'accent_color'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_why_done</span><span class="p">(</span><span class="n">kept</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it."""</span>
+<span class="w">    </span><span class="sd">"""Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it, or in another look."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">built_with</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="p">(</span><span class="n">kept</span> <span class="o">/</span> <span class="n">_DONE</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="n">why</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">if</span> <span class="n">built_with</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">fingerprint</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">why</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">if</span> <span class="n">built_with</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">_built_with</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
 
 
 <div class="viewcode-block" id="render">
@@ -735,7 +745,12 @@
 <span class="sd">        (:func:`version_name`, :func:`slug`).</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">UNTRUSTED_ENV_VAR</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">PUBLISHED_ONLY_ENV_VAR</span><span class="p">,</span>
+        <span class="n">STORED_VERSION_ENV_VAR</span><span class="p">,</span>
+        <span class="n">UNTRUSTED_ENV_VAR</span><span class="p">,</span>
+        <span class="n">site_look_environment</span><span class="p">,</span>
+    <span class="p">)</span>
 
     <span class="n">kept</span> <span class="o">=</span> <span class="n">_kept</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span>
     <span class="n">why</span> <span class="o">=</span> <span class="n">_why_done</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span>
@@ -769,7 +784,7 @@
             <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">scratch</span><span class="p">)</span> <span class="o">/</span> <span class="n">slug</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"--"</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="c1"># Its documents, charts, notebooks and notes; the data is shown from the snapshot's index</span>
-                <span class="n">laid</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">materialize</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+                <span class="n">laid</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">materialize</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">published_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="k">except</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">StoreNotReadyError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
                 <span class="c1"># Not all in the store yet, a sync not finished perhaps: tried again next time</span>
                 <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"it is not all in the store yet: </span><span class="si">{</span><span class="n">_one_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
@@ -777,14 +792,25 @@
             <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a version that cannot be laid out is said, not fatal</span>
                 <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"it could not be laid out from the store: </span><span class="si">{</span><span class="n">_one_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
             <span class="k">else</span><span class="p">:</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.build_docs</span><span class="w"> </span><span class="kn">import</span> <span class="n">python_module</span> <span class="k">as</span> <span class="n">_python_module</span>
+
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-                        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"chartbook.cli"</span><span class="p">,</span> <span class="s2">"docs"</span><span class="p">,</span> <span class="s2">"build"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="s2">"site"</span><span class="p">),</span> <span class="s2">"-f"</span><span class="p">],</span>
+                        <span class="p">[</span><span class="o">*</span><span class="n">_python_module</span><span class="p">(</span><span class="s2">"chartbook.cli"</span><span class="p">),</span> <span class="s2">"docs"</span><span class="p">,</span> <span class="s2">"build"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="s2">"site"</span><span class="p">),</span> <span class="s2">"-f"</span><span class="p">],</span>
                         <span class="n">cwd</span><span class="o">=</span><span class="n">laid</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span>
                         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
                         <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
                         <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span>
-                        <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">_without_credentials</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">),</span> <span class="n">UNTRUSTED_ENV_VAR</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">},</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span>
+                        <span class="c1"># The look is the builder's, as every site of the catalog's is: its settings, said to</span>
+                        <span class="c1"># the build, whose own manifest's lines of a look (an old snapshot's) are passed over</span>
+                        <span class="n">env</span><span class="o">=</span><span class="p">{</span>
+                            <span class="o">**</span><span class="n">_without_credentials</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">),</span>
+                            <span class="o">**</span><span class="n">site_look_environment</span><span class="p">(),</span>
+                            <span class="n">UNTRUSTED_ENV_VAR</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">,</span>
+                            <span class="n">STORED_VERSION_ENV_VAR</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">,</span>
+                            <span class="n">PUBLISHED_ONLY_ENV_VAR</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">,</span>
+                        <span class="p">},</span>
+                        <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span>
                     <span class="p">)</span>
                 <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
                     <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its site took longer than </span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">timeout</span><span class="p">)</span><span class="si">}</span><span class="s2"> seconds to build and was stopped"</span>
@@ -802,7 +828,7 @@
             <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="s2">"site"</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="n">_placeholder</span><span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="s2">"site"</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">again</span><span class="p">:</span>
-            <span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="n">_DONE</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">fingerprint</span><span class="p">()</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+            <span class="p">(</span><span class="n">staging</span> <span class="o">/</span> <span class="n">_DONE</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_built_with</span><span class="p">()</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kept</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_why_done</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># The placeholder of a build that is to be tried again, or what another ChartBook built: this replaces it</span>
             <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">kept</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -838,8 +864,17 @@
         <span class="n">folder</span> <span class="o">=</span> <span class="n">_kept</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
-    <span class="n">old</span> <span class="o">=</span> <span class="n">_forget_04s</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+    <span class="c1"># A cache that cannot be read (a folder not open to this user) is only a copy of a site, not the store's</span>
+    <span class="c1"># removal, which is done: gc said "Nothing was removed." of a snapshot it had moved. Each part on its own,</span>
+    <span class="c1"># so an unreadable folder of 0.4's leaves this one's site to be cleared</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">old</span> <span class="o">=</span> <span class="n">_forget_04s</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="n">old</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">old</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">old</span>
     <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">True</span></div>
@@ -1013,6 +1048,11 @@
 <span class="sd">        made_at)``: the snapshot and its :class:`Rendered`, for</span>
 <span class="sd">        :func:`add_to_site` to copy.</span>
 <span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">refuse_pages_that_would_collide</span>
+
+    <span class="c1"># Before any version is built: two pipelines sharing pages share a versions/ folder too. Charts are</span>
+    <span class="c1"># checked where the Sphinx and MkDocs pages are written (write_site); the React site's never meet</span>
+    <span class="n">refuse_pages_that_would_collide</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">check_charts</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_store</span>
 
@@ -1089,7 +1129,7 @@
 
 <div class="viewcode-block" id="add_to_site">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.versions.html#chartbook.versions.add_to_site">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">add_to_site</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">echo</span><span class="o">=</span><span class="nb">print</span><span class="p">,</span> <span class="n">rendered_by_moment</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Rendered</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_to_site</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">echo</span><span class="o">=</span><span class="nb">print</span><span class="p">,</span> <span class="n">rendered_by_moment</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">react</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Rendered</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Put the site of every snapshot a catalog's index lists into its rendered site.</span>
 
 <span class="sd">    Each is built once on this machine and kept (:func:`render`), and copied</span>
@@ -1109,6 +1149,11 @@
     <span class="n">by_moment</span> <span class="o">=</span> <span class="p">{</span><span class="n">moment</span><span class="p">:</span> <span class="n">taken</span> <span class="k">for</span> <span class="n">moment</span><span class="p">,</span> <span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="ow">in</span> <span class="n">rendered_by_moment</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
     <span class="n">wanted</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">done</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># A version's pages are led back to the catalog's pages of the same assets where it has them (_lead_back):</span>
+    <span class="c1"># what was copied before is kept only while the catalog has the same pages</span>
+    <span class="n">pages</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">html_dir</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="p">(</span><span class="n">html_dir</span> <span class="o">/</span> <span class="s2">"cb"</span><span class="p">)</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*.html"</span><span class="p">))</span> <span class="k">if</span> <span class="p">(</span><span class="n">html_dir</span> <span class="o">/</span> <span class="s2">"cb"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="c1"># A React catalog has none of those pages: its line leads to the pipeline's page, a route of the shell</span>
+    <span class="n">catalog_pages</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s2">"react"</span> <span class="k">if</span> <span class="n">react</span> <span class="k">else</span> <span class="s2">"sphinx"</span><span class="p">,</span> <span class="o">*</span><span class="n">pages</span><span class="p">])</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Pipeline"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshots"</span><span class="p">):</span>
             <span class="k">continue</span>
@@ -1133,10 +1178,19 @@
             <span class="k">if</span> <span class="ow">not</span> <span class="n">said</span><span class="p">:</span>
                 <span class="n">rendered</span> <span class="o">=</span> <span class="n">render</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">)</span>  <span class="c1"># not built yet, or cleared since: build it now</span>
             <span class="n">target</span> <span class="o">=</span> <span class="n">html_dir</span> <span class="o">/</span> <span class="n">site_path</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">name</span><span class="p">)</span>
+            <span class="n">newest</span> <span class="o">=</span> <span class="n">entry</span> <span class="ow">is</span> <span class="n">record</span><span class="p">[</span><span class="s2">"snapshots"</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">stamp</span> <span class="o">=</span> <span class="n">_copied_stamp</span><span class="p">(</span><span class="n">rendered</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="p">,</span> <span class="n">catalog_pages</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">stamp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_read_stamp</span><span class="p">(</span><span class="n">target</span><span class="p">)</span> <span class="o">==</span> <span class="n">stamp</span><span class="p">:</span>
+                <span class="c1"># Copied by an earlier build of this tree, from the same site and led back the same way: kept</span>
+                <span class="n">wanted</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+                <span class="n">done</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">rendered</span><span class="p">)</span>
+                <span class="k">continue</span>
             <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="n">not_copied</span> <span class="o">=</span> <span class="n">_copy_site</span><span class="p">(</span><span class="n">rendered</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">not_copied</span> <span class="ow">and</span> <span class="n">rendered</span><span class="o">.</span><span class="n">built</span><span class="p">:</span>
-                <span class="n">_lead_back</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">html_dir</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="o">=</span><span class="n">entry</span> <span class="ow">is</span> <span class="n">record</span><span class="p">[</span><span class="s2">"snapshots"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
+                <span class="n">_lead_back</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">html_dir</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="o">=</span><span class="n">newest</span><span class="p">,</span> <span class="n">react</span><span class="o">=</span><span class="n">react</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">not_copied</span> <span class="ow">and</span> <span class="n">stamp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">_write_stamp</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">stamp</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">not_copied</span><span class="p">:</span>
                 <span class="c1"># One version's pages that cannot be laid out here do not stop the catalog: its page says why</span>
                 <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1149,6 +1203,43 @@
     <span class="n">_prune</span><span class="p">(</span><span class="n">html_dir</span> <span class="o">/</span> <span class="n">VERSIONS_DIR</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">done</span></div>
 
+
+
+<span class="c1">#: The file in a version's folder, in a catalog's site, that says what was copied there: a later build that</span>
+<span class="c1">#: would copy the same leaves the folder as it is. Its first line names the form of the line pages are led back by</span>
+<span class="n">COPIED_STAMP</span> <span class="o">=</span> <span class="s2">".cb-copied"</span>
+<span class="n">_STAMP_FORM</span> <span class="o">=</span> <span class="s2">"chartbook/version-copy/v1"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_copied_stamp</span><span class="p">(</span><span class="n">rendered</span><span class="p">:</span> <span class="n">Rendered</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">catalog_pages</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a version's folder in a catalog's site holds, said in one text: the site it was copied from, as built, and how it was led back.</span>
+
+<span class="sd">    None when there is nothing built to name: such a folder is copied each time.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">rendered</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mtime_ns</span> <span class="k">if</span> <span class="n">rendered</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">built</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="c1"># The kept site by a hash of where it is: the stamp is copied into the site, which names no path of this machine</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">rendered</span><span class="o">.</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">]</span>
+    <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">_STAMP_FORM</span><span class="p">,</span> <span class="n">where</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">built</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">rendered</span><span class="o">.</span><span class="n">built</span><span class="p">)),</span>
+                      <span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">taken</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">,</span> <span class="s2">"newest"</span> <span class="k">if</span> <span class="n">newest</span> <span class="k">else</span> <span class="s2">"earlier"</span><span class="p">,</span> <span class="n">catalog_pages</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_stamp</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">target</span> <span class="o">/</span> <span class="n">COPIED_STAMP</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_stamp</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">stamp</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="p">(</span><span class="n">target</span> <span class="o">/</span> <span class="n">COPIED_STAMP</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">stamp</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">pass</span>  <span class="c1"># copied again next time</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_too_deep</span><span class="p">(</span><span class="n">rendered</span><span class="p">:</span> <span class="n">Rendered</span><span class="p">,</span> <span class="n">targets</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1186,7 +1277,7 @@
 <span class="n">_LED_BACK</span> <span class="o">=</span> <span class="s2">"cb-version-of-a-catalog"</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_lead_back</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">catalog_site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_lead_back</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">catalog_site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">newest</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">react</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.</span>
 
 <span class="sd">    A version's site is the pipeline's own, with its own contents and</span>
@@ -1197,6 +1288,10 @@
 <span class="sd">    otherwise. The site kept in the cache is left as built: where a</span>
 <span class="sd">    version's site is, and what the catalog shows, are the catalog's to</span>
 <span class="sd">    say. A page that cannot be read or written is left as it is.</span>
+
+<span class="sd">    In a React catalog (*react*) every page leads to the pipeline's page,</span>
+<span class="sd">    ``index.html#/p/&lt;pipeline&gt;``: the catalog's pages are routes of its</span>
+<span class="sd">    shell, at no path a version's page has.</span>
 <span class="sd">    """</span>
     <span class="n">made</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">[</span><span class="mi">11</span><span class="p">:</span><span class="mi">16</span><span class="p">]</span><span class="si">}</span><span class="s2"> UTC"</span>
     <span class="n">what</span> <span class="o">=</span> <span class="s2">"the newest snapshot"</span> <span class="k">if</span> <span class="n">newest</span> <span class="k">else</span> <span class="s2">"an earlier snapshot"</span>
@@ -1218,16 +1313,39 @@
         <span class="k">if</span> <span class="n">opened</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_LED_BACK</span> <span class="ow">in</span> <span class="n">text</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">up</span> <span class="o">=</span> <span class="s2">"../"</span> <span class="o">*</span> <span class="p">(</span><span class="n">relative</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">+</span> <span class="mi">3</span><span class="p">)</span>  <span class="c1"># out of versions/&lt;pipeline&gt;/&lt;version&gt;/</span>
-        <span class="n">same</span> <span class="o">=</span> <span class="n">relative</span> <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"cb/"</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">catalog_site</span> <span class="o">/</span> <span class="n">relative</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">pipeline_page</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">catalog_site</span> <span class="o">/</span> <span class="n">same</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="n">same</span> <span class="o">=</span> <span class="s2">"index.html"</span>
-        <span class="n">where</span> <span class="o">=</span> <span class="s2">"this page in the catalog"</span> <span class="k">if</span> <span class="n">same</span> <span class="o">==</span> <span class="n">relative</span> <span class="k">else</span> <span class="s2">"this pipeline in the catalog"</span>
+        <span class="k">if</span> <span class="n">react</span><span class="p">:</span>
+            <span class="n">same</span><span class="p">,</span> <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"index.html#/p/</span><span class="si">{</span><span class="n">slug</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"this pipeline in the catalog"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">same</span> <span class="o">=</span> <span class="n">relative</span> <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"cb/"</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">catalog_site</span> <span class="o">/</span> <span class="n">relative</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">pipeline_page</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">catalog_site</span> <span class="o">/</span> <span class="n">same</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+                <span class="n">same</span> <span class="o">=</span> <span class="s2">"index.html"</span>
+            <span class="n">where</span> <span class="o">=</span> <span class="s2">"this page in the catalog"</span> <span class="k">if</span> <span class="n">same</span> <span class="o">==</span> <span class="n">relative</span> <span class="k">else</span> <span class="p">(</span>
+                <span class="s2">"this pipeline in the catalog"</span> <span class="k">if</span> <span class="n">same</span> <span class="o">==</span> <span class="n">pipeline_page</span> <span class="k">else</span> <span class="s2">"the catalog"</span><span class="p">)</span>
+        <span class="c1"># In a React site the sidebar is fixed at the left from the top, over the line, from the width the</span>
+        <span class="c1"># shell shows it at (Tailwind's lg, 1024px): the line starts to its right there</span>
+        <span class="n">beside</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"@media (min-width:1024px)</span><span class="se">{{</span><span class="s2">.</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="se">{{</span><span class="s2">margin-left:260px</span><span class="se">}}}}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">react</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="p">)</span>
+        <span class="n">dark_css</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">":root[data-theme='dark'] .</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="se">{{</span><span class="s2">background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important</span><span class="se">}}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">":root[data-theme='dark'] .</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="s2"> a</span><span class="se">{{</span><span class="s2">color:#86b6ef!important</span><span class="se">}}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"@media (prefers-color-scheme:dark)</span><span class="se">{{</span><span class="s2">:root:not([data-theme='light']) .</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="se">{{</span><span class="s2">background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important</span><span class="se">}}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">":root:not([data-theme='light']) .</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="s2"> a</span><span class="se">{{</span><span class="s2">color:#86b6ef!important</span><span class="se">}}}}</span><span class="s2">"</span>
+            <span class="k">if</span> <span class="n">react</span>
+            <span class="k">else</span> <span class="s2">""</span>
+        <span class="p">)</span>
+        <span class="n">style_tag</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;style&gt;</span><span class="si">{</span><span class="n">beside</span><span class="si">}{</span><span class="n">dark_css</span><span class="si">}</span><span class="s2">&lt;/style&gt;"</span> <span class="k">if</span> <span class="p">(</span><span class="n">beside</span> <span class="ow">or</span> <span class="n">dark_css</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">catalog_home</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s1">' · &lt;a href="</span><span class="si">{</span><span class="n">up</span><span class="si">}</span><span class="s1">index.html" style="color:#1f4f8f;"&gt;All pipelines&lt;/a&gt;'</span>
+            <span class="k">if</span> <span class="n">react</span>
+            <span class="k">else</span> <span class="s2">""</span>
+        <span class="p">)</span>
         <span class="n">line</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s1">'&lt;div class="</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="s1">" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'</span>
-            <span class="sa">f</span><span class="s1">'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;"&gt;'</span>
+            <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">style_tag</span><span class="si">}</span><span class="s1">&lt;div class="</span><span class="si">{</span><span class="n">_LED_BACK</span><span class="si">}</span><span class="s1">" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'</span>
+            <span class="sa">f</span><span class="s1">'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;"&gt;'</span>
             <span class="sa">f</span><span class="s2">"This is </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> of &lt;code&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/code&gt;: commit &lt;code&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">])</span><span class="si">}</span><span class="s2">&lt;/code&gt;, "</span>
-            <span class="sa">f</span><span class="s1">'made </span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">made</span><span class="p">)</span><span class="si">}</span><span class="s1">. &lt;a href="</span><span class="si">{</span><span class="n">up</span><span class="si">}{</span><span class="n">same</span><span class="si">}</span><span class="s1">" style="color:#0b57d0;"&gt;Back to </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s1">&lt;/a&gt;'</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">newest</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">', which shows its newest snapshot'</span><span class="si">}</span><span class="s2">.&lt;/div&gt;"</span>
+            <span class="sa">f</span><span class="s1">'made </span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">made</span><span class="p">)</span><span class="si">}</span><span class="s1">. &lt;a href="</span><span class="si">{</span><span class="n">up</span><span class="si">}{</span><span class="n">same</span><span class="si">}</span><span class="s1">" style="color:#1f4f8f;"&gt;Back to </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s1">&lt;/a&gt;'</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">newest</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">', which shows its newest snapshot'</span><span class="si">}{</span><span class="n">catalog_home</span><span class="si">}</span><span class="s2">.&lt;/div&gt;"</span>
         <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">written</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span>
@@ -1325,36 +1443,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1496,36 +1612,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1553,7 +1667,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

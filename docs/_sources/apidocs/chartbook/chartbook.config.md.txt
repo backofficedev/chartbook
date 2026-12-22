@@ -19,8 +19,16 @@
   - ```{autodoc2-docstring} chartbook.config.clone_url_for
     :summary:
     ```
+* - {py:obj}`configured_auditors <chartbook.config.configured_auditors>`
+  - ```{autodoc2-docstring} chartbook.config.configured_auditors
+    :summary:
+    ```
 * - {py:obj}`create_global_catalog <chartbook.config.create_global_catalog>`
   - ```{autodoc2-docstring} chartbook.config.create_global_catalog
+    :summary:
+    ```
+* - {py:obj}`describe_site_look <chartbook.config.describe_site_look>`
+  - ```{autodoc2-docstring} chartbook.config.describe_site_look
     :summary:
     ```
 * - {py:obj}`folder_of_store_url <chartbook.config.folder_of_store_url>`
@@ -71,6 +79,14 @@
   - ```{autodoc2-docstring} chartbook.config.get_machine_id
     :summary:
     ```
+* - {py:obj}`get_site_catalog_url <chartbook.config.get_site_catalog_url>`
+  - ```{autodoc2-docstring} chartbook.config.get_site_catalog_url
+    :summary:
+    ```
+* - {py:obj}`get_site_look <chartbook.config.get_site_look>`
+  - ```{autodoc2-docstring} chartbook.config.get_site_look
+    :summary:
+    ```
 * - {py:obj}`get_store_path <chartbook.config.get_store_path>`
   - ```{autodoc2-docstring} chartbook.config.get_store_path
     :summary:
@@ -91,8 +107,16 @@
   - ```{autodoc2-docstring} chartbook.config.get_trust_path
     :summary:
     ```
+* - {py:obj}`in_ci <chartbook.config.in_ci>`
+  - ```{autodoc2-docstring} chartbook.config.in_ci
+    :summary:
+    ```
 * - {py:obj}`make_default_catalog <chartbook.config.make_default_catalog>`
   - ```{autodoc2-docstring} chartbook.config.make_default_catalog
+    :summary:
+    ```
+* - {py:obj}`published_only_build <chartbook.config.published_only_build>`
+  - ```{autodoc2-docstring} chartbook.config.published_only_build
     :summary:
     ```
 * - {py:obj}`read_global_settings <chartbook.config.read_global_settings>`
@@ -135,8 +159,20 @@
   - ```{autodoc2-docstring} chartbook.config.shown_store_url
     :summary:
     ```
+* - {py:obj}`site_look_environment <chartbook.config.site_look_environment>`
+  - ```{autodoc2-docstring} chartbook.config.site_look_environment
+    :summary:
+    ```
+* - {py:obj}`site_look_of <chartbook.config.site_look_of>`
+  - ```{autodoc2-docstring} chartbook.config.site_look_of
+    :summary:
+    ```
 * - {py:obj}`store_kind <chartbook.config.store_kind>`
   - ```{autodoc2-docstring} chartbook.config.store_kind
+    :summary:
+    ```
+* - {py:obj}`stored_version_build <chartbook.config.stored_version_build>`
+  - ```{autodoc2-docstring} chartbook.config.stored_version_build
     :summary:
     ```
 * - {py:obj}`trust_of <chartbook.config.trust_of>`
@@ -163,8 +199,16 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`ACCENT_COLOR <chartbook.config.ACCENT_COLOR>`
+  - ```{autodoc2-docstring} chartbook.config.ACCENT_COLOR
+    :summary:
+    ```
 * - {py:obj}`CACHE_ENV_VAR <chartbook.config.CACHE_ENV_VAR>`
   - ```{autodoc2-docstring} chartbook.config.CACHE_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`DEFAULT_WRITER <chartbook.config.DEFAULT_WRITER>`
+  - ```{autodoc2-docstring} chartbook.config.DEFAULT_WRITER
     :summary:
     ```
 * - {py:obj}`GIT_CACHE_ENV_VAR <chartbook.config.GIT_CACHE_ENV_VAR>`
@@ -177,6 +221,18 @@
     ```
 * - {py:obj}`MACHINE_FILE <chartbook.config.MACHINE_FILE>`
   - ```{autodoc2-docstring} chartbook.config.MACHINE_FILE
+    :summary:
+    ```
+* - {py:obj}`PUBLISHED_ONLY_ENV_VAR <chartbook.config.PUBLISHED_ONLY_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook.config.PUBLISHED_ONLY_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`SITE_ENV_VARS <chartbook.config.SITE_ENV_VARS>`
+  - ```{autodoc2-docstring} chartbook.config.SITE_ENV_VARS
+    :summary:
+    ```
+* - {py:obj}`STORED_VERSION_ENV_VAR <chartbook.config.STORED_VERSION_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook.config.STORED_VERSION_ENV_VAR
     :summary:
     ```
 * - {py:obj}`STORE_ENV_VAR <chartbook.config.STORE_ENV_VAR>`
@@ -203,9 +259,27 @@
   - ```{autodoc2-docstring} chartbook.config.UNTRUSTED_ENV_VAR
     :summary:
     ```
+* - {py:obj}`WRITERS <chartbook.config.WRITERS>`
+  - ```{autodoc2-docstring} chartbook.config.WRITERS
+    :summary:
+    ```
+* - {py:obj}`WRITER_THEMES <chartbook.config.WRITER_THEMES>`
+  - ```{autodoc2-docstring} chartbook.config.WRITER_THEMES
+    :summary:
+    ```
 ````
 
 ### API
+
+````{py:data} ACCENT_COLOR
+:canonical: chartbook.config.ACCENT_COLOR
+:value: >
+   'compile(...)'
+
+```{autodoc2-docstring} chartbook.config.ACCENT_COLOR
+```
+
+````
 
 ````{py:data} CACHE_ENV_VAR
 :canonical: chartbook.config.CACHE_ENV_VAR
@@ -213,6 +287,16 @@
    'CHARTBOOK_CACHE'
 
 ```{autodoc2-docstring} chartbook.config.CACHE_ENV_VAR
+```
+
+````
+
+````{py:data} DEFAULT_WRITER
+:canonical: chartbook.config.DEFAULT_WRITER
+:value: >
+   'react'
+
+```{autodoc2-docstring} chartbook.config.DEFAULT_WRITER
 ```
 
 ````
@@ -243,6 +327,36 @@
    'machine-id'
 
 ```{autodoc2-docstring} chartbook.config.MACHINE_FILE
+```
+
+````
+
+````{py:data} PUBLISHED_ONLY_ENV_VAR
+:canonical: chartbook.config.PUBLISHED_ONLY_ENV_VAR
+:value: >
+   'CHARTBOOK_PUBLISHED_ONLY'
+
+```{autodoc2-docstring} chartbook.config.PUBLISHED_ONLY_ENV_VAR
+```
+
+````
+
+````{py:data} SITE_ENV_VARS
+:canonical: chartbook.config.SITE_ENV_VARS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.config.SITE_ENV_VARS
+```
+
+````
+
+````{py:data} STORED_VERSION_ENV_VAR
+:canonical: chartbook.config.STORED_VERSION_ENV_VAR
+:value: >
+   'CHARTBOOK_STORED_VERSION'
+
+```{autodoc2-docstring} chartbook.config.STORED_VERSION_ENV_VAR
 ```
 
 ````
@@ -307,6 +421,26 @@
 
 ````
 
+````{py:data} WRITERS
+:canonical: chartbook.config.WRITERS
+:value: >
+   ('sphinx', 'mkdocs', 'react')
+
+```{autodoc2-docstring} chartbook.config.WRITERS
+```
+
+````
+
+````{py:data} WRITER_THEMES
+:canonical: chartbook.config.WRITER_THEMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.config.WRITER_THEMES
+```
+
+````
+
 ````{py:function} clone_url_for(pipeline_id: str, host: typing.Optional[str] = None) -> typing.Optional[str]
 :canonical: chartbook.config.clone_url_for
 
@@ -314,10 +448,24 @@
 ```
 ````
 
+````{py:function} configured_auditors() -> tuple[list[str], dict[str, dict[str, str]]]
+:canonical: chartbook.config.configured_auditors
+
+```{autodoc2-docstring} chartbook.config.configured_auditors
+```
+````
+
 ````{py:function} create_global_catalog(title: str = 'My Catalog', author: str = '') -> pathlib.Path
 :canonical: chartbook.config.create_global_catalog
 
 ```{autodoc2-docstring} chartbook.config.create_global_catalog
+```
+````
+
+````{py:function} describe_site_look() -> str
+:canonical: chartbook.config.describe_site_look
+
+```{autodoc2-docstring} chartbook.config.describe_site_look
 ```
 ````
 
@@ -405,6 +553,20 @@
 ```
 ````
 
+````{py:function} get_site_catalog_url() -> str
+:canonical: chartbook.config.get_site_catalog_url
+
+```{autodoc2-docstring} chartbook.config.get_site_catalog_url
+```
+````
+
+````{py:function} get_site_look(where: typing.Optional[dict] = None) -> dict
+:canonical: chartbook.config.get_site_look
+
+```{autodoc2-docstring} chartbook.config.get_site_look
+```
+````
+
 ````{py:function} get_store_path() -> pathlib.Path
 :canonical: chartbook.config.get_store_path
 
@@ -412,7 +574,7 @@
 ```
 ````
 
-````{py:function} get_store_setting() -> tuple[str, str]
+````{py:function} get_store_setting(ignore_env: bool = False) -> tuple[str, str]
 :canonical: chartbook.config.get_store_setting
 
 ```{autodoc2-docstring} chartbook.config.get_store_setting
@@ -440,10 +602,24 @@
 ```
 ````
 
+````{py:function} in_ci() -> bool
+:canonical: chartbook.config.in_ci
+
+```{autodoc2-docstring} chartbook.config.in_ci
+```
+````
+
 ````{py:function} make_default_catalog() -> tuple[pathlib.Path, bool]
 :canonical: chartbook.config.make_default_catalog
 
 ```{autodoc2-docstring} chartbook.config.make_default_catalog
+```
+````
+
+````{py:function} published_only_build() -> bool
+:canonical: chartbook.config.published_only_build
+
+```{autodoc2-docstring} chartbook.config.published_only_build
 ```
 ````
 
@@ -517,10 +693,31 @@
 ```
 ````
 
+````{py:function} site_look_environment(look: typing.Optional[dict] = None) -> dict
+:canonical: chartbook.config.site_look_environment
+
+```{autodoc2-docstring} chartbook.config.site_look_environment
+```
+````
+
+````{py:function} site_look_of(manifest: dict) -> dict
+:canonical: chartbook.config.site_look_of
+
+```{autodoc2-docstring} chartbook.config.site_look_of
+```
+````
+
 ````{py:function} store_kind(url: str) -> str
 :canonical: chartbook.config.store_kind
 
 ```{autodoc2-docstring} chartbook.config.store_kind
+```
+````
+
+````{py:function} stored_version_build() -> bool
+:canonical: chartbook.config.stored_version_build
+
+```{autodoc2-docstring} chartbook.config.stored_version_build
 ```
 ````
 

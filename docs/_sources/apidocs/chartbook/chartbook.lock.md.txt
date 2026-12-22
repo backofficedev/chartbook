@@ -87,6 +87,14 @@
   - ```{autodoc2-docstring} chartbook.lock.does_not_match
     :summary:
     ```
+* - {py:obj}`fill_results_from_git <chartbook.lock.fill_results_from_git>`
+  - ```{autodoc2-docstring} chartbook.lock.fill_results_from_git
+    :summary:
+    ```
+* - {py:obj}`fill_results_from_path <chartbook.lock.fill_results_from_path>`
+  - ```{autodoc2-docstring} chartbook.lock.fill_results_from_path
+    :summary:
+    ```
 * - {py:obj}`floor_of <chartbook.lock.floor_of>`
   - ```{autodoc2-docstring} chartbook.lock.floor_of
     :summary:
@@ -119,6 +127,10 @@
   - ```{autodoc2-docstring} chartbook.lock.in_lockfile
     :summary:
     ```
+* - {py:obj}`in_results_mode <chartbook.lock.in_results_mode>`
+  - ```{autodoc2-docstring} chartbook.lock.in_results_mode
+    :summary:
+    ```
 * - {py:obj}`index_column_said <chartbook.lock.index_column_said>`
   - ```{autodoc2-docstring} chartbook.lock.index_column_said
     :summary:
@@ -133,6 +145,10 @@
     ```
 * - {py:obj}`left_out_said <chartbook.lock.left_out_said>`
   - ```{autodoc2-docstring} chartbook.lock.left_out_said
+    :summary:
+    ```
+* - {py:obj}`make_said <chartbook.lock.make_said>`
+  - ```{autodoc2-docstring} chartbook.lock.make_said
     :summary:
     ```
 * - {py:obj}`name_it_by_its_id <chartbook.lock.name_it_by_its_id>`
@@ -193,6 +209,22 @@
     ```
 * - {py:obj}`read_yours_said <chartbook.lock.read_yours_said>`
   - ```{autodoc2-docstring} chartbook.lock.read_yours_said
+    :summary:
+    ```
+* - {py:obj}`results_from_git <chartbook.lock.results_from_git>`
+  - ```{autodoc2-docstring} chartbook.lock.results_from_git
+    :summary:
+    ```
+* - {py:obj}`results_from_path <chartbook.lock.results_from_path>`
+  - ```{autodoc2-docstring} chartbook.lock.results_from_path
+    :summary:
+    ```
+* - {py:obj}`results_not_read_said <chartbook.lock.results_not_read_said>`
+  - ```{autodoc2-docstring} chartbook.lock.results_not_read_said
+    :summary:
+    ```
+* - {py:obj}`results_pinned_at_a_commit <chartbook.lock.results_pinned_at_a_commit>`
+  - ```{autodoc2-docstring} chartbook.lock.results_pinned_at_a_commit
     :summary:
     ```
 * - {py:obj}`rows_not_hashed_now <chartbook.lock.rows_not_hashed_now>`
@@ -275,6 +307,18 @@
   - ```{autodoc2-docstring} chartbook.lock.BUILT_ON
     :summary:
     ```
+* - {py:obj}`COMMIT_NOT_HERE <chartbook.lock.COMMIT_NOT_HERE>`
+  - ```{autodoc2-docstring} chartbook.lock.COMMIT_NOT_HERE
+    :summary:
+    ```
+* - {py:obj}`DISPLAY_OF_PINNED_COMMIT <chartbook.lock.DISPLAY_OF_PINNED_COMMIT>`
+  - ```{autodoc2-docstring} chartbook.lock.DISPLAY_OF_PINNED_COMMIT
+    :summary:
+    ```
+* - {py:obj}`EVERY_ASSET_SCHEMA <chartbook.lock.EVERY_ASSET_SCHEMA>`
+  - ```{autodoc2-docstring} chartbook.lock.EVERY_ASSET_SCHEMA
+    :summary:
+    ```
 * - {py:obj}`HELD_BACK <chartbook.lock.HELD_BACK>`
   - ```{autodoc2-docstring} chartbook.lock.HELD_BACK
     :summary:
@@ -289,6 +333,18 @@
     ```
 * - {py:obj}`LOCK_FILE <chartbook.lock.LOCK_FILE>`
   - ```{autodoc2-docstring} chartbook.lock.LOCK_FILE
+    :summary:
+    ```
+* - {py:obj}`MODES <chartbook.lock.MODES>`
+  - ```{autodoc2-docstring} chartbook.lock.MODES
+    :summary:
+    ```
+* - {py:obj}`NOT_COMMITTED <chartbook.lock.NOT_COMMITTED>`
+  - ```{autodoc2-docstring} chartbook.lock.NOT_COMMITTED
+    :summary:
+    ```
+* - {py:obj}`NOT_IN_ITS_FILES <chartbook.lock.NOT_IN_ITS_FILES>`
+  - ```{autodoc2-docstring} chartbook.lock.NOT_IN_ITS_FILES
     :summary:
     ```
 * - {py:obj}`NOT_SYNCED_YET <chartbook.lock.NOT_SYNCED_YET>`
@@ -311,6 +367,10 @@
   - ```{autodoc2-docstring} chartbook.lock.RECENT_SECONDS
     :summary:
     ```
+* - {py:obj}`ROWS_SINCE <chartbook.lock.ROWS_SINCE>`
+  - ```{autodoc2-docstring} chartbook.lock.ROWS_SINCE
+    :summary:
+    ```
 * - {py:obj}`SCHEMA <chartbook.lock.SCHEMA>`
   - ```{autodoc2-docstring} chartbook.lock.SCHEMA
     :summary:
@@ -329,6 +389,36 @@
    'an increment that stays builds on it'
 
 ```{autodoc2-docstring} chartbook.lock.BUILT_ON
+```
+
+````
+
+````{py:data} COMMIT_NOT_HERE
+:canonical: chartbook.lock.COMMIT_NOT_HERE
+:value: >
+   'git on this machine does not have the commit pinned'
+
+```{autodoc2-docstring} chartbook.lock.COMMIT_NOT_HERE
+```
+
+````
+
+````{py:data} DISPLAY_OF_PINNED_COMMIT
+:canonical: chartbook.lock.DISPLAY_OF_PINNED_COMMIT
+:value: >
+   'a lockfile pins its commit, and it alone of the snapshots that stay holds a display file of that com...'
+
+```{autodoc2-docstring} chartbook.lock.DISPLAY_OF_PINNED_COMMIT
+```
+
+````
+
+````{py:data} EVERY_ASSET_SCHEMA
+:canonical: chartbook.lock.EVERY_ASSET_SCHEMA
+:value: >
+   'chartbook/lock/v1'
+
+```{autodoc2-docstring} chartbook.lock.EVERY_ASSET_SCHEMA
 ```
 
 ````
@@ -620,6 +710,17 @@
 :value: <Multiline-String>
 
 ```{autodoc2-docstring} chartbook.lock.FrozenReport.unrooted
+```
+
+````
+
+````{py:attribute} warnings
+:canonical: chartbook.lock.FrozenReport.warnings
+:type: list[chartbook.lock.FrozenProblem]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.FrozenReport.warnings
 ```
 
 ````
@@ -1323,6 +1424,36 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:data} MODES
+:canonical: chartbook.lock.MODES
+:value: >
+   ('results',)
+
+```{autodoc2-docstring} chartbook.lock.MODES
+```
+
+````
+
+````{py:data} NOT_COMMITTED
+:canonical: chartbook.lock.NOT_COMMITTED
+:value: >
+   'is not in the commit: git ignores it, or it was never committed. Its owner commits it (a write-up is...'
+
+```{autodoc2-docstring} chartbook.lock.NOT_COMMITTED
+```
+
+````
+
+````{py:data} NOT_IN_ITS_FILES
+:canonical: chartbook.lock.NOT_IN_ITS_FILES
+:value: >
+   'is not in its files at the commit pinned: the commit does not hold it (git ignores it, or it was nev...'
+
+```{autodoc2-docstring} chartbook.lock.NOT_IN_ITS_FILES
+```
+
+````
+
 ````{py:data} NOT_SYNCED_YET
 :canonical: chartbook.lock.NOT_SYNCED_YET
 :value: >
@@ -1723,7 +1854,7 @@ Bases: {py:obj}`Exception`
 ````{py:data} READS
 :canonical: chartbook.lock.READS
 :value: >
-   ('chartbook/lock/v1',)
+   ()
 
 ```{autodoc2-docstring} chartbook.lock.READS
 ```
@@ -1740,10 +1871,20 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:data} ROWS_SINCE
+:canonical: chartbook.lock.ROWS_SINCE
+:value: >
+   '0.6.0'
+
+```{autodoc2-docstring} chartbook.lock.ROWS_SINCE
+```
+
+````
+
 ````{py:data} SCHEMA
 :canonical: chartbook.lock.SCHEMA
 :value: >
-   'chartbook/lock/v2'
+   'chartbook/lock/v3'
 
 ```{autodoc2-docstring} chartbook.lock.SCHEMA
 ```
@@ -1753,14 +1894,14 @@ Bases: {py:obj}`Exception`
 ````{py:data} SINCE
 :canonical: chartbook.lock.SINCE
 :value: >
-   '0.6.0'
+   '0.7.0.dev0'
 
 ```{autodoc2-docstring} chartbook.lock.SINCE
 ```
 
 ````
 
-````{py:function} build_it_said(entry: typing.Optional[dict]) -> str
+````{py:function} build_it_said(entry: typing.Optional[dict], folder: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> str
 :canonical: chartbook.lock.build_it_said
 
 ```{autodoc2-docstring} chartbook.lock.build_it_said
@@ -1806,6 +1947,20 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.does_not_match
 
 ```{autodoc2-docstring} chartbook.lock.does_not_match
+```
+````
+
+````{py:function} fill_results_from_git(project_dir: typing.Union[str, pathlib.Path], key: str, declared: dict, entry: dict, assets: dict[str, dict], store: chartbook.store.Store, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, fetch: bool = True) -> typing.Optional[str]
+:canonical: chartbook.lock.fill_results_from_git
+
+```{autodoc2-docstring} chartbook.lock.fill_results_from_git
+```
+````
+
+````{py:function} fill_results_from_path(project_dir: typing.Union[str, pathlib.Path], key: str, folder: typing.Optional[typing.Union[str, pathlib.Path]], entry: dict, assets: dict[str, dict], store: chartbook.store.Store) -> typing.Optional[str]
+:canonical: chartbook.lock.fill_results_from_path
+
+```{autodoc2-docstring} chartbook.lock.fill_results_from_path
 ```
 ````
 
@@ -1865,6 +2020,13 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} in_results_mode(record: dict) -> bool
+:canonical: chartbook.lock.in_results_mode
+
+```{autodoc2-docstring} chartbook.lock.in_results_mode
+```
+````
+
 ````{py:function} index_column_said(assets: list) -> str
 :canonical: chartbook.lock.index_column_said
 
@@ -1893,6 +2055,13 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} make_said(location: dict, folder: typing.Optional[typing.Union[str, pathlib.Path]]) -> str
+:canonical: chartbook.lock.make_said
+
+```{autodoc2-docstring} chartbook.lock.make_said
+```
+````
+
 ````{py:function} name_it_by_its_id(key: str, pinned: typing.Optional[dict], found: typing.Callable[[], list]) -> str
 :canonical: chartbook.lock.name_it_by_its_id
 
@@ -1907,7 +2076,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} not_in_store_said(key: str, entry: dict, absent: list, pinned: int, store: chartbook.store.Store, movable: bool = True, named_here: bool = False, in_part: typing.Iterable[str] = ()) -> list
+````{py:function} not_in_store_said(key: str, entry: dict, absent: list, pinned: int, store: chartbook.store.Store, movable: bool = True, named_here: bool = False, in_part: typing.Iterable[str] = (), folder: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> list
 :canonical: chartbook.lock.not_in_store_said
 
 ```{autodoc2-docstring} chartbook.lock.not_in_store_said
@@ -1998,6 +2167,34 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} results_from_git(entry: typing.Optional[dict]) -> bool
+:canonical: chartbook.lock.results_from_git
+
+```{autodoc2-docstring} chartbook.lock.results_from_git
+```
+````
+
+````{py:function} results_from_path(entry: typing.Optional[dict]) -> bool
+:canonical: chartbook.lock.results_from_path
+
+```{autodoc2-docstring} chartbook.lock.results_from_path
+```
+````
+
+````{py:function} results_not_read_said(key: str, entry: dict, declared: dict, why: typing.Optional[str]) -> str
+:canonical: chartbook.lock.results_not_read_said
+
+```{autodoc2-docstring} chartbook.lock.results_not_read_said
+```
+````
+
+````{py:function} results_pinned_at_a_commit(entry: typing.Optional[dict]) -> bool
+:canonical: chartbook.lock.results_pinned_at_a_commit
+
+```{autodoc2-docstring} chartbook.lock.results_pinned_at_a_commit
+```
+````
+
 ````{py:function} rows_not_hashed_now(after: chartbook.lock.Lock, before: chartbook.lock.Lock) -> list[tuple[str, str]]
 :canonical: chartbook.lock.rows_not_hashed_now
 
@@ -2061,7 +2258,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} verify(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, note: bool = False) -> chartbook.lock.FrozenReport
+````{py:function} verify(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, note: bool = False, fetch: bool = False, read_results: bool = False) -> chartbook.lock.FrozenReport
 :canonical: chartbook.lock.verify
 
 ```{autodoc2-docstring} chartbook.lock.verify

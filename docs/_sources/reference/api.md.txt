@@ -16,6 +16,16 @@ chartbook
 ../apidocs/chartbook/chartbook.assets
 ../apidocs/chartbook/chartbook.models
 ../apidocs/chartbook/chartbook.files
+../apidocs/chartbook/chartbook.claims
+../apidocs/chartbook/chartbook.tables
+../apidocs/chartbook/chartbook.texir
+../apidocs/chartbook/chartbook.export_tex
+../apidocs/chartbook/chartbook.factcheck_xlsx
+../apidocs/chartbook/chartbook.framepolicy
+../apidocs/chartbook/chartbook.units
+../apidocs/chartbook/chartbook.crosslinks
+../apidocs/chartbook/chartbook.reviews
+../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env
 ../apidocs/chartbook/chartbook.plotting
 ../apidocs/chartbook/chartbook.cli
@@ -55,6 +65,7 @@ chartbook
 ../apidocs/chartbook/chartbook.errors
 ../apidocs/chartbook/chartbook.manifest
 ../apidocs/chartbook/chartbook.refs
+../apidocs/chartbook/chartbook.upgrade
 ../apidocs/chartbook/chartbook.resolve
 ../apidocs/chartbook/chartbook.scaffold
 ../apidocs/chartbook/chartbook.sitefiles
@@ -65,5 +76,6 @@ chartbook
 ../apidocs/chartbook/chartbook.links
 ../apidocs/chartbook/chartbook.agents
 ../apidocs/chartbook/chartbook.hubs
+../apidocs/chartbook/chartbook.search
 ../apidocs/chartbook/chartbook.transfer
 ```

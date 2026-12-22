@@ -1,0 +1,408 @@
+# {py:mod}`chartbook.upgrade`
+
+```{py:module} chartbook.upgrade
+```
+
+```{autodoc2-docstring} chartbook.upgrade
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Plan <chartbook.upgrade.Plan>`
+  - ```{autodoc2-docstring} chartbook.upgrade.Plan
+    :summary:
+    ```
+* - {py:obj}`Upgraded <chartbook.upgrade.Upgraded>`
+  - ```{autodoc2-docstring} chartbook.upgrade.Upgraded
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`diff <chartbook.upgrade.diff>`
+  - ```{autodoc2-docstring} chartbook.upgrade.diff
+    :summary:
+    ```
+* - {py:obj}`manifest_of <chartbook.upgrade.manifest_of>`
+  - ```{autodoc2-docstring} chartbook.upgrade.manifest_of
+    :summary:
+    ```
+* - {py:obj}`plan <chartbook.upgrade.plan>`
+  - ```{autodoc2-docstring} chartbook.upgrade.plan
+    :summary:
+    ```
+* - {py:obj}`shown <chartbook.upgrade.shown>`
+  - ```{autodoc2-docstring} chartbook.upgrade.shown
+    :summary:
+    ```
+* - {py:obj}`upgrade_said <chartbook.upgrade.upgrade_said>`
+  - ```{autodoc2-docstring} chartbook.upgrade.upgrade_said
+    :summary:
+    ```
+* - {py:obj}`write <chartbook.upgrade.write>`
+  - ```{autodoc2-docstring} chartbook.upgrade.write
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`BUILD_SOURCE_FIELDS <chartbook.upgrade.BUILD_SOURCE_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.upgrade.BUILD_SOURCE_FIELDS
+    :summary:
+    ```
+* - {py:obj}`CHART_RENAMES <chartbook.upgrade.CHART_RENAMES>`
+  - ```{autodoc2-docstring} chartbook.upgrade.CHART_RENAMES
+    :summary:
+    ```
+* - {py:obj}`DATAFRAME_RENAMES <chartbook.upgrade.DATAFRAME_RENAMES>`
+  - ```{autodoc2-docstring} chartbook.upgrade.DATAFRAME_RENAMES
+    :summary:
+    ```
+* - {py:obj}`LEGACY_LINEAGE <chartbook.upgrade.LEGACY_LINEAGE>`
+  - ```{autodoc2-docstring} chartbook.upgrade.LEGACY_LINEAGE
+    :summary:
+    ```
+* - {py:obj}`NOTEBOOK_RENAMES <chartbook.upgrade.NOTEBOOK_RENAMES>`
+  - ```{autodoc2-docstring} chartbook.upgrade.NOTEBOOK_RENAMES
+    :summary:
+    ```
+* - {py:obj}`NOTE_RENAMES <chartbook.upgrade.NOTE_RENAMES>`
+  - ```{autodoc2-docstring} chartbook.upgrade.NOTE_RENAMES
+    :summary:
+    ```
+* - {py:obj}`OS_COMPAT_SOURCE_FIELDS <chartbook.upgrade.OS_COMPAT_SOURCE_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.upgrade.OS_COMPAT_SOURCE_FIELDS
+    :summary:
+    ```
+* - {py:obj}`RENAMES <chartbook.upgrade.RENAMES>`
+  - ```{autodoc2-docstring} chartbook.upgrade.RENAMES
+    :summary:
+    ```
+* - {py:obj}`SECTIONS <chartbook.upgrade.SECTIONS>`
+  - ```{autodoc2-docstring} chartbook.upgrade.SECTIONS
+    :summary:
+    ```
+* - {py:obj}`V1_SECTIONS <chartbook.upgrade.V1_SECTIONS>`
+  - ```{autodoc2-docstring} chartbook.upgrade.V1_SECTIONS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} BUILD_SOURCE_FIELDS
+:canonical: chartbook.upgrade.BUILD_SOURCE_FIELDS
+:value: >
+   ('software_modules_command', 'build_commands')
+
+```{autodoc2-docstring} chartbook.upgrade.BUILD_SOURCE_FIELDS
+```
+
+````
+
+````{py:data} CHART_RENAMES
+:canonical: chartbook.upgrade.CHART_RENAMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.CHART_RENAMES
+```
+
+````
+
+````{py:data} DATAFRAME_RENAMES
+:canonical: chartbook.upgrade.DATAFRAME_RENAMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.DATAFRAME_RENAMES
+```
+
+````
+
+````{py:data} LEGACY_LINEAGE
+:canonical: chartbook.upgrade.LEGACY_LINEAGE
+:value: >
+   (('dataframe', 'dataframe', 'charts'), ('trained_on', 'dataframe', 'models'), ('inputs', 'dataframe'...
+
+```{autodoc2-docstring} chartbook.upgrade.LEGACY_LINEAGE
+```
+
+````
+
+````{py:data} NOTEBOOK_RENAMES
+:canonical: chartbook.upgrade.NOTEBOOK_RENAMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.NOTEBOOK_RENAMES
+```
+
+````
+
+````{py:data} NOTE_RENAMES
+:canonical: chartbook.upgrade.NOTE_RENAMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.NOTE_RENAMES
+```
+
+````
+
+````{py:exception} NotWritten()
+:canonical: chartbook.upgrade.NotWritten
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.upgrade.NotWritten
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.upgrade.NotWritten.__init__
+```
+
+````
+
+````{py:data} OS_COMPAT_SOURCE_FIELDS
+:canonical: chartbook.upgrade.OS_COMPAT_SOURCE_FIELDS
+:value: >
+   ('os_compatibility', 'runs_on', 'runs_on_grid_or_windows_or_other')
+
+```{autodoc2-docstring} chartbook.upgrade.OS_COMPAT_SOURCE_FIELDS
+```
+
+````
+
+`````{py:class} Plan
+:canonical: chartbook.upgrade.Plan
+
+```{autodoc2-docstring} chartbook.upgrade.Plan
+```
+
+````{py:property} by_hand
+:canonical: chartbook.upgrade.Plan.by_hand
+:type: list
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.by_hand
+```
+
+````
+
+````{py:property} changed
+:canonical: chartbook.upgrade.Plan.changed
+:type: list
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.changed
+```
+
+````
+
+````{py:attribute} files
+:canonical: chartbook.upgrade.Plan.files
+:type: list
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.files
+```
+
+````
+
+````{py:attribute} folder
+:canonical: chartbook.upgrade.Plan.folder
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.folder
+```
+
+````
+
+````{py:attribute} keyless
+:canonical: chartbook.upgrade.Plan.keyless
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.keyless
+```
+
+````
+
+````{py:attribute} old_catalog
+:canonical: chartbook.upgrade.Plan.old_catalog
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.upgrade.Plan.old_catalog
+```
+
+````
+
+`````
+
+````{py:data} RENAMES
+:canonical: chartbook.upgrade.RENAMES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.RENAMES
+```
+
+````
+
+````{py:data} SECTIONS
+:canonical: chartbook.upgrade.SECTIONS
+:value: >
+   ('dataframes', 'charts', 'tables', 'notebooks', 'notes', 'models', 'files', 'claims')
+
+```{autodoc2-docstring} chartbook.upgrade.SECTIONS
+```
+
+````
+
+`````{py:class} Upgraded
+:canonical: chartbook.upgrade.Upgraded
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded
+```
+
+````{py:attribute} after
+:canonical: chartbook.upgrade.Upgraded.after
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.after
+```
+
+````
+
+````{py:attribute} before
+:canonical: chartbook.upgrade.Upgraded.before
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.before
+```
+
+````
+
+````{py:attribute} bom
+:canonical: chartbook.upgrade.Upgraded.bom
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.bom
+```
+
+````
+
+````{py:attribute} by_hand
+:canonical: chartbook.upgrade.Upgraded.by_hand
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.by_hand
+```
+
+````
+
+````{py:property} changed
+:canonical: chartbook.upgrade.Upgraded.changed
+:type: bool
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.changed
+```
+
+````
+
+````{py:attribute} path
+:canonical: chartbook.upgrade.Upgraded.path
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.upgrade.Upgraded.path
+```
+
+````
+
+`````
+
+````{py:data} V1_SECTIONS
+:canonical: chartbook.upgrade.V1_SECTIONS
+:value: >
+   ('config', 'site', 'pipeline')
+
+```{autodoc2-docstring} chartbook.upgrade.V1_SECTIONS
+```
+
+````
+
+````{py:function} diff(plan: chartbook.upgrade.Plan, cwd: typing.Optional[pathlib.Path] = None) -> str
+:canonical: chartbook.upgrade.diff
+
+```{autodoc2-docstring} chartbook.upgrade.diff
+```
+````
+
+````{py:function} manifest_of(project_dir: typing.Union[str, pathlib.Path]) -> pathlib.Path
+:canonical: chartbook.upgrade.manifest_of
+
+```{autodoc2-docstring} chartbook.upgrade.manifest_of
+```
+````
+
+````{py:function} plan(project_dir: typing.Union[str, pathlib.Path], notebooks: typing.Optional[str] = None) -> chartbook.upgrade.Plan
+:canonical: chartbook.upgrade.plan
+
+```{autodoc2-docstring} chartbook.upgrade.plan
+```
+````
+
+````{py:function} shown(path: pathlib.Path, cwd: typing.Optional[pathlib.Path] = None) -> str
+:canonical: chartbook.upgrade.shown
+
+```{autodoc2-docstring} chartbook.upgrade.shown
+```
+````
+
+````{py:function} upgrade_said(folder: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.upgrade.upgrade_said
+
+```{autodoc2-docstring} chartbook.upgrade.upgrade_said
+```
+````
+
+````{py:function} write(plan: chartbook.upgrade.Plan) -> list
+:canonical: chartbook.upgrade.write
+
+```{autodoc2-docstring} chartbook.upgrade.write
+```
+````

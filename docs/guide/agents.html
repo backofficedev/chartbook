@@ -8,7 +8,7 @@
   
 >
   <head>
-    <title>Working with AI Agents &mdash; ChartBook Documentation</title>
+    <title>Let Your Agent Use It &mdash; ChartBook Documentation</title>
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -38,13 +38,13 @@
 
     
 <meta property="og:type" content="website">
-<meta property="og:title" content="Working with AI Agents · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:title" content="Let Your Agent Use It · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -336,38 +336,28 @@
   <span
     class="icon-[prime--arrow-right] text-secondary-content/50"
   ></span>
-  <span class="text-secondary-content/80">Working with AI Agents</span>
+  <span class="text-secondary-content/80">Let Your Agent Use It</span>
 </nav>
 <!-- .#Breadcrumb -->
 
                   
                   <main role="main">
-  <section class="tex2jax_ignore mathjax_ignore" id="working-with-ai-agents">
-<h1>Working with AI Agents<a class="headerlink" href="#working-with-ai-agents" title="Link to this heading">¶</a></h1>
-<p>Coding agents are great at writing analysis scripts, but they struggle in real data projects: they guess file paths, lose track of which CSV is current, or rebuild tables that another team member already cleaned.</p>
-<p>ChartBook turns your team’s pipelines into a <strong>living skills and data catalog</strong> for your agents—while snapshots give you the <strong>audit trail</strong> to verify everything they build.</p>
-<video class="cb-terminal" autoplay loop muted playsinline aria-label="A terminal: chartbook ls --json listing every asset, chartbook get-docs printing a model's write-up, chartbook add pinning the yield curve, and chartbook lineage checking it">
-<source src="../_static/tapes/agent.webm" type="video/webm">
-<source src="../_static/tapes/agent.mp4" type="video/mp4">
-</video><section id="teach-your-agent-chartbook-one-command">
-<h2>1. Teach your agent ChartBook (one command)<a class="headerlink" href="#teach-your-agent-chartbook-one-command" title="Link to this heading">¶</a></h2>
-<p>Run this once inside any pipeline folder:</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="let-your-agent-use-it">
+<h1>Let Your Agent Use It<a class="headerlink" href="#let-your-agent-use-it" title="Link to this heading">¶</a></h1>
+<blockquote>
+<div><p>“My agent writes good analysis code, but it guesses file paths and rebuilds data my team already cleaned.”</p>
+</div></blockquote>
+<p>One command teaches your coding agent how to discover and reuse your catalog instead of guessing paths or duplicating work. You review its work in git as a <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> diff.</p>
+<section id="install-the-agent-instructions">
+<h2>Install the agent instructions<a class="headerlink" href="#install-the-agent-instructions" title="Link to this heading">¶</a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>install<span class="w"> </span>agents
 </pre></div>
 </div>
-<p>This does two things automatically:</p>
-<ul class="simple">
-<li><p><strong>Claude Code:</strong> Installs a ChartBook skill so Claude knows when and how to search your catalog, read dataset schemas, pin dependencies, and verify lineage.</p></li>
-<li><p><strong>Cursor, Codex, and other agents:</strong> Writes a concise ChartBook section into your project’s <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> (wrapped in marker comments so future upgrades update cleanly without touching your own notes). Commit <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> so the whole team gets it.</p></li>
-</ul>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Want only the Claude Code skill? Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">claude-skill</span></code>. Every catalog site also publishes an <a class="reference external" href="https://llmstxt.org/"><code class="docutils literal notranslate"><span class="pre">llms.txt</span></code></a> at its root for web-based or RAG agents.</p>
-</div>
+<p>This installs the ChartBook skill for Claude Code (<code class="docutils literal notranslate"><span class="pre">~/.claude/skills/chartbook/</span></code>) and adds a ChartBook section to <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> for Cursor, Codex, and other coding agents. Pass <code class="docutils literal notranslate"><span class="pre">--project</span></code> to install into the current repository instead of your user directory.</p>
 </section>
-<section id="how-an-agent-uses-your-catalog">
-<h2>2. How an agent uses your catalog<a class="headerlink" href="#how-an-agent-uses-your-catalog" title="Link to this heading">¶</a></h2>
-<p>An agent works through your catalog progressively, keeping its context window lean—one short listing first, documentation only for the assets that matter, and data last:</p>
+<section id="how-your-agent-uses-chartbook">
+<h2>How your agent uses ChartBook<a class="headerlink" href="#how-your-agent-uses-chartbook" title="Link to this heading">¶</a></h2>
+<p>Once taught, an agent follows four steps before writing analysis code:</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Step</p></th>
@@ -376,90 +366,38 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><strong>Discover</strong></p></td>
+<tr class="row-even"><td><p>1. Search</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">--json</span></code></p></td>
-<td><p>Compact list of every pipeline, dataset, chart, and model with descriptions</p></td>
+<td><p>Every pipeline, dataframe, chart, table, and claim in your stores</p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>Inspect</strong></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">&lt;id&gt;</span></code></p></td>
-<td><p>Full documentation, data sources, date ranges, row counts, and column schema</p></td>
+<tr class="row-odd"><td><p>2. Read docs</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">yield_curve:fed_yield_curve</span></code></p></td>
+<td><p>Schema, units, and write-up—without loading data into context</p></td>
 </tr>
-<tr class="row-even"><td><p><strong>Load &amp; Pin</strong></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span> <span class="pre">&lt;pipeline&gt;</span></code> + <code class="docutils literal notranslate"><span class="pre">data.load(...)</span></code></p></td>
-<td><p>Clean data pinned to an exact snapshot in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
+<tr class="row-even"><td><p>3. Depend &amp; load</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span> <span class="pre">backofficedev/yield_curve</span></code> + <code class="docutils literal notranslate"><span class="pre">data.load(...)</span></code></p></td>
+<td><p>Adds the dependency, pins <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, and loads pinned bytes</p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>Verify</strong></p></td>
+<tr class="row-odd"><td><p>4. Trace</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span> <span class="pre">--json</span></code></p></td>
-<td><p>Full upstream chain, checked by commit and content hash</p></td>
+<td><p>Verifies upstream commits, hashes, and freshness</p></td>
 </tr>
 </tbody>
 </table>
-<section id="discover-what-exists">
-<h3>Discover what exists<a class="headerlink" href="#discover-what-exists" title="Link to this heading">¶</a></h3>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>ls<span class="w"> </span>--json
-<span class="go">[</span>
-<span class="go">  {"kind": "pipeline", "id": "tutorial/treasury_curve", "name": "Treasury Curve",</span>
-<span class="go">   "description": "The Federal Reserve Board's zero-coupon Treasury yield curve, daily since 1961."},</span>
-<span class="go">  {"kind": "chart", "id": "tutorial/treasury_curve:chart/yields", "name": "Treasury Yields Since 1961",</span>
-<span class="go">   "description": "The 2-, 10- and 30-year zero-coupon yields", "pipeline": "tutorial/treasury_curve"},</span>
-<span class="go">  {"kind": "dataframe", "id": "tutorial/treasury_curve:zero_coupon_yields", ...}</span>
-<span class="go">]</span>
-</pre></div>
-</div>
-<p>Filter to a single kind anytime with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">dataframes</span> <span class="pre">--json</span></code> (or <code class="docutils literal notranslate"><span class="pre">charts</span></code>, <code class="docutils literal notranslate"><span class="pre">pipelines</span></code>), or filter the <code class="docutils literal notranslate"><span class="pre">kind</span></code> field of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">--json</span></code> for <code class="docutils literal notranslate"><span class="pre">model</span></code>, <code class="docutils literal notranslate"><span class="pre">notebook</span></code>, and <code class="docutils literal notranslate"><span class="pre">files</span></code> assets.</p>
-</section>
-<section id="read-schemas-and-docs-without-loading-gigabytes">
-<h3>Read schemas and docs without loading gigabytes<a class="headerlink" href="#read-schemas-and-docs-without-loading-gigabytes" title="Link to this heading">¶</a></h3>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>get-docs<span class="w"> </span>treasury_curve:zero_coupon_yields
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code> prints the exact same facts a human sees on the catalog website—sources, license, row count, date coverage, write-up, and column names/types—without touching the underlying parquet file.</p>
-<ul class="simple">
-<li><p>Pass a pipeline name (<code class="docutils literal notranslate"><span class="pre">treasury_curve</span></code>) to read its README.</p></li>
-<li><p>Pass <code class="docutils literal notranslate"><span class="pre">pipeline:dataframe</span></code> (<code class="docutils literal notranslate"><span class="pre">treasury_curve:zero_coupon_yields</span></code>) to read a dataframe’s full spec.</p></li>
-<li><p>Pass <code class="docutils literal notranslate"><span class="pre">pipeline:kind/name</span></code> (<code class="docutils literal notranslate"><span class="pre">rate_outlook:model/spread_ar1</span></code>) for charts, models, notes, or files.</p></li>
-</ul>
-</section>
-<section id="load-clean-pinned-data">
-<h3>Load clean, pinned data<a class="headerlink" href="#load-clean-pinned-data" title="Link to this heading">¶</a></h3>
-<p>Once the agent finds the dataset it needs, it adds the dependency and loads it by name:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>add<span class="w"> </span>tutorial/treasury_curve
-</pre></div>
-</div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<p>For example:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>ls<span class="w"> </span>dataframes<span class="w"> </span>--json
+<span class="go">[{"pipeline": "backofficedev/yield_curve", "name": "fed_yield_curve", ...}]</span>
 
-<span class="n">yields</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"treasury_curve:zero_coupon_yields"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"pandas"</span><span class="p">)</span>
+<span class="gp">$ </span>chartbook<span class="w"> </span>get-docs<span class="w"> </span>backofficedev/yield_curve:fed_yield_curve
+<span class="gp"># </span>Federal<span class="w"> </span>Reserve<span class="w"> </span>Yield<span class="w"> </span>Curve<span class="w"> </span><span class="o">(</span>GSW<span class="o">)</span>
+<span class="go">Columns: DATE (date), SVENY01..SVENY30 (pct) ...</span>
 </pre></div>
 </div>
-<p>Working in R, Stata, or a shell script? <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span> <span class="pre">treasury_curve:zero_coupon_yields</span></code> prints the exact path to the pinned file.</p>
+<p>The agent then writes <code class="docutils literal notranslate"><span class="pre">data.load(&quot;yield_curve:fed_yield_curve&quot;)</span></code> in Python—never hardcoding <code class="docutils literal notranslate"><span class="pre">_data/fed_yield_curve.parquet</span></code> or <code class="docutils literal notranslate"><span class="pre">../yield_curve/</span></code>.</p>
 </section>
-</section>
-<section id="how-you-verify-what-your-agents-built">
-<h2>3. How <em>you</em> verify what your agents built<a class="headerlink" href="#how-you-verify-what-your-agents-built" title="Link to this heading">¶</a></h2>
-<p>Letting agents build larger, multi-pipeline projects only works if you can trust the numbers at the end. ChartBook gives you three built-in guardrails:</p>
-<ol class="arabic simple">
-<li><p><strong>Agents build; humans approve snapshots.</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> builds and checks outputs locally, but never publishes to a shared store. The installed agent instructions explicitly tell agents <em>not</em> to run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> without your go-ahead.</p></li>
-<li><p><strong>Every dependency change is a clean <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span></code>.</strong> Because <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins exact snapshots and content hashes, reviewing an agent’s pull request shows immediately which datasets it pulled in and whether any upstream numbers moved.</p></li>
-<li><p><strong>One-command audit trail.</strong> Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span></code> to trace every upstream snapshot back to its source and verify every hash:</p></li>
-</ol>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>lineage
-<span class="go">tutorial/rate_outlook (this folder)</span>
-<span class="go">├── tutorial/macro_basics: tutorial/macro_basics 59a435b, made 2026-11-02 22:14:54 UTC, pins checked</span>
-<span class="go">└── tutorial/treasury_curve: tutorial/treasury_curve 59a435b, made 2026-11-02 22:14:45 UTC, pins checked</span>
-<span class="go">2 snapshot(s) upstream; no gaps.</span>
-</pre></div>
-</div>
-<img alt="Upstream source data flowing through verified snapshots and pins into charts and models" class="align-center only-light" src="../_images/provenance-light.svg" />
-<img alt="Upstream source data flowing through verified snapshots and pins into charts and models" class="align-center only-dark" src="../_images/provenance-dark.svg" />
-<p>Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span> <span class="pre">--check</span></code> in CI to fail automatically if any upstream link is broken or unverified.</p>
-</section>
-<section id="next-steps">
-<h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading">¶</a></h2>
-<ul class="simple">
-<li><p><a class="reference internal" href="../tutorials/explore-a-catalog.html"><span class="doc">Explore a Catalog</span></a> — try these commands live on a three-pipeline catalog</p></li>
-<li><p><a class="reference internal" href="depending-on-pipelines.html"><span class="doc">Linking Pipelines Together</span></a> — how snapshots, pins, and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> connect larger projects</p></li>
-<li><p><a class="reference internal" href="../reference/cli.html"><span class="doc">CLI Reference</span></a> — full CLI reference for <code class="docutils literal notranslate"><span class="pre">ls</span></code>, <code class="docutils literal notranslate"><span class="pre">get-docs</span></code>, <code class="docutils literal notranslate"><span class="pre">lineage</span></code>, and <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">agents</span></code></p></li>
-</ul>
+<section id="agents-build-people-snapshot">
+<h2>Agents build; people snapshot<a class="headerlink" href="#agents-build-people-snapshot" title="Link to this heading">¶</a></h2>
+<p>Coding agents can run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code>. <strong>Snapshotting (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>) is for people</strong>, after reviewing the git diff and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> changes.</p>
 </section>
 </section>
 
@@ -477,9 +415,9 @@
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="../tutorials/explore-a-catalog.html"
+          href="depending-on-pipelines.html"
           title="Previous article"
-          >Explore a Catalog</a
+          >Use Another Project’s Data</a
         >
       
     </li>
@@ -491,9 +429,9 @@
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="depending-on-pipelines.html"
+          href="catalogs-and-data.html"
           title="Next article"
-          >Linking Pipelines Together</a
+          >Share With Your Team</a
         >
       
     </li>
@@ -544,36 +482,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -594,16 +530,10 @@
       On this page
     </p>
     <ul>
-<li><a class="reference internal" href="#">Working with AI Agents</a><ul>
-<li><a class="reference internal" href="#teach-your-agent-chartbook-one-command">1. Teach your agent ChartBook (one command)</a></li>
-<li><a class="reference internal" href="#how-an-agent-uses-your-catalog">2. How an agent uses your catalog</a><ul>
-<li><a class="reference internal" href="#discover-what-exists">Discover what exists</a></li>
-<li><a class="reference internal" href="#read-schemas-and-docs-without-loading-gigabytes">Read schemas and docs without loading gigabytes</a></li>
-<li><a class="reference internal" href="#load-clean-pinned-data">Load clean, pinned data</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#how-you-verify-what-your-agents-built">3. How <em>you</em> verify what your agents built</a></li>
-<li><a class="reference internal" href="#next-steps">Next steps</a></li>
+<li><a class="reference internal" href="#">Let Your Agent Use It</a><ul>
+<li><a class="reference internal" href="#install-the-agent-instructions">Install the agent instructions</a></li>
+<li><a class="reference internal" href="#how-your-agent-uses-chartbook">How your agent uses ChartBook</a></li>
+<li><a class="reference internal" href="#agents-build-people-snapshot">Agents build; people snapshot</a></li>
 </ul>
 </li>
 </ul>
@@ -713,16 +643,10 @@
       On this page
     </p>
     <ul>
-<li><a class="reference internal" href="#">Working with AI Agents</a><ul>
-<li><a class="reference internal" href="#teach-your-agent-chartbook-one-command">1. Teach your agent ChartBook (one command)</a></li>
-<li><a class="reference internal" href="#how-an-agent-uses-your-catalog">2. How an agent uses your catalog</a><ul>
-<li><a class="reference internal" href="#discover-what-exists">Discover what exists</a></li>
-<li><a class="reference internal" href="#read-schemas-and-docs-without-loading-gigabytes">Read schemas and docs without loading gigabytes</a></li>
-<li><a class="reference internal" href="#load-clean-pinned-data">Load clean, pinned data</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#how-you-verify-what-your-agents-built">3. How <em>you</em> verify what your agents built</a></li>
-<li><a class="reference internal" href="#next-steps">Next steps</a></li>
+<li><a class="reference internal" href="#">Let Your Agent Use It</a><ul>
+<li><a class="reference internal" href="#install-the-agent-instructions">Install the agent instructions</a></li>
+<li><a class="reference internal" href="#how-your-agent-uses-chartbook">How your agent uses ChartBook</a></li>
+<li><a class="reference internal" href="#agents-build-people-snapshot">Agents build; people snapshot</a></li>
 </ul>
 </li>
 </ul>
@@ -757,36 +681,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -814,7 +736,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

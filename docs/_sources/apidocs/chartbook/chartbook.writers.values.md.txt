@@ -1,0 +1,141 @@
+# {py:mod}`chartbook.writers.values`
+
+```{py:module} chartbook.writers.values
+```
+
+```{autodoc2-docstring} chartbook.writers.values
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`cell_text <chartbook.writers.values.cell_text>`
+  - ```{autodoc2-docstring} chartbook.writers.values.cell_text
+    :summary:
+    ```
+* - {py:obj}`fmt_num <chartbook.writers.values.fmt_num>`
+  - ```{autodoc2-docstring} chartbook.writers.values.fmt_num
+    :summary:
+    ```
+* - {py:obj}`is_estimate <chartbook.writers.values.is_estimate>`
+  - ```{autodoc2-docstring} chartbook.writers.values.is_estimate
+    :summary:
+    ```
+* - {py:obj}`is_vector <chartbook.writers.values.is_vector>`
+  - ```{autodoc2-docstring} chartbook.writers.values.is_vector
+    :summary:
+    ```
+* - {py:obj}`key_columns <chartbook.writers.values.key_columns>`
+  - ```{autodoc2-docstring} chartbook.writers.values.key_columns
+    :summary:
+    ```
+* - {py:obj}`leaves <chartbook.writers.values.leaves>`
+  - ```{autodoc2-docstring} chartbook.writers.values.leaves
+    :summary:
+    ```
+* - {py:obj}`part_title <chartbook.writers.values.part_title>`
+  - ```{autodoc2-docstring} chartbook.writers.values.part_title
+    :summary:
+    ```
+* - {py:obj}`part_value <chartbook.writers.values.part_value>`
+  - ```{autodoc2-docstring} chartbook.writers.values.part_value
+    :summary:
+    ```
+* - {py:obj}`row_key <chartbook.writers.values.row_key>`
+  - ```{autodoc2-docstring} chartbook.writers.values.row_key
+    :summary:
+    ```
+* - {py:obj}`short_text <chartbook.writers.values.short_text>`
+  - ```{autodoc2-docstring} chartbook.writers.values.short_text
+    :summary:
+    ```
+* - {py:obj}`value_row <chartbook.writers.values.value_row>`
+  - ```{autodoc2-docstring} chartbook.writers.values.value_row
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} cell_text(v: typing.Any) -> str
+:canonical: chartbook.writers.values.cell_text
+
+```{autodoc2-docstring} chartbook.writers.values.cell_text
+```
+````
+
+````{py:function} fmt_num(v: typing.Any) -> str
+:canonical: chartbook.writers.values.fmt_num
+
+```{autodoc2-docstring} chartbook.writers.values.fmt_num
+```
+````
+
+````{py:function} is_estimate(v: typing.Any) -> bool
+:canonical: chartbook.writers.values.is_estimate
+
+```{autodoc2-docstring} chartbook.writers.values.is_estimate
+```
+````
+
+````{py:function} is_vector(v: typing.Any) -> bool
+:canonical: chartbook.writers.values.is_vector
+
+```{autodoc2-docstring} chartbook.writers.values.is_vector
+```
+````
+
+````{py:function} key_columns(table: dict) -> list[str]
+:canonical: chartbook.writers.values.key_columns
+
+```{autodoc2-docstring} chartbook.writers.values.key_columns
+```
+````
+
+````{py:function} leaves(values: typing.Any, prefix: str = '') -> list[tuple[str, typing.Any]]
+:canonical: chartbook.writers.values.leaves
+
+```{autodoc2-docstring} chartbook.writers.values.leaves
+```
+````
+
+````{py:function} part_title(record: dict, part: str) -> typing.Optional[str]
+:canonical: chartbook.writers.values.part_title
+
+```{autodoc2-docstring} chartbook.writers.values.part_title
+```
+````
+
+````{py:function} part_value(record: dict, part: str) -> typing.Optional[str]
+:canonical: chartbook.writers.values.part_value
+
+```{autodoc2-docstring} chartbook.writers.values.part_value
+```
+````
+
+````{py:function} row_key(row: dict, key_cols: list[str]) -> str
+:canonical: chartbook.writers.values.row_key
+
+```{autodoc2-docstring} chartbook.writers.values.row_key
+```
+````
+
+````{py:function} short_text(v: typing.Any) -> str
+:canonical: chartbook.writers.values.short_text
+
+```{autodoc2-docstring} chartbook.writers.values.short_text
+```
+````
+
+````{py:function} value_row(part: str, v: typing.Any) -> dict
+:canonical: chartbook.writers.values.value_row
+
+```{autodoc2-docstring} chartbook.writers.values.value_row
+```
+````

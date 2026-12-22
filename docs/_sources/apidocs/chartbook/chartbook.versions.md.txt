@@ -91,6 +91,10 @@
   - ```{autodoc2-docstring} chartbook.versions.BUILD_TIMEOUT
     :summary:
     ```
+* - {py:obj}`COPIED_STAMP <chartbook.versions.COPIED_STAMP>`
+  - ```{autodoc2-docstring} chartbook.versions.COPIED_STAMP
+    :summary:
+    ```
 * - {py:obj}`VERSIONS_DIR <chartbook.versions.VERSIONS_DIR>`
   - ```{autodoc2-docstring} chartbook.versions.VERSIONS_DIR
     :summary:
@@ -168,6 +172,16 @@
 
 `````
 
+````{py:data} COPIED_STAMP
+:canonical: chartbook.versions.COPIED_STAMP
+:value: >
+   '.cb-copied'
+
+```{autodoc2-docstring} chartbook.versions.COPIED_STAMP
+```
+
+````
+
 `````{py:class} Rendered
 :canonical: chartbook.versions.Rendered
 
@@ -240,7 +254,7 @@
 
 ````
 
-````{py:function} add_to_site(index: dict, html_dir: pathlib.Path, store=None, echo=print, rendered_by_moment: dict | None = None) -> list[chartbook.versions.Rendered]
+````{py:function} add_to_site(index: dict, html_dir: pathlib.Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False) -> list[chartbook.versions.Rendered]
 :canonical: chartbook.versions.add_to_site
 
 ```{autodoc2-docstring} chartbook.versions.add_to_site

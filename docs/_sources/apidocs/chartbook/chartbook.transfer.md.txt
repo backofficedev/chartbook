@@ -23,6 +23,10 @@
   - ```{autodoc2-docstring} chartbook.transfer.move
     :summary:
     ```
+* - {py:obj}`sends_to <chartbook.transfer.sends_to>`
+  - ```{autodoc2-docstring} chartbook.transfer.sends_to
+    :summary:
+    ```
 ````
 
 ### API
@@ -54,5 +58,12 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.transfer.move
 
 ```{autodoc2-docstring} chartbook.transfer.move
+```
+````
+
+````{py:function} sends_to(stores, pipeline)
+:canonical: chartbook.transfer.sends_to
+
+```{autodoc2-docstring} chartbook.transfer.sends_to
 ```
 ````

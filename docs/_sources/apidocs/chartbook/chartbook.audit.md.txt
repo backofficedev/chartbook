@@ -1,0 +1,1268 @@
+# {py:mod}`chartbook.audit`
+
+```{py:module} chartbook.audit
+```
+
+```{autodoc2-docstring} chartbook.audit
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`AssetReviewSummary <chartbook.audit.AssetReviewSummary>`
+  - ```{autodoc2-docstring} chartbook.audit.AssetReviewSummary
+    :summary:
+    ```
+* - {py:obj}`AuditReport <chartbook.audit.AuditReport>`
+  - ```{autodoc2-docstring} chartbook.audit.AuditReport
+    :summary:
+    ```
+* - {py:obj}`AuditorFinding <chartbook.audit.AuditorFinding>`
+  - ```{autodoc2-docstring} chartbook.audit.AuditorFinding
+    :summary:
+    ```
+* - {py:obj}`AuditorResult <chartbook.audit.AuditorResult>`
+  - ```{autodoc2-docstring} chartbook.audit.AuditorResult
+    :summary:
+    ```
+* - {py:obj}`ClaimAuditReport <chartbook.audit.ClaimAuditReport>`
+  - ```{autodoc2-docstring} chartbook.audit.ClaimAuditReport
+    :summary:
+    ```
+* - {py:obj}`ClaimAuditor <chartbook.audit.ClaimAuditor>`
+  - ```{autodoc2-docstring} chartbook.audit.ClaimAuditor
+    :summary:
+    ```
+* - {py:obj}`ImpactReport <chartbook.audit.ImpactReport>`
+  - ```{autodoc2-docstring} chartbook.audit.ImpactReport
+    :summary:
+    ```
+* - {py:obj}`LicenseIssue <chartbook.audit.LicenseIssue>`
+  - ```{autodoc2-docstring} chartbook.audit.LicenseIssue
+    :summary:
+    ```
+* - {py:obj}`PolicyViolation <chartbook.audit.PolicyViolation>`
+  - ```{autodoc2-docstring} chartbook.audit.PolicyViolation
+    :summary:
+    ```
+* - {py:obj}`SharedSource <chartbook.audit.SharedSource>`
+  - ```{autodoc2-docstring} chartbook.audit.SharedSource
+    :summary:
+    ```
+* - {py:obj}`VerifierRun <chartbook.audit.VerifierRun>`
+  - ```{autodoc2-docstring} chartbook.audit.VerifierRun
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`audit_assets <chartbook.audit.audit_assets>`
+  - ```{autodoc2-docstring} chartbook.audit.audit_assets
+    :summary:
+    ```
+* - {py:obj}`audit_claims <chartbook.audit.audit_claims>`
+  - ```{autodoc2-docstring} chartbook.audit.audit_claims
+    :summary:
+    ```
+* - {py:obj}`check_verifier_static <chartbook.audit.check_verifier_static>`
+  - ```{autodoc2-docstring} chartbook.audit.check_verifier_static
+    :summary:
+    ```
+* - {py:obj}`clear_auditor_cache <chartbook.audit.clear_auditor_cache>`
+  - ```{autodoc2-docstring} chartbook.audit.clear_auditor_cache
+    :summary:
+    ```
+* - {py:obj}`evaluate_review_policies <chartbook.audit.evaluate_review_policies>`
+  - ```{autodoc2-docstring} chartbook.audit.evaluate_review_policies
+    :summary:
+    ```
+* - {py:obj}`format_audit_report <chartbook.audit.format_audit_report>`
+  - ```{autodoc2-docstring} chartbook.audit.format_audit_report
+    :summary:
+    ```
+* - {py:obj}`format_impact_report <chartbook.audit.format_impact_report>`
+  - ```{autodoc2-docstring} chartbook.audit.format_impact_report
+    :summary:
+    ```
+* - {py:obj}`impact_analysis <chartbook.audit.impact_analysis>`
+  - ```{autodoc2-docstring} chartbook.audit.impact_analysis
+    :summary:
+    ```
+* - {py:obj}`list_auditors <chartbook.audit.list_auditors>`
+  - ```{autodoc2-docstring} chartbook.audit.list_auditors
+    :summary:
+    ```
+* - {py:obj}`load_auditor <chartbook.audit.load_auditor>`
+  - ```{autodoc2-docstring} chartbook.audit.load_auditor
+    :summary:
+    ```
+* - {py:obj}`policy_violations <chartbook.audit.policy_violations>`
+  - ```{autodoc2-docstring} chartbook.audit.policy_violations
+    :summary:
+    ```
+* - {py:obj}`run_verifier <chartbook.audit.run_verifier>`
+  - ```{autodoc2-docstring} chartbook.audit.run_verifier
+    :summary:
+    ```
+* - {py:obj}`verifier_label <chartbook.audit.verifier_label>`
+  - ```{autodoc2-docstring} chartbook.audit.verifier_label
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`AUDITOR_ENTRY_POINT_GROUP <chartbook.audit.AUDITOR_ENTRY_POINT_GROUP>`
+  - ```{autodoc2-docstring} chartbook.audit.AUDITOR_ENTRY_POINT_GROUP
+    :summary:
+    ```
+* - {py:obj}`DEEPEST <chartbook.audit.DEEPEST>`
+  - ```{autodoc2-docstring} chartbook.audit.DEEPEST
+    :summary:
+    ```
+* - {py:obj}`DEFAULT_VERIFIER_TIMEOUT <chartbook.audit.DEFAULT_VERIFIER_TIMEOUT>`
+  - ```{autodoc2-docstring} chartbook.audit.DEFAULT_VERIFIER_TIMEOUT
+    :summary:
+    ```
+* - {py:obj}`UPSTREAM_FIELDS <chartbook.audit.UPSTREAM_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.audit.UPSTREAM_FIELDS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} AUDITOR_ENTRY_POINT_GROUP
+:canonical: chartbook.audit.AUDITOR_ENTRY_POINT_GROUP
+:value: >
+   'chartbook.auditors'
+
+```{autodoc2-docstring} chartbook.audit.AUDITOR_ENTRY_POINT_GROUP
+```
+
+````
+
+`````{py:class} AssetReviewSummary
+:canonical: chartbook.audit.AssetReviewSummary
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary
+```
+
+````{py:attribute} asset_id
+:canonical: chartbook.audit.AssetReviewSummary.asset_id
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.asset_id
+```
+
+````
+
+````{py:attribute} content_hash
+:canonical: chartbook.audit.AssetReviewSummary.content_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.content_hash
+```
+
+````
+
+````{py:attribute} current_definition
+:canonical: chartbook.audit.AssetReviewSummary.current_definition
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.current_definition
+```
+
+````
+
+````{py:attribute} current_value
+:canonical: chartbook.audit.AssetReviewSummary.current_value
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.current_value
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.audit.AssetReviewSummary.kind
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.kind
+```
+
+````
+
+````{py:attribute} open_hole
+:canonical: chartbook.audit.AssetReviewSummary.open_hole
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.open_hole
+```
+
+````
+
+````{py:attribute} spec_hash
+:canonical: chartbook.audit.AssetReviewSummary.spec_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.spec_hash
+```
+
+````
+
+````{py:attribute} stale_definition
+:canonical: chartbook.audit.AssetReviewSummary.stale_definition
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.stale_definition
+```
+
+````
+
+````{py:attribute} stale_pipeline
+:canonical: chartbook.audit.AssetReviewSummary.stale_pipeline
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.stale_pipeline
+```
+
+````
+
+````{py:attribute} stale_value
+:canonical: chartbook.audit.AssetReviewSummary.stale_value
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.stale_value
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.AssetReviewSummary.to_dict
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.to_dict
+```
+
+````
+
+````{py:attribute} unbuilt
+:canonical: chartbook.audit.AssetReviewSummary.unbuilt
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.unbuilt
+```
+
+````
+
+````{py:attribute} unprovenanced
+:canonical: chartbook.audit.AssetReviewSummary.unprovenanced
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.unprovenanced
+```
+
+````
+
+````{py:attribute} value_refreshed_since_review
+:canonical: chartbook.audit.AssetReviewSummary.value_refreshed_since_review
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.value_refreshed_since_review
+```
+
+````
+
+`````
+
+`````{py:class} AuditReport
+:canonical: chartbook.audit.AuditReport
+
+```{autodoc2-docstring} chartbook.audit.AuditReport
+```
+
+````{py:attribute} claims
+:canonical: chartbook.audit.AuditReport.claims
+:type: list[chartbook.audit.ClaimAuditReport]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.claims
+```
+
+````
+
+````{py:property} ok
+:canonical: chartbook.audit.AuditReport.ok
+:type: bool
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.ok
+```
+
+````
+
+````{py:attribute} plugin_results
+:canonical: chartbook.audit.AuditReport.plugin_results
+:type: list[chartbook.audit.AuditorResult]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.plugin_results
+```
+
+````
+
+````{py:attribute} policy_violations
+:canonical: chartbook.audit.AuditReport.policy_violations
+:type: list[chartbook.audit.PolicyViolation]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.policy_violations
+```
+
+````
+
+````{py:attribute} problems
+:canonical: chartbook.audit.AuditReport.problems
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.problems
+```
+
+````
+
+````{py:attribute} root
+:canonical: chartbook.audit.AuditReport.root
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.root
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.AuditReport.to_dict
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.to_dict
+```
+
+````
+
+````{py:attribute} warnings
+:canonical: chartbook.audit.AuditReport.warnings
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.warnings
+```
+
+````
+
+`````
+
+`````{py:class} AuditorFinding
+:canonical: chartbook.audit.AuditorFinding
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding
+```
+
+````{py:attribute} asset
+:canonical: chartbook.audit.AuditorFinding.asset
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.asset
+```
+
+````
+
+````{py:attribute} code
+:canonical: chartbook.audit.AuditorFinding.code
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.code
+```
+
+````
+
+````{py:attribute} details
+:canonical: chartbook.audit.AuditorFinding.details
+:type: dict[str, typing.Any]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.details
+```
+
+````
+
+````{py:attribute} message
+:canonical: chartbook.audit.AuditorFinding.message
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.message
+```
+
+````
+
+````{py:attribute} severity
+:canonical: chartbook.audit.AuditorFinding.severity
+:type: typing.Literal[error, warning, info]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.severity
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.AuditorFinding.to_dict
+
+```{autodoc2-docstring} chartbook.audit.AuditorFinding.to_dict
+```
+
+````
+
+`````
+
+`````{py:class} AuditorResult
+:canonical: chartbook.audit.AuditorResult
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult
+```
+
+````{py:attribute} auditor
+:canonical: chartbook.audit.AuditorResult.auditor
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.auditor
+```
+
+````
+
+````{py:attribute} data
+:canonical: chartbook.audit.AuditorResult.data
+:type: dict[str, typing.Any]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.data
+```
+
+````
+
+````{py:attribute} findings
+:canonical: chartbook.audit.AuditorResult.findings
+:type: list[chartbook.audit.AuditorFinding]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.findings
+```
+
+````
+
+````{py:attribute} ok
+:canonical: chartbook.audit.AuditorResult.ok
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.ok
+```
+
+````
+
+````{py:attribute} summary
+:canonical: chartbook.audit.AuditorResult.summary
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.summary
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.AuditorResult.to_dict
+
+```{autodoc2-docstring} chartbook.audit.AuditorResult.to_dict
+```
+
+````
+
+`````
+
+`````{py:class} ClaimAuditReport
+:canonical: chartbook.audit.ClaimAuditReport
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport
+```
+
+````{py:attribute} claim_id
+:canonical: chartbook.audit.ClaimAuditReport.claim_id
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.claim_id
+```
+
+````
+
+````{py:attribute} cone_assets
+:canonical: chartbook.audit.ClaimAuditReport.cone_assets
+:type: list[chartbook.audit.AssetReviewSummary]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.cone_assets
+```
+
+````
+
+````{py:attribute} content_hash
+:canonical: chartbook.audit.ClaimAuditReport.content_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.content_hash
+```
+
+````
+
+````{py:attribute} inline_errors
+:canonical: chartbook.audit.ClaimAuditReport.inline_errors
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.inline_errors
+```
+
+````
+
+````{py:attribute} inline_ok
+:canonical: chartbook.audit.ClaimAuditReport.inline_ok
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.inline_ok
+```
+
+````
+
+````{py:attribute} license_issues
+:canonical: chartbook.audit.ClaimAuditReport.license_issues
+:type: list[chartbook.audit.LicenseIssue]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.license_issues
+```
+
+````
+
+````{py:attribute} lock_errors
+:canonical: chartbook.audit.ClaimAuditReport.lock_errors
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.lock_errors
+```
+
+````
+
+````{py:attribute} name
+:canonical: chartbook.audit.ClaimAuditReport.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.name
+```
+
+````
+
+````{py:property} ok
+:canonical: chartbook.audit.ClaimAuditReport.ok
+:type: bool
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.ok
+```
+
+````
+
+````{py:attribute} open_holes
+:canonical: chartbook.audit.ClaimAuditReport.open_holes
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.open_holes
+```
+
+````
+
+````{py:attribute} own_reviews
+:canonical: chartbook.audit.ClaimAuditReport.own_reviews
+:type: typing.Optional[chartbook.audit.AssetReviewSummary]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.own_reviews
+```
+
+````
+
+````{py:attribute} shared_sources
+:canonical: chartbook.audit.ClaimAuditReport.shared_sources
+:type: list[chartbook.audit.SharedSource]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.shared_sources
+```
+
+````
+
+````{py:attribute} spec_hash
+:canonical: chartbook.audit.ClaimAuditReport.spec_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.spec_hash
+```
+
+````
+
+````{py:attribute} tex_checks_total
+:canonical: chartbook.audit.ClaimAuditReport.tex_checks_total
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.tex_checks_total
+```
+
+````
+
+````{py:attribute} tex_errors
+:canonical: chartbook.audit.ClaimAuditReport.tex_errors
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.tex_errors
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.ClaimAuditReport.to_dict
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.to_dict
+```
+
+````
+
+````{py:attribute} unprovenanced_upstream
+:canonical: chartbook.audit.ClaimAuditReport.unprovenanced_upstream
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.unprovenanced_upstream
+```
+
+````
+
+````{py:attribute} unresolved_upstream
+:canonical: chartbook.audit.ClaimAuditReport.unresolved_upstream
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.unresolved_upstream
+```
+
+````
+
+````{py:attribute} verifiers
+:canonical: chartbook.audit.ClaimAuditReport.verifiers
+:type: list[chartbook.audit.VerifierRun]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.verifiers
+```
+
+````
+
+`````
+
+`````{py:class} ClaimAuditor
+:canonical: chartbook.audit.ClaimAuditor
+
+Bases: {py:obj}`typing.Protocol`
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditor
+```
+
+````{py:method} audit(index: dict, project_root: pathlib.Path, *, target: typing.Optional[str] = None, options: dict[str, str] | None = None, trusted: bool = False) -> chartbook.audit.AuditorResult
+:canonical: chartbook.audit.ClaimAuditor.audit
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditor.audit
+```
+
+````
+
+````{py:attribute} description
+:canonical: chartbook.audit.ClaimAuditor.description
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditor.description
+```
+
+````
+
+````{py:attribute} name
+:canonical: chartbook.audit.ClaimAuditor.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditor.name
+```
+
+````
+
+`````
+
+````{py:data} DEEPEST
+:canonical: chartbook.audit.DEEPEST
+:value: >
+   64
+
+```{autodoc2-docstring} chartbook.audit.DEEPEST
+```
+
+````
+
+````{py:data} DEFAULT_VERIFIER_TIMEOUT
+:canonical: chartbook.audit.DEFAULT_VERIFIER_TIMEOUT
+:value: >
+   120.0
+
+```{autodoc2-docstring} chartbook.audit.DEFAULT_VERIFIER_TIMEOUT
+```
+
+````
+
+`````{py:class} ImpactReport
+:canonical: chartbook.audit.ImpactReport
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport
+```
+
+````{py:attribute} depth_capped
+:canonical: chartbook.audit.ImpactReport.depth_capped
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.depth_capped
+```
+
+````
+
+````{py:attribute} impacted_assets
+:canonical: chartbook.audit.ImpactReport.impacted_assets
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.impacted_assets
+```
+
+````
+
+````{py:attribute} impacted_claims
+:canonical: chartbook.audit.ImpactReport.impacted_claims
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.impacted_claims
+```
+
+````
+
+````{py:attribute} impacted_tex
+:canonical: chartbook.audit.ImpactReport.impacted_tex
+:type: list[dict[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.impacted_tex
+```
+
+````
+
+````{py:attribute} source
+:canonical: chartbook.audit.ImpactReport.source
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.source
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.ImpactReport.to_dict
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.to_dict
+```
+
+````
+
+`````
+
+`````{py:class} LicenseIssue
+:canonical: chartbook.audit.LicenseIssue
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue
+```
+
+````{py:attribute} asset_id
+:canonical: chartbook.audit.LicenseIssue.asset_id
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue.asset_id
+```
+
+````
+
+````{py:attribute} expiration
+:canonical: chartbook.audit.LicenseIssue.expiration
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue.expiration
+```
+
+````
+
+````{py:attribute} expired
+:canonical: chartbook.audit.LicenseIssue.expired
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue.expired
+```
+
+````
+
+````{py:attribute} message
+:canonical: chartbook.audit.LicenseIssue.message
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue.message
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.LicenseIssue.to_dict
+
+```{autodoc2-docstring} chartbook.audit.LicenseIssue.to_dict
+```
+
+````
+
+`````
+
+`````{py:class} PolicyViolation
+:canonical: chartbook.audit.PolicyViolation
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation
+```
+
+````{py:attribute} asset
+:canonical: chartbook.audit.PolicyViolation.asset
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.asset
+```
+
+````
+
+````{py:attribute} message
+:canonical: chartbook.audit.PolicyViolation.message
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.message
+```
+
+````
+
+````{py:attribute} rule
+:canonical: chartbook.audit.PolicyViolation.rule
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.rule
+```
+
+````
+
+````{py:attribute} severity
+:canonical: chartbook.audit.PolicyViolation.severity
+:type: typing.Literal[error, warning]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.severity
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.PolicyViolation.to_dict
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.to_dict
+```
+
+````
+
+`````
+
+`````{py:class} SharedSource
+:canonical: chartbook.audit.SharedSource
+
+```{autodoc2-docstring} chartbook.audit.SharedSource
+```
+
+````{py:attribute} shared_by
+:canonical: chartbook.audit.SharedSource.shared_by
+:type: list[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.SharedSource.shared_by
+```
+
+````
+
+````{py:attribute} source_id
+:canonical: chartbook.audit.SharedSource.source_id
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.SharedSource.source_id
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.SharedSource.to_dict
+
+```{autodoc2-docstring} chartbook.audit.SharedSource.to_dict
+```
+
+````
+
+`````
+
+````{py:data} UPSTREAM_FIELDS
+:canonical: chartbook.audit.UPSTREAM_FIELDS
+:value: >
+   ('license_expiration', 'license', 'depends_on', 'verified_by', 'name')
+
+```{autodoc2-docstring} chartbook.audit.UPSTREAM_FIELDS
+```
+
+````
+
+`````{py:class} VerifierRun
+:canonical: chartbook.audit.VerifierRun
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun
+```
+
+````{py:attribute} exit_code
+:canonical: chartbook.audit.VerifierRun.exit_code
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.exit_code
+```
+
+````
+
+````{py:attribute} message
+:canonical: chartbook.audit.VerifierRun.message
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.message
+```
+
+````
+
+````{py:attribute} note
+:canonical: chartbook.audit.VerifierRun.note
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.note
+```
+
+````
+
+````{py:attribute} status
+:canonical: chartbook.audit.VerifierRun.status
+:type: typing.Literal[passed, failed, skipped, static_ok, static_error]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.status
+```
+
+````
+
+````{py:attribute} stderr
+:canonical: chartbook.audit.VerifierRun.stderr
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.stderr
+```
+
+````
+
+````{py:attribute} stdout
+:canonical: chartbook.audit.VerifierRun.stdout
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.stdout
+```
+
+````
+
+````{py:attribute} target
+:canonical: chartbook.audit.VerifierRun.target
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.target
+```
+
+````
+
+````{py:method} to_dict() -> dict[str, typing.Any]
+:canonical: chartbook.audit.VerifierRun.to_dict
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.to_dict
+```
+
+````
+
+````{py:attribute} tool
+:canonical: chartbook.audit.VerifierRun.tool
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.VerifierRun.tool
+```
+
+````
+
+`````
+
+````{py:exception} VerifierTrustError()
+:canonical: chartbook.audit.VerifierTrustError
+
+Bases: {py:obj}`PermissionError`
+
+```{autodoc2-docstring} chartbook.audit.VerifierTrustError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.audit.VerifierTrustError.__init__
+```
+
+````
+
+````{py:function} audit_assets(project_dir: typing.Union[str, pathlib.Path] = '.', *, target: typing.Optional[str] = None, policy: typing.Optional[dict[str, typing.Any]] = None, run_verifiers: bool = False, auditors: typing.Sequence[str] = (), auditor_options: typing.Optional[typing.Mapping[str, typing.Mapping[str, str]]] = None, allow_auto_auditors: bool = True, store=None, within_days: int = check_mod.DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, allow_untracked: bool = True) -> chartbook.audit.AuditReport
+:canonical: chartbook.audit.audit_assets
+
+```{autodoc2-docstring} chartbook.audit.audit_assets
+```
+````
+
+````{py:function} audit_claims(project_dir: typing.Union[str, pathlib.Path] = '.', *, target: typing.Optional[str] = None, policy: typing.Optional[dict[str, typing.Any]] = None, run_verifiers: bool = False, auditors: typing.Sequence[str] = (), auditor_options: typing.Optional[typing.Mapping[str, typing.Mapping[str, str]]] = None, allow_auto_auditors: bool = True, store=None, within_days: int = check_mod.DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, allow_untracked: bool = True) -> chartbook.audit.AuditReport
+:canonical: chartbook.audit.audit_claims
+
+```{autodoc2-docstring} chartbook.audit.audit_claims
+```
+````
+
+````{py:function} check_verifier_static(spec: typing.Mapping[str, typing.Any], project_dir: typing.Union[str, pathlib.Path]) -> typing.Optional[str]
+:canonical: chartbook.audit.check_verifier_static
+
+```{autodoc2-docstring} chartbook.audit.check_verifier_static
+```
+````
+
+````{py:function} clear_auditor_cache() -> None
+:canonical: chartbook.audit.clear_auditor_cache
+
+```{autodoc2-docstring} chartbook.audit.clear_auditor_cache
+```
+````
+
+````{py:function} evaluate_review_policies(records: typing.Sequence[typing.Mapping[str, typing.Any]], policy: typing.Optional[typing.Mapping[str, typing.Any]], *, reviews_by_asset: typing.Optional[typing.Mapping[str, typing.Sequence[typing.Mapping[str, typing.Any]]]] = None) -> list[chartbook.audit.PolicyViolation]
+:canonical: chartbook.audit.evaluate_review_policies
+
+```{autodoc2-docstring} chartbook.audit.evaluate_review_policies
+```
+````
+
+````{py:function} format_audit_report(report: chartbook.audit.AuditReport) -> str
+:canonical: chartbook.audit.format_audit_report
+
+```{autodoc2-docstring} chartbook.audit.format_audit_report
+```
+````
+
+````{py:function} format_impact_report(report: chartbook.audit.ImpactReport) -> str
+:canonical: chartbook.audit.format_impact_report
+
+```{autodoc2-docstring} chartbook.audit.format_impact_report
+```
+````
+
+````{py:function} impact_analysis(project_dir: typing.Union[str, pathlib.Path], asset_ref: str, *, command: str = 'chartbook audit --impact') -> chartbook.audit.ImpactReport
+:canonical: chartbook.audit.impact_analysis
+
+```{autodoc2-docstring} chartbook.audit.impact_analysis
+```
+````
+
+````{py:function} list_auditors() -> list[str]
+:canonical: chartbook.audit.list_auditors
+
+```{autodoc2-docstring} chartbook.audit.list_auditors
+```
+````
+
+````{py:function} load_auditor(name: str) -> chartbook.audit.ClaimAuditor
+:canonical: chartbook.audit.load_auditor
+
+```{autodoc2-docstring} chartbook.audit.load_auditor
+```
+````
+
+````{py:function} policy_violations(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], records: typing.Sequence[typing.Mapping[str, typing.Any]], policy: typing.Optional[typing.Mapping[str, typing.Any]], *, store=None) -> list[chartbook.audit.PolicyViolation]
+:canonical: chartbook.audit.policy_violations
+
+```{autodoc2-docstring} chartbook.audit.policy_violations
+```
+````
+
+````{py:function} run_verifier(spec: typing.Mapping[str, typing.Any], project_dir: typing.Union[str, pathlib.Path]) -> chartbook.audit.VerifierRun
+:canonical: chartbook.audit.run_verifier
+
+```{autodoc2-docstring} chartbook.audit.run_verifier
+```
+````
+
+````{py:function} verifier_label(spec: typing.Mapping[str, typing.Any]) -> tuple[str, str]
+:canonical: chartbook.audit.verifier_label
+
+```{autodoc2-docstring} chartbook.audit.verifier_label
+```
+````

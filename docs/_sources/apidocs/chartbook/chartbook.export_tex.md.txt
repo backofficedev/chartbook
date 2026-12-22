@@ -1,0 +1,226 @@
+# {py:mod}`chartbook.export_tex`
+
+```{py:module} chartbook.export_tex
+```
+
+```{autodoc2-docstring} chartbook.export_tex
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ExportReport <chartbook.export_tex.ExportReport>`
+  - ```{autodoc2-docstring} chartbook.export_tex.ExportReport
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`catalog_asset_url <chartbook.export_tex.catalog_asset_url>`
+  - ```{autodoc2-docstring} chartbook.export_tex.catalog_asset_url
+    :summary:
+    ```
+* - {py:obj}`export_tex <chartbook.export_tex.export_tex>`
+  - ```{autodoc2-docstring} chartbook.export_tex.export_tex
+    :summary:
+    ```
+* - {py:obj}`iter_parts <chartbook.export_tex.iter_parts>`
+  - ```{autodoc2-docstring} chartbook.export_tex.iter_parts
+    :summary:
+    ```
+* - {py:obj}`render_value <chartbook.export_tex.render_value>`
+  - ```{autodoc2-docstring} chartbook.export_tex.render_value
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DATA_SUFFIXES <chartbook.export_tex.DATA_SUFFIXES>`
+  - ```{autodoc2-docstring} chartbook.export_tex.DATA_SUFFIXES
+    :summary:
+    ```
+* - {py:obj}`GRAPHIC_SUFFIXES <chartbook.export_tex.GRAPHIC_SUFFIXES>`
+  - ```{autodoc2-docstring} chartbook.export_tex.GRAPHIC_SUFFIXES
+    :summary:
+    ```
+* - {py:obj}`HEADER <chartbook.export_tex.HEADER>`
+  - ```{autodoc2-docstring} chartbook.export_tex.HEADER
+    :summary:
+    ```
+* - {py:obj}`MACROS <chartbook.export_tex.MACROS>`
+  - ```{autodoc2-docstring} chartbook.export_tex.MACROS
+    :summary:
+    ```
+* - {py:obj}`TEX_SUFFIXES <chartbook.export_tex.TEX_SUFFIXES>`
+  - ```{autodoc2-docstring} chartbook.export_tex.TEX_SUFFIXES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DATA_SUFFIXES
+:canonical: chartbook.export_tex.DATA_SUFFIXES
+:value: >
+   ('.csv', '.toml')
+
+```{autodoc2-docstring} chartbook.export_tex.DATA_SUFFIXES
+```
+
+````
+
+`````{py:class} ExportReport
+:canonical: chartbook.export_tex.ExportReport
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport
+```
+
+````{py:attribute} exhibits
+:canonical: chartbook.export_tex.ExportReport.exhibits
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.exhibits
+```
+
+````
+
+````{py:attribute} output
+:canonical: chartbook.export_tex.ExportReport.output
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.output
+```
+
+````
+
+````{py:attribute} relative_to
+:canonical: chartbook.export_tex.ExportReport.relative_to
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.relative_to
+```
+
+````
+
+````{py:attribute} unchanged
+:canonical: chartbook.export_tex.ExportReport.unchanged
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.unchanged
+```
+
+````
+
+````{py:attribute} values
+:canonical: chartbook.export_tex.ExportReport.values
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.values
+```
+
+````
+
+````{py:attribute} warnings
+:canonical: chartbook.export_tex.ExportReport.warnings
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.export_tex.ExportReport.warnings
+```
+
+````
+
+`````
+
+````{py:data} GRAPHIC_SUFFIXES
+:canonical: chartbook.export_tex.GRAPHIC_SUFFIXES
+:value: >
+   ('.pdf', '.png', '.eps', '.jpg', '.jpeg')
+
+```{autodoc2-docstring} chartbook.export_tex.GRAPHIC_SUFFIXES
+```
+
+````
+
+````{py:data} HEADER
+:canonical: chartbook.export_tex.HEADER
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.export_tex.HEADER
+```
+
+````
+
+````{py:data} MACROS
+:canonical: chartbook.export_tex.MACROS
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.export_tex.MACROS
+```
+
+````
+
+````{py:data} TEX_SUFFIXES
+:canonical: chartbook.export_tex.TEX_SUFFIXES
+:value: >
+   ('.tex',)
+
+```{autodoc2-docstring} chartbook.export_tex.TEX_SUFFIXES
+```
+
+````
+
+````{py:function} catalog_asset_url(catalog_url: str, canonical_ref: str, *, default_kind: typing.Optional[str] = None, deps: typing.Optional[collections.abc.Mapping[str, typing.Any]] = None) -> str
+:canonical: chartbook.export_tex.catalog_asset_url
+
+```{autodoc2-docstring} chartbook.export_tex.catalog_asset_url
+```
+````
+
+````{py:function} export_tex(project_dir: typing.Union[str, pathlib.Path], output: typing.Union[str, pathlib.Path], *, relative_to: typing.Optional[typing.Union[str, pathlib.Path]] = None, catalog_url: typing.Optional[str] = None) -> chartbook.export_tex.ExportReport
+:canonical: chartbook.export_tex.export_tex
+
+```{autodoc2-docstring} chartbook.export_tex.export_tex
+```
+````
+
+````{py:function} iter_parts(data) -> typing.Iterator[tuple[str, typing.Any]]
+:canonical: chartbook.export_tex.iter_parts
+
+```{autodoc2-docstring} chartbook.export_tex.iter_parts
+```
+````
+
+````{py:function} render_value(value: typing.Any) -> typing.Optional[str]
+:canonical: chartbook.export_tex.render_value
+
+```{autodoc2-docstring} chartbook.export_tex.render_value
+```
+````

@@ -55,16 +55,99 @@
           "enum": [
             "warn",
             "strict"
-          ]
+          ],
+          "description": "Read before 0.7.0; recorded in older snapshots, and no longer read."
         },
         "required": {
           "type": "object",
+          "description": "Fields `chartbook run --check` fails for, by kind: only what a policy writes.",
           "additionalProperties": {
             "type": "array",
             "items": {
               "type": "string"
             }
           }
+        },
+        "recommended": {
+          "type": "object",
+          "description": "Fields warned about, by kind: the policy's, or ChartBook's for a kind it leaves out.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "properties": {
+            "reviews": {
+              "enum": [
+                "own",
+                "adopt"
+              ]
+            }
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kinds",
+              "scope"
+            ],
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "value",
+                  "definition"
+                ]
+              },
+              "min_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "match": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "units": {
+          "type": "object",
+          "properties": {
+            "require_units": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "claims",
+                      "series"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       }
     }

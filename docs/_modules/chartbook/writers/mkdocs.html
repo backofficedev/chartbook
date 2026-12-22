@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.writers.mkdocs · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -372,6 +372,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
@@ -381,7 +382,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jinja2</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIPELINE_SITE_PAGES</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">SphinxWriter</span><span class="p">,</span> <span class="n">_laid_out_version</span><span class="p">,</span> <span class="n">_literal</span><span class="p">,</span> <span class="n">_local_name</span><span class="p">,</span> <span class="n">_sandboxed</span><span class="p">,</span> <span class="n">_slug</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">_readme_body</span><span class="p">,</span> <span class="n">SphinxWriter</span><span class="p">,</span> <span class="n">_laid_out_version</span><span class="p">,</span> <span class="n">_literal</span><span class="p">,</span> <span class="n">_local_name</span><span class="p">,</span> <span class="n">_sandboxed</span><span class="p">,</span> <span class="n">_slug</span>
 
 <span class="c1">#: The install extra that brings MkDocs, the Material theme and the notebook plugin.</span>
 <span class="n">EXTRA</span> <span class="o">=</span> <span class="s2">"chartbook[mkdocs]"</span>
@@ -395,6 +396,9 @@
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.writers.mkdocs.html#chartbook.writers.mkdocs.MkDocsWriter">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">MkDocsWriter</span><span class="p">(</span><span class="n">SphinxWriter</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Pages for MkDocs, from one index. The parameters are :class:`SphinxWriter`'s."""</span>
+
+    <span class="c1">#: MkDocs writes no page of its own at a site page's name: Sphinx's search, genindex and py-modindex are no concern here</span>
+    <span class="n">RESERVED_PAGES</span><span class="p">:</span> <span class="nb">frozenset</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
 
     <span class="c1">#: MkDocs would render the templates as pages: they stay out of the site tree.</span>
     <span class="n">THEME_TEMPLATES_IN_SITE</span> <span class="o">=</span> <span class="kc">False</span>
@@ -420,6 +424,7 @@
         <span class="n">environment</span> <span class="o">=</span> <span class="n">_sandboxed</span><span class="p">(</span><span class="n">paths</span><span class="p">,</span> <span class="n">own</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">()</span> <span class="k">else</span> <span class="n">base_dir</span><span class="p">)</span>
         <span class="c1"># Python-Markdown reads a pipe in code as text, in a table cell too</span>
         <span class="n">environment</span><span class="o">.</span><span class="n">filters</span><span class="p">[</span><span class="s2">"literal"</span><span class="p">]</span> <span class="o">=</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">_literal</span><span class="p">,</span> <span class="n">escape_pipes</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="n">environment</span><span class="o">.</span><span class="n">filters</span><span class="p">[</span><span class="s2">"link_text"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_link_text</span>
         <span class="k">return</span> <span class="n">environment</span>
 
     <span class="c1"># --- the pages this writer renders besides the records' -------------------</span>
@@ -459,7 +464,7 @@
                     <span class="s2">"title"</span><span class="p">:</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_local_name</span><span class="p">(</span><span class="n">record</span><span class="p">),</span>
                     <span class="s2">"link"</span><span class="p">:</span> <span class="n">path</span> <span class="k">if</span> <span class="n">from_root</span> <span class="k">else</span> <span class="n">path</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"cb/"</span><span class="p">),</span>
                     <span class="s2">"pipeline"</span><span class="p">:</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-                    <span class="s2">"description"</span><span class="p">:</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+                    <span class="s2">"description"</span><span class="p">:</span> <span class="n">_one_line_text</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">)),</span>
                 <span class="p">}</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">entries</span>
@@ -514,7 +519,7 @@
             <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">pipeline_page</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">)</span>
         <span class="n">pipeline</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="p">[</span><span class="n">pipeline_id</span><span class="p">]</span>
         <span class="n">base_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">pipeline</span><span class="p">[</span><span class="s2">"location"</span><span class="p">][</span><span class="s2">"value"</span><span class="p">])</span>
-        <span class="n">readme</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_readme_lines</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)</span>
+        <span class="n">readme</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_readme_with_pictures</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_readme_lines</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">))</span>
         <span class="n">environment</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_environment</span><span class="p">(</span><span class="n">base_dir</span><span class="p">)</span>
         <span class="n">own</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"assets"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="p">]</span>
         <span class="n">slug</span> <span class="o">=</span> <span class="n">_slug</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">)</span>
@@ -525,17 +530,14 @@
             <span class="p">}</span>
             <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">own</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Notebook"</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_local_name</span><span class="p">)</span>
         <span class="p">]</span>
-        <span class="n">notes</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="s2">"link"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"cb/</span><span class="si">{</span><span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="si">}</span><span class="s2">.md"</span><span class="p">}</span>
-            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">own</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Note"</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_local_name</span><span class="p">)</span>
-        <span class="p">]</span>
+        <span class="n">notes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_notes</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">own</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">environment</span><span class="o">.</span><span class="n">get_template</span><span class="p">(</span><span class="s2">"index.md"</span><span class="p">)</span><span class="o">.</span><span class="n">render</span><span class="p">(</span>
             <span class="n">pipeline_manifest</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pipeline_manifest</span><span class="p">(</span><span class="n">pipeline</span><span class="p">),</span>
             <span class="n">pipeline_id</span><span class="o">=</span><span class="n">pipeline_id</span><span class="p">,</span>
             <span class="n">pipeline_page_link</span><span class="o">=</span><span class="s2">"./index.md"</span><span class="p">,</span>
             <span class="n">dot_or_dotdot</span><span class="o">=</span><span class="s2">"cb"</span><span class="p">,</span>
             <span class="n">show_code_updated</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="n">readme_text</span><span class="o">=</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">readme</span><span class="p">[</span><span class="mi">2</span><span class="p">:]),</span>
+            <span class="n">readme_text</span><span class="o">=</span><span class="n">_readme_body</span><span class="p">(</span><span class="n">readme</span><span class="p">),</span>
             <span class="n">today</span><span class="o">=</span><span class="n">_built_at</span><span class="p">(),</span>
             <span class="n">site_pages</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_site_pages</span><span class="p">(</span><span class="n">pipeline</span><span class="p">),</span>
             <span class="n">notebooks</span><span class="o">=</span><span class="n">notebooks</span><span class="p">,</span>
@@ -549,6 +551,24 @@
             <span class="n">dependencies</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_dependencies</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">pipeline_page_path</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)),</span>
         <span class="p">)</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_notes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">own</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A pipeline's notes as titles and links: a note's title is its first heading, as Sphinx titles its page, else its name."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hashing</span><span class="w"> </span><span class="kn">import</span> <span class="n">escapes</span>
+
+        <span class="n">untrusted</span> <span class="o">=</span> <span class="n">untrusted_source</span><span class="p">()</span>
+        <span class="n">root</span> <span class="o">=</span> <span class="p">(</span><span class="n">pipeline</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)</span>
+        <span class="n">entries</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">own</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Note"</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_local_name</span><span class="p">):</span>
+            <span class="n">title</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="n">written</span> <span class="o">=</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">root</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">written</span><span class="p">:</span>
+                <span class="n">source</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">/</span> <span class="n">written</span>
+                <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">untrusted</span> <span class="ow">or</span> <span class="n">escapes</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">))</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
+                    <span class="n">title</span> <span class="o">=</span> <span class="n">_first_heading</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
+            <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">title</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="s2">"link"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"cb/</span><span class="si">{</span><span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="si">}</span><span class="s2">.md"</span><span class="p">})</span>
+        <span class="k">return</span> <span class="n">entries</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_site_pages</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""A pipeline's own site pages as titles and links: in the order of its `index_toc.md`, else by path.</span>
@@ -565,6 +585,15 @@
         <span class="n">pages</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">pipeline</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site_pages"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>
             <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"index_toc.md"</span><span class="p">,</span> <span class="s2">"index.md"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_a_site_page</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+        <span class="p">]</span>
+        <span class="c1"># MkDocs takes a README.md for its folder's index.md, and leaves it out where there is one (the site's</span>
+        <span class="c1"># top always has one): listed, it was a link to nothing on every page</span>
+        <span class="c1"># (only README.md as written: MkDocs builds a readme.md as a page of its own)</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">pipeline</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site_pages"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>
+        <span class="n">pages</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pages</span>
+            <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"README.md"</span>
+            <span class="ow">or</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">!=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"index.md"</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span>
         <span class="p">]</span>
         <span class="n">site_dir</span> <span class="o">=</span> <span class="p">(</span><span class="n">pipeline</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site_dir"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_path"</span><span class="p">)</span>
         <span class="n">site_root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">site_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">site_dir</span> <span class="k">else</span> <span class="kc">None</span>
@@ -585,10 +614,7 @@
             <span class="n">title</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">page</span><span class="p">)</span><span class="o">.</span><span class="n">stem</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">()</span>
             <span class="n">page_path</span> <span class="o">=</span> <span class="n">site_root</span> <span class="o">/</span> <span class="n">page</span> <span class="k">if</span> <span class="n">site_root</span> <span class="k">else</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="n">page_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">page_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">untrusted</span> <span class="ow">or</span> <span class="n">escapes</span><span class="p">(</span><span class="n">page_path</span><span class="p">,</span> <span class="n">site_root</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
-                <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">page_path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
-                    <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"# "</span><span class="p">):</span>
-                        <span class="n">title</span> <span class="o">=</span> <span class="n">line</span><span class="p">[</span><span class="mi">2</span><span class="p">:]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-                        <span class="k">break</span>
+                <span class="n">title</span> <span class="o">=</span> <span class="n">_first_heading</span><span class="p">(</span><span class="n">page_path</span><span class="p">)</span> <span class="ow">or</span> <span class="n">title</span>
             <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">title</span><span class="p">,</span> <span class="s2">"link"</span><span class="p">:</span> <span class="n">page</span><span class="p">})</span>
         <span class="k">return</span> <span class="n">entries</span>
 
@@ -625,14 +651,7 @@
                     <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">own</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Notebook"</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_local_name</span><span class="p">)</span>
                 <span class="p">],</span>
             <span class="p">)</span>
-            <span class="n">_append</span><span class="p">(</span>
-                <span class="n">nav</span><span class="p">,</span>
-                <span class="s2">"Notes"</span><span class="p">,</span>
-                <span class="p">[</span>
-                    <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="s2">"link"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"cb/</span><span class="si">{</span><span class="n">_local_name</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="si">}</span><span class="s2">.md"</span><span class="p">}</span>
-                    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">own</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Note"</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_local_name</span><span class="p">)</span>
-                <span class="p">],</span>
-            <span class="p">)</span>
+            <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Notes"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_notes</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">own</span><span class="p">))</span>
             <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Site Pages"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_site_pages</span><span class="p">(</span><span class="n">pipeline</span><span class="p">))</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="c1"># Two pipelines may each have a chart of one name: the entry says whose</span>
@@ -667,6 +686,8 @@
                 <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Stores"</span><span class="p">:</span> <span class="s2">"cb/stores.md"</span><span class="p">})</span>
             <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Diagnostics"</span><span class="p">:</span> <span class="s2">"cb/diagnostics.md"</span><span class="p">})</span>
             <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Contributing"</span><span class="p">:</span> <span class="s2">"contributing.md"</span><span class="p">})</span>
+        <span class="c1"># Material sets each title in the page as HTML: `Spread &lt;!-- draft` commented out the rest of every page</span>
+        <span class="n">nav</span> <span class="o">=</span> <span class="n">_plain_titles</span><span class="p">(</span><span class="n">nav</span><span class="p">)</span>
         <span class="n">configuration</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"site_name"</span><span class="p">:</span> <span class="n">site_name</span> <span class="ow">or</span> <span class="s2">"ChartBook"</span><span class="p">,</span>
             <span class="s2">"docs_dir"</span><span class="p">:</span> <span class="n">PAGES_DIR</span><span class="p">,</span>
@@ -691,6 +712,81 @@
         <span class="k">return</span> <span class="n">configuration</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain_titles</span><span class="p">(</span><span class="n">entries</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The navigation with every title as text: ``&lt;`` and ``&gt;`` as ‹ and ›, as the catalog shows a store's names.</span>
+
+<span class="sd">    Material puts a title in the page unescaped. Escaped (``&amp;lt;``), it is decoded again in the page's</span>
+<span class="sd">    ``&lt;title&gt;`` (Jinja's ``striptags``), where ``&lt;/title&gt;&lt;!--`` would end the title and hide the page.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">_plain_titles</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">title</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&lt;"</span><span class="p">,</span> <span class="s2">"‹"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"›"</span><span class="p">):</span> <span class="n">_plain_titles</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">title</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">entries</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="k">return</span> <span class="n">entries</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_first_heading</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A Markdown page's first heading of the first level, as its title; None if it has none.</span>
+
+<span class="sd">    A line in front matter or in a fence of code is not one: ``# a comment`` in</span>
+<span class="sd">    a block of Python at the top of a page is not its title.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"</span><span class="se">\ufeff</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">fence</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">lines</span> <span class="ow">and</span> <span class="n">lines</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"---"</span><span class="p">:</span>
+        <span class="n">closing</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"---"</span><span class="p">,</span> <span class="s2">"..."</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">closing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">lines</span> <span class="o">=</span> <span class="n">lines</span><span class="p">[</span><span class="n">closing</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:]</span>
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">):</span>
+        <span class="n">stripped</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">fence</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">stripped</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">fence</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">stripped</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="n">fence</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                <span class="n">fence</span> <span class="o">=</span> <span class="s2">""</span>  <span class="c1"># closed by a fence as long or longer</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">stripped</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"```"</span><span class="p">,</span> <span class="s2">"~~~"</span><span class="p">)):</span>
+            <span class="n">fence</span> <span class="o">=</span> <span class="n">stripped</span><span class="p">[:</span><span class="nb">len</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">stripped</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="n">stripped</span><span class="p">[</span><span class="mi">0</span><span class="p">]))]</span>
+            <span class="k">continue</span>
+        <span class="n">heading</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">heading</span> <span class="ow">and</span> <span class="n">heading</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="c1"># attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title</span>
+            <span class="c1"># attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space</span>
+            <span class="n">title</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[ ]+\{\:?[ ]*[^\}\n ][^\n]*?[ ]*\}[ ]*$"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">heading</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+            <span class="k">return</span> <span class="n">title</span> <span class="ow">or</span> <span class="n">heading</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="c1"># A setext heading: a line of text with a line of = under it</span>
+        <span class="c1"># (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)</span>
+        <span class="n">following</span> <span class="o">=</span> <span class="n">lines</span><span class="p">[</span><span class="n">number</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">number</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">starts_paragraph</span> <span class="o">=</span> <span class="n">number</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">lines</span><span class="p">[</span><span class="n">number</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">stripped</span> <span class="ow">and</span> <span class="n">starts_paragraph</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}=+[ \t]*$"</span><span class="p">,</span> <span class="n">following</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}\S"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}([-*+&gt;#]|\d+[.)])"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="n">stripped</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_link_text</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A title set between a link's brackets, so that the whole title is the link's text.</span>
+
+<span class="sd">    A bracket outside code is escaped; in a code span a backslash would show,</span>
+<span class="sd">    so it is left as written there. A backslash that ends the title is</span>
+<span class="sd">    doubled, so it cannot escape the closing bracket.</span>
+<span class="sd">    """</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(`+[^`]*?`+)"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">part</span> <span class="k">if</span> <span class="n">part</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"`"</span><span class="p">)</span> <span class="k">else</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"([\[\]])"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">\1"</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">)</span>
+    <span class="n">trailing</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">text</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="o">*</span> <span class="n">trailing</span> <span class="k">if</span> <span class="n">trailing</span> <span class="o">%</span> <span class="mi">2</span> <span class="k">else</span> <span class="n">text</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_one_line_text</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A description as one line, for a list item: a heading or a list in it would break the list it is set in."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">plain_line</span>
+
+    <span class="k">return</span> <span class="n">plain_line</span><span class="p">(</span><span class="n">value</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pages</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -765,36 +861,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -936,36 +1030,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -993,7 +1085,7 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../../_static/documentation_options.js?v=c178482e"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>

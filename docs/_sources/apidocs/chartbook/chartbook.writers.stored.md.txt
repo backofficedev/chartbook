@@ -39,6 +39,10 @@
   - ```{autodoc2-docstring} chartbook.writers.stored.BLOCKS_SHOWN
     :summary:
     ```
+* - {py:obj}`CANONICAL_CB <chartbook.writers.stored.CANONICAL_CB>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.CANONICAL_CB
+    :summary:
+    ```
 * - {py:obj}`DEPTH <chartbook.writers.stored.DEPTH>`
   - ```{autodoc2-docstring} chartbook.writers.stored.DEPTH
     :summary:
@@ -53,6 +57,16 @@
    2000
 
 ```{autodoc2-docstring} chartbook.writers.stored.BLOCKS_SHOWN
+```
+
+````
+
+````{py:data} CANONICAL_CB
+:canonical: chartbook.writers.stored.CANONICAL_CB
+:value: >
+   'compile(...)'
+
+```{autodoc2-docstring} chartbook.writers.stored.CANONICAL_CB
 ```
 
 ````
@@ -81,7 +95,7 @@
 ```
 ````
 
-````{py:function} inert_markdown(text: object) -> str
+````{py:function} inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> str
 :canonical: chartbook.writers.stored.inert_markdown
 
 ```{autodoc2-docstring} chartbook.writers.stored.inert_markdown

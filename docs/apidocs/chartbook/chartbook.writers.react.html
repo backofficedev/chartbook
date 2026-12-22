@@ -39,12 +39,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.writers.react · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -395,23 +395,59 @@ JSON file.</p>
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.describe_frame" title="chartbook.writers.react.describe_frame"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe_frame</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.as_the_page_reads" title="chartbook.writers.react.as_the_page_reads"><code class="xref py py-obj docutils literal notranslate"><span class="pre">as_the_page_reads</span></code></a></p></td>
+<td><p>A link as the page’s parser gives it: backslash escapes and HTML’s character references undone.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.describe_frame" title="chartbook.writers.react.describe_frame"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe_frame</span></code></a></p></td>
 <td><p>What a dataframe’s page shows of its data: the newest rows, and where each column has values in time.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.drawable_widget" title="chartbook.writers.react.drawable_widget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">drawable_widget</span></code></a></p></td>
+<td><p>Whether a saved model, and its view when it has one, are of a module the page draws.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.figure_from_html" title="chartbook.writers.react.figure_from_html"><code class="xref py py-obj docutils literal notranslate"><span class="pre">figure_from_html</span></code></a></p></td>
 <td><p>The figure (<code class="docutils literal notranslate"><span class="pre">data</span></code> and <code class="docutils literal notranslate"><span class="pre">layout</span></code>) a Plotly HTML file draws; None if there is none, or it cannot be read.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.is_installed" title="chartbook.writers.react.is_installed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_installed</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_plain_text" title="chartbook.writers.react.glue_plain_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_plain_text</span></code></a></p></td>
+<td><p>A glued value’s text as myst-nb pastes it: read as a Python literal, then formatted by <em>spec</em>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_reference" title="chartbook.writers.react.glue_reference"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_reference</span></code></a></p></td>
+<td><p>The name and format spec a glue role names, as the shell reads them (<code class="docutils literal notranslate"><span class="pre">glued</span></code> in <code class="docutils literal notranslate"><span class="pre">web/src/sitePages.ts</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.glued" title="chartbook.writers.react.glued"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glued</span></code></a></p></td>
+<td><p>The name and value of an output that glues one (myst-nb’s <code class="docutils literal notranslate"><span class="pre">glue(name,</span> <span class="pre">value)</span></code>), else <code class="docutils literal notranslate"><span class="pre">(None,</span> <span class="pre">None)</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.is_installed" title="chartbook.writers.react.is_installed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_installed</span></code></a></p></td>
 <td><p>Whether the shell is here: a wheel has it; a development checkout has it once <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> has run in <code class="docutils literal notranslate"><span class="pre">web/</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.notebook_cells" title="chartbook.writers.react.notebook_cells"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notebook_cells</span></code></a></p></td>
-<td><p>A notebook’s cells as its page draws them, with the tags myst-nb honours applied or passed on.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.link_spans" title="chartbook.writers.react.link_spans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_spans</span></code></a></p></td>
+<td><p>Where each link and picture of a write-up is, as (start, end, the link as written); none from a comment or from code.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.shell_path" title="chartbook.writers.react.shell_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shell_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.link_targets" title="chartbook.writers.react.link_targets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_targets</span></code></a></p></td>
+<td><p>Every link and picture a write-up names, as written, each once; none from a comment or from code.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.notebook_cells" title="chartbook.writers.react.notebook_cells"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notebook_cells</span></code></a></p></td>
+<td><p>A notebook’s cells as its page draws them (<code class="docutils literal notranslate"><span class="pre">notebook_page</span></code>, without the widgets’ saved state).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.notebook_page" title="chartbook.writers.react.notebook_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notebook_page</span></code></a></p></td>
+<td><p>What a notebook’s page draws: its cells, and the saved state of the widgets they show.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.paired_view" title="chartbook.writers.react.paired_view"><code class="xref py py-obj docutils literal notranslate"><span class="pre">paired_view</span></code></a></p></td>
+<td><p>Whether a model is saved with the view ipywidgets pairs it with.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.relative_target" title="chartbook.writers.react.relative_target"><code class="xref py py-obj docutils literal notranslate"><span class="pre">relative_target</span></code></a></p></td>
+<td><p>A link’s path and its <code class="docutils literal notranslate"><span class="pre">#</span></code> part, when it is a path relative to the write-up’s folder.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.saved_widgets" title="chartbook.writers.react.saved_widgets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">saved_widgets</span></code></a></p></td>
+<td><p>The notebook’s saved widget models, by model ID; empty when it saved none.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.shell_path" title="chartbook.writers.react.shell_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shell_path</span></code></a></p></td>
 <td><p>Where this copy of ChartBook keeps the shell.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.thumbnail" title="chartbook.writers.react.thumbnail"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thumbnail</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.thumbnail" title="chartbook.writers.react.thumbnail"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thumbnail</span></code></a></p></td>
 <td><p>A chart card’s picture: its first lines, each as at most <em>points</em> bucket means, scaled to 0…1.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.widget_groups" title="chartbook.writers.react.widget_groups"><code class="xref py py-obj docutils literal notranslate"><span class="pre">widget_groups</span></code></a></p></td>
+<td><p>Each model’s group: the models linked to it either way (a slider and its layout, two sliders and their jslink).</p></td>
 </tr>
 </tbody>
 </table>
@@ -420,10 +456,34 @@ JSON file.</p>
 <h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.DATA_FILE" title="chartbook.writers.react.DATA_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.BRAND_DIR" title="chartbook.writers.react.BRAND_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BRAND_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES" title="chartbook.writers.react.MAX_DATA_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.BRAND_PICTURES" title="chartbook.writers.react.BRAND_PICTURES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BRAND_PICTURES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES" title="chartbook.writers.react.BUILTIN_WIDGET_MODULES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BUILTIN_WIDGET_MODULES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.DATA_FILE" title="chartbook.writers.react.DATA_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX" title="chartbook.writers.react.GLUE_PREFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR" title="chartbook.writers.react.LINKED_FILES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES" title="chartbook.writers.react.MAX_DATA_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES" title="chartbook.writers.react.MAX_WIDGET_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_DEPTH" title="chartbook.writers.react.MAX_WIDGET_DEPTH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_WIDGET_DEPTH</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS" title="chartbook.writers.react.MAX_WIDGET_OUTPUTS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.MIME_ORDER" title="chartbook.writers.react.MIME_ORDER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MIME_ORDER</span></code></a></p></td>
@@ -432,10 +492,25 @@ JSON file.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.NOT_INSTALLED" title="chartbook.writers.react.NOT_INSTALLED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_INSTALLED</span></code></a></p></td>
 <td></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.OTHER_WIDGET_VIEWS" title="chartbook.writers.react.OTHER_WIDGET_VIEWS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OTHER_WIDGET_VIEWS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.SEARCH_TEXT_CHARS" title="chartbook.writers.react.SEARCH_TEXT_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SEARCH_TEXT_CHARS</span></code></a></p></td>
+<td></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.SHELL_DIR" title="chartbook.writers.react.SHELL_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SHELL_DIR</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES" title="chartbook.writers.react.SHELL_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY" title="chartbook.writers.react.UNTRUSTED_POLICY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE" title="chartbook.writers.react.WIDGET_STATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW" title="chartbook.writers.react.WIDGET_VIEW"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -444,15 +519,63 @@ JSON file.</p>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.BRAND_DIR">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">BRAND_DIR</span></span><a class="headerlink" href="#chartbook.writers.react.BRAND_DIR" title="Link to this definition">¶</a></dt>
+<dd><p>‘_static/brand’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.BRAND_PICTURES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">BRAND_PICTURES</span></span><a class="headerlink" href="#chartbook.writers.react.BRAND_PICTURES" title="Link to this definition">¶</a></dt>
+<dd><p>‘frozenset(…)’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.BUILTIN_WIDGET_MODULES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">BUILTIN_WIDGET_MODULES</span></span><a class="headerlink" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.DATA_FILE">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">DATA_FILE</span></span><a class="headerlink" href="#chartbook.writers.react.DATA_FILE" title="Link to this definition">¶</a></dt>
 <dd><p>‘site.js’</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.GLUE_PREFIX">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">GLUE_PREFIX</span></span><a class="headerlink" href="#chartbook.writers.react.GLUE_PREFIX" title="Link to this definition">¶</a></dt>
+<dd><p>‘application/papermill.record/’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.LINKED_FILES_DIR">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">LINKED_FILES_DIR</span></span><a class="headerlink" href="#chartbook.writers.react.LINKED_FILES_DIR" title="Link to this definition">¶</a></dt>
+<dd><p>‘_files’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.MAX_DATA_BYTES">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_DATA_BYTES</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_DATA_BYTES" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.MAX_WIDGET_BYTES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_WIDGET_BYTES</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_WIDGET_BYTES" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.MAX_WIDGET_DEPTH">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_WIDGET_DEPTH</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_WIDGET_DEPTH" title="Link to this definition">¶</a></dt>
+<dd><p>64</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.MAX_WIDGET_OUTPUTS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_WIDGET_OUTPUTS</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS" title="Link to this definition">¶</a></dt>
+<dd><p>100</p>
 </dd></dl>
 
 <dl class="py data">
@@ -464,7 +587,13 @@ JSON file.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.NOT_INSTALLED">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">NOT_INSTALLED</span></span><a class="headerlink" href="#chartbook.writers.react.NOT_INSTALLED" title="Link to this definition">¶</a></dt>
-<dd><p>‘this site is built with the React shell ([project] writer = “react”), and this copy of ChartBook doe…’</p>
+<dd><p>‘this site is built with the React shell ([site] writer = “react”), and this copy of ChartBook does n…’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.OTHER_WIDGET_VIEWS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">OTHER_WIDGET_VIEWS</span></span><a class="headerlink" href="#chartbook.writers.react.OTHER_WIDGET_VIEWS" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py class">
@@ -472,6 +601,12 @@ JSON file.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">ReactWriter</span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#ReactWriter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.ReactWriter" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="chartbook.writers.sphinx.html#chartbook.writers.sphinx.SphinxWriter" title="chartbook.writers.sphinx.SphinxWriter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.writers.sphinx.SphinxWriter</span></code></a></p>
 <p>A site for the React shell, from one index. The parameters are :class:<code class="docutils literal notranslate"><span class="pre">SphinxWriter</span></code>’s.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES">
+<span class="sig-name descname"><span class="pre">MAX_MD_TABLE_BYTES</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE">
 <span class="sig-name descname"><span class="pre">THEME_TEMPLATES_IN_SITE</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE" title="Link to this definition">¶</a></dt>
@@ -486,6 +621,18 @@ JSON file.</p>
 (<code class="docutils literal notranslate"><span class="pre">p</span></code> with chart <code class="docutils literal notranslate"><span class="pre">q--chart--r</span></code>, <code class="docutils literal notranslate"><span class="pre">p--chart--q</span></code> with chart <code class="docutils literal notranslate"><span class="pre">r</span></code>),
 or that differ only in letter case on a disk that ignores it, would
 otherwise share a file, and one page would show another’s figure.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.manifest">
+<span class="sig-name descname"><span class="pre">manifest</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.manifest" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.memory_file">
+<span class="sig-name descname"><span class="pre">memory_file</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.memory_file" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py method">
@@ -506,9 +653,21 @@ otherwise share a file, and one page would show another’s figure.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.produced">
+<span class="sig-name descname"><span class="pre">produced</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.produced" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.recent">
 <span class="sig-name descname"><span class="pre">recent</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.recent" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.versions_page">
+<span class="sig-name descname"><span class="pre">versions_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#ReactWriter.versions_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.ReactWriter.versions_page" title="Link to this definition">¶</a></dt>
+<dd><p>The shell has no versions page: a pipeline’s versions are its page’s Snapshots tab.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -527,6 +686,12 @@ own site), where a chart from the store is read.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.SEARCH_TEXT_CHARS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">SEARCH_TEXT_CHARS</span></span><a class="headerlink" href="#chartbook.writers.react.SEARCH_TEXT_CHARS" title="Link to this definition">¶</a></dt>
+<dd><p>20000</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.SHELL_DIR">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">SHELL_DIR</span></span><a class="headerlink" href="#chartbook.writers.react.SHELL_DIR" title="Link to this definition">¶</a></dt>
 <dd><p>‘web’</p>
@@ -535,13 +700,45 @@ own site), where a chart from the store is read.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.SHELL_FILES">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">SHELL_FILES</span></span><a class="headerlink" href="#chartbook.writers.react.SHELL_FILES" title="Link to this definition">¶</a></dt>
-<dd><p>(‘index.html’, ‘vendor/myst.js’, ‘vendor/plotly.min.js’)</p>
+<dd><p>(‘index.html’, ‘vendor/myst.js’, ‘vendor/plotly.min.js’, ‘vendor/widgets.js’)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.UNTRUSTED_POLICY">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">UNTRUSTED_POLICY</span></span><a class="headerlink" href="#chartbook.writers.react.UNTRUSTED_POLICY" title="Link to this definition">¶</a></dt>
+<dd><p>“img-src ‘self’ data: blob: file:; media-src ‘self’ data: blob: file:”</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.WIDGET_STATE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">WIDGET_STATE</span></span><a class="headerlink" href="#chartbook.writers.react.WIDGET_STATE" title="Link to this definition">¶</a></dt>
+<dd><p>‘application/vnd.jupyter.widget-state+json’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.WIDGET_VIEW">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">WIDGET_VIEW</span></span><a class="headerlink" href="#chartbook.writers.react.WIDGET_VIEW" title="Link to this definition">¶</a></dt>
+<dd><p>‘application/vnd.jupyter.widget-view+json’</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.as_the_page_reads">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">as_the_page_reads</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#as_the_page_reads"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.as_the_page_reads" title="Link to this definition">¶</a></dt>
+<dd><p>A link as the page’s parser gives it: backslash escapes and HTML’s character references undone.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.react.describe_frame">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">describe_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#describe_frame"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.describe_frame" title="Link to this definition">¶</a></dt>
 <dd><p>What a dataframe’s page shows of its data: the newest rows, and where each column has values in time.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.drawable_widget">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">drawable_widget</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#drawable_widget"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.drawable_widget" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a saved model, and its view when it has one, are of a module the page draws.</p>
+<p>Its class names must be ipywidgets’ kind of name (<code class="docutils literal notranslate"><span class="pre">IntSliderModel</span></code>, <code class="docutils literal notranslate"><span class="pre">IntSliderView</span></code>): ipywidgets
+writes them into an error’s HTML, and a name such as <code class="docutils literal notranslate"><span class="pre">constructor</span></code> is no widget class.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -553,15 +750,94 @@ holds, this returns a figure whose traces are objects, or None.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.glue_plain_text">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">glue_plain_text</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#glue_plain_text"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.glue_plain_text" title="Link to this definition">¶</a></dt>
+<dd><p>A glued value’s text as myst-nb pastes it: read as a Python literal, then formatted by <em>spec</em>.</p>
+<p>myst-nb’s <code class="docutils literal notranslate"><span class="pre">format_plain_text</span></code>: the literal’s <code class="docutils literal notranslate"><span class="pre">str</span></code> (a string without its
+quotes), or the value made an <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code> by the spec’s type and
+passed to <code class="docutils literal notranslate"><span class="pre">format</span></code>. None when it cannot be formatted, or the text or the
+field asked for is too large to try (store notebooks are not trusted).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.glue_reference">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">glue_reference</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">written</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#glue_reference"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.glue_reference" title="Link to this definition">¶</a></dt>
+<dd><p>The name and format spec a glue role names, as the shell reads them (<code class="docutils literal notranslate"><span class="pre">glued</span></code> in <code class="docutils literal notranslate"><span class="pre">web/src/sitePages.ts</span></code>).</p>
+<p>The whole text when something is glued by it (a name may hold <code class="docutils literal notranslate"><span class="pre">:</span></code>),
+else the name before the last <code class="docutils literal notranslate"><span class="pre">:</span></code> and the spec after it, as written.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.glued">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">glued</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#glued"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.glued" title="Link to this definition">¶</a></dt>
+<dd><p>The name and value of an output that glues one (myst-nb’s <code class="docutils literal notranslate"><span class="pre">glue(name,</span> <span class="pre">value)</span></code>), else <code class="docutils literal notranslate"><span class="pre">(None,</span> <span class="pre">None)</span></code>.</p>
+<p>The value is <code class="docutils literal notranslate"><span class="pre">{&quot;text&quot;:</span> <span class="pre">its</span> <span class="pre">text/plain,</span> <span class="pre">&quot;out&quot;:</span> <span class="pre">the</span> <span class="pre">output</span> <span class="pre">it</span> <span class="pre">shows</span> <span class="pre">as}</span></code>,
+which the notebook’s markdown pastes where ```` and the
+other glue roles and directives name it.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.react.is_installed">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">is_installed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#is_installed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.is_installed" title="Link to this definition">¶</a></dt>
 <dd><p>Whether the shell is here: a wheel has it; a development checkout has it once <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> has run in <code class="docutils literal notranslate"><span class="pre">web/</span></code>.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.link_spans">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">link_spans</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#link_spans"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.link_spans" title="Link to this definition">¶</a></dt>
+<dd><p>Where each link and picture of a write-up is, as (start, end, the link as written); none from a comment or from code.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.link_targets">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">link_targets</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#link_targets"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.link_targets" title="Link to this definition">¶</a></dt>
+<dd><p>Every link and picture a write-up names, as written, each once; none from a comment or from code.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.react.notebook_cells">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">notebook_cells</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">notebook</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#notebook_cells"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.notebook_cells" title="Link to this definition">¶</a></dt>
-<dd><p>A notebook’s cells as its page draws them, with the tags myst-nb honours applied or passed on.</p>
+<dd><p>A notebook’s cells as its page draws them (<code class="docutils literal notranslate"><span class="pre">notebook_page</span></code>, without the widgets’ saved state).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.notebook_page">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">notebook_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">notebook</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#notebook_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.notebook_page" title="Link to this definition">¶</a></dt>
+<dd><p>What a notebook’s page draws: its cells, and the saved state of the widgets they show.</p>
+<p>The cells have the tags myst-nb honours applied or passed on. A widget
+output is <code class="docutils literal notranslate"><span class="pre">{&quot;t&quot;:</span> <span class="pre">&quot;widget&quot;,</span> <span class="pre">&quot;id&quot;:</span> <span class="pre">&lt;its</span> <span class="pre">model&gt;,</span> <span class="pre">&quot;g&quot;:</span> <span class="pre">&lt;its</span> <span class="pre">group&gt;,</span> <span class="pre">&quot;v&quot;:</span> <span class="pre">&lt;its</span> <span class="pre">text&gt;}</span></code>, and <code class="docutils literal notranslate"><span class="pre">widgets</span></code> holds each group’s saved state once (<code class="docutils literal notranslate"><span class="pre">g</span></code> is its
+place there): the page’s data grows with the notebook, however many
+outputs show one group. An output the state cannot draw shows its text.
+So does every widget when the page would draw more than
+<code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code> of them, or hand their frames more than
+<code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code> of state in all.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.paired_view">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">paired_view</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">view_name</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#paired_view"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.paired_view" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a model is saved with the view ipywidgets pairs it with.</p>
+<p>The view is what draws: a TextModel saved with <code class="docutils literal notranslate"><span class="pre">_view_name:</span> <span class="pre">&quot;HTMLView&quot;</span></code>
+would have its value inserted as HTML. The pair is the model’s own name
+(<code class="docutils literal notranslate"><span class="pre">IntSliderModel</span></code>, <code class="docutils literal notranslate"><span class="pre">IntSliderView</span></code>), <code class="docutils literal notranslate"><span class="pre">StyleView</span></code> for a style, one of
+<code class="docutils literal notranslate"><span class="pre">OTHER_WIDGET_VIEWS</span></code>, or no view at all (a jslink has none).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.relative_target">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">relative_target</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#relative_target"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.relative_target" title="Link to this definition">¶</a></dt>
+<dd><p>A link’s path and its <code class="docutils literal notranslate"><span class="pre">#</span></code> part, when it is a path relative to the write-up’s folder.</p>
+<p>None for a web link or any other with a scheme (<code class="docutils literal notranslate"><span class="pre">https:</span></code>, <code class="docutils literal notranslate"><span class="pre">mailto:</span></code>,
+<code class="docutils literal notranslate"><span class="pre">data:</span></code>, a drive letter), an anchor on the page, and an absolute path,
+one written with escapes (<code class="docutils literal notranslate"><span class="pre">%2F%2Fserver/share</span></code>, <code class="docutils literal notranslate"><span class="pre">%5C%5Cserver</span></code>)
+included: each is judged as decoded, so that no path on another machine
+is ever opened.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.saved_widgets">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">saved_widgets</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">notebook</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#saved_widgets"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.saved_widgets" title="Link to this definition">¶</a></dt>
+<dd><p>The notebook’s saved widget models, by model ID; empty when it saved none.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -574,6 +850,15 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <dt class="sig sig-object py" id="chartbook.writers.react.thumbnail">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">thumbnail</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">figure</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">90</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#thumbnail"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.thumbnail" title="Link to this definition">¶</a></dt>
 <dd><p>A chart card’s picture: its first lines, each as at most <em>points</em> bucket means, scaled to 0…1.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.widget_groups">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">widget_groups</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#widget_groups"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.widget_groups" title="Link to this definition">¶</a></dt>
+<dd><p>Each model’s group: the models linked to it either way (a slider and its layout, two sliders and their jslink).</p>
+<p>A widget output is drawn with its model’s group, or not at all: the group
+is None when one of its models is not of a module the page draws, or names
+a model the notebook did not save.</p>
 </dd></dl>
 
 </section>
@@ -608,9 +893,9 @@ holds, this returns a figure whose traces are objects, or None.</p>
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="chartbook.writers.sphinx.html"
+          href="chartbook.writers.react_nav.html"
           title="Next article"
-          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a
         >
       
     </li>
@@ -661,28 +946,28 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -691,6 +976,16 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -705,8 +1000,10 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2 current"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
@@ -736,6 +1033,7 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -746,16 +1044,15 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -782,28 +1079,58 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.writers.react.BRAND_DIR"><code class="docutils literal notranslate"><span class="pre">BRAND_DIR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.BRAND_PICTURES"><code class="docutils literal notranslate"><span class="pre">BRAND_PICTURES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES"><code class="docutils literal notranslate"><span class="pre">BUILTIN_WIDGET_MODULES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.DATA_FILE"><code class="docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX"><code class="docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR"><code class="docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_DEPTH"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_DEPTH</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MIME_ORDER"><code class="docutils literal notranslate"><span class="pre">MIME_ORDER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.NOT_INSTALLED"><code class="docutils literal notranslate"><span class="pre">NOT_INSTALLED</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.OTHER_WIDGET_VIEWS"><code class="docutils literal notranslate"><span class="pre">OTHER_WIDGET_VIEWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter"><code class="docutils literal notranslate"><span class="pre">ReactWriter</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES"><code class="docutils literal notranslate"><span class="pre">ReactWriter.MAX_MD_TABLE_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE"><code class="docutils literal notranslate"><span class="pre">ReactWriter.THEME_TEMPLATES_IN_SITE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.key()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.manifest"><code class="docutils literal notranslate"><span class="pre">ReactWriter.manifest</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.memory_file"><code class="docutils literal notranslate"><span class="pre">ReactWriter.memory_file</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.own_page_paths"><code class="docutils literal notranslate"><span class="pre">ReactWriter.own_page_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.page_path"><code class="docutils literal notranslate"><span class="pre">ReactWriter.page_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.pipeline_key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.pipeline_key()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.produced"><code class="docutils literal notranslate"><span class="pre">ReactWriter.produced</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.recent"><code class="docutils literal notranslate"><span class="pre">ReactWriter.recent</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.versions_page"><code class="docutils literal notranslate"><span class="pre">ReactWriter.versions_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.write"><code class="docutils literal notranslate"><span class="pre">ReactWriter.write()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.writers.react.SEARCH_TEXT_CHARS"><code class="docutils literal notranslate"><span class="pre">SEARCH_TEXT_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_DIR"><code class="docutils literal notranslate"><span class="pre">SHELL_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES"><code class="docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE"><code class="docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW"><code class="docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.as_the_page_reads"><code class="docutils literal notranslate"><span class="pre">as_the_page_reads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.describe_frame"><code class="docutils literal notranslate"><span class="pre">describe_frame()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.drawable_widget"><code class="docutils literal notranslate"><span class="pre">drawable_widget()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.figure_from_html"><code class="docutils literal notranslate"><span class="pre">figure_from_html()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glue_plain_text"><code class="docutils literal notranslate"><span class="pre">glue_plain_text()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glue_reference"><code class="docutils literal notranslate"><span class="pre">glue_reference()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glued"><code class="docutils literal notranslate"><span class="pre">glued()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.is_installed"><code class="docutils literal notranslate"><span class="pre">is_installed()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.link_spans"><code class="docutils literal notranslate"><span class="pre">link_spans()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.link_targets"><code class="docutils literal notranslate"><span class="pre">link_targets()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_cells"><code class="docutils literal notranslate"><span class="pre">notebook_cells()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.notebook_page"><code class="docutils literal notranslate"><span class="pre">notebook_page()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.paired_view"><code class="docutils literal notranslate"><span class="pre">paired_view()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.relative_target"><code class="docutils literal notranslate"><span class="pre">relative_target()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.saved_widgets"><code class="docutils literal notranslate"><span class="pre">saved_widgets()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.shell_path"><code class="docutils literal notranslate"><span class="pre">shell_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.thumbnail"><code class="docutils literal notranslate"><span class="pre">thumbnail()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.widget_groups"><code class="docutils literal notranslate"><span class="pre">widget_groups()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -923,28 +1250,58 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.writers.react.BRAND_DIR"><code class="docutils literal notranslate"><span class="pre">BRAND_DIR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.BRAND_PICTURES"><code class="docutils literal notranslate"><span class="pre">BRAND_PICTURES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES"><code class="docutils literal notranslate"><span class="pre">BUILTIN_WIDGET_MODULES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.DATA_FILE"><code class="docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX"><code class="docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR"><code class="docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_DEPTH"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_DEPTH</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MIME_ORDER"><code class="docutils literal notranslate"><span class="pre">MIME_ORDER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.NOT_INSTALLED"><code class="docutils literal notranslate"><span class="pre">NOT_INSTALLED</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.OTHER_WIDGET_VIEWS"><code class="docutils literal notranslate"><span class="pre">OTHER_WIDGET_VIEWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter"><code class="docutils literal notranslate"><span class="pre">ReactWriter</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES"><code class="docutils literal notranslate"><span class="pre">ReactWriter.MAX_MD_TABLE_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE"><code class="docutils literal notranslate"><span class="pre">ReactWriter.THEME_TEMPLATES_IN_SITE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.key()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.manifest"><code class="docutils literal notranslate"><span class="pre">ReactWriter.manifest</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.memory_file"><code class="docutils literal notranslate"><span class="pre">ReactWriter.memory_file</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.own_page_paths"><code class="docutils literal notranslate"><span class="pre">ReactWriter.own_page_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.page_path"><code class="docutils literal notranslate"><span class="pre">ReactWriter.page_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.pipeline_key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.pipeline_key()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.produced"><code class="docutils literal notranslate"><span class="pre">ReactWriter.produced</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.recent"><code class="docutils literal notranslate"><span class="pre">ReactWriter.recent</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.versions_page"><code class="docutils literal notranslate"><span class="pre">ReactWriter.versions_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.write"><code class="docutils literal notranslate"><span class="pre">ReactWriter.write()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.writers.react.SEARCH_TEXT_CHARS"><code class="docutils literal notranslate"><span class="pre">SEARCH_TEXT_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_DIR"><code class="docutils literal notranslate"><span class="pre">SHELL_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES"><code class="docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE"><code class="docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW"><code class="docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.as_the_page_reads"><code class="docutils literal notranslate"><span class="pre">as_the_page_reads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.describe_frame"><code class="docutils literal notranslate"><span class="pre">describe_frame()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.drawable_widget"><code class="docutils literal notranslate"><span class="pre">drawable_widget()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.figure_from_html"><code class="docutils literal notranslate"><span class="pre">figure_from_html()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glue_plain_text"><code class="docutils literal notranslate"><span class="pre">glue_plain_text()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glue_reference"><code class="docutils literal notranslate"><span class="pre">glue_reference()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.glued"><code class="docutils literal notranslate"><span class="pre">glued()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.is_installed"><code class="docutils literal notranslate"><span class="pre">is_installed()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.link_spans"><code class="docutils literal notranslate"><span class="pre">link_spans()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.link_targets"><code class="docutils literal notranslate"><span class="pre">link_targets()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_cells"><code class="docutils literal notranslate"><span class="pre">notebook_cells()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.notebook_page"><code class="docutils literal notranslate"><span class="pre">notebook_page()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.paired_view"><code class="docutils literal notranslate"><span class="pre">paired_view()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.relative_target"><code class="docutils literal notranslate"><span class="pre">relative_target()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.saved_widgets"><code class="docutils literal notranslate"><span class="pre">saved_widgets()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.shell_path"><code class="docutils literal notranslate"><span class="pre">shell_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.thumbnail"><code class="docutils literal notranslate"><span class="pre">thumbnail()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.widget_groups"><code class="docutils literal notranslate"><span class="pre">widget_groups()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -983,28 +1340,28 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -1013,6 +1370,16 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1027,8 +1394,10 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2 current"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
@@ -1058,6 +1427,7 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -1068,16 +1438,15 @@ holds, this returns a figure whose traces are objects, or None.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1105,7 +1474,7 @@ holds, this returns a figure whose traces are objects, or None.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

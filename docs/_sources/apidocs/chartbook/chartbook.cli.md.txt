@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.cli.add_command
     :summary:
     ```
+* - {py:obj}`audit_cmd <chartbook.cli.audit_cmd>`
+  - ```{autodoc2-docstring} chartbook.cli.audit_cmd
+    :summary:
+    ```
 * - {py:obj}`catalog <chartbook.cli.catalog>`
   - ```{autodoc2-docstring} chartbook.cli.catalog
     :summary:
@@ -45,6 +49,30 @@
     ```
 * - {py:obj}`catalog_open <chartbook.cli.catalog_open>`
   - ```{autodoc2-docstring} chartbook.cli.catalog_open
+    :summary:
+    ```
+* - {py:obj}`claims_audit <chartbook.cli.claims_audit>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_audit
+    :summary:
+    ```
+* - {py:obj}`claims_check_tex <chartbook.cli.claims_check_tex>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_check_tex
+    :summary:
+    ```
+* - {py:obj}`claims_get <chartbook.cli.claims_get>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_get
+    :summary:
+    ```
+* - {py:obj}`claims_group <chartbook.cli.claims_group>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_group
+    :summary:
+    ```
+* - {py:obj}`claims_show <chartbook.cli.claims_show>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_show
+    :summary:
+    ```
+* - {py:obj}`claims_write <chartbook.cli.claims_write>`
+  - ```{autodoc2-docstring} chartbook.cli.claims_write
     :summary:
     ```
 * - {py:obj}`config <chartbook.cli.config>`
@@ -81,6 +109,14 @@
     ```
 * - {py:obj}`docs_open <chartbook.cli.docs_open>`
   - ```{autodoc2-docstring} chartbook.cli.docs_open
+    :summary:
+    ```
+* - {py:obj}`export_group <chartbook.cli.export_group>`
+  - ```{autodoc2-docstring} chartbook.cli.export_group
+    :summary:
+    ```
+* - {py:obj}`export_tex_cmd <chartbook.cli.export_tex_cmd>`
+  - ```{autodoc2-docstring} chartbook.cli.export_tex_cmd
     :summary:
     ```
 * - {py:obj}`get_docs_command <chartbook.cli.get_docs_command>`
@@ -127,6 +163,10 @@
   - ```{autodoc2-docstring} chartbook.cli.ls_charts
     :summary:
     ```
+* - {py:obj}`ls_claims <chartbook.cli.ls_claims>`
+  - ```{autodoc2-docstring} chartbook.cli.ls_claims
+    :summary:
+    ```
 * - {py:obj}`ls_dataframes <chartbook.cli.ls_dataframes>`
   - ```{autodoc2-docstring} chartbook.cli.ls_dataframes
     :summary:
@@ -137,6 +177,10 @@
     ```
 * - {py:obj}`ls_stores <chartbook.cli.ls_stores>`
   - ```{autodoc2-docstring} chartbook.cli.ls_stores
+    :summary:
+    ```
+* - {py:obj}`ls_tables <chartbook.cli.ls_tables>`
+  - ```{autodoc2-docstring} chartbook.cli.ls_tables
     :summary:
     ```
 * - {py:obj}`ls_versions <chartbook.cli.ls_versions>`
@@ -171,8 +215,20 @@
   - ```{autodoc2-docstring} chartbook.cli.restore_command
     :summary:
     ```
+* - {py:obj}`review_add <chartbook.cli.review_add>`
+  - ```{autodoc2-docstring} chartbook.cli.review_add
+    :summary:
+    ```
+* - {py:obj}`review_group <chartbook.cli.review_group>`
+  - ```{autodoc2-docstring} chartbook.cli.review_group
+    :summary:
+    ```
 * - {py:obj}`run_command <chartbook.cli.run_command>`
   - ```{autodoc2-docstring} chartbook.cli.run_command
+    :summary:
+    ```
+* - {py:obj}`search_cmd <chartbook.cli.search_cmd>`
+  - ```{autodoc2-docstring} chartbook.cli.search_cmd
     :summary:
     ```
 * - {py:obj}`snapshot <chartbook.cli.snapshot>`
@@ -223,8 +279,28 @@
   - ```{autodoc2-docstring} chartbook.cli.store_verify
     :summary:
     ```
+* - {py:obj}`tables_get <chartbook.cli.tables_get>`
+  - ```{autodoc2-docstring} chartbook.cli.tables_get
+    :summary:
+    ```
+* - {py:obj}`tables_group <chartbook.cli.tables_group>`
+  - ```{autodoc2-docstring} chartbook.cli.tables_group
+    :summary:
+    ```
+* - {py:obj}`tables_show <chartbook.cli.tables_show>`
+  - ```{autodoc2-docstring} chartbook.cli.tables_show
+    :summary:
+    ```
+* - {py:obj}`tables_write <chartbook.cli.tables_write>`
+  - ```{autodoc2-docstring} chartbook.cli.tables_write
+    :summary:
+    ```
 * - {py:obj}`trust <chartbook.cli.trust>`
   - ```{autodoc2-docstring} chartbook.cli.trust
+    :summary:
+    ```
+* - {py:obj}`upgrade_command <chartbook.cli.upgrade_command>`
+  - ```{autodoc2-docstring} chartbook.cli.upgrade_command
     :summary:
     ```
 ````
@@ -274,6 +350,13 @@
 ```
 ````
 
+````{py:function} audit_cmd(ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+:canonical: chartbook.cli.audit_cmd
+
+```{autodoc2-docstring} chartbook.cli.audit_cmd
+```
+````
+
 ````{py:function} catalog()
 :canonical: chartbook.cli.catalog
 
@@ -320,6 +403,48 @@
 :canonical: chartbook.cli.catalog_open
 
 ```{autodoc2-docstring} chartbook.cli.catalog_open
+```
+````
+
+````{py:function} claims_audit(ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+:canonical: chartbook.cli.claims_audit
+
+```{autodoc2-docstring} chartbook.cli.claims_audit
+```
+````
+
+````{py:function} claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir)
+:canonical: chartbook.cli.claims_check_tex
+
+```{autodoc2-docstring} chartbook.cli.claims_check_tex
+```
+````
+
+````{py:function} claims_get(ref, as_unit, as_json, project_dir)
+:canonical: chartbook.cli.claims_get
+
+```{autodoc2-docstring} chartbook.cli.claims_get
+```
+````
+
+````{py:function} claims_group()
+:canonical: chartbook.cli.claims_group
+
+```{autodoc2-docstring} chartbook.cli.claims_group
+```
+````
+
+````{py:function} claims_show(ref, as_json, project_dir)
+:canonical: chartbook.cli.claims_show
+
+```{autodoc2-docstring} chartbook.cli.claims_show
+```
+````
+
+````{py:function} claims_write(name, sets, from_json, project_dir)
+:canonical: chartbook.cli.claims_write
+
+```{autodoc2-docstring} chartbook.cli.claims_write
 ```
 ````
 
@@ -386,7 +511,21 @@
 ```
 ````
 
-````{py:function} get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as_path, catalog)
+````{py:function} export_group()
+:canonical: chartbook.cli.export_group
+
+```{autodoc2-docstring} chartbook.cli.export_group
+```
+````
+
+````{py:function} export_tex_cmd(output, project_dir, relative_to, catalog_url)
+:canonical: chartbook.cli.export_tex_cmd
+
+```{autodoc2-docstring} chartbook.cli.export_tex_cmd
+```
+````
+
+````{py:function} get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, note, claim, as_path, catalog)
 :canonical: chartbook.cli.get_docs_command
 
 ```{autodoc2-docstring} chartbook.cli.get_docs_command
@@ -463,6 +602,13 @@
 ```
 ````
 
+````{py:function} ls_claims(ctx, as_json, project_dir)
+:canonical: chartbook.cli.ls_claims
+
+```{autodoc2-docstring} chartbook.cli.ls_claims
+```
+````
+
 ````{py:function} ls_dataframes(ctx, as_json)
 :canonical: chartbook.cli.ls_dataframes
 
@@ -481,6 +627,13 @@
 :canonical: chartbook.cli.ls_stores
 
 ```{autodoc2-docstring} chartbook.cli.ls_stores
+```
+````
+
+````{py:function} ls_tables(ctx, as_json, project_dir)
+:canonical: chartbook.cli.ls_tables
+
+```{autodoc2-docstring} chartbook.cli.ls_tables
 ```
 ````
 
@@ -512,7 +665,7 @@
 ```
 ````
 
-````{py:function} publish(publish_dir: pathlib.Path | str | None, project_dir: pathlib.Path | str, verbose: bool)
+````{py:function} publish(publish_dir: pathlib.Path | str | None, project_dir: pathlib.Path | str, allow_unpublished_links: bool, verbose: bool)
 :canonical: chartbook.cli.publish
 
 ```{autodoc2-docstring} chartbook.cli.publish
@@ -540,10 +693,31 @@
 ```
 ````
 
-````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path)
+````{py:function} review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir)
+:canonical: chartbook.cli.review_add
+
+```{autodoc2-docstring} chartbook.cli.review_add
+```
+````
+
+````{py:function} review_group()
+:canonical: chartbook.cli.review_group
+
+```{autodoc2-docstring} chartbook.cli.review_group
+```
+````
+
+````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path, allow_untracked)
 :canonical: chartbook.cli.run_command
 
 ```{autodoc2-docstring} chartbook.cli.run_command
+```
+````
+
+````{py:function} search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir, as_json)
+:canonical: chartbook.cli.search_cmd
+
+```{autodoc2-docstring} chartbook.cli.search_cmd
 ```
 ````
 
@@ -631,9 +805,44 @@
 ```
 ````
 
+````{py:function} tables_get(ref, as_unit, as_json, project_dir)
+:canonical: chartbook.cli.tables_get
+
+```{autodoc2-docstring} chartbook.cli.tables_get
+```
+````
+
+````{py:function} tables_group()
+:canonical: chartbook.cli.tables_group
+
+```{autodoc2-docstring} chartbook.cli.tables_group
+```
+````
+
+````{py:function} tables_show(ref, as_json, project_dir)
+:canonical: chartbook.cli.tables_show
+
+```{autodoc2-docstring} chartbook.cli.tables_show
+```
+````
+
+````{py:function} tables_write(name, sets, from_json, project_dir)
+:canonical: chartbook.cli.tables_write
+
+```{autodoc2-docstring} chartbook.cli.tables_write
+```
+````
+
 ````{py:function} trust(path, render_only, repository, list_, forget)
 :canonical: chartbook.cli.trust
 
 ```{autodoc2-docstring} chartbook.cli.trust
+```
+````
+
+````{py:function} upgrade_command(project_dir, write, private_notebooks, publish_notebooks)
+:canonical: chartbook.cli.upgrade_command
+
+```{autodoc2-docstring} chartbook.cli.upgrade_command
 ```
 ````

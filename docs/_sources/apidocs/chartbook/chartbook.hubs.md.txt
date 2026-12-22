@@ -31,6 +31,10 @@
   - ```{autodoc2-docstring} chartbook.hubs.metadata_present
     :summary:
     ```
+* - {py:obj}`read_whole <chartbook.hubs.read_whole>`
+  - ```{autodoc2-docstring} chartbook.hubs.read_whole
+    :summary:
+    ```
 * - {py:obj}`said_which <chartbook.hubs.said_which>`
   - ```{autodoc2-docstring} chartbook.hubs.said_which
     :summary:
@@ -84,7 +88,7 @@
 ````{py:data} STORED_DEPTH
 :canonical: chartbook.hubs.STORED_DEPTH
 :value: >
-   6
+   10
 
 ```{autodoc2-docstring} chartbook.hubs.STORED_DEPTH
 ```
@@ -128,7 +132,7 @@
 ```
 ````
 
-````{py:function} enrich(records, stores, notes=None)
+````{py:function} enrich(records, stores, notes=None, *, unpublished_out=None)
 :canonical: chartbook.hubs.enrich
 
 ```{autodoc2-docstring} chartbook.hubs.enrich
@@ -149,6 +153,13 @@
 ```
 ````
 
+````{py:function} read_whole(stores, unreadable=()) -> bool
+:canonical: chartbook.hubs.read_whole
+
+```{autodoc2-docstring} chartbook.hubs.read_whole
+```
+````
+
 ````{py:function} said_which(note) -> dict
 :canonical: chartbook.hubs.said_which
 
@@ -156,7 +167,7 @@
 ```
 ````
 
-````{py:function} selected_snapshots(found, pipeline, repository=None, first_commit=None)
+````{py:function} selected_snapshots(found, pipeline, repository=None, first_commit=None, complete=True)
 :canonical: chartbook.hubs.selected_snapshots
 
 ```{autodoc2-docstring} chartbook.hubs.selected_snapshots

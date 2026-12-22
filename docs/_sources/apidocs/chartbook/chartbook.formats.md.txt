@@ -63,6 +63,10 @@
   - ```{autodoc2-docstring} chartbook.formats.handed_name
     :summary:
     ```
+* - {py:obj}`has_text <chartbook.formats.has_text>`
+  - ```{autodoc2-docstring} chartbook.formats.has_text
+    :summary:
+    ```
 * - {py:obj}`kept <chartbook.formats.kept>`
   - ```{autodoc2-docstring} chartbook.formats.kept
     :summary:
@@ -111,10 +115,6 @@
   - ```{autodoc2-docstring} chartbook.formats.NAMES
     :summary:
     ```
-* - {py:obj}`READ_ERRORS <chartbook.formats.READ_ERRORS>`
-  - ```{autodoc2-docstring} chartbook.formats.READ_ERRORS
-    :summary:
-    ```
 * - {py:obj}`READ_OPTIONS <chartbook.formats.READ_OPTIONS>`
   - ```{autodoc2-docstring} chartbook.formats.READ_OPTIONS
     :summary:
@@ -125,6 +125,10 @@
     ```
 * - {py:obj}`TYPES <chartbook.formats.TYPES>`
   - ```{autodoc2-docstring} chartbook.formats.TYPES
+    :summary:
+    ```
+* - {py:obj}`pl <chartbook.formats.pl>`
+  - ```{autodoc2-docstring} chartbook.formats.pl
     :summary:
     ```
 ````
@@ -157,16 +161,6 @@
    None
 
 ```{autodoc2-docstring} chartbook.formats.NAMES
-```
-
-````
-
-````{py:data} READ_ERRORS
-:canonical: chartbook.formats.READ_ERRORS
-:value: >
-   ()
-
-```{autodoc2-docstring} chartbook.formats.READ_ERRORS
 ```
 
 ````
@@ -305,11 +299,29 @@
 ```
 ````
 
+````{py:function} has_text(location) -> bool
+:canonical: chartbook.formats.has_text
+
+```{autodoc2-docstring} chartbook.formats.has_text
+```
+````
+
 ````{py:function} kept(location) -> dict
 :canonical: chartbook.formats.kept
 
 ```{autodoc2-docstring} chartbook.formats.kept
 ```
+````
+
+````{py:data} pl
+:canonical: chartbook.formats.pl
+:type: typing.Any
+:value: >
+   '_LazyPolars(...)'
+
+```{autodoc2-docstring} chartbook.formats.pl
+```
+
 ````
 
 ````{py:function} reading(path: typing.Union[str, pathlib.Path], format: typing.Optional[str] = None, read_options: typing.Optional[typing.Mapping] = None, where: typing.Optional[str] = None) -> chartbook.formats.Reading

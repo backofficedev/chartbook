@@ -1,0 +1,128 @@
+# {py:mod}`chartbook.framepolicy`
+
+```{py:module} chartbook.framepolicy
+```
+
+```{autodoc2-docstring} chartbook.framepolicy
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`copy_with_policy <chartbook.framepolicy.copy_with_policy>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.copy_with_policy
+    :summary:
+    ```
+* - {py:obj}`needs_policy <chartbook.framepolicy.needs_policy>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.needs_policy
+    :summary:
+    ```
+* - {py:obj}`with_policy <chartbook.framepolicy.with_policy>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.with_policy
+    :summary:
+    ```
+* - {py:obj}`without_refresh <chartbook.framepolicy.without_refresh>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.without_refresh
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DEFUSE <chartbook.framepolicy.DEFUSE>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.DEFUSE
+    :summary:
+    ```
+* - {py:obj}`MARKER <chartbook.framepolicy.MARKER>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.MARKER
+    :summary:
+    ```
+* - {py:obj}`META <chartbook.framepolicy.META>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.META
+    :summary:
+    ```
+* - {py:obj}`UNTRUSTED_IFRAME_POLICY <chartbook.framepolicy.UNTRUSTED_IFRAME_POLICY>`
+  - ```{autodoc2-docstring} chartbook.framepolicy.UNTRUSTED_IFRAME_POLICY
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DEFUSE
+:canonical: chartbook.framepolicy.DEFUSE
+:value: >
+   '<script>if(self===top||self.origin!=="null"){document.write("<p>This file is shown only on its page ...'
+
+```{autodoc2-docstring} chartbook.framepolicy.DEFUSE
+```
+
+````
+
+````{py:data} MARKER
+:canonical: chartbook.framepolicy.MARKER
+:value: >
+   '<!-- chartbook: frame policy -->'
+
+```{autodoc2-docstring} chartbook.framepolicy.MARKER
+```
+
+````
+
+````{py:data} META
+:canonical: chartbook.framepolicy.META
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.framepolicy.META
+```
+
+````
+
+````{py:data} UNTRUSTED_IFRAME_POLICY
+:canonical: chartbook.framepolicy.UNTRUSTED_IFRAME_POLICY
+:value: >
+   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font..."
+
+```{autodoc2-docstring} chartbook.framepolicy.UNTRUSTED_IFRAME_POLICY
+```
+
+````
+
+````{py:function} copy_with_policy(source: pathlib.Path, target: pathlib.Path) -> int
+:canonical: chartbook.framepolicy.copy_with_policy
+
+```{autodoc2-docstring} chartbook.framepolicy.copy_with_policy
+```
+````
+
+````{py:function} needs_policy(target: pathlib.Path) -> bool
+:canonical: chartbook.framepolicy.needs_policy
+
+```{autodoc2-docstring} chartbook.framepolicy.needs_policy
+```
+````
+
+````{py:function} with_policy(data: bytes) -> bytes
+:canonical: chartbook.framepolicy.with_policy
+
+```{autodoc2-docstring} chartbook.framepolicy.with_policy
+```
+````
+
+````{py:function} without_refresh(body: bytes) -> bytes
+:canonical: chartbook.framepolicy.without_refresh
+
+```{autodoc2-docstring} chartbook.framepolicy.without_refresh
+```
+````

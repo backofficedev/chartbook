@@ -89,6 +89,17 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 
 ````
 
+````{py:attribute} RESERVED_PAGES
+:canonical: chartbook.writers.mkdocs.MkDocsWriter.RESERVED_PAGES
+:type: frozenset
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.RESERVED_PAGES
+```
+
+````
+
 ````{py:attribute} THEME_TEMPLATES_IN_SITE
 :canonical: chartbook.writers.mkdocs.MkDocsWriter.THEME_TEMPLATES_IN_SITE
 :value: >

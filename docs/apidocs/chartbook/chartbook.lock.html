@@ -39,12 +39,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.lock · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -465,6 +465,12 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.does_not_match" title="chartbook.lock.does_not_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">does_not_match</span></code></a></p></td>
 <td><p>What to say of a dependency whose pins a snapshot of yours does not meet: each asset and where it differs, and the way on.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.fill_results_from_git" title="chartbook.lock.fill_results_from_git"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fill_results_from_git</span></code></a></p></td>
+<td><p>Put in the store what a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> dependency pins and the store lacks, read from git at the commit pinned; why not, where it could not be.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.fill_results_from_path" title="chartbook.lock.fill_results_from_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fill_results_from_path</span></code></a></p></td>
+<td><p>As :func:<code class="docutils literal notranslate"><span class="pre">fill_results_from_git</span></code>, for a <code class="docutils literal notranslate"><span class="pre">path</span></code> dependency in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code>: read from the folder’s git at the commit pinned.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.floor_of" title="chartbook.lock.floor_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">floor_of</span></code></a></p></td>
 <td><p>A manifest’s text, what its <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> says, and what it is to say, where it admits a ChartBook from before :data:<code class="docutils literal notranslate"><span class="pre">SINCE</span></code>; None otherwise.</p></td>
 </tr>
@@ -480,7 +486,7 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 </td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.from_a_snapshot" title="chartbook.lock.from_a_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_a_snapshot</span></code></a></p></td>
-<td><p>Whether a dependency is pinned from a snapshot (its entry’s <code class="docutils literal notranslate"><span class="pre">location.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">store</span></code> or <code class="docutils literal notranslate"><span class="pre">path</span></code>), which each person may have to build again; and not from its repository, which is pinned whole.</p></td>
+<td><p>Whether a dependency is pinned from a snapshot (its entry’s <code class="docutils literal notranslate"><span class="pre">location.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">store</span></code> or <code class="docutils literal notranslate"><span class="pre">path</span></code>), which each person may have to build again; and not from its repository or a commit-pinned <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> entry.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.has_named" title="chartbook.lock.has_named"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_named</span></code></a></p></td>
 <td><p>Whether the store has the snapshot a dependency’s entry names, by its commit and its time.</p></td>
@@ -494,17 +500,23 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.in_lockfile" title="chartbook.lock.in_lockfile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_lockfile</span></code></a></p></td>
 <td><p>Whether a lockfile holds an asset’s record.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.index_column_said" title="chartbook.lock.index_column_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_column_said</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.in_results_mode" title="chartbook.lock.in_results_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_results_mode</span></code></a></p></td>
+<td><p>Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> dependency pins an asset: a claim, a structured table, or a table its owner marks <code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.index_column_said" title="chartbook.lock.index_column_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_column_said</span></code></a></p></td>
 <td><p>What to say of tables of yours that do not meet a pin and have the column pandas makes of an index with no name: it may be the whole difference.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.is_read_only" title="chartbook.lock.is_read_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_read_only</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.is_read_only" title="chartbook.lock.is_read_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_read_only</span></code></a></p></td>
 <td><p>Whether an error says the store could not be written for want of permission.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.label_remedy" title="chartbook.lock.label_remedy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">label_remedy</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.label_remedy" title="chartbook.lock.label_remedy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">label_remedy</span></code></a></p></td>
 <td><p>What puts bytes behind a label pinned without them, given why it was.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.left_out_said" title="chartbook.lock.left_out_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">left_out_said</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.left_out_said" title="chartbook.lock.left_out_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">left_out_said</span></code></a></p></td>
 <td><p>The records an earlier lockfile held that this version does not, as words: <code class="docutils literal notranslate"><span class="pre">10</span> <span class="pre">charts</span> <span class="pre">and</span> <span class="pre">7</span> <span class="pre">notebooks</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.make_said" title="chartbook.lock.make_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_said</span></code></a></p></td>
+<td><p>The command that makes a dependency’s snapshot again at its pinned commit, after <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.name_it_by_its_id" title="chartbook.lock.name_it_by_its_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">name_it_by_its_id</span></code></a></p></td>
 <td><p>What to say of a <code class="docutils literal notranslate"><span class="pre">path</span></code> dependency whose folder is not on this machine: how to name it so that it is read from the store.</p></td>
@@ -550,6 +562,18 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.read_yours_said" title="chartbook.lock.read_yours_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_yours_said</span></code></a></p></td>
 <td><p>The way on from a build of yours that does not match a pin: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> reads it instead; empty where only versions pinned by a label are unmet, which no update finds in your build.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.results_from_git" title="chartbook.lock.results_from_git"><code class="xref py py-obj docutils literal notranslate"><span class="pre">results_from_git</span></code></a></p></td>
+<td><p>Whether a dependency is pinned in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> from its repository at a commit: what it pins is read from git, never built.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.results_from_path" title="chartbook.lock.results_from_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">results_from_path</span></code></a></p></td>
+<td><p>Whether a dependency is pinned in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> from a folder’s git at a commit: what it pins is read from git, never built.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.results_not_read_said" title="chartbook.lock.results_not_read_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">results_not_read_said</span></code></a></p></td>
+<td><p>Why a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin could not be read from git on this machine at its commit, and what gets it; no store or build is asked for.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.results_pinned_at_a_commit" title="chartbook.lock.results_pinned_at_a_commit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">results_pinned_at_a_commit</span></code></a></p></td>
+<td><p>Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin is read from git at its commit, a repository’s (:func:<code class="docutils literal notranslate"><span class="pre">results_from_git</span></code>) or a folder’s (:func:<code class="docutils literal notranslate"><span class="pre">results_from_path</span></code>).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.rows_not_hashed_now" title="chartbook.lock.rows_not_hashed_now"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rows_not_hashed_now</span></code></a></p></td>
 <td><p>The dataframes pinned to the same file as before whose record now says why its rows are not hashed, and said nothing of them: <code class="docutils literal notranslate"><span class="pre">(asset</span> <span class="pre">ID,</span> <span class="pre">why)</span></code>.</p></td>
@@ -612,16 +636,34 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.BUILT_ON" title="chartbook.lock.BUILT_ON"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BUILT_ON</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.HELD_BACK" title="chartbook.lock.HELD_BACK"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HELD_BACK</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.COMMIT_NOT_HERE" title="chartbook.lock.COMMIT_NOT_HERE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COMMIT_NOT_HERE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.HELD_BACK_OTHER_BYTES" title="chartbook.lock.HELD_BACK_OTHER_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HELD_BACK_OTHER_BYTES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.DISPLAY_OF_PINNED_COMMIT" title="chartbook.lock.DISPLAY_OF_PINNED_COMMIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DISPLAY_OF_PINNED_COMMIT</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.LOCKED_KINDS" title="chartbook.lock.LOCKED_KINDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCKED_KINDS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.EVERY_ASSET_SCHEMA" title="chartbook.lock.EVERY_ASSET_SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EVERY_ASSET_SCHEMA</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.LOCK_FILE" title="chartbook.lock.LOCK_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCK_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.HELD_BACK" title="chartbook.lock.HELD_BACK"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HELD_BACK</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.HELD_BACK_OTHER_BYTES" title="chartbook.lock.HELD_BACK_OTHER_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HELD_BACK_OTHER_BYTES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.LOCKED_KINDS" title="chartbook.lock.LOCKED_KINDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCKED_KINDS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.LOCK_FILE" title="chartbook.lock.LOCK_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCK_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.MODES" title="chartbook.lock.MODES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MODES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.NOT_COMMITTED" title="chartbook.lock.NOT_COMMITTED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_COMMITTED</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.NOT_IN_ITS_FILES" title="chartbook.lock.NOT_IN_ITS_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_IN_ITS_FILES</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.NOT_SYNCED_YET" title="chartbook.lock.NOT_SYNCED_YET"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_SYNCED_YET</span></code></a></p></td>
@@ -639,10 +681,13 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.RECENT_SECONDS" title="chartbook.lock.RECENT_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECENT_SECONDS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.SCHEMA" title="chartbook.lock.SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.ROWS_SINCE" title="chartbook.lock.ROWS_SINCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ROWS_SINCE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.SINCE" title="chartbook.lock.SINCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SINCE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lock.SCHEMA" title="chartbook.lock.SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lock.SINCE" title="chartbook.lock.SINCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SINCE</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -654,6 +699,24 @@ in <code class="docutils literal notranslate"><span class="pre">docs_src/design/
 <dt class="sig sig-object py" id="chartbook.lock.BUILT_ON">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">BUILT_ON</span></span><a class="headerlink" href="#chartbook.lock.BUILT_ON" title="Link to this definition">¶</a></dt>
 <dd><p>‘an increment that stays builds on it’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.COMMIT_NOT_HERE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">COMMIT_NOT_HERE</span></span><a class="headerlink" href="#chartbook.lock.COMMIT_NOT_HERE" title="Link to this definition">¶</a></dt>
+<dd><p>‘git on this machine does not have the commit pinned’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.DISPLAY_OF_PINNED_COMMIT">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">DISPLAY_OF_PINNED_COMMIT</span></span><a class="headerlink" href="#chartbook.lock.DISPLAY_OF_PINNED_COMMIT" title="Link to this definition">¶</a></dt>
+<dd><p>‘a lockfile pins its commit, and it alone of the snapshots that stay holds a display file of that com…’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.EVERY_ASSET_SCHEMA">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">EVERY_ASSET_SCHEMA</span></span><a class="headerlink" href="#chartbook.lock.EVERY_ASSET_SCHEMA" title="Link to this definition">¶</a></dt>
+<dd><p>‘chartbook/lock/v1’</p>
 </dd></dl>
 
 <dl class="py class">
@@ -792,6 +855,10 @@ the store does not have, and no build of yours of that commit
 to compare: what to say of it once, in lines
 (:func:<code class="docutils literal notranslate"><span class="pre">not_in_store_said</span></code>). Each such pin is a problem of
 kind <code class="docutils literal notranslate"><span class="pre">&quot;not_in_store&quot;</span></code> as well.
+warnings: What is said and stops nothing, each of kind
+<code class="docutils literal notranslate"><span class="pre">&quot;display&quot;</span></code>: a pinned table’s display file or preview that
+no snapshot in the store holds, which only a read of that
+file needs (:func:<code class="docutils literal notranslate"><span class="pre">_displays_no_snapshot_holds</span></code>).
 kept_earlier: How many records of an earlier lockfile that this
 version would leave out are checked all the same, as the pins
 they stay when it is written again (:func:<code class="docutils literal notranslate"><span class="pre">still_pinned</span></code>).
@@ -880,6 +947,12 @@ hold.</p>
 <dt class="sig sig-object py" id="chartbook.lock.FrozenReport.unrooted">
 <span class="sig-name descname"><span class="pre">unrooted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.lock.FrozenReport.unrooted" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lock.FrozenReport.warnings">
+<span class="sig-name descname"><span class="pre">warnings</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.lock.FrozenProblem" title="chartbook.lock.FrozenProblem"><span class="pre">chartbook.lock.FrozenProblem</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.lock.FrozenReport.warnings" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -1405,6 +1478,24 @@ keeps.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.MODES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">MODES</span></span><a class="headerlink" href="#chartbook.lock.MODES" title="Link to this definition">¶</a></dt>
+<dd><p>(‘results’,)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.NOT_COMMITTED">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">NOT_COMMITTED</span></span><a class="headerlink" href="#chartbook.lock.NOT_COMMITTED" title="Link to this definition">¶</a></dt>
+<dd><p>‘is not in the commit: git ignores it, or it was never committed. Its owner commits it (a write-up is…’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.NOT_IN_ITS_FILES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">NOT_IN_ITS_FILES</span></span><a class="headerlink" href="#chartbook.lock.NOT_IN_ITS_FILES" title="Link to this definition">¶</a></dt>
+<dd><p>‘is not in its files at the commit pinned: the commit does not hold it (git ignores it, or it was nev…’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.lock.NOT_SYNCED_YET">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">NOT_SYNCED_YET</span></span><a class="headerlink" href="#chartbook.lock.NOT_SYNCED_YET" title="Link to this definition">¶</a></dt>
 <dd><p>‘In a store that machines share through a synced folder, the likeliest cause is a sync that has not f…’</p>
@@ -1753,7 +1844,7 @@ by the store alone, and has none.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.lock.READS">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">READS</span></span><a class="headerlink" href="#chartbook.lock.READS" title="Link to this definition">¶</a></dt>
-<dd><p>(‘chartbook/lock/v1’,)</p>
+<dd><p>()</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1763,24 +1854,39 @@ by the store alone, and has none.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.lock.ROWS_SINCE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">ROWS_SINCE</span></span><a class="headerlink" href="#chartbook.lock.ROWS_SINCE" title="Link to this definition">¶</a></dt>
+<dd><p>‘0.6.0’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.lock.SCHEMA">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">SCHEMA</span></span><a class="headerlink" href="#chartbook.lock.SCHEMA" title="Link to this definition">¶</a></dt>
-<dd><p>‘chartbook/lock/v2’</p>
+<dd><p>‘chartbook/lock/v3’</p>
 </dd></dl>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.lock.SINCE">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">SINCE</span></span><a class="headerlink" href="#chartbook.lock.SINCE" title="Link to this definition">¶</a></dt>
-<dd><p>‘0.6.0’</p>
+<dd><p>‘0.7.0.dev0’</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.build_it_said">
-<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">build_it_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#build_it_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.build_it_said" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">build_it_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#build_it_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.build_it_said" title="Link to this definition">¶</a></dt>
 <dd><p>How to build a dependency yourself, at the commit its pin names, where the store does not have what was pinned.</p>
 <p>Empty for one pinned from its repository, whose bytes are its
 commit’s and are put back by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span></code>, and for a pin that
 names no commit.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>folder</strong> – The dependency’s folder, where it is named by its path.
+One whose manifest has no <code class="docutils literal notranslate"><span class="pre">build</span></code> script commits what it
+declares, and is given <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>, as the list of what
+to build gives it: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--snapshot</span></code> there stops for the
+script it lacks (found by pasting it).</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -1891,6 +1997,44 @@ failed clone leaves, is looked at afresh, as a first pin is.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.fill_results_from_git">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">fill_results_from_git</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">assets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">git_cache</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.gitcache.html#chartbook.gitcache.GitCache" title="chartbook.gitcache.GitCache"><span class="pre">chartbook.gitcache.GitCache</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#fill_results_from_git"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.fill_results_from_git" title="Link to this definition">¶</a></dt>
+<dd><p>Put in the store what a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> dependency pins and the store lacks, read from git at the commit pinned; why not, where it could not be.</p>
+<p>Such a dependency needs no build, no store and no credentials of its
+own: its claims and tables are its committed files. On a machine whose
+store has never held them (a fresh clone with its lockfile), they are
+read from the repository’s clone in the git cache, at the commit the
+lockfile names, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span></code> reads them (fetched once where the
+clone lacks that commit; offline once it has it), hashed, and put only
+where the hash is the lockfile’s. No pin moves and the lockfile is not
+written: <code class="docutils literal notranslate"><span class="pre">run</span> <span class="pre">--frozen</span></code> takes this, as <code class="docutils literal notranslate"><span class="pre">pin</span> <span class="pre">--check</span></code> and a read do.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>declared</strong> – The dependency as <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> declares it, validated.</p></li>
+<li><p><strong>entry</strong> – Its entry in the lockfile.</p></li>
+<li><p><strong>assets</strong> – Its records in the lockfile, by asset ID.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>None where every record with a hash is in the store now; else why one is not.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.fill_results_from_path">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">fill_results_from_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">assets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#fill_results_from_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.fill_results_from_path" title="Link to this definition">¶</a></dt>
+<dd><p>As :func:<code class="docutils literal notranslate"><span class="pre">fill_results_from_git</span></code>, for a <code class="docutils literal notranslate"><span class="pre">path</span></code> dependency in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code>: read from the folder’s git at the commit pinned.</p>
+<p>Nothing is fetched: where the folder’s repository lacks the commit,</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Data<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">COMMIT_NOT_HERE</span></code> is given.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.floor_of">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">floor_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">manifest_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#floor_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.floor_of" title="Link to this definition">¶</a></dt>
 <dd><p>A manifest’s text, what its <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> says, and what it is to say, where it admits a ChartBook from before :data:<code class="docutils literal notranslate"><span class="pre">SINCE</span></code>; None otherwise.</p>
@@ -1936,7 +2080,7 @@ it is held to its lockfile as any other is.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.from_a_snapshot">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">from_a_snapshot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#from_a_snapshot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.from_a_snapshot" title="Link to this definition">¶</a></dt>
-<dd><p>Whether a dependency is pinned from a snapshot (its entry’s <code class="docutils literal notranslate"><span class="pre">location.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">store</span></code> or <code class="docutils literal notranslate"><span class="pre">path</span></code>), which each person may have to build again; and not from its repository, which is pinned whole.</p>
+<dd><p>Whether a dependency is pinned from a snapshot (its entry’s <code class="docutils literal notranslate"><span class="pre">location.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">store</span></code> or <code class="docutils literal notranslate"><span class="pre">path</span></code>), which each person may have to build again; and not from its repository or a commit-pinned <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> entry.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1988,11 +2132,23 @@ person may have to build again. One pinned from its repository
 (<code class="docutils literal notranslate"><span class="pre">git</span></code>) is pinned whole, as it always was: its bytes are its
 commit’s, the same for everyone, and nothing but the lockfile names
 them.</p>
+<p>A structured table (Tier 2 or 3, <code class="docutils literal notranslate"><span class="pre">location.kind</span> <span class="pre">=</span> <span class="pre">&quot;table_bundle&quot;</span></code>)
+is read as code reads a dataframe, so it is in it too; a display-only
+table follows a chart’s rule.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>record</strong> – An asset’s record, as a snapshot or a lockfile has it.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.in_results_mode">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">in_results_mode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#in_results_mode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.in_results_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> dependency pins an asset: a claim, a structured table, or a table its owner marks <code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+<p>What a commit holds as plain text, read from git with no build: never a
+dataframe or a model. Every one of them is also in a full pin
+(:func:<code class="docutils literal notranslate"><span class="pre">in_lockfile</span></code>), so a dependency moved between the modes keeps them.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -2026,6 +2182,16 @@ them.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.make_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">make_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#make_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.make_said" title="Link to this definition">¶</a></dt>
+<dd><p>The command that makes a dependency’s snapshot again at its pinned commit, after <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span></code>.</p>
+<p>A pipeline with no build script declares files nothing builds; after a
+checkout they are on disk as the user left them, and no build of
+<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> noted them, so a plain <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> is
+refused: <code class="docutils literal notranslate"><span class="pre">--as-is</span></code> takes them as they are (:mod:<code class="docutils literal notranslate"><span class="pre">chartbook.built</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.name_it_by_its_id">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">name_it_by_its_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pinned</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">found</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#name_it_by_its_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.name_it_by_its_id" title="Link to this definition">¶</a></dt>
 <dd><p>What to say of a <code class="docutils literal notranslate"><span class="pre">path</span></code> dependency whose folder is not on this machine: how to name it so that it is read from the store.</p>
@@ -2042,7 +2208,7 @@ it, and what is read of it is read from that snapshot.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.not_in_store_said">
-<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">not_in_store_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">absent</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pinned</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">movable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">named_here</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_part</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#not_in_store_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.not_in_store_said" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">not_in_store_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">absent</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pinned</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">movable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">named_here</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_part</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#not_in_store_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.not_in_store_said" title="Link to this definition">¶</a></dt>
 <dd><p>What <code class="docutils literal notranslate"><span class="pre">pin</span> <span class="pre">--check</span></code> says of a dependency whose pinned bytes the store does not have, with no build of yours to stand in: once for the dependency, and each way on in a line.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -2374,6 +2540,30 @@ the lockfile writes it in this version, and says so.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.results_from_git">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">results_from_git</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#results_from_git"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.results_from_git" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a dependency is pinned in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> from its repository at a commit: what it pins is read from git, never built.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.results_from_path">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">results_from_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#results_from_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.results_from_path" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a dependency is pinned in <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> from a folder’s git at a commit: what it pins is read from git, never built.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.results_not_read_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">results_not_read_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">why</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#results_not_read_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.results_not_read_said" title="Link to this definition">¶</a></dt>
+<dd><p>Why a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin could not be read from git on this machine at its commit, and what gets it; no store or build is asked for.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.lock.results_pinned_at_a_commit">
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">results_pinned_at_a_commit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#results_pinned_at_a_commit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.results_pinned_at_a_commit" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin is read from git at its commit, a repository’s (:func:<code class="docutils literal notranslate"><span class="pre">results_from_git</span></code>) or a folder’s (:func:<code class="docutils literal notranslate"><span class="pre">results_from_path</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.rows_not_hashed_now">
 <span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">rows_not_hashed_now</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.lock.Lock" title="chartbook.lock.Lock"><span class="pre">chartbook.lock.Lock</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">before</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.lock.Lock" title="chartbook.lock.Lock"><span class="pre">chartbook.lock.Lock</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#rows_not_hashed_now"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.rows_not_hashed_now" title="Link to this definition">¶</a></dt>
 <dd><p>The dataframes pinned to the same file as before whose record now says why its rows are not hashed, and said nothing of them: <code class="docutils literal notranslate"><span class="pre">(asset</span> <span class="pre">ID,</span> <span class="pre">why)</span></code>.</p>
@@ -2526,12 +2716,19 @@ cannot be read, or a name is not one of its dependencies.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.lock.verify">
-<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">verify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.lock.FrozenReport" title="chartbook.lock.FrozenReport"><span class="pre">chartbook.lock.FrozenReport</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#verify"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.verify" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.lock.</span></span><span class="sig-name descname"><span class="pre">verify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read_results</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.lock.FrozenReport" title="chartbook.lock.FrozenReport"><span class="pre">chartbook.lock.FrozenReport</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lock.html#verify"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lock.verify" title="Link to this definition">¶</a></dt>
 <dd><p>Say whether a pipeline can be built from its lockfile alone.</p>
 <p>This is <code class="docutils literal notranslate"><span class="pre">pin</span> <span class="pre">--check</span></code>, and the gate <code class="docutils literal notranslate"><span class="pre">run</span> <span class="pre">--frozen</span></code> passes before it
 builds: what CI runs, and what anyone with a store they may only read
-runs. It opens no repository, fetches nothing, pins nothing and does
-not write the lockfile. It reads the manifest’s
+runs. It pins nothing and does not write the lockfile. With <em>fetch</em>
+(<code class="docutils literal notranslate"><span class="pre">run</span> <span class="pre">--frozen</span></code> alone, which builds and needs its inputs) it opens a
+repository for a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> dependency pinned from git whose
+claims and tables the store lacks: those are its committed files, read
+from git at the commit pinned, hashed against the lockfile and put in
+the store (:func:<code class="docutils literal notranslate"><span class="pre">fill_results_from_git</span></code>), as no build of it is needed.
+Without it (<code class="docutils literal notranslate"><span class="pre">pin</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code>, lineage) nothing is
+fetched and nothing written: such a pin is said to be missing, with
+<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span></code> to fetch it. It reads the manifest’s
 <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>, the lockfile and the store, and reports a problem
 for</p>
 <ul class="simple">
@@ -2544,6 +2741,12 @@ named for what the lockfile does not hold of it (:func:<code class="docutils lit
 <li><p>an asset that was declared and not built when it was pinned;</p></li>
 <li><p>a pinned asset that the store does not have.</p></li>
 </ul>
+<p>A pinned table’s display file or preview that git tracks at the commit
+a <code class="docutils literal notranslate"><span class="pre">git</span></code> dependency is pinned at, and that no snapshot of that commit
+in the store holds (:func:<code class="docutils literal notranslate"><span class="pre">_displays_no_snapshot_holds</span></code>), is a warning
+(:attr:<code class="docutils literal notranslate"><span class="pre">FrozenReport.warnings</span></code>), not a problem: a build that reads the
+table’s data reads no display, and a read of the display itself
+(<code class="docutils literal notranslate"><span class="pre">tables.path</span></code>) fails then, saying so.</p>
 <p>The stricter choice the design kept for this check: where <code class="docutils literal notranslate"><span class="pre">pin</span></code>
 records an unbuilt asset and goes on, <code class="docutils literal notranslate"><span class="pre">verify</span></code> counts it a problem,
 since the build that follows may need it.</p>
@@ -2555,6 +2758,13 @@ since the build that follows may need it.</p>
 <li><p><strong>note</strong> – Whether to make the store’s note of the lockfile on this
 machine name what it pins (:func:<code class="docutils literal notranslate"><span class="pre">note_this_machine</span></code>), so that
 <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> on another machine keeps it: the one thing <code class="docutils literal notranslate"><span class="pre">run</span> <span class="pre">--frozen</span></code> writes, and only when the note lacks something. <code class="docutils literal notranslate"><span class="pre">pin</span> <span class="pre">--check</span></code> passes False. Nothing is written without it.</p></li>
+<li><p><strong>fetch</strong> – Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin from git that the
+store lacks is read from git at its commit and put in the store:
+<code class="docutils literal notranslate"><span class="pre">run</span> <span class="pre">--frozen</span></code> alone passes True.</p></li>
+<li><p><strong>read_results</strong> – Whether a <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> pin the store lacks
+is read from git on this machine at its commit, into a scratch store
+that is thrown away, fetching nothing and writing nothing: met where
+git has it (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code>, which reads as a check reads).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2751,28 +2961,28 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -2781,6 +2991,16 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -2791,6 +3011,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
@@ -2819,6 +3040,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -2829,16 +3051,15 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2866,6 +3087,9 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.lock.BUILT_ON"><code class="docutils literal notranslate"><span class="pre">BUILT_ON</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.COMMIT_NOT_HERE"><code class="docutils literal notranslate"><span class="pre">COMMIT_NOT_HERE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.DISPLAY_OF_PINNED_COMMIT"><code class="docutils literal notranslate"><span class="pre">DISPLAY_OF_PINNED_COMMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.EVERY_ASSET_SCHEMA"><code class="docutils literal notranslate"><span class="pre">EVERY_ASSET_SCHEMA</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.Floor"><code class="docutils literal notranslate"><span class="pre">Floor</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lock.Floor.asked"><code class="docutils literal notranslate"><span class="pre">Floor.asked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.Floor.by_pin"><code class="docutils literal notranslate"><span class="pre">Floor.by_pin</span></code></a></li>
@@ -2898,6 +3122,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.problems"><code class="docutils literal notranslate"><span class="pre">FrozenReport.problems</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.stood_in"><code class="docutils literal notranslate"><span class="pre">FrozenReport.stood_in</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.unrooted"><code class="docutils literal notranslate"><span class="pre">FrozenReport.unrooted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.FrozenReport.warnings"><code class="docutils literal notranslate"><span class="pre">FrozenReport.warnings</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lock.GcDone"><code class="docutils literal notranslate"><span class="pre">GcDone</span></code></a><ul>
@@ -2972,6 +3197,9 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lock.LockError"><code class="docutils literal notranslate"><span class="pre">LockError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.MODES"><code class="docutils literal notranslate"><span class="pre">MODES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.NOT_COMMITTED"><code class="docutils literal notranslate"><span class="pre">NOT_COMMITTED</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.NOT_IN_ITS_FILES"><code class="docutils literal notranslate"><span class="pre">NOT_IN_ITS_FILES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.NOT_SYNCED_YET"><code class="docutils literal notranslate"><span class="pre">NOT_SYNCED_YET</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.NotePins"><code class="docutils literal notranslate"><span class="pre">NotePins</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lock.NotePins.complete"><code class="docutils literal notranslate"><span class="pre">NotePins.complete</span></code></a></li>
@@ -3018,6 +3246,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 </li>
 <li><a class="reference internal" href="#chartbook.lock.READS"><code class="docutils literal notranslate"><span class="pre">READS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.RECENT_SECONDS"><code class="docutils literal notranslate"><span class="pre">RECENT_SECONDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.ROWS_SINCE"><code class="docutils literal notranslate"><span class="pre">ROWS_SINCE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.SCHEMA"><code class="docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.SINCE"><code class="docutils literal notranslate"><span class="pre">SINCE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.build_it_said"><code class="docutils literal notranslate"><span class="pre">build_it_said()</span></code></a></li>
@@ -3027,6 +3256,8 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.choose_for_rev"><code class="docutils literal notranslate"><span class="pre">choose_for_rev()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.clone_instead"><code class="docutils literal notranslate"><span class="pre">clone_instead()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.does_not_match"><code class="docutils literal notranslate"><span class="pre">does_not_match()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.fill_results_from_git"><code class="docutils literal notranslate"><span class="pre">fill_results_from_git()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.fill_results_from_path"><code class="docutils literal notranslate"><span class="pre">fill_results_from_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_of"><code class="docutils literal notranslate"><span class="pre">floor_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_said"><code class="docutils literal notranslate"><span class="pre">floor_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_wanted"><code class="docutils literal notranslate"><span class="pre">floor_wanted()</span></code></a></li>
@@ -3035,10 +3266,12 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.held_elsewhere"><code class="docutils literal notranslate"><span class="pre">held_elsewhere()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.holds_a_pin"><code class="docutils literal notranslate"><span class="pre">holds_a_pin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.in_lockfile"><code class="docutils literal notranslate"><span class="pre">in_lockfile()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.in_results_mode"><code class="docutils literal notranslate"><span class="pre">in_results_mode()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.index_column_said"><code class="docutils literal notranslate"><span class="pre">index_column_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.is_read_only"><code class="docutils literal notranslate"><span class="pre">is_read_only()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.label_remedy"><code class="docutils literal notranslate"><span class="pre">label_remedy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.left_out_said"><code class="docutils literal notranslate"><span class="pre">left_out_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.make_said"><code class="docutils literal notranslate"><span class="pre">make_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.name_it_by_its_id"><code class="docutils literal notranslate"><span class="pre">name_it_by_its_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.names_a_snapshot"><code class="docutils literal notranslate"><span class="pre">names_a_snapshot()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.not_in_store_said"><code class="docutils literal notranslate"><span class="pre">not_in_store_said()</span></code></a></li>
@@ -3054,6 +3287,10 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.read_from"><code class="docutils literal notranslate"><span class="pre">read_from()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.read_lock"><code class="docutils literal notranslate"><span class="pre">read_lock()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.read_yours_said"><code class="docutils literal notranslate"><span class="pre">read_yours_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_from_git"><code class="docutils literal notranslate"><span class="pre">results_from_git()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_from_path"><code class="docutils literal notranslate"><span class="pre">results_from_path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_not_read_said"><code class="docutils literal notranslate"><span class="pre">results_not_read_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_pinned_at_a_commit"><code class="docutils literal notranslate"><span class="pre">results_pinned_at_a_commit()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_not_hashed_now"><code class="docutils literal notranslate"><span class="pre">rows_not_hashed_now()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_now_said"><code class="docutils literal notranslate"><span class="pre">rows_now_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_pinned_now"><code class="docutils literal notranslate"><span class="pre">rows_pinned_now()</span></code></a></li>
@@ -3191,6 +3428,9 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.lock.BUILT_ON"><code class="docutils literal notranslate"><span class="pre">BUILT_ON</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.COMMIT_NOT_HERE"><code class="docutils literal notranslate"><span class="pre">COMMIT_NOT_HERE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.DISPLAY_OF_PINNED_COMMIT"><code class="docutils literal notranslate"><span class="pre">DISPLAY_OF_PINNED_COMMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.EVERY_ASSET_SCHEMA"><code class="docutils literal notranslate"><span class="pre">EVERY_ASSET_SCHEMA</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.Floor"><code class="docutils literal notranslate"><span class="pre">Floor</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lock.Floor.asked"><code class="docutils literal notranslate"><span class="pre">Floor.asked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.Floor.by_pin"><code class="docutils literal notranslate"><span class="pre">Floor.by_pin</span></code></a></li>
@@ -3223,6 +3463,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.problems"><code class="docutils literal notranslate"><span class="pre">FrozenReport.problems</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.stood_in"><code class="docutils literal notranslate"><span class="pre">FrozenReport.stood_in</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.FrozenReport.unrooted"><code class="docutils literal notranslate"><span class="pre">FrozenReport.unrooted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.FrozenReport.warnings"><code class="docutils literal notranslate"><span class="pre">FrozenReport.warnings</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lock.GcDone"><code class="docutils literal notranslate"><span class="pre">GcDone</span></code></a><ul>
@@ -3297,6 +3538,9 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lock.LockError"><code class="docutils literal notranslate"><span class="pre">LockError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.MODES"><code class="docutils literal notranslate"><span class="pre">MODES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.NOT_COMMITTED"><code class="docutils literal notranslate"><span class="pre">NOT_COMMITTED</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.NOT_IN_ITS_FILES"><code class="docutils literal notranslate"><span class="pre">NOT_IN_ITS_FILES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.NOT_SYNCED_YET"><code class="docutils literal notranslate"><span class="pre">NOT_SYNCED_YET</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.NotePins"><code class="docutils literal notranslate"><span class="pre">NotePins</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lock.NotePins.complete"><code class="docutils literal notranslate"><span class="pre">NotePins.complete</span></code></a></li>
@@ -3343,6 +3587,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 </li>
 <li><a class="reference internal" href="#chartbook.lock.READS"><code class="docutils literal notranslate"><span class="pre">READS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.RECENT_SECONDS"><code class="docutils literal notranslate"><span class="pre">RECENT_SECONDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.ROWS_SINCE"><code class="docutils literal notranslate"><span class="pre">ROWS_SINCE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.SCHEMA"><code class="docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.SINCE"><code class="docutils literal notranslate"><span class="pre">SINCE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.build_it_said"><code class="docutils literal notranslate"><span class="pre">build_it_said()</span></code></a></li>
@@ -3352,6 +3597,8 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.choose_for_rev"><code class="docutils literal notranslate"><span class="pre">choose_for_rev()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.clone_instead"><code class="docutils literal notranslate"><span class="pre">clone_instead()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.does_not_match"><code class="docutils literal notranslate"><span class="pre">does_not_match()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.fill_results_from_git"><code class="docutils literal notranslate"><span class="pre">fill_results_from_git()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.fill_results_from_path"><code class="docutils literal notranslate"><span class="pre">fill_results_from_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_of"><code class="docutils literal notranslate"><span class="pre">floor_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_said"><code class="docutils literal notranslate"><span class="pre">floor_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.floor_wanted"><code class="docutils literal notranslate"><span class="pre">floor_wanted()</span></code></a></li>
@@ -3360,10 +3607,12 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.held_elsewhere"><code class="docutils literal notranslate"><span class="pre">held_elsewhere()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.holds_a_pin"><code class="docutils literal notranslate"><span class="pre">holds_a_pin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.in_lockfile"><code class="docutils literal notranslate"><span class="pre">in_lockfile()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.in_results_mode"><code class="docutils literal notranslate"><span class="pre">in_results_mode()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.index_column_said"><code class="docutils literal notranslate"><span class="pre">index_column_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.is_read_only"><code class="docutils literal notranslate"><span class="pre">is_read_only()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.label_remedy"><code class="docutils literal notranslate"><span class="pre">label_remedy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.left_out_said"><code class="docutils literal notranslate"><span class="pre">left_out_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.make_said"><code class="docutils literal notranslate"><span class="pre">make_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.name_it_by_its_id"><code class="docutils literal notranslate"><span class="pre">name_it_by_its_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.names_a_snapshot"><code class="docutils literal notranslate"><span class="pre">names_a_snapshot()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.not_in_store_said"><code class="docutils literal notranslate"><span class="pre">not_in_store_said()</span></code></a></li>
@@ -3379,6 +3628,10 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.read_from"><code class="docutils literal notranslate"><span class="pre">read_from()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.read_lock"><code class="docutils literal notranslate"><span class="pre">read_lock()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.read_yours_said"><code class="docutils literal notranslate"><span class="pre">read_yours_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_from_git"><code class="docutils literal notranslate"><span class="pre">results_from_git()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_from_path"><code class="docutils literal notranslate"><span class="pre">results_from_path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_not_read_said"><code class="docutils literal notranslate"><span class="pre">results_not_read_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.results_pinned_at_a_commit"><code class="docutils literal notranslate"><span class="pre">results_pinned_at_a_commit()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_not_hashed_now"><code class="docutils literal notranslate"><span class="pre">rows_not_hashed_now()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_now_said"><code class="docutils literal notranslate"><span class="pre">rows_now_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.rows_pinned_now"><code class="docutils literal notranslate"><span class="pre">rows_pinned_now()</span></code></a></li>
@@ -3434,28 +3687,28 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
@@ -3464,6 +3717,16 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -3474,6 +3737,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
@@ -3502,6 +3766,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
@@ -3512,16 +3777,15 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -3549,7 +3813,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

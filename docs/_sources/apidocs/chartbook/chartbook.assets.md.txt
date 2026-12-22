@@ -80,7 +80,7 @@
 ````{py:data} WRITE_UP_KINDS
 :canonical: chartbook.assets.WRITE_UP_KINDS
 :value: >
-   ('dataframe', 'chart', 'model', 'file')
+   ('dataframe', 'chart', 'table', 'model', 'file', 'claim')
 
 ```{autodoc2-docstring} chartbook.assets.WRITE_UP_KINDS
 ```

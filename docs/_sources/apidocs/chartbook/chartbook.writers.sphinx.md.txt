@@ -35,6 +35,10 @@
   - ```{autodoc2-docstring} chartbook.writers.sphinx.freshness_fact
     :summary:
     ```
+* - {py:obj}`is_installed <chartbook.writers.sphinx.is_installed>`
+  - ```{autodoc2-docstring} chartbook.writers.sphinx.is_installed
+    :summary:
+    ```
 * - {py:obj}`react_route <chartbook.writers.sphinx.react_route>`
   - ```{autodoc2-docstring} chartbook.writers.sphinx.react_route
     :summary:
@@ -55,12 +59,20 @@
   - ```{autodoc2-docstring} chartbook.writers.sphinx.COLUMNS_SHOWN
     :summary:
     ```
+* - {py:obj}`EXTRA <chartbook.writers.sphinx.EXTRA>`
+  - ```{autodoc2-docstring} chartbook.writers.sphinx.EXTRA
+    :summary:
+    ```
 * - {py:obj}`FILES_SHOWN <chartbook.writers.sphinx.FILES_SHOWN>`
   - ```{autodoc2-docstring} chartbook.writers.sphinx.FILES_SHOWN
     :summary:
     ```
 * - {py:obj}`HISTORY_NAMED <chartbook.writers.sphinx.HISTORY_NAMED>`
   - ```{autodoc2-docstring} chartbook.writers.sphinx.HISTORY_NAMED
+    :summary:
+    ```
+* - {py:obj}`MAX_MD_TABLE_BYTES <chartbook.writers.sphinx.MAX_MD_TABLE_BYTES>`
+  - ```{autodoc2-docstring} chartbook.writers.sphinx.MAX_MD_TABLE_BYTES
     :summary:
     ```
 * - {py:obj}`NO_GLIMPSE_RECORDED <chartbook.writers.sphinx.NO_GLIMPSE_RECORDED>`
@@ -75,6 +87,10 @@
   - ```{autodoc2-docstring} chartbook.writers.sphinx.REACT_SEGMENT
     :summary:
     ```
+* - {py:obj}`REQUIRED_MODULES <chartbook.writers.sphinx.REQUIRED_MODULES>`
+  - ```{autodoc2-docstring} chartbook.writers.sphinx.REQUIRED_MODULES
+    :summary:
+    ```
 ````
 
 ### API
@@ -85,6 +101,16 @@
    500
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.COLUMNS_SHOWN
+```
+
+````
+
+````{py:data} EXTRA
+:canonical: chartbook.writers.sphinx.EXTRA
+:value: >
+   '"chartbook[sphinx]"'
+
+```{autodoc2-docstring} chartbook.writers.sphinx.EXTRA
 ```
 
 ````
@@ -105,6 +131,16 @@
    8
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.HISTORY_NAMED
+```
+
+````
+
+````{py:data} MAX_MD_TABLE_BYTES
+:canonical: chartbook.writers.sphinx.MAX_MD_TABLE_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.sphinx.MAX_MD_TABLE_BYTES
 ```
 
 ````
@@ -139,6 +175,16 @@
 
 ````
 
+````{py:data} REQUIRED_MODULES
+:canonical: chartbook.writers.sphinx.REQUIRED_MODULES
+:value: >
+   ('sphinx', 'myst_nb', 'ablog', 'sphinx_book_theme', 'pydata_sphinx_theme', 'sphinx_design', 'sphinx_...
+
+```{autodoc2-docstring} chartbook.writers.sphinx.REQUIRED_MODULES
+```
+
+````
+
 `````{py:class} SphinxWriter
 :canonical: chartbook.writers.sphinx.SphinxWriter
 
@@ -158,7 +204,7 @@
 ````{py:attribute} ASSISTANT_SECTIONS
 :canonical: chartbook.writers.sphinx.SphinxWriter.ASSISTANT_SECTIONS
 :value: >
-   (('Pipeline', 'Pipelines'), ('Dataframe', 'Dataframes'), ('Chart', 'Charts'), ('Model', 'Models'), (...
+   (('Pipeline', 'Pipelines'), ('Dataframe', 'Dataframes'), ('Chart', 'Charts'), ('Table', 'Tables'), (...
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.ASSISTANT_SECTIONS
 ```
@@ -181,6 +227,16 @@
    ('index.md', 'cb/dataframes.md', 'cb/models.md', 'cb/files.md', 'cb/pipelines.md', 'cb/diagnostics.m...
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.CATALOG_PAGES
+```
+
+````
+
+````{py:attribute} EMBED_ROWS
+:canonical: chartbook.writers.sphinx.SphinxWriter.EMBED_ROWS
+:value: >
+   20
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.EMBED_ROWS
 ```
 
 ````
@@ -245,6 +301,30 @@
 
 ````
 
+````{py:method} cited_by_section(record: dict, from_page: str) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.cited_by_section
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.cited_by_section
+```
+
+````
+
+````{py:method} claim_page(record_id: str) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.claim_page
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.claim_page
+```
+
+````
+
+````{py:method} claim_page_path(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.claim_page_path
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.claim_page_path
+```
+
+````
+
 ````{py:method} dataframe_page(record_id: str) -> str
 :canonical: chartbook.writers.sphinx.SphinxWriter.dataframe_page
 
@@ -261,6 +341,14 @@
 
 ````
 
+````{py:method} dependency_note(ref, pipeline_id: str) -> typing.Optional[str]
+:canonical: chartbook.writers.sphinx.SphinxWriter.dependency_note
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.dependency_note
+```
+
+````
+
 ````{py:attribute} docs_src_dir
 :canonical: chartbook.writers.sphinx.SphinxWriter.docs_src_dir
 :type: typing.Optional[pathlib.Path]
@@ -268,6 +356,14 @@
    None
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.docs_src_dir
+```
+
+````
+
+````{py:method} drawn_html(record: dict, from_dir: str, *, structured: bool = True) -> typing.Optional[str]
+:canonical: chartbook.writers.sphinx.SphinxWriter.drawn_html
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.drawn_html
 ```
 
 ````
@@ -350,6 +446,22 @@
 
 ````
 
+````{py:method} note_page_path(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.note_page_path
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.note_page_path
+```
+
+````
+
+````{py:method} notebook_page_path(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.notebook_page_path
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.notebook_page_path
+```
+
+````
+
 ````{py:method} own_page(page_path: str) -> str
 :canonical: chartbook.writers.sphinx.SphinxWriter.own_page
 
@@ -382,6 +494,14 @@
 
 ````
 
+````{py:method} part_title(link, pipeline_id: str) -> typing.Optional[str]
+:canonical: chartbook.writers.sphinx.SphinxWriter.part_title
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.part_title
+```
+
+````
+
 ````{py:method} pipeline_page(pipeline_id: str) -> str
 :canonical: chartbook.writers.sphinx.SphinxWriter.pipeline_page
 
@@ -406,6 +526,17 @@
 
 ````
 
+````{py:attribute} readme_pictures
+:canonical: chartbook.writers.sphinx.SphinxWriter.readme_pictures
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.readme_pictures
+```
+
+````
+
 ````{py:attribute} records
 :canonical: chartbook.writers.sphinx.SphinxWriter.records
 :type: dict
@@ -413,6 +544,38 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.records
+```
+
+````
+
+````{py:method} resolve_cb_url(link, from_page: str, pipeline_id: str) -> typing.Optional[tuple[typing.Optional[str], bool]]
+:canonical: chartbook.writers.sphinx.SphinxWriter.resolve_cb_url
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.resolve_cb_url
+```
+
+````
+
+````{py:method} reviews_section(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.reviews_section
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.reviews_section
+```
+
+````
+
+````{py:method} rewrite_cb(text: str, from_page: str, pipeline_id: str, *, owner_claim: typing.Optional[str] = None, budget=None) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.rewrite_cb
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.rewrite_cb
+```
+
+````
+
+````{py:method} series_page_path(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.series_page_path
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.series_page_path
 ```
 
 ````
@@ -428,6 +591,22 @@
 
 ````
 
+````{py:method} table_page(record_id: str) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.table_page
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.table_page
+```
+
+````
+
+````{py:method} table_page_path(record: dict) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.table_page_path
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.table_page_path
+```
+
+````
+
 ````{py:attribute} theme
 :canonical: chartbook.writers.sphinx.SphinxWriter.theme
 :type: str
@@ -435,6 +614,14 @@
    'pipeline'
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.theme
+```
+
+````
+
+````{py:method} versions_page(record: dict) -> tuple
+:canonical: chartbook.writers.sphinx.SphinxWriter.versions_page
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.versions_page
 ```
 
 ````
@@ -452,6 +639,13 @@
 :canonical: chartbook.writers.sphinx.freshness_fact
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.freshness_fact
+```
+````
+
+````{py:function} is_installed() -> bool
+:canonical: chartbook.writers.sphinx.is_installed
+
+```{autodoc2-docstring} chartbook.writers.sphinx.is_installed
 ```
 ````
 

@@ -39,6 +39,10 @@
   - ```{autodoc2-docstring} chartbook.index.published
     :summary:
     ```
+* - {py:obj}`published_view <chartbook.index.published_view>`
+  - ```{autodoc2-docstring} chartbook.index.published_view
+    :summary:
+    ```
 * - {py:obj}`record_kind <chartbook.index.record_kind>`
   - ```{autodoc2-docstring} chartbook.index.record_kind
     :summary:
@@ -106,7 +110,7 @@
 ````{py:data} ASSET_KINDS
 :canonical: chartbook.index.ASSET_KINDS
 :value: >
-   ('dataframe', 'chart', 'notebook', 'note', 'model', 'file')
+   ('dataframe', 'chart', 'table', 'notebook', 'note', 'model', 'file', 'claim')
 
 ```{autodoc2-docstring} chartbook.index.ASSET_KINDS
 ```
@@ -222,6 +226,13 @@
 :canonical: chartbook.index.published
 
 ```{autodoc2-docstring} chartbook.index.published
+```
+````
+
+````{py:function} published_view(index: dict) -> dict
+:canonical: chartbook.index.published_view
+
+```{autodoc2-docstring} chartbook.index.published_view
 ```
 ````
 

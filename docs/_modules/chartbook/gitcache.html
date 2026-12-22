@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.gitcache · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -412,7 +412,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_git_cache_path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">strip_url_credentials</span>
@@ -451,10 +451,23 @@
 <span class="c1">#: (``core.attributesFile``): theirs may say ``*.csv text eol=crlf`` of every repository, and is not read.</span>
 <span class="n">NO_ATTRIBUTES</span> <span class="o">=</span> <span class="s2">"no-git-attributes"</span>
 
+<span class="c1">#: Security hardening flags passed to every git invocation so untrusted</span>
+<span class="c1">#: repositories cannot trigger hooks, templates, submodules, or fsmonitor.</span>
+<span class="c1">#: (Note: ``core.symlinks`` is intentionally NOT forced to ``false`` for</span>
+<span class="c1">#: regular checkouts because turning committed symlinks into plain text files</span>
+<span class="c1">#: would hide symlink escapes from ``outside`` path checks; bare-git blob</span>
+<span class="c1">#: reads reject ``120000`` symlinks explicitly in :meth:`GitCache.read_blobs`.)</span>
+<span class="n">HARDENED_GIT</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"core.hooksPath="</span><span class="p">,</span>
+    <span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"init.templateDir="</span><span class="p">,</span>
+    <span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"submodule.recurse=false"</span><span class="p">,</span>
+    <span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"core.fsmonitor=false"</span><span class="p">,</span>
+<span class="p">)</span>
+
 <span class="c1">#: git as the cache runs it. A clone of a local repository is kept under a</span>
 <span class="c1">#: folder named after that repository's own path, so its files' paths can be</span>
 <span class="c1">#: longer than the 260 characters Windows otherwise allows a path.</span>
-<span class="n">GIT</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"git"</span><span class="p">,</span> <span class="o">*</span><span class="p">((</span><span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"core.longpaths=true"</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="k">else</span> <span class="p">()),</span> <span class="o">*</span><span class="n">SAME_BYTES</span><span class="p">)</span>
+<span class="n">GIT</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"git"</span><span class="p">,</span> <span class="o">*</span><span class="p">((</span><span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"core.longpaths=true"</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="k">else</span> <span class="p">()),</span> <span class="o">*</span><span class="n">HARDENED_GIT</span><span class="p">,</span> <span class="o">*</span><span class="n">SAME_BYTES</span><span class="p">)</span>
 
 <span class="n">_FULL_COMMIT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9a-f]</span><span class="si">{40}</span><span class="s2">\Z"</span><span class="p">)</span>
 <span class="n">_HEX</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9a-f]{7,40}\Z"</span><span class="p">)</span>
@@ -596,6 +609,14 @@
         <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">onerror</span><span class="o">=</span><span class="n">writable_then_again</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_not_a_device</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A name with ``_`` before it where Windows reads it as a device's (``con``, or ``aux.js``: with any extension); else as it is."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">_RESERVED_ON_WINDOWS</span>
+
+    <span class="n">stem</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"."</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">stem</span> <span class="ow">in</span> <span class="n">_RESERVED_ON_WINDOWS</span> <span class="k">else</span> <span class="n">name</span>
+
+
 <div class="viewcode-block" id="repository_slug">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.repository_slug">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">repository_slug</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
@@ -610,7 +631,9 @@
 <span class="sd">    cache. A port stays, as</span>
 <span class="sd">    ``host_8443``, and a component with a character that is not kept gets</span>
 <span class="sd">    a short hash of itself, so that two different repositories never share</span>
-<span class="sd">    a clone.</span>
+<span class="sd">    a clone. So does one that Windows would not take as a folder's name</span>
+<span class="sd">    (``con``, ``aux.js``, one ending in ``.``), as :func:`chartbook.store.pipeline_folder`</span>
+<span class="sd">    names a pipeline's folder.</span>
 <span class="sd">    """</span>
     <span class="n">text</span> <span class="o">=</span> <span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
     <span class="n">scp_like</span> <span class="o">=</span> <span class="n">_SCP_LIKE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
@@ -636,19 +659,34 @@
             <span class="n">whole</span> <span class="o">=</span> <span class="n">whole</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">if</span> <span class="n">_paths_ignore_case</span><span class="p">()</span> <span class="k">else</span> <span class="n">whole</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">+</span> <span class="n">whole</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
         <span class="n">name</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">part</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">whole</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">))</span> <span class="k">if</span> <span class="n">part</span> <span class="ow">and</span> <span class="nb">set</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="o">!=</span> <span class="p">{</span><span class="s2">"."</span><span class="p">}),</span> <span class="s2">"repository"</span><span class="p">)</span>
         <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">whole</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">8</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"local"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^A-Za-z0-9._-]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"~"</span> <span class="o">+</span> <span class="n">digest</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"local"</span><span class="p">,</span> <span class="n">_not_a_device</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^A-Za-z0-9._-]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"~"</span> <span class="o">+</span> <span class="n">digest</span><span class="p">)</span>
     <span class="n">components</span> <span class="o">=</span> <span class="p">[</span><span class="n">host</span><span class="p">,</span> <span class="o">*</span><span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[/</span><span class="se">\\</span><span class="s2">]+"</span><span class="p">,</span> <span class="n">path</span><span class="p">)]</span>
     <span class="n">safe</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">components</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">part</span> <span class="ow">or</span> <span class="nb">set</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"."</span><span class="p">}:</span>
             <span class="k">continue</span>
         <span class="n">cleaned</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^A-Za-z0-9._-]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">cleaned</span> <span class="o">!=</span> <span class="n">part</span><span class="p">:</span>
-            <span class="n">cleaned</span> <span class="o">+=</span> <span class="s2">"~"</span> <span class="o">+</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">8</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">cleaned</span> <span class="o">!=</span> <span class="n">part</span> <span class="ow">or</span> <span class="n">_not_a_device</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span> <span class="o">!=</span> <span class="n">cleaned</span> <span class="ow">or</span> <span class="n">cleaned</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"."</span><span class="p">):</span>
+            <span class="n">cleaned</span> <span class="o">=</span> <span class="n">_not_a_device</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"~"</span> <span class="o">+</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">8</span><span class="p">]</span>
         <span class="n">safe</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="o">*</span><span class="n">safe</span><span class="p">)</span> <span class="k">if</span> <span class="n">safe</span> <span class="k">else</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"local"</span><span class="p">,</span> <span class="s2">"repository"</span><span class="p">)</span></div>
 
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_names_a_missing_head</span><span class="p">(</span><span class="n">said</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">repo</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether git's error is of the remote's HEAD, and not only of a URL or a folder whose name holds "HEAD".</span>
+
+<span class="sd">    git says "couldn't find remote ref HEAD" in every language with the word</span>
+<span class="sd">    as it is; a repository named ``HEADLINES`` failing for another reason is</span>
+<span class="sd">    not fetched twice.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+
+    <span class="k">for</span> <span class="n">named</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">url</span><span class="p">,</span> <span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">url</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">repo</span><span class="p">)},</span> <span class="n">key</span><span class="o">=</span><span class="nb">len</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">named</span><span class="p">:</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="n">said</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">named</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\bHEAD\b"</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
 <div class="viewcode-block" id="GitCache">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.GitCache">[docs]</a>
@@ -853,19 +891,19 @@
                 <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">repo</span> <span class="o">/</span> <span class="s2">"HEAD"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
                     <span class="k">raise</span>
         <span class="c1"># The URL is given here and now, and is not kept in the clone</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="s2">"fetch"</span><span class="p">,</span>
-            <span class="s2">"--quiet"</span><span class="p">,</span>
-            <span class="s2">"--prune"</span><span class="p">,</span>
-            <span class="s2">"--force"</span><span class="p">,</span>
-            <span class="n">url</span><span class="p">,</span>
-            <span class="s2">"+refs/heads/*:refs/heads/*"</span><span class="p">,</span>
-            <span class="s2">"+refs/tags/*:refs/tags/*"</span><span class="p">,</span>
-            <span class="sa">f</span><span class="s2">"+HEAD:</span><span class="si">{</span><span class="n">DEFAULT_REF</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span>
-            <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="n">refs</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"fetch"</span><span class="p">,</span> <span class="s2">"--quiet"</span><span class="p">,</span> <span class="s2">"--prune"</span><span class="p">,</span> <span class="s2">"--force"</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="s2">"+refs/heads/*:refs/heads/*"</span><span class="p">,</span> <span class="s2">"+refs/tags/*:refs/tags/*"</span><span class="p">]</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span><span class="o">*</span><span class="n">refs</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"+HEAD:</span><span class="si">{</span><span class="n">DEFAULT_REF</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">GitError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="c1"># A repository whose HEAD names a branch it does not have, as a bare one made with `git init</span>
+            <span class="c1"># --bare` (whose HEAD is master) and pushed only main has: git refuses the whole fetch for</span>
+            <span class="c1"># "couldn't find remote ref HEAD", and a dependency at a tag or a branch could never be fetched</span>
+            <span class="c1"># (found by trying one). Its branches and tags are fetched without it, and it has no default</span>
+            <span class="c1"># branch: a dependency with no `rev` says so</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_names_a_missing_head</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">),</span> <span class="n">url</span><span class="p">,</span> <span class="n">repo</span><span class="p">):</span>
+                <span class="k">raise</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span><span class="o">*</span><span class="n">refs</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span><span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"update-ref"</span><span class="p">,</span> <span class="s2">"-d"</span><span class="p">,</span> <span class="n">DEFAULT_REF</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">repo</span></div>
 
 
@@ -916,7 +954,10 @@
                 <span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"rev-parse"</span><span class="p">,</span> <span class="s2">"--verify"</span><span class="p">,</span> <span class="s2">"--quiet"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">^</span><span class="se">{{</span><span class="s2">commit</span><span class="se">}}</span><span class="s2">"</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="n">GitError</span><span class="p">:</span>
-            <span class="n">what</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"no revision </span><span class="si">{</span><span class="n">rev</span><span class="si">!r}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">rev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"no default branch"</span>
+            <span class="n">what</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"no revision </span><span class="si">{</span><span class="n">rev</span><span class="si">!r}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">rev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="k">else</span> <span class="s2">"no default branch (its HEAD names a branch it does not have): give the dependency a `rev`, a branch or a tag of it"</span>
+            <span class="p">)</span>
             <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> has </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">commit</span> <span class="o">=</span> <span class="n">found</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
@@ -1009,6 +1050,78 @@
             <span class="k">return</span> <span class="kc">None</span></div>
 
 
+<div class="viewcode-block" id="GitCache.resolve_bare">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.GitCache.resolve_bare">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_bare</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rev</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">fetch</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Fetch a repository into its bare clone and resolve *rev* to a commit hash with ZERO working-tree checkout.</span>
+
+<span class="sd">        Used by ``mode = "results"`` dependencies so no files are ever checked out to disk.</span>
+<span class="sd">        """</span>
+        <span class="n">check_git_url</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="n">check_rev</span><span class="p">(</span><span class="n">rev</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fetch</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">fetch</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">rev</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">GitError</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">fetch</span> <span class="ow">and</span> <span class="n">rev</span> <span class="ow">and</span> <span class="n">_HEX</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">rev</span><span class="p">)):</span>
+                <span class="k">raise</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">repo_path</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"fetch"</span><span class="p">,</span> <span class="s2">"--quiet"</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">rev</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">rev</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="GitCache.tree_entries">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.GitCache.tree_entries">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">tree_entries</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""List every tree entry at *commit* in the bare clone: ``{posix_path: (mode, oid)}``.</span>
+
+<span class="sd">        Uses ``git ls-tree -r -z`` directly against the bare object store (zero checkout).</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">commit</span><span class="si">!r}</span><span class="s2"> is not a full commit hash."</span><span class="p">)</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repo_path</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">repo</span> <span class="o">/</span> <span class="s2">"HEAD"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="si">}</span><span class="s2"> has not been fetched."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ls_tree_entries</span><span class="p">(</span>
+            <span class="p">[</span><span class="o">*</span><span class="n">GIT</span><span class="p">,</span> <span class="s2">"-c"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"core.attributesFile=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">NO_ATTRIBUTES</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">],</span>
+            <span class="n">commit</span><span class="p">,</span>
+            <span class="n">shown</span><span class="o">=</span><span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">url</span><span class="p">),</span>
+        <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="GitCache.read_blobs">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.GitCache.read_blobs">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">read_blobs</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">paths</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">entries</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Read exact raw bytes of *paths* at *commit* directly from the bare clone via ``git cat-file --batch``.</span>
+
+<span class="sd">        Refuses symlinks (mode ``120000``) and submodules/gitlinks (mode ``160000``) at the git</span>
+<span class="sd">        object layer—including any symlink component along a requested path—with zero working-tree</span>
+<span class="sd">        checkout. Missing paths are simply omitted from the returned dict.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">commit</span><span class="si">!r}</span><span class="s2"> is not a full commit hash."</span><span class="p">)</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repo_path</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">entries</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">entries</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tree_entries</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">commit</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_read_tree_blobs</span><span class="p">(</span>
+            <span class="p">[</span><span class="o">*</span><span class="n">GIT</span><span class="p">,</span> <span class="s2">"-c"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"core.attributesFile=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">NO_ATTRIBUTES</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"--git-dir=</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">],</span>
+            <span class="n">commit</span><span class="p">,</span>
+            <span class="n">paths</span><span class="p">,</span>
+            <span class="n">entries</span><span class="p">,</span>
+            <span class="n">shown</span><span class="o">=</span><span class="n">shown</span><span class="p">,</span>
+        <span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="GitCache.get">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.GitCache.get">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rev</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">fetch</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Checkout</span><span class="p">:</span>
@@ -1042,6 +1155,182 @@
             <span class="n">path</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">checkout</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">commit</span><span class="p">),</span>
         <span class="p">)</span></div>
 </div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_bare_git_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Environment for read-only bare git object commands (strips location hooks, disables optional locks)."""</span>
+    <span class="n">env</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">GIT_LOCATION_VARIABLES</span><span class="p">}</span>
+    <span class="n">env</span><span class="p">[</span><span class="s2">"GIT_TERMINAL_PROMPT"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"0"</span>
+    <span class="n">env</span><span class="p">[</span><span class="s2">"GIT_ALLOW_PROTOCOL"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ALLOWED_PROTOCOLS</span>
+    <span class="n">env</span><span class="p">[</span><span class="s2">"GIT_ATTR_NOSYSTEM"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"1"</span>
+    <span class="n">env</span><span class="p">[</span><span class="s2">"GIT_OPTIONAL_LOCKS"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"0"</span>
+    <span class="k">return</span> <span class="n">env</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_ls_tree_entries</span><span class="p">(</span><span class="n">git_prefix</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">shown</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Parse ``git ls-tree -r -z &lt;commit&gt;`` into ``{path: (mode, oid)}``."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="o">*</span><span class="n">git_prefix</span><span class="p">,</span> <span class="s2">"ls-tree"</span><span class="p">,</span> <span class="s2">"-r"</span><span class="p">,</span> <span class="s2">"-z"</span><span class="p">,</span> <span class="n">commit</span><span class="p">],</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">env</span><span class="o">=</span><span class="n">_bare_git_env</span><span class="p">(),</span>
+            <span class="n">timeout</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"git ls-tree timed out reading </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="s2">"git is not installed, or is not on the PATH."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">err</span> <span class="o">=</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">stderr</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="n">err</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"git ls-tree failed for </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">entries</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">raw_record</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\x00</span><span class="s2">"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw_record</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">header</span><span class="p">,</span> <span class="n">sep</span><span class="p">,</span> <span class="n">path_bytes</span> <span class="o">=</span> <span class="n">raw_record</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">sep</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="n">header</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">mode</span><span class="p">,</span> <span class="n">_obj_type</span><span class="p">,</span> <span class="n">oid</span> <span class="o">=</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">parts</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">path_bytes</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"surrogateescape"</span><span class="p">)</span>
+        <span class="n">entries</span><span class="p">[</span><span class="n">path</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="n">oid</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">entries</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_tree_blobs</span><span class="p">(</span>
+    <span class="n">git_prefix</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">paths</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">entries</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">shown</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Read raw bytes of *paths* via one ``git cat-file --batch`` invocation, rejecting symlinks and submodules."""</span>
+    <span class="n">requested</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">seen</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">raw_path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">raw_path</span><span class="p">)</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span> <span class="ow">or</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="c1"># Check every prefix for a symlink or gitlink in the git tree</span>
+        <span class="n">segments</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">depth</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">segments</span><span class="p">)):</span>
+            <span class="n">prefix</span> <span class="o">=</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">segments</span><span class="p">[:</span><span class="n">depth</span><span class="p">])</span>
+            <span class="n">pref_entry</span> <span class="o">=</span> <span class="n">entries</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">pref_entry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">pref_entry</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"120000"</span><span class="p">,</span> <span class="s2">"160000"</span><span class="p">):</span>
+                <span class="n">kind</span> <span class="o">=</span> <span class="s2">"symlink"</span> <span class="k">if</span> <span class="n">pref_entry</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"120000"</span> <span class="k">else</span> <span class="s2">"submodule"</span>
+                <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Refusing to read </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> from </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">: "</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> (mode </span><span class="si">{</span><span class="n">pref_entry</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">)."</span>
+                <span class="p">)</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">entries</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">mode</span><span class="p">,</span> <span class="n">oid</span> <span class="o">=</span> <span class="n">found</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"120000"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Refusing to read </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> from </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">: "</span>
+                <span class="sa">f</span><span class="s2">"it is a symlink (mode 120000); only regular committed files are allowed."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"160000"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Refusing to read </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> from </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">: "</span>
+                <span class="sa">f</span><span class="s2">"it is a submodule (mode 160000); submodules are not followed."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"100644"</span><span class="p">,</span> <span class="s2">"100755"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Refusing to read </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> from </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">: "</span>
+                <span class="sa">f</span><span class="s2">"unsupported git tree mode </span><span class="si">{</span><span class="n">mode</span><span class="si">!r}</span><span class="s2">."</span>
+            <span class="p">)</span>
+        <span class="n">requested</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">path</span><span class="p">,</span> <span class="n">oid</span><span class="p">))</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">requested</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{}</span>
+
+    <span class="n">stdin_bytes</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">oid</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">oid</span> <span class="ow">in</span> <span class="n">requested</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="o">*</span><span class="n">git_prefix</span><span class="p">,</span> <span class="s2">"cat-file"</span><span class="p">,</span> <span class="s2">"--batch"</span><span class="p">],</span>
+            <span class="nb">input</span><span class="o">=</span><span class="n">stdin_bytes</span><span class="p">,</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">env</span><span class="o">=</span><span class="n">_bare_git_env</span><span class="p">(),</span>
+            <span class="n">timeout</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"git cat-file --batch timed out reading </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="s2">"git is not installed, or is not on the PATH."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">err</span> <span class="o">=</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">stderr</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="n">err</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"git cat-file --batch failed for </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">out</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">stdout</span>
+    <span class="n">pos</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">blobs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">expected_oid</span> <span class="ow">in</span> <span class="n">requested</span><span class="p">:</span>
+        <span class="n">nl</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">nl</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unexpected end of git cat-file --batch stream for </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="n">header</span> <span class="o">=</span> <span class="n">out</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">nl</span><span class="p">]</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="n">nl</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">header</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span> <span class="ow">or</span> <span class="n">header</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"blob"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">header</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">isdigit</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Unexpected git cat-file header </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">header</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> for </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> (</span><span class="si">{</span><span class="n">expected_oid</span><span class="si">}</span><span class="s2">) in </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">."</span>
+            <span class="p">)</span>
+        <span class="n">size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">header</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">GitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Truncated blob for </span><span class="si">{</span><span class="n">path</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> (expected </span><span class="si">{</span><span class="n">size</span><span class="si">}</span><span class="s2"> bytes)."</span><span class="p">)</span>
+        <span class="n">blobs</span><span class="p">[</span><span class="n">path</span><span class="p">]</span> <span class="o">=</span> <span class="n">out</span><span class="p">[</span><span class="n">pos</span> <span class="p">:</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">size</span><span class="p">]</span>
+        <span class="n">pos</span> <span class="o">+=</span> <span class="n">size</span>
+        <span class="k">if</span> <span class="n">pos</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">)</span> <span class="ow">and</span> <span class="n">out</span><span class="p">[</span><span class="n">pos</span> <span class="p">:</span> <span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">pos</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">blobs</span>
+
+
+<div class="viewcode-block" id="tree_entries_in_repo">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.tree_entries_in_repo">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tree_entries_in_repo</span><span class="p">(</span>
+    <span class="n">repo_top</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subdirectory</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""List tree entries at *commit* in a local git repo, scoped to *subdirectory* (paths relative to it)."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">commit</span><span class="si">!r}</span><span class="s2"> is not a full commit hash."</span><span class="p">)</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">repo_top</span><span class="p">)</span>
+    <span class="n">all_entries</span> <span class="o">=</span> <span class="n">_ls_tree_entries</span><span class="p">([</span><span class="o">*</span><span class="n">GIT</span><span class="p">,</span> <span class="s2">"-C"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">top</span><span class="p">)],</span> <span class="n">commit</span><span class="p">,</span> <span class="n">shown</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">top</span><span class="p">))</span>
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">subdirectory</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">prefix</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">all_entries</span>
+    <span class="n">lead</span> <span class="o">=</span> <span class="n">prefix</span> <span class="o">+</span> <span class="s2">"/"</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">path</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">lead</span><span class="p">):]:</span> <span class="n">meta</span>
+        <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">meta</span> <span class="ow">in</span> <span class="n">all_entries</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">lead</span><span class="p">)</span>
+    <span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="read_blobs_in_repo">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.gitcache.html#chartbook.gitcache.read_blobs_in_repo">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_blobs_in_repo</span><span class="p">(</span>
+    <span class="n">repo_top</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
+    <span class="n">commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">paths</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">subdirectory</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">entries</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Read raw bytes of *paths* (relative to *subdirectory*) from *commit* in a local git repo via ``cat-file --batch``."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">commit</span><span class="si">!r}</span><span class="s2"> is not a full commit hash."</span><span class="p">)</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">repo_top</span><span class="p">)</span>
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">subdirectory</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">entries</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">entries</span> <span class="o">=</span> <span class="n">tree_entries_in_repo</span><span class="p">(</span><span class="n">top</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">prefix</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_read_tree_blobs</span><span class="p">([</span><span class="o">*</span><span class="n">GIT</span><span class="p">,</span> <span class="s2">"-C"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">top</span><span class="p">)],</span> <span class="n">commit</span><span class="p">,</span> <span class="n">paths</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">shown</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">top</span><span class="p">))</span></div>
 
 
 
@@ -1136,36 +1425,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1307,36 +1594,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1364,7 +1649,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=c178482e"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

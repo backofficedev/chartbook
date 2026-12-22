@@ -1,0 +1,53 @@
+# {py:mod}`chartbook.search`
+
+```{py:module} chartbook.search
+```
+
+```{autodoc2-docstring} chartbook.search
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`build_note_collections <chartbook.search.build_note_collections>`
+  - ```{autodoc2-docstring} chartbook.search.build_note_collections
+    :summary:
+    ```
+* - {py:obj}`normalize_kind <chartbook.search.normalize_kind>`
+  - ```{autodoc2-docstring} chartbook.search.normalize_kind
+    :summary:
+    ```
+* - {py:obj}`search_records <chartbook.search.search_records>`
+  - ```{autodoc2-docstring} chartbook.search.search_records
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} build_note_collections(records: typing.Iterable[typing.Mapping[str, typing.Any]]) -> list[dict[str, typing.Any]]
+:canonical: chartbook.search.build_note_collections
+
+```{autodoc2-docstring} chartbook.search.build_note_collections
+```
+````
+
+````{py:function} normalize_kind(kind: str) -> str
+:canonical: chartbook.search.normalize_kind
+
+```{autodoc2-docstring} chartbook.search.normalize_kind
+```
+````
+
+````{py:function} search_records(records: typing.Iterable[typing.Mapping[str, typing.Any]], *, query: str = '', kinds: typing.Iterable[str] | None = None, pipelines: typing.Iterable[str] | None = None, tags: typing.Iterable[str] | None = None, sort: str = 'relevance') -> dict[str, typing.Any]
+:canonical: chartbook.search.search_records
+
+```{autodoc2-docstring} chartbook.search.search_records
+```
+````

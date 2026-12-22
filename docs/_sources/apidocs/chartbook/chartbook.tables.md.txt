@@ -1,0 +1,163 @@
+# {py:mod}`chartbook.tables`
+
+```{py:module} chartbook.tables
+```
+
+```{autodoc2-docstring} chartbook.tables
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`TableData <chartbook.tables.TableData>`
+  - ```{autodoc2-docstring} chartbook.tables.TableData
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`data_path <chartbook.tables.data_path>`
+  - ```{autodoc2-docstring} chartbook.tables.data_path
+    :summary:
+    ```
+* - {py:obj}`get <chartbook.tables.get>`
+  - ```{autodoc2-docstring} chartbook.tables.get
+    :summary:
+    ```
+* - {py:obj}`load <chartbook.tables.load>`
+  - ```{autodoc2-docstring} chartbook.tables.load
+    :summary:
+    ```
+* - {py:obj}`load_from_location <chartbook.tables.load_from_location>`
+  - ```{autodoc2-docstring} chartbook.tables.load_from_location
+    :summary:
+    ```
+* - {py:obj}`path <chartbook.tables.path>`
+  - ```{autodoc2-docstring} chartbook.tables.path
+    :summary:
+    ```
+* - {py:obj}`pinned_display <chartbook.tables.pinned_display>`
+  - ```{autodoc2-docstring} chartbook.tables.pinned_display
+    :summary:
+    ```
+* - {py:obj}`write <chartbook.tables.write>`
+  - ```{autodoc2-docstring} chartbook.tables.write
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`TableFrame <chartbook.tables.TableFrame>`
+  - ```{autodoc2-docstring} chartbook.tables.TableFrame
+    :summary:
+    ```
+````
+
+### API
+
+`````{py:class} TableData
+:canonical: chartbook.tables.TableData
+
+Bases: {py:obj}`chartbook.claims.ClaimData`
+
+```{autodoc2-docstring} chartbook.tables.TableData
+```
+
+````{py:attribute} display_path
+:canonical: chartbook.tables.TableData.display_path
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.tables.TableData.display_path
+```
+
+````
+
+````{py:attribute} tier
+:canonical: chartbook.tables.TableData.tier
+:type: int
+:value: >
+   1
+
+```{autodoc2-docstring} chartbook.tables.TableData.tier
+```
+
+````
+
+`````
+
+````{py:data} TableFrame
+:canonical: chartbook.tables.TableFrame
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.tables.TableFrame
+```
+
+````
+
+````{py:function} data_path(ref: typing.Union[str, chartbook.refs.AssetRef], *, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> pathlib.Path
+:canonical: chartbook.tables.data_path
+
+```{autodoc2-docstring} chartbook.tables.data_path
+```
+````
+
+````{py:function} get(ref: typing.Union[str, chartbook.refs.AssetRef], *, as_unit: typing.Optional[str] = None, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> typing.Union[chartbook.claims.ClaimValue, float]
+:canonical: chartbook.tables.get
+
+```{autodoc2-docstring} chartbook.tables.get
+```
+````
+
+````{py:function} load(ref: typing.Union[str, chartbook.refs.AssetRef], *, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> chartbook.tables.TableData
+:canonical: chartbook.tables.load
+
+```{autodoc2-docstring} chartbook.tables.load
+```
+````
+
+````{py:function} load_from_location(ref_text: str, location: chartbook.resolve.TableBundleLocation) -> chartbook.tables.TableData
+:canonical: chartbook.tables.load_from_location
+
+```{autodoc2-docstring} chartbook.tables.load_from_location
+```
+````
+
+````{py:function} path(ref: typing.Union[str, chartbook.refs.AssetRef], *, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> pathlib.Path
+:canonical: chartbook.tables.path
+
+```{autodoc2-docstring} chartbook.tables.path
+```
+````
+
+````{py:function} pinned_display(asset: chartbook.refs.AssetRef, start_dirs: list) -> pathlib.Path
+:canonical: chartbook.tables.pinned_display
+
+```{autodoc2-docstring} chartbook.tables.pinned_display
+```
+````
+
+````{py:function} write(name: typing.Union[str, chartbook.refs.AssetRef], payload: typing.Any, *, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> pathlib.Path
+:canonical: chartbook.tables.write
+
+```{autodoc2-docstring} chartbook.tables.write
+```
+````
