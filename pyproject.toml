@@ -241,6 +241,10 @@ sphinx = ["sphinx7", "sphinx8"]
 [tool.hatch.envs.hatch-test.overrides]
 matrix.sphinx.extra-dependencies = [
     { value = "sphinx~=7.4", if = ["sphinx7"] },
+    # Installed after the project's own, so what those resolved to for a newer Sphinx stays: the
+    # last of each that takes Sphinx 7.4, which pip finds by itself when it is asked for them together
+    { value = "myst-parser<5", if = ["sphinx7"] },
+    { value = "pydata-sphinx-theme<0.18", if = ["sphinx7"] },
     { value = "sphinx~=8.2", if = ["sphinx8"] },
 ]
 
