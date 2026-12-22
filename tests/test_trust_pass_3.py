@@ -176,7 +176,7 @@ def test_a_trusted_folder_is_snapshotted(tmp_path, monkeypatch):
 
 def test_nesting_past_what_the_parser_follows_is_said_as_toml(tmp_path):
     with pytest.raises(tomlfile.TOMLDecodeError):
-        tomlfile.loads("x = " + "[" * 402 + "]" * 402)
+        tomlfile.loads("x = " + "[" * 5000 + "]" * 5000)  # how deep a parser follows is its version's: tomli 2.4 reads 402
 
 
 # Found by the second review: `python -m` puts the folder it is run in first on sys.path, so a module a
