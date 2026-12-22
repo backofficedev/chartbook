@@ -122,8 +122,12 @@ def git_files(*folders):
 
 
 def made_by(pipeline_dir):
-    """What a pipeline's build makes: its site, and every asset its chartbook.toml declares with a path."""
-    return [pipeline_dir / "docs" / "index.html", *(absolute for _, _, absolute in declared_files(pipeline_dir))]
+    """What a pipeline's build makes: its site, and every generated asset its chartbook.toml declares with a path."""
+    sources = set(git_files(pipeline_dir))
+    return [
+        pipeline_dir / "docs" / "index.html",
+        *(absolute for _, _, absolute in declared_files(pipeline_dir) if absolute not in sources),
+    ]
 
 
 def unchanged(name, fingerprint):

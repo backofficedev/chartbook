@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Added — Unified notes & Note Collections, catalog search, and scalable lineage
 
 - **Unified `[notes.*]` and Note Collections:** `[notes.*]` now accepts both `.md` and `.ipynb` notebooks (with `collection`, `lead`, and `order` fields to group multi-part reports and notebooks under one lead note with a collection TOC and prev/next navigation).
