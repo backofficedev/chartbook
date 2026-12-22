@@ -9,8 +9,10 @@ from __future__ import annotations
 import datetime as dt
 import importlib.metadata
 import json
+import os
 import re
 import subprocess
+import sys
 import warnings
 from pathlib import Path
 
@@ -698,6 +700,31 @@ class TestVerifiersAndTrust:
         )
         _init_git(base)
         return base
+
+    @pytest.mark.parametrize("edited", ["the test", "what it imports"])
+    def test_an_edit_within_the_second_is_seen(self, isolated_env, monkeypatch, edited):
+        """Found by a run of the suite, and by its review: bytecode of the same size and second, left by a run by hand, was taken for current, and a failing test passed."""
+        monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)
+        monkeypatch.delenv("PYTHONPYCACHEPREFIX", raising=False)
+        proj = self._make_verifier_project(isolated_env["root"] / "verif", passing=True)
+        config.record_trust(proj, "run", id="acme/verif")
+        test, helper = proj / "tests" / "test_claim_math.py", proj / "tests" / "claim_helper.py"
+
+        def write(in_test: int, in_helper: int) -> None:
+            helper.write_text(f"V = {in_helper}\n", encoding="utf-8", newline="\n")
+            test.write_text(
+                f"import claim_helper\n\n\ndef test_identity():\n    assert claim_helper.V == {in_test}\n",
+                encoding="utf-8", newline="\n",
+            )
+            for file in (test, helper):
+                os.utime(file, (1_700_000_000, 1_700_000_000))
+
+        write(4, 4)
+        by_hand = [sys.executable, "-m", "pytest", "-q", "tests/test_claim_math.py"]
+        assert subprocess.run(by_hand, cwd=proj, capture_output=True).returncode == 0
+        assert audit.audit_claims(proj, run_verifiers=True).ok
+        write(*((5, 4) if edited == "the test" else (4, 5)))
+        assert not audit.audit_claims(proj, run_verifiers=True).ok
 
     def test_static_check_never_executes_and_run_verifiers_enforces_trust_gate(self, isolated_env, monkeypatch):
         proj = self._make_verifier_project(isolated_env["root"] / "verif", passing=True)
