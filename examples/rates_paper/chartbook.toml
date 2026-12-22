@@ -1,5 +1,5 @@
 [project]
-requires_chartbook = ">=0.7.0.dev0"
+requires_chartbook = ">=0.7.0"
 name = "Rates Paper"
 description = "A short note on Treasury yields and our rate forecast, with every number taken from the pipeline that made it."
 contributors = [
