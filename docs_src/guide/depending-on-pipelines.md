@@ -59,6 +59,20 @@ Updated chartbook.lock.
 
 The diff in `chartbook.lock` shows the exact upstream commit and hash change in git.
 
+Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
+
+```{image} ../_static/screenshots/tutorial-model-light.png
+:alt: A model page showing the pinned upstream dataframe, commit, and verified content hash
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-model-dark.png
+:alt: A model page showing the pinned upstream dataframe, commit, and verified content hash
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## Cloning without a shared store
 
 If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:

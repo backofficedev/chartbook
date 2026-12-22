@@ -1,6 +1,6 @@
 # Yield outlook note
 
-This standalone Markdown note pulls its figures, tables, and claims directly from the upstream pipelines and from this project's own results. Every linked number is checked by `chartbook run --check`.
+This interactive HTML note is the web counterpart to the Outlook PDF report, pulling its figures, tables, and claims directly from the upstream pipelines and from this project's own results. Every linked number is checked by `chartbook run --check`, and every LaTeX citation is listed in the [fact-check citation summary](cb:note/fact_check).
 
 ## Key findings
 
@@ -12,6 +12,14 @@ This standalone Markdown note pulls its figures, tables, and claims directly fro
 
 ![Table 1: forecast errors by horizon](cb:table/rmse_by_horizon)
 
+![Table 2: AR(1) regression estimates by horizon](cb:table/ar1_estimates)
+
+![Table 3: end-of-sample curve and 20-day forecast band](cb:table/forecast_band_summary)
+
 ![Figure 1: how the forecast error grows with the horizon](cb:chart/rmse_by_horizon)
+
+![Figure 2: end-of-sample curve and 20-day forecast band](cb:chart/forecast_band_visual)
+
+![Figure 3: AR(1) slope decay across horizons](cb:chart/ar1_mean_reversion)
 
 ![A band around the twenty-day forecast](cb:claim/forecast_band)

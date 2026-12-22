@@ -40,9 +40,13 @@ def record(tape: Path) -> None:
     mounts = {
         HERE: "/tapes",
         ROOT / "docs_src" / "_examples" / "quickstart": "/src",
+        ROOT / "examples": "/examples",
         OUT: "/out",
     }
-    volumes = [arg for host, guest in mounts.items() for arg in ("-v", f"{host}:{guest}")]
+    volumes = [
+        arg for host, guest in mounts.items()
+        for arg in ("-v", f"{host}:{guest}" + (":ro" if guest == "/examples" else ""))
+    ]
     print(f"recording {tape.name}", flush=True)
     subprocess.run(["docker", "run", "--rm", *volumes, IMAGE, f"/tapes/{tape.name}"], check=True)
 

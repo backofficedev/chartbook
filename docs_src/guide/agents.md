@@ -4,6 +4,15 @@
 
 One command teaches your coding agent how to discover and reuse your catalog instead of guessing paths or duplicating work. You review its work in git as a `chartbook.lock` diff.
 
+```{raw} html
+<div class="cb-video-wrap">
+  <video autoplay loop muted playsinline controls aria-label="Terminal recording: an agent querying chartbook ls --json, get-docs, add, and lineage">
+    <source src="../_static/tapes/agent.webm" type="video/webm">
+    <source src="../_static/tapes/agent.mp4" type="video/mp4">
+  </video>
+</div>
+```
+
 ## Install the agent instructions
 
 ```bash

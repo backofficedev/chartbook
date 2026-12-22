@@ -22,27 +22,93 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 EXAMPLE = Path("docs_src/_examples/quickstart")
 OUT = Path("docs_src/_static/screenshots")
 
-#: Each screenshot: its name, the page, the window's size, and how many pixels of the top to cut
-#: (the theme's header bar). 900 wide is narrow enough that the theme hides both sidebars.
+#: Each screenshot: its name, the page (React hash route or relative file), the window's size, and how many pixels
+#: of the top to cut.
 SHOTS = [
-    ("quickstart-site", "index.html", (1440, 900), 0),
+    ("quickstart-site", "#/", (1440, 900), 0),
     # The chart, its write-up and what it was made from, down to the hash it was made from
-    ("quickstart-chart", "cb/charts/my_pipeline.random_walks.html", (900, 1255), 44),
-    ("quickstart-dataframe", "cb/dataframes/my_pipeline/walks.html", (900, 1000), 44),
+    ("quickstart-chart", "#/p/my_pipeline/chart/random_walks", (1280, 960), 0),
+    ("quickstart-dataframe", "#/p/my_pipeline/data/walks", (1280, 900), 0),
 ]
 
-#: The tutorial catalog's pages, as SHOTS; the cut is the theme's search bar and header
+#: The tutorial catalog's pages, as SHOTS.
 CATALOG_SHOTS = [
-    ("tutorial-catalog-home", "index.html", (1440, 760), 64),
-    ("tutorial-pipeline", "cb/pipelines/tutorial--rate_outlook.html", (1440, 900), 64),
-    ("tutorial-model", "cb/models/tutorial--rate_outlook/spread_ar1.html", (1440, 760), 64),
-    ("tutorial-versions", "cb/versions.html", (1440, 900), 64),
+    ("tutorial-catalog-home", "#/", (1440, 860), 0),
+    ("tutorial-pipeline", "#/p/backofficedev--rate_forecast", (1440, 900), 0),
+    ("tutorial-model", "#/p/backofficedev--rate_forecast/model/rate_forecast", (1440, 860), 0),
+    ("tutorial-versions", "#/p/backofficedev--yield_curve?tab=versions", (1440, 900), 0),
+    ("tutorial-lineage", "#/lineage", (1440, 860), 0),
+    ("guide-notebook", "#/p/backofficedev--yield_curve/notebook/04_term_premium_charts", (1440, 900), 0),
+    ("guide-note", "#/p/backofficedev--rates_paper/note/yield_outlook", (1440, 900), 0),
+    ("guide-chart", "#/p/backofficedev--yield_curve/chart/term_premium_10y_1y", (1440, 900), 0),
+    ("guide-dataframe", "#/p/backofficedev--fred_charts/data/fred", (1440, 900), 0),
+    ("guide-table", "#/p/backofficedev--rates_paper/table/rmse_by_horizon", (1440, 900), 0),
+    ("guide-claim", "#/p/backofficedev--rates_paper/claim/forecast_band", (1440, 900), 0),
 ]
+
+#: Optional callout annotations: name -> list of (target_xy, box_xy, label).
+ANNOTATIONS: dict[str, list[tuple[tuple[int, int], tuple[int, int], str]]] = {
+    "guide-dataframe": [
+        ((635, 558), (795, 540), "Copy-paste data.load() & versions"),
+    ],
+    "guide-note": [
+        ((665, 868), (725, 848), "Live table embedded via cb:"),
+    ],
+    "guide-claim": [
+        ((430, 385), (710, 368), "Verified against TOML values"),
+        ((645, 665), (845, 648), "Exact stored precision"),
+    ],
+}
+
+
+def _callout_font(size: int = 15) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for path in (
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ):
+        if Path(path).is_file():
+            try:
+                return ImageFont.truetype(path, size=size)
+            except OSError:
+                pass
+    return ImageFont.load_default()
+
+
+def annotate(image: Image.Image, name: str, mode: str) -> None:
+    items = ANNOTATIONS.get(name)
+    if not items:
+        return
+    draw = ImageDraw.Draw(image)
+    font = _callout_font(15)
+    accent = (37, 99, 235) if mode == "light" else (96, 165, 250)
+    fill = (239, 246, 255) if mode == "light" else (30, 41, 59)
+    text_color = (30, 58, 138) if mode == "light" else (219, 234, 254)
+    for (tx, ty), (bx, by), label in items:
+        bbox = draw.textbbox((0, 0), label, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        pad_x, pad_y = 12, 8
+        rx0, ry0 = bx, by
+        rx1, ry1 = bx + tw + pad_x * 2, by + th + pad_y * 2
+        draw.rounded_rectangle((rx0, ry0, rx1, ry1), radius=8, fill=fill, outline=accent, width=2)
+        draw.text((rx0 + pad_x, ry0 + pad_y - bbox[1]), label, fill=text_color, font=font)
+        # Connect left edge center of pill to target_xy with an arrowhead
+        sx, sy = rx0, (ry0 + ry1) // 2
+        draw.line((sx, sy, tx, ty), fill=accent, width=3)
+        dx, dy = tx - sx, ty - sy
+        length = max((dx * dx + dy * dy) ** 0.5, 1.0)
+        ux, uy = dx / length, dy / length
+        px, py = -uy, ux
+        head = 10
+        wing = 5
+        p1 = (tx - ux * head + px * wing, ty - uy * head + py * wing)
+        p2 = (tx - ux * head - px * wing, ty - uy * head - py * wing)
+        draw.polygon([(tx, ty), p1, p2], fill=accent)
 
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -86,15 +152,18 @@ def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
     for name, page, (width, height), cut in shots:
         for mode in ("light", "dark"):
             raw = scratch / f"{name}-{mode}.png"
+            url = (site / "index.html").as_uri() + page if page.startswith("#") else (site / page).as_uri()
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=4000",
+                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=6000",
                 f"--window-size={width},{height + cut}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
-                (site / page).as_uri(),
+                url,
             ]
             subprocess.run(command, check=True, capture_output=True)
             with Image.open(raw) as image:
-                image.crop((0, cut, width, height + cut)).save(OUT / f"{name}-{mode}.png", optimize=True)
+                cropped = image.crop((0, cut, width, height + cut))
+                annotate(cropped, name, mode)
+                cropped.save(OUT / f"{name}-{mode}.png", optimize=True)
             print(OUT / f"{name}-{mode}.png")
 
 
@@ -103,14 +172,20 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--catalog", type=Path, help="The tutorial catalog's built site, to photograph too")
+    parser.add_argument("--only", nargs="*", help="Only photograph shots whose name matches")
     arguments = parser.parse_args()
     chrome = browser()
+    only = set(arguments.only) if arguments.only else None
     # A short folder: a site's deepest page is far below it, and Windows may keep paths to 260
     with tempfile.TemporaryDirectory(prefix="cbshots-") as scratch:
         root = Path(scratch)
-        photograph(chrome, build(root), root)
+        quick_shots = [s for s in SHOTS if not only or s[0] in only]
+        if quick_shots:
+            photograph(chrome, build(root), root, quick_shots)
         if arguments.catalog:
-            photograph(chrome, arguments.catalog.resolve(), root, CATALOG_SHOTS)
+            cat_shots = [s for s in CATALOG_SHOTS if not only or s[0] in only]
+            if cat_shots:
+                photograph(chrome, arguments.catalog.resolve(), root, cat_shots)
 
 
 if __name__ == "__main__":

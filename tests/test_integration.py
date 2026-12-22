@@ -625,7 +625,7 @@ class TestExampleProjects:
         try:
             said = result.stdout
             assert "paper/main.pdf: skipped, no pdflatex or latexmk on PATH" in said, said
-            assert "OK: 24 \\cbcheck citation(s) verified." in said, said
+            assert "OK: 50 \\cbcheck citation(s) verified." in said, said
             assert "backofficedev/yield_curve: build" not in said and "backofficedev/rate_forecast: build" not in said
             export = (example_path / "paper" / "chartbook-values.tex").read_text(encoding="utf-8")
             assert r"\detokenize{yield_curve:claim/curve_at_end}@\detokenize{ten_year}\endcsname{4.2568}" in export

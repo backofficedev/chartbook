@@ -17,13 +17,93 @@ pip install chartbook
 <a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Explore a Catalog</a>
 </div>
 
+```{raw} html
+<div class="cb-showcase" id="cb-hero-showcase">
+  <div class="cb-showcase-tabs" role="tablist" aria-label="ChartBook demo views">
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="true" data-slide="0">Agent CLI &amp; Python</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="1">Team Catalog Site</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="2">Verified Lineage</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="3">Verified PDF Report</button>
+  </div>
+
+  <div class="cb-showcase-stage">
+    <div class="cb-showcase-slide is-active" data-slide="0">
+      <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook ls dataframes, chartbook search, chartbook get-docs, and Python data.load">
+        <source src="_static/tapes/catalog.webm" type="video/webm">
+        <source src="_static/tapes/catalog.mp4" type="video/mp4">
+      </video>
+    </div>
+
+    <div class="cb-showcase-slide" data-slide="1">
+      <img src="_static/screenshots/tutorial-catalog-home-light.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-light">
+      <img src="_static/screenshots/tutorial-catalog-home-dark.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-dark">
+    </div>
+
+    <div class="cb-showcase-slide" data-slide="2">
+      <img src="_static/screenshots/tutorial-lineage-light.png" alt="Interactive lineage graph tracing pipelines, datasets, charts, tables, and models across repositories" class="only-light">
+      <img src="_static/screenshots/tutorial-lineage-dark.png" alt="Interactive lineage graph tracing pipelines, datasets, charts, tables, and models across repositories" class="only-dark">
+    </div>
+
+    <div class="cb-showcase-slide" data-slide="3">
+      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-light">
+      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-dark">
+    </div>
+  </div>
+
+  <p class="cb-showcase-caption" id="cb-showcase-caption">
+    Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.
+  </p>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById("cb-hero-showcase");
+  if (!root) return;
+  const tabs = [...root.querySelectorAll(".cb-showcase-tab")];
+  const slides = [...root.querySelectorAll(".cb-showcase-slide")];
+  const caption = document.getElementById("cb-showcase-caption");
+  const captions = [
+    'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
+    'Every snapshot builds a searchable, static site for your team—charts, datasets, models, tables, claims, and versions, with no server.',
+    'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
+    'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
+  ];
+  let idx = 0;
+
+  function show(next) {
+    idx = (next + slides.length) % slides.length;
+    tabs.forEach((t, i) => t.setAttribute("aria-selected", String(i === idx)));
+    slides.forEach((s, i) => s.classList.toggle("is-active", i === idx));
+    caption.innerHTML = captions[idx];
+
+    const vid = slides[0].querySelector("video");
+    if (vid) {
+      if (idx === 0) {
+        vid.currentTime = 0;
+        vid.play().catch(() => {});
+      } else {
+        vid.pause();
+      }
+    }
+  }
+
+  tabs.forEach((t) => {
+    t.addEventListener("click", () => show(Number(t.dataset.slide)));
+  });
+})();
+</script>
+```
+
 ## What are you trying to do?
 
+Each guide below follows one continuous, runnable demo (`fred_charts` & `yield_curve` → shared catalog → `rate_forecast` → `rates_paper`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
+
+- {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
+- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
 - {doc}`"Another project needs my cleaned data, at a version that won't change under it." <guide/depending-on-pipelines>`
 - {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
-- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
-- {doc}`"The numbers in my paper must match the code, after every data refresh." <guide/numbers-in-a-paper>`
+- {doc}`"The numbers in my paper or report must match the code, after every data refresh." <guide/numbers-in-a-paper>`
 - {doc}`"Before this goes out, what does this number rest on, and who checked it?" <guide/audit-a-result>`
 - {doc}`"This output cost money or GPU hours. Nobody may remake it by accident." <guide/keeping-costly-outputs>`
 
@@ -179,10 +259,11 @@ guide/concepts
 :hidden:
 :caption: Use Cases
 
+guide/notes-and-notebooks
 guide/find-your-work
+guide/catalogs-and-data
 guide/depending-on-pipelines
 guide/agents
-guide/catalogs-and-data
 guide/numbers-in-a-paper
 guide/audit-a-result
 guide/keeping-costly-outputs
@@ -198,7 +279,6 @@ reference/configuration
 reference/claims-and-tables
 reference/plotting
 reference/sites
-reference/databricks
 reference/vocabulary
 reference/api
 reference/stability

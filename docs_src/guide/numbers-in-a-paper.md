@@ -43,6 +43,18 @@ Error: backofficedev/rates_paper: post-build check failed:
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
+```{image} ../_static/screenshots/guide-claim-light.png
+:alt: Claim page showing verified inline numbers linked to their exact stored TOML values and upstream dependencies
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-claim-dark.png
+:alt: Claim page showing verified inline numbers linked to their exact stored TOML values and upstream dependencies
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## 2. Declare a table
 
 A results table (for example, a regression or summary table) is declared under `[tables.<id>]` with its display file and structured data:
@@ -58,6 +70,18 @@ depends_on = ["rate_forecast:table/forecast_eval"]
 ```
 
 You can address any cell using its `key_cols` values and column name (`table/rmse_by_horizon#ar1/20/rmse`)—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
+
+```{image} ../_static/screenshots/guide-table-light.png
+:alt: Rendered Table 1 page in the catalog with its underlying data tab, source, and upstream dependency
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-table-dark.png
+:alt: Rendered Table 1 page in the catalog with its underlying data tab, source, and upstream dependency
+:class: only-dark cb-screenshot
+:align: center
+```
 
 ## 3. Cite another pipeline's numbers without its data
 
@@ -101,6 +125,32 @@ FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{yield_curve:claim/curve_at_end#two_
 
 1 of 24 \cbcheck citation(s) failed.
 ```
+
+When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `examples/rates_paper`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
+
+```{image} ../_static/screenshots/report-pdf-spread-light.png
+:alt: Cover and verified two-column page of the ChartBook Demo Outlook PDF with orange catalog-linked numbers
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/report-pdf-spread-dark.png
+:alt: Cover and verified two-column page of the ChartBook Demo Outlook PDF with orange catalog-linked numbers
+:class: only-dark cb-screenshot
+:align: center
+```
+
+Rather than appending a fact-check list to the PDF itself, emit a standalone Markdown summary (rendered as an HTML page in your ChartBook site and catalog) and, optionally, an Excel workbook for SharePoint or spreadsheet review:
+
+```bash
+chartbook claims check-tex \
+  --appendix notes/fact-check.md \
+  --appendix paper/fact-check.xlsx \
+  --catalog-url https://catalog.example.com
+```
+
+- **`notes/fact-check.md`** (declared under `[notes.fact_check]`): renders as an HTML table inside your ChartBook site alongside the HTML note counterpart (`notes/yield_outlook.md`) of your report.
+- **`paper/fact-check.xlsx`** (optional): contains two sheets—**`Document Citations`** (every `\cbcheck` with file, line, written text, stored value, status, and `"Open in Catalog"` link) and **`Assets & Lineage`** (content hashes, current reviews, and upstream cone).
 
 For units, `?tol`/`?as`/`?scale` modifiers, regression-table decorations (`\sym{***}`, standard errors in parentheses), `.tex` rendering limits, and `chartbook claims check-tex --appendix`, see {doc}`../reference/claims-and-tables`.
 

@@ -54,6 +54,18 @@ Every output you declare has an explicit kind:
 - Set `publish = false` on any asset you want to keep private when publishing a site (by default, every asset has `publish = true`).
 - For all manifest keys, see {doc}`../reference/configuration`.
 
+```{image} ../_static/screenshots/guide-chart-light.png
+:alt: Chart page in a ChartBook site showing the interactive Term Premium (10Y-1Y) plot, units, and source metadata
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-chart-dark.png
+:alt: Chart page in a ChartBook site showing the interactive Term Premium (10Y-1Y) plot, units, and source metadata
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## Write outputs by name
 
 Instead of hardcoding `./_data/fred.parquet` in your Python script, ask ChartBook where the asset lives:
@@ -93,7 +105,19 @@ See the [FRED dataset](cb:dataframe/fred) for the underlying series.
 
 A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
 
+```{image} ../_static/screenshots/tutorial-pipeline-light.png
+:alt: Pipeline overview page organizing every declared chart, table, model, and claim in one place
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-pipeline-dark.png
+:alt: Pipeline overview page organizing every declared chart, table, model, and claim in one place
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## Next
 
+- {doc}`catalogs-and-data` — share your built pipelines with your team in a single catalog
 - {doc}`depending-on-pipelines` — read this pipeline's cleaned data from another project
-- {doc}`agents` — let your coding agent search these docs without loading the data

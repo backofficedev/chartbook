@@ -109,6 +109,25 @@ units = { rmse = "bps", mae = "bps" }
 depends_on = ["rate_forecast:table/forecast_eval"]
 tags = ["Forecast"]
 
+[tables.ar1_estimates]
+name = "Table 2: AR(1) regression estimates by horizon"
+description = "Estimated AR(1) intercept, slope, standard errors, and R-squared across 1-, 5-, and 20-day horizons."
+path = "./_output/ar1_estimates.tex"
+data_path = "./tables/ar1_estimates.csv"
+key_cols = ["horizon"]
+units = { intercept = "pct", slope = "unitless", r2 = "unitless" }
+depends_on = ["rate_forecast:table/forecast_eval"]
+tags = ["Forecast"]
+
+[tables.forecast_band_summary]
+name = "Table 3: end-of-sample curve and 20-day forecast band"
+description = "Summary of the December 31, 2025 Treasury curve and the 20-day two-RMSE forecast interval."
+path = "./_output/forecast_band_summary.tex"
+data_path = "./tables/forecast_band_summary.csv"
+key_cols = ["metric"]
+depends_on = ["yield_curve:claim/curve_at_end", "claim/forecast_band", "claim/mae_to_rmse_ratio"]
+tags = ["Forecast", "Yield Curve"]
+
 # Figure 1: an HTML chart for the site, and a PNG of it for the paper
 [charts.rmse_by_horizon]
 name = "Figure 1: how the forecast error grows with the horizon"
@@ -124,11 +143,45 @@ release_timing = "When rate_forecast commits new results and this pipeline moves
 docs_path = "./docs_src/charts/rmse_by_horizon.md"
 tags = ["Forecast"]
 
+[charts.forecast_band_visual]
+name = "Figure 2: end-of-sample curve and 20-day forecast band"
+description = "Comparison of the 2-year and 10-year zero-coupon yields on December 31, 2025 alongside the 20-day AR(1) point forecast and its two-RMSE interval."
+path = "./_output/forecast_band_visual.html"
+preview_path = "./_output/forecast_band_visual.png"
+depends_on = ["claim/forecast_band", "claim/curve_slope"]
+units = "pct"
+frequency = "None: end-of-sample point comparison"
+observation_period = "As of December 31, 2025"
+release_lag = "None: drawn from yield_curve and rate_forecast committed results"
+release_timing = "When upstream pipelines commit new results and this pipeline moves its pin"
+docs = "Compares the end-of-sample 2-year and 10-year Treasury yields with the 20-day AR(1) forecast and its two-RMSE band."
+tags = ["Forecast", "Yield Curve"]
+
+[charts.ar1_mean_reversion]
+name = "Figure 3: AR(1) slope decay across horizons"
+description = "Estimated AR(1) slope coefficient with two-standard-error bands at 1, 5, and 20 trading days, showing mild mean reversion relative to a unit-root random walk."
+path = "./_output/ar1_mean_reversion.html"
+preview_path = "./_output/ar1_mean_reversion.png"
+depends_on = ["table/ar1_estimates"]
+units = "unitless"
+frequency = "None: one estimate for each forecast horizon"
+observation_period = "The estimation sample, the first 80% of trading days"
+release_lag = "None: drawn from rate_forecast's committed results"
+release_timing = "When rate_forecast commits new results and this pipeline moves its pin"
+docs = "Plots the AR(1) slope estimates and two-standard-error bands across 1-, 5-, and 20-day horizons against the unit-root benchmark of 1.0."
+tags = ["Forecast"]
+
 [notes.yield_outlook]
 name = "Yield outlook note"
-description = "A standalone Markdown note linking and embedding the paper's claims, Table 1, and Figure 1."
+description = "Interactive HTML counterpart to the Outlook PDF, embedding all tables, charts, and linked claims."
 path = "./notes/yield_outlook.md"
 tags = ["Forecast"]
+
+[notes.fact_check]
+name = "Fact-check citation summary"
+description = "HTML summary of every verified \\cbcheck citation in the report, with stored values and content hashes."
+path = "./notes/fact-check.md"
+tags = ["Forecast", "Diagnostics"]
 
 # What this pipeline holds itself to when it is checked by itself.
 # Every claim it cites, its own and the two it pins from other pipelines,

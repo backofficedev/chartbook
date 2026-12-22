@@ -145,17 +145,9 @@ template and the examples build with React.
   top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
   Built on the 0.7.0 branch (2026-12-11).
 
-## Experimental: Databricks
+## Coming soon: SQL warehouses
 
-A dataframe can be a table or a query in a Databricks SQL warehouse
-({doc}`reference/databricks`). It is an early experiment, more so than the rest of ChartBook: it
-has been tested against a stand-in for the warehouse, not yet against a real workspace, and how it
-works may change. It is here to make sure ChartBook can grow adapters for other warehouses: the
-engine behind a source is a plugin (`chartbook.backends`), as a kind of store is
-(`chartbook.stores`).
-
-Reading works: `data.load()`, `data.sql()`, `data.ref()`, and the site's pages for such a dataframe.
-What another pipeline cannot do yet is pin a Databricks table.
+Support for reading and pinning tables from SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) is untested and coming soon. The engine behind a source is a plugin seam (`chartbook.backends`), as a kind of store is (`chartbook.stores`).
 
 ## Next: ideas, each with the question that holds it
 
@@ -209,25 +201,11 @@ decided or found out first. They are roughly in order of how soon they could sta
 - **The open question:** none technical; it waited because a store in a shared folder already works
   for one person or a small team.
 
-### Pin a Databricks table by its version number
+### SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) — coming soon
 
-- **Today:** ChartBook can read a table from a Databricks warehouse (experimental), but another
-  pipeline cannot pin it.
-- **The idea:** Databricks (Delta) tables keep numbered versions, so a pin could say "version 42"
-  instead of copying the rows. This is built and reviewed (pull request 90) and held back.
-- **The open question: does an old version stay readable?** Databricks keeps old versions' files
-  for 7 days by default, and newer runtimes refuse to read older ones. If the 7 days count from when
-  a version was written, a pin of a table nobody touched for a week breaks the next time Databricks
-  tidies the table on its own. The way to find out is a pin on a real workspace (the free edition
-  is enough). If the pins hold, they come in. If not, the choice is between copying the rows into
-  the store and asking each table's owner to keep more history.
-
-### Other warehouses: Snowflake, Postgres, BigQuery
-
-- **The idea:** the same kind of plugin as the Databricks one. Snowflake also keeps old versions
-  ("time travel", one day by default), so it raises the same question as above.
-- **The open question:** which first. That depends on what the people using ChartBook have. The
-  plugin interface is meant to settle after two warehouses are built.
+- **Today:** DuckDB sources are supported and tested. SQL warehouse backends are untested and not yet enabled in the documentation.
+- **The idea:** Adapters for Databricks, Snowflake, Postgres, and BigQuery behind `chartbook.backends`, plus version-based pinning (e.g., Delta table versions or Snowflake time travel) instead of copying rows when retention guarantees hold.
+- **The open question:** Whether warehouse time-travel retention (for example, Databricks' 7-day default or Snowflake's 1-day default) stays readable for pinned snapshots, or whether pins should copy rows into the store. Which warehouse comes first depends on what people using ChartBook have; the plugin interface is meant to settle after two warehouses are built.
 
 ### A database as the store
 

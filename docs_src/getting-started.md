@@ -6,6 +6,15 @@ ChartBook wraps your existing scripts with three small files (`chartbook.toml`, 
 
 **Prerequisites:** Python 3.10+ and `git`.
 
+```{raw} html
+<div class="cb-video-wrap">
+  <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook run, commit, chartbook snapshot, and chartbook ls on a minimal pipeline">
+    <source src="_static/tapes/quickstart.webm" type="video/webm">
+    <source src="_static/tapes/quickstart.mp4" type="video/mp4">
+  </video>
+</div>
+```
+
 ## 1. Create a folder and install ChartBook
 
 ::::{tab-set}
@@ -124,6 +133,32 @@ ChartBook builds your searchable catalog site and opens it in your browser.
 
 ```{image} _static/screenshots/quickstart-site-dark.png
 :alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
+:class: only-dark cb-screenshot
+:align: center
+```
+
+Each chart page renders the interactive Plotly figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:
+
+```{image} _static/screenshots/quickstart-chart-light.png
+:alt: A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} _static/screenshots/quickstart-chart-dark.png
+:alt: A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency
+:class: only-dark cb-screenshot
+:align: center
+```
+
+```{image} _static/screenshots/quickstart-dataframe-light.png
+:alt: A dataframe page showing its schema, row count, date span, and preview rows
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} _static/screenshots/quickstart-dataframe-dark.png
+:alt: A dataframe page showing its schema, row count, date span, and preview rows
 :class: only-dark cb-screenshot
 :align: center
 ```

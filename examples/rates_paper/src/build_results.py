@@ -34,13 +34,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chart_style as cs  # noqa: E402
 from chartbook import assets, claims, tables  # noqa: E402
+
+cs.use_outlook_style()
 
 HORIZONS = (1, 5, 20)
 EVAL = "rate_forecast:table/forecast_eval"
 CURVE = "yield_curve:claim/curve_at_end"
-# White, a navy and a slate grey
-AR1_COLOR, NO_CHANGE_COLOR = "#1f3b73", "#8a94a6"
+AR1_COLOR, NO_CHANGE_COLOR = cs.NAVY, cs.TEAL
 
 
 def get(part):
@@ -240,17 +246,206 @@ fig.update_layout(
 fig.write_html(assets.path("chart/rmse_by_horizon"), include_plotlyjs="cdn")
 
 png = assets.path("chart/rmse_by_horizon").with_suffix(".png")
-figure, ax = plt.subplots(figsize=(6, 3.2), dpi=150)
-ax.plot(steps, independent, linestyle="--", color=NO_CHANGE_COLOR, label=BENCHMARK)
-ax.plot(HORIZONS, no_change, marker="o", color=NO_CHANGE_COLOR, label="No change")
-ax.plot(HORIZONS, ar1, marker="o", color=AR1_COLOR, label="AR(1)")
+figure, ax = plt.subplots()
+ax.plot(steps, independent, linestyle="--", linewidth=1.6, color=cs.ORANGE, label=BENCHMARK)
+ax.plot(HORIZONS, no_change, marker="o", linewidth=1.8, color=cs.TEAL, label="No change")
+ax.plot(HORIZONS, ar1, marker="o", linewidth=2.2, color=cs.NAVY, label="AR(1)")
 ax.set_xticks(list(HORIZONS))
+ax.set_xticklabels([f"{h}d" for h in HORIZONS])
 ax.set_xlabel("Forecast horizon (trading days)")
-ax.set_ylabel("RMSE (bp)")
-ax.spines[["top", "right"]].set_visible(False)
-ax.legend(frameon=False)
+ax.set_ylabel("RMSE (bps)")
+ax.legend(loc="upper left")
 figure.tight_layout()
 # No timestamp in the file: the same numbers draw the same bytes
 figure.savefig(png, metadata={"Software": None})
 
-print("Wrote the claims error_growth and forecast_band, table rmse_by_horizon and chart rmse_by_horizon")
+# Table 2: AR(1) regression estimates by horizon
+ar1_rows_csv = [
+    {
+        "horizon": h,
+        "intercept": get(f"h{h}/intercept"),
+        "intercept_se": get(f"h{h}/intercept/se"),
+        "slope": get(f"h{h}/slope"),
+        "slope_se": get(f"h{h}/slope/se"),
+        "r2": get(f"h{h}/r2"),
+    }
+    for h in HORIZONS
+]
+ar1_data = tables.data_path("ar1_estimates")
+ar1_data.parent.mkdir(parents=True, exist_ok=True)
+with open(ar1_data, "w", encoding="utf-8", newline="") as f:
+    writer = csv.DictWriter(
+        f,
+        fieldnames=["horizon", "intercept", "intercept_se", "slope", "slope_se", "r2"],
+        lineterminator="\n",
+    )
+    writer.writeheader()
+    writer.writerows(ar1_rows_csv)
+
+ar1_lines = [
+    r"\begin{tabular}{lrrrrr}",
+    r"\toprule",
+    r"Horizon & Intercept (\%) & Std.\ Error & Slope $\hat{\phi}_h$ & Std.\ Error & $R^2$ \\",
+    r"\midrule",
+    *(
+        f"{h} {'day' if h == 1 else 'days'} & "
+        + rf"\cbcheck{{{get(f'h{h}/intercept'):.4f}}}{{{EVAL}\#h{h}/intercept}} & "
+        + rf"\cbcheck{{{get(f'h{h}/intercept/se'):.4f}}}{{{EVAL}\#h{h}/intercept/se}} & "
+        + rf"\cbcheck{{{get(f'h{h}/slope'):.4f}}}{{{EVAL}\#h{h}/slope}} & "
+        + rf"\cbcheck{{{get(f'h{h}/slope/se'):.4f}}}{{{EVAL}\#h{h}/slope/se}} & "
+        + rf"\cbcheck{{{get(f'h{h}/r2'):.4f}}}{{{EVAL}\#h{h}/r2}} \\"
+        for h in HORIZONS
+    ),
+    r"\bottomrule",
+    r"\end{tabular}",
+]
+ar1_tex = tables.path("ar1_estimates")
+ar1_tex.parent.mkdir(parents=True, exist_ok=True)
+ar1_tex.write_text("\n".join(ar1_lines) + "\n", encoding="utf-8", newline="\n")
+
+# Table 3: End-of-sample curve and 20-day forecast band summary
+band_summary_rows = [
+    {"metric": "ten_year_yield", "value": round(ten_year, 4), "unit": "pct"},
+    {"metric": "two_year_yield", "value": round(two_year, 4), "unit": "pct"},
+    {"metric": "slope_10y_2y", "value": round(slope_10y_2y * 100, 1), "unit": "bps"},
+    {"metric": "forecast_20d", "value": round(point, 4), "unit": "pct"},
+    {"metric": "half_width_2rmse", "value": round(2 * rmse_20d, 1), "unit": "bps"},
+    {"metric": "band_low", "value": round(fb_low, 4), "unit": "pct"},
+    {"metric": "band_high", "value": round(fb_high, 4), "unit": "pct"},
+]
+band_data = tables.data_path("forecast_band_summary")
+band_data.parent.mkdir(parents=True, exist_ok=True)
+with open(band_data, "w", encoding="utf-8", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=["metric", "value", "unit"], lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(band_summary_rows)
+
+band_lines = [
+    r"\begin{tabular}{llr}",
+    r"\toprule",
+    r"Indicator & Source Pipeline & Value \\",
+    r"\midrule",
+    rf"10-year Treasury yield (Dec 31, 2025) & \texttt{{yield\_curve}} & \cbcheck{{{ten_year:.2f}\%}}{{{CURVE}\#ten_year}} \\",
+    rf"2-year Treasury yield (Dec 31, 2025) & \texttt{{yield\_curve}} & \cbcheck{{{two_year:.2f}\%}}{{{CURVE}\#two_year}} \\",
+    rf"10Y--2Y curve slope & \texttt{{yield\_curve}} & \cbcheck{{{slope_10y_2y * 100:.0f} bps}}{{{CURVE}\#slope_10y_2y}} \\",
+    r"\midrule",
+    rf"20-day AR(1) point forecast & \texttt{{rates\_paper}} & \cbcheck{{{point:.2f}\%}}{{claim/forecast_band\#forecast}} \\",
+    rf"Two-RMSE half-width ($\pm 2\,\text{{RMSE}}_{{20}}$) & \texttt{{rates\_paper}} & \cbcheck{{{2 * rmse_20d:.0f} bps}}{{claim/forecast_band\#half_width}} \\",
+    rf"Lower 2-RMSE bound & \texttt{{rates\_paper}} & \cbcheck{{{fb_low:.2f}\%}}{{claim/forecast_band\#low}} \\",
+    rf"Upper 2-RMSE bound & \texttt{{rates\_paper}} & \cbcheck{{{fb_high:.2f}\%}}{{claim/forecast_band\#high}} \\",
+    r"\bottomrule",
+    r"\end{tabular}",
+]
+band_tex = tables.path("forecast_band_summary")
+band_tex.parent.mkdir(parents=True, exist_ok=True)
+band_tex.write_text("\n".join(band_lines) + "\n", encoding="utf-8", newline="\n")
+
+# Figure 2: End-of-sample curve and 20-day forecast band
+TAN_COLOR = "#D9A583"
+labels_f2 = ["2Y Yield\n(Dec 31, 2025)", "10Y Yield\n(Dec 31, 2025)", "20-Day AR(1)\nForecast (±2 RMSE)"]
+vals_f2 = [two_year, ten_year, point]
+
+fig2 = go.Figure(
+    [
+        go.Bar(
+            x=["2Y Yield", "10Y Yield"],
+            y=[two_year, ten_year],
+            marker_color=[TAN_COLOR, AR1_COLOR],
+            name="End-of-sample yield",
+        ),
+        go.Scatter(
+            x=["20-Day Forecast"],
+            y=[point],
+            error_y=dict(type="data", array=[half_width], visible=True, color=NO_CHANGE_COLOR, thickness=2.5, width=10),
+            mode="markers",
+            marker=dict(color=NO_CHANGE_COLOR, size=12),
+            name="20-day AR(1) ± 2 RMSE",
+        ),
+    ]
+)
+fig2.update_layout(
+    template="plotly_white",
+    yaxis_title="Yield (%)",
+    yaxis=dict(range=[3.0, 5.0]),
+    legend=dict(orientation="h", y=1.08),
+    margin=dict(l=60, r=20, t=40, b=50),
+)
+fig2.write_html(assets.path("chart/forecast_band_visual"), include_plotlyjs="cdn")
+
+fig2_mpl, ax2 = plt.subplots()
+ax2.axhspan(fb_low, fb_high, color=cs.TAN_LIGHT, alpha=0.55, zorder=1, label="20-day ±2 RMSE band")
+ax2.bar([0, 1], [two_year, ten_year], width=0.42, color=[cs.TEAL, cs.NAVY], zorder=3)
+ax2.errorbar(
+    [2],
+    [point],
+    yerr=[half_width],
+    fmt="o",
+    color=cs.ORANGE,
+    ecolor=cs.ORANGE,
+    elinewidth=2.2,
+    capsize=7,
+    markersize=7,
+    zorder=4,
+    label="20-day AR(1) forecast (±2 RMSE)",
+)
+ax2.set_xticks([0, 1, 2])
+ax2.set_xticklabels(labels_f2)
+ax2.set_ylim(3.0, 5.0)
+cs.percent_axis(ax2, decimals=2)
+ax2.legend(loc="upper left")
+fig2_mpl.tight_layout()
+fig2_mpl.savefig(assets.path("chart/forecast_band_visual").with_suffix(".png"), metadata={"Software": None})
+
+# Figure 3: AR(1) slope decay across horizons
+slopes = [get(f"h{h}/slope") for h in HORIZONS]
+slope_err2 = [2 * get(f"h{h}/slope/se") for h in HORIZONS]
+
+fig3 = go.Figure(
+    [
+        go.Scatter(
+            name="Unit root (random walk = 1.0)",
+            x=list(HORIZONS),
+            y=[1.0] * len(HORIZONS),
+            mode="lines",
+            line=dict(color=NO_CHANGE_COLOR, dash="dash"),
+        ),
+        go.Scatter(
+            name="AR(1) slope ± 2 SE",
+            x=list(HORIZONS),
+            y=slopes,
+            error_y=dict(type="data", array=slope_err2, visible=True, color=AR1_COLOR),
+            mode="lines+markers",
+            line=dict(color=AR1_COLOR),
+        ),
+    ]
+)
+fig3.update_layout(
+    template="plotly_white",
+    yaxis_title="AR(1) slope coefficient",
+    xaxis=dict(title="Forecast horizon (trading days)", tickvals=list(HORIZONS)),
+    legend=dict(orientation="h", y=1.08),
+    margin=dict(l=60, r=20, t=40, b=50),
+)
+fig3.write_html(assets.path("chart/ar1_mean_reversion"), include_plotlyjs="cdn")
+
+fig3_mpl, ax3 = plt.subplots()
+ax3.axhline(1.0, linestyle="--", linewidth=1.6, color=cs.ORANGE, label="Random walk (slope = 1.0)")
+ax3.errorbar(
+    HORIZONS,
+    slopes,
+    yerr=slope_err2,
+    fmt="-o",
+    color=cs.NAVY,
+    ecolor=cs.NAVY,
+    elinewidth=1.8,
+    capsize=5,
+    label="AR(1) slope ± 2 SE",
+)
+ax3.set_xticks(list(HORIZONS))
+ax3.set_xticklabels([f"{h}d" for h in HORIZONS])
+ax3.set_xlabel("Forecast horizon (trading days)")
+ax3.legend(loc="lower left")
+fig3_mpl.tight_layout()
+fig3_mpl.savefig(assets.path("chart/ar1_mean_reversion").with_suffix(".png"), metadata={"Software": None})
+
+print("Wrote claims, 3 tables, and 3 charts for rates_paper")

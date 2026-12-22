@@ -6,15 +6,15 @@ Source "/tapes/_settings.tape"
 Hide
 Source "/tapes/_tutorial_store.tape"
 Type `cp -r /src /work/my-pipeline && cd /work/my-pipeline && git init -q && export PS1='\[\e[38;5;75m\]my-pipeline\[\e[0m\] $ ' && clear` Enter
-Sleep 3s
+Sleep 1s
 Show
 
-Type `chartbook ls --json | jq -c '.[] | {kind, id}'` Sleep 300ms Enter
-Sleep 3.5s
-Type "chartbook get-docs rate_outlook:model/spread_ar1" Sleep 300ms Enter
+Type `chartbook ls --json | jq -c '.[0:8][] | {kind, id}'` Sleep 300ms Enter
+Sleep 3s
+Type "chartbook get-docs rate_forecast:model/rate_forecast" Sleep 300ms Enter
 Sleep 4s
-Type "clear && chartbook add tutorial/treasury_curve" Sleep 300ms Enter
+Type "clear && chartbook add backofficedev/yield_curve" Sleep 300ms Enter
 Wait+Screen@60s /Wrote chartbook.lock/
 Sleep 2.5s
 Type "chartbook lineage" Sleep 300ms Enter
-Sleep 5s
+Sleep 4s

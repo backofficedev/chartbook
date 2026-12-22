@@ -108,6 +108,9 @@ exclude_patterns = [
     "apidocs/chartbook/chartbook.scripts.md",
     "apidocs/chartbook/chartbook.settings.md",
     "apidocs/chartbook/chartbook.utils.md",
+    # Untested; coming soon
+    "reference/databricks.md",
+    "apidocs/chartbook/chartbook.backends.databricks.md",
 ]
 
 # Date format
@@ -172,7 +175,7 @@ redirects = {
     "guide/how-the-build-works": "../reference/sites.html",
     "guide/plotting-backends": "../reference/plotting.html",
     "guide/gallery": "../reference/plotting.html",
-    "guide/reading-a-warehouse": "../reference/databricks.html",
+    "guide/reading-a-warehouse": "../roadmap.html",
     "guide/vocabulary": "../reference/vocabulary.html",
     "examples": "tutorials/explore-a-catalog.html",
 }

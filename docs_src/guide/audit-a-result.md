@@ -31,6 +31,18 @@ rates_paper:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
 
 If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
 
+```{image} ../_static/screenshots/guide-claim-light.png
+:alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-claim-dark.png
+:alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## 3. Check what a change would touch (`--impact`)
 
 Before editing an upstream table or dataset, ask what downstream claims and tables depend on it:
@@ -59,3 +71,15 @@ rates_paper (this folder)
 ```
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
+
+```{image} ../_static/screenshots/tutorial-lineage-light.png
+:alt: Interactive lineage graph tracing pipelines, datasets, charts, tables, and models across repositories
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-lineage-dark.png
+:alt: Interactive lineage graph tracing pipelines, datasets, charts, tables, and models across repositories
+:class: only-dark cb-screenshot
+:align: center
+```

@@ -9,12 +9,15 @@ __pycache__/
 /paper/chartbook-values.tex
 /paper/fact-check.tex
 /paper/fact-check.xlsx
+/notes/fact-check.md
 /paper/*.pdf
 /paper/*.aux
 /paper/*.log
 /paper/*.out
 /paper/*.fls
 /paper/*.fdb_latexmk
+/paper/*.toc
+/paper/*.xdv
 
 # A real project COMMITS chartbook.lock. This example cannot: it pins a
 # commit of this repository, and each clone builds the examples at its own.

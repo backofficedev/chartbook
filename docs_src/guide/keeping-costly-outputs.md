@@ -34,4 +34,16 @@ chartbook restore
 
 `chartbook restore` puts your pipeline's `keep = true` outputs back on disk from the matching snapshot in your store—no expensive script re-run needed. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
+```{image} ../_static/screenshots/tutorial-versions-light.png
+:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-versions-dark.png
+:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:class: only-dark cb-screenshot
+:align: center
+```
+
 For integrating `keep = true` with `doit` `uptodate` checks, see {doc}`../reference/configuration`.

@@ -266,7 +266,7 @@ def test_3_the_pdf_is_a_target_where_tex_is_installed_and_installing_it_runs_the
     from doit.tools import config_changed
 
     with_tex = _paper_dodo(monkeypatch, lambda name: f"/usr/bin/{name}" if name == "pdflatex" else None).task_paper_pdf()
-    assert [str(t) for t in with_tex["targets"]] == [str(Path("paper/main.pdf"))]
+    assert [str(t) for t in with_tex["targets"]] == [str(Path("paper/main.pdf")), str(Path("paper/main-proofread.pdf"))]
     without = _paper_dodo(monkeypatch, lambda name: None).task_paper_pdf()
     # No target without TeX, so a second doit runs nothing; the uptodate check changes when TeX comes
     assert without["targets"] == []

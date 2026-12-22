@@ -34,7 +34,31 @@ ChartBook builds a static, searchable website over every pipeline, dataframe, ch
 :align: center
 ```
 
-Click **Versions** on any pipeline page to see every snapshot in the store by commit and timestamp.
+Click **Versions** on any pipeline page to see every snapshot in the store by commit and timestamp, or open any dataframe to inspect its schema, data dictionary, and copy-paste `data.load()` snippet:
+
+```{image} ../_static/screenshots/guide-dataframe-light.png
+:alt: Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-dataframe-dark.png
+:alt: Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs
+:class: only-dark cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-versions-light.png
+:alt: Versions tab listing every snapshot of a pipeline in the store by commit and timestamp
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-versions-dark.png
+:alt: Versions tab listing every snapshot of a pipeline in the store by commit and timestamp
+:class: only-dark cb-screenshot
+:align: center
+```
 
 ## 3. Publish a site outside the team
 
@@ -51,3 +75,8 @@ Old snapshots may still be pinned by another pipeline's `chartbook.lock`. Use `c
 :::
 
 For routing multiple stores, `catalog.toml`, and S3 stores, see {doc}`../reference/configuration` and {doc}`../reference/cli`.
+
+## Next
+
+- {doc}`depending-on-pipelines` — pin and load another pipeline's data in Python
+- {doc}`agents` — let your coding agent query the same catalog from the terminal

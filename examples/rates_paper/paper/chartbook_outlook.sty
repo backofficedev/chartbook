@@ -1,0 +1,374 @@
+%% chartbook_outlook.sty
+%%
+%% Design system for the ChartBook Outlook report. Compile with XeLaTeX.
+%% Adapted from the FINM Outlook report design: colors, typography,
+%% headers/footers, and components (cover, numbered sections, chart/table
+%% frames, key takeaways, two-column layout).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{chartbook_outlook}[2026/12/21 v1.0 ChartBook Outlook report design]
+
+\RequirePackage[letterpaper,top=1.0in,bottom=0.95in,left=0.8in,right=0.8in,
+  headsep=0.3in,headheight=14pt,footskip=0.5in]{geometry}
+\RequirePackage{fontspec}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{multicol}
+\RequirePackage{fancyhdr}
+\RequirePackage{titlesec}
+\RequirePackage{titletoc}
+\RequirePackage{booktabs}
+\RequirePackage{siunitx}
+\RequirePackage{tikz}
+\RequirePackage[many]{tcolorbox}
+\RequirePackage{ragged2e}
+\RequirePackage{eso-pic}
+
+%% ------------------------------------------------------------------
+%% Color tokens. Navy/teal/orange are the chart series colors (they
+%% match src/chart_style.py exactly); orange doubles as the report's
+%% accent. Tan is a motif/band color, never a data series. Text always
+%% wears an ink color, never a series color.
+%% ------------------------------------------------------------------
+\definecolor{OutlookOrange}{HTML}{C05131}
+\definecolor{OutlookTan}{HTML}{D9A583}
+\definecolor{OutlookTanLight}{HTML}{EBCDB6}
+\definecolor{OutlookNavy}{HTML}{2E5EA8}
+\definecolor{OutlookTeal}{HTML}{0E93A8}
+\definecolor{InkDark}{HTML}{414042}
+\definecolor{InkBody}{HTML}{54585A}
+\definecolor{InkMuted}{HTML}{8A8D8F}
+\definecolor{PaleSurface}{HTML}{E7EAEA}
+\definecolor{RuleGray}{HTML}{D9D9D6}
+
+%% ------------------------------------------------------------------
+%% Typography. Source Sans throughout (ships with TeX Live; loaded by
+%% file name so it works on any platform). Body text is Regular;
+%% "bold" is Semibold -- the design never uses a heavier weight.
+%% Display type is ExtraLight, the signature of the outlook look.
+%%
+%% TeX Live 2025 renamed the font files from SourceSansPro-*.otf to
+%% SourceSans3-*.otf (the CTAN package went from sourcesanspro to
+%% sourcesans). Both ship the weights this design uses, so we take
+%% whichever one is installed. SourceCodePro was not renamed.
+%% ------------------------------------------------------------------
+\newcommand{\finm@loadsans}[1]{%
+  \setmainfont{#1}[
+    Extension = .otf,
+    UprightFont = *-Regular,
+    ItalicFont = *-RegularIt,
+    BoldFont = *-Semibold,
+    BoldItalicFont = *-SemiboldIt,
+  ]%
+  \newfontfamily\displayfont{#1}[
+    Extension = .otf,
+    UprightFont = *-ExtraLight,
+    ItalicFont = *-ExtraLightIt,
+    BoldFont = *-Light,
+    BoldItalicFont = *-LightIt,
+    Ligatures = TeX,
+  ]%
+  \newfontfamily\lightfont{#1}[
+    Extension = .otf,
+    UprightFont = *-Light,
+    ItalicFont = *-LightIt,
+    BoldFont = *-Regular,
+    BoldItalicFont = *-RegularIt,
+    Ligatures = TeX,
+  ]%
+}
+\IfFontExistsTF{SourceSans3-Regular.otf}
+  {\finm@loadsans{SourceSans3}}
+  {\finm@loadsans{SourceSansPro}}
+\setmonofont{SourceCodePro}[
+  Extension = .otf,
+  UprightFont = *-Regular,
+  ItalicFont = *-RegularIt,
+  BoldFont = *-Semibold,
+  Scale = 0.9,
+]
+
+\AtBeginDocument{\color{InkBody}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 1pt minus 1pt}
+\linespread{1.15}
+\setlength{\columnsep}{26pt}
+
+%% ------------------------------------------------------------------
+%% Running header and footer. The header carries the report tag in
+%% letterspaced uppercase; the footer carries only the page number,
+%% bottom-left. No rules.
+%% ------------------------------------------------------------------
+\newcommand{\finm@runninghead}{}
+\newcommand{\runninghead}[1]{\renewcommand{\finm@runninghead}{#1}}
+\newcommand{\finm@headstyle}[1]{%
+  {\fontsize{8}{10}\selectfont\color{InkMuted}%
+   \addfontfeature{LetterSpace=12.0}\MakeUppercase{#1}}}
+\fancyhf{}
+\fancyhead[L]{\finm@headstyle{\finm@runninghead}}
+\fancyfoot[L]{{\fontsize{9}{11}\selectfont\color{InkMuted}\thepage}}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\pagestyle{fancy}
+
+%% ------------------------------------------------------------------
+%% Display components
+%% ------------------------------------------------------------------
+
+%% Tan motif bar: place above a text block or under a display heading.
+\newcommand{\tanbar}{\noindent\textcolor{OutlookTan}{\rule{34pt}{5.5pt}}\par\nointerlineskip}
+
+%% Huge extralight page heading, e.g. \displayheading{Foreword}
+\newcommand{\displayheading}[1]{%
+  {\displayfont\fontsize{40}{44}\selectfont\color{InkDark}#1\par}%
+  \vspace{10pt}}
+
+%% Numbered "idea" sections: an orange two-digit number sits above an
+%% extralight dark-gray title, exactly like the model reports. Titles are
+%% ragged right and never break inside a word.
+\renewcommand{\thesection}{\ifnum\value{section}<10 0\fi\arabic{section}}
+\titleformat{\section}[display]
+  {\displayfont}
+  {\color{OutlookOrange}\fontsize{25}{27}\selectfont\thesection}
+  {2pt}
+  {\color{InkDark}\fontsize{27}{31}\selectfont
+   \raggedright\hyphenpenalty=10000\exhyphenpenalty=10000}
+\titlespacing*{\section}{0pt}{0pt}{12pt}
+
+%% Subheads: semibold, dark ink, body scale.
+\titleformat{\subsection}
+  {\bfseries\fontsize{12.5}{15}\selectfont\color{InkDark}}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+%% Part openers for multi-part reports:
+%% \partopener{01}{Money \& monetary policy}{Topic one\\Topic two\\Topic three}
+\newcommand{\partopener}[3]{%
+  \clearpage
+  \noindent
+  \begin{minipage}[t]{0.56\textwidth}
+    {\displayfont\fontsize{33}{38}\selectfont\color{OutlookOrange}Part #1---\par}
+    \vspace{2pt}
+    {\displayfont\fontsize{33}{38}\selectfont\color{InkDark}%
+     \RaggedRight\hyphenpenalty=10000\exhyphenpenalty=10000 #2\par}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.34\textwidth}
+    \tanbar\vspace{8pt}
+    {\lightfont\fontsize{11.5}{18}\selectfont\color{InkBody}#3\par}
+  \end{minipage}
+  \vspace{22pt}\par}
+
+%% A report part: the opener block plus an entry in the Contents.
+%%   \reportpart{01}{The real economy}{Growth\\Inflation\\Labor}
+\newcommand{\reportpart}[3]{%
+  \partopener{#1}{#2}{#3}%
+  \phantomsection\addcontentsline{toc}{part}{Part #1---#2}}
+
+%% Exhibits are numbered in one sequence through the report -- charts
+%% and tables share the counter, so text refers to any of them as
+%% ``Exhibit~\ref{...}''. Put a \label{exh:...} anywhere inside the
+%% environment; \ref then produces the exhibit number.
+\newcounter{exhibit}
+\newcommand{\finm@exhibitkicker}{%
+  {\fontsize{7.5}{9.5}\selectfont\color{InkMuted}%
+   \addfontfeature{LetterSpace=8.0}EXHIBIT \theexhibit\par}%
+  \vspace{2pt}}
+
+%% Chart / exhibit frame. The PNG inside carries only the plot area;
+%% this environment supplies the exhibit number, the orange headline
+%% title, the gray subtitle (what + units), and the tiny centered
+%% source note.
+%%   \begin{outlookfigure}{Headline claim}{Subtitle, units}{Sources: ...}
+%%     \label{exh:my-chart}
+%%     \includegraphics[width=0.9\linewidth]{../_output/chart.png}
+%%   \end{outlookfigure}
+\newcommand{\finm@sources}{}
+\newenvironment{outlookfigure}[3]{%
+  \renewcommand{\finm@sources}{#3}%
+  \par\vspace{8pt}\noindent
+  \begin{minipage}{\linewidth}
+  \begin{center}
+  \refstepcounter{exhibit}%
+  \finm@exhibitkicker
+  {\bfseries\fontsize{10.5}{13}\selectfont\color{OutlookOrange}%
+   \addfontfeature{LetterSpace=2.0}\MakeUppercase{#1}\par}
+  \vspace{1pt}
+  {\lightfont\fontsize{11.5}{14}\selectfont\color{InkBody}#2\par}
+  \vspace{4pt}
+}{%
+  \par\vspace{3pt}
+  {\fontsize{7.5}{9.5}\selectfont\color{InkMuted}\finm@sources\par}
+  \end{center}
+  \end{minipage}
+  \vspace{6pt}}
+
+%% Table frame: the same header and source note as outlookfigure, with
+%% type set for tabular material. The body is a booktabs tabular --
+%% \toprule/\midrule/\bottomrule only, never vertical rules -- and, like
+%% every number in the report, it is generated by the pipeline and
+%% pulled in with \input, never typed by hand.
+%%   \begin{outlooktable}{Headline claim}{What is tabulated, units}{Sources: ...}
+%%     \label{exh:my-table}
+%%     \input{../_output/my_table.tex}
+%%   \end{outlooktable}
+\newenvironment{outlooktable}[3]{%
+  \renewcommand{\finm@sources}{#3}%
+  \par\vspace{8pt}\noindent
+  \begin{minipage}{\linewidth}
+  \begin{center}
+  \refstepcounter{exhibit}%
+  \finm@exhibitkicker
+  {\bfseries\fontsize{10.5}{13}\selectfont\color{OutlookOrange}%
+   \addfontfeature{LetterSpace=2.0}\MakeUppercase{#1}\par}
+  \vspace{1pt}
+  {\lightfont\fontsize{11.5}{14}\selectfont\color{InkBody}#2\par}
+  \vspace{8pt}
+  \fontsize{9}{12}\selectfont
+  \setlength{\tabcolsep}{9pt}
+  \renewcommand{\arraystretch}{1.2}
+}{%
+  \par\vspace{5pt}
+  {\fontsize{7.5}{9.5}\selectfont\color{InkMuted}\finm@sources\par}
+  \end{center}
+  \end{minipage}
+  \vspace{6pt}}
+
+%% Two-column body text, ragged right like the model reports.
+\newenvironment{outlookcolumns}{%
+  \begin{multicols}{2}\RaggedRight}{\end{multicols}}
+
+%% Narrow lead-in block for foreword/about pages: light type on a
+%% 2/3-width measure with paragraph spacing preserved.
+\newenvironment{introblock}{%
+  \begin{minipage}{0.66\textwidth}
+  \lightfont\fontsize{11.5}{16.5}\selectfont
+  \setlength{\parskip}{9pt}\RaggedRight}{\end{minipage}}
+
+%% Orange emphasis for the one sentence per section that must land.
+\newcommand{\callout}[1]{{\color{OutlookOrange}#1}}
+
+%% ------------------------------------------------------------------
+%% Photography. Decorative images in the style of the model reports:
+%% full-bleed strips and edge-flush portrait blocks, center-cropped to
+%% their frame. Images are decorative only (never data), live in
+%% reports/assets/, and must be recorded in docs_src/image_sources.md
+%% with source and license.
+%% ------------------------------------------------------------------
+
+%% Both frames are placed with eso-pic, which anchors to the page
+%% origin at shipout: correct in a single pass, with no dependency on
+%% .aux position data (which the pipeline's latexmk clean step removes).
+
+%% Full-bleed image band across the bottom of the current page.
+%%   \bottomband[height]{assets/photo.jpg}   (default height 3.4in)
+\newcommand{\bottomband}[2][3.4in]{%
+  \AddToShipoutPictureBG*{%
+    \begin{tikzpicture}[overlay]
+      \clip (0,0) rectangle (\paperwidth,#1);
+      \node[anchor=center, inner sep=0pt] at (0.5*\paperwidth, 0.5*#1)
+        {\includegraphics[width=\paperwidth]{#2}};
+    \end{tikzpicture}}}
+
+%% Portrait image flush to the bottom-right corner of the page.
+%%   \edgeportrait{width}{height}{assets/photo.jpg}
+\newcommand{\edgeportrait}[3]{%
+  \AddToShipoutPictureBG*{%
+    \begin{tikzpicture}[overlay]
+      \clip (\paperwidth-#1, 0) rectangle (\paperwidth,#2);
+      \node[anchor=south east, inner sep=0pt] at (\paperwidth, 0)
+        {\includegraphics[width=#1]{#3}};
+    \end{tikzpicture}}}
+
+%% Key takeaways: numbered list with a continuous tan bar on the left.
+%%   \begin{keytakeaways}
+%%     \takeaway{Title}{One-line explanation.}
+%%   \end{keytakeaways}
+\newcounter{takeaway}
+\newenvironment{keytakeaways}{%
+  \setcounter{takeaway}{0}%
+  \begin{tcolorbox}[blanker, borderline west={4pt}{0pt}{OutlookTan},
+    left=22pt, top=2pt, bottom=2pt, breakable]
+}{\end{tcolorbox}}
+\newcommand{\takeaway}[2]{%
+  \stepcounter{takeaway}\par\addvspace{14pt}
+  {\lightfont\fontsize{15}{19}\selectfont\color{OutlookOrange}%
+   \makebox[38pt][l]{\ifnum\value{takeaway}<10 0\fi\arabic{takeaway}}#1\par}
+  \nopagebreak\vspace{1pt}
+  {\leftskip=38pt\fontsize{10}{13.5}\selectfont\color{InkBody}#2\par}}
+
+%% Affiliation line: a small institutional mark next to two lines of
+%% identification, for the About/back page. The mark keeps its own
+%% artwork colors; never recolor, redraw, outline, or screen it, and
+%% never place it over photography. It appears once per report.
+%%   \affiliationline{assets/uchicago-shield.png}
+%%     {The University of Chicago}
+%%     {Financial Mathematics \\ \href{https://finmath.uchicago.edu/}{finmath.uchicago.edu}}
+\newcommand{\affiliationline}[3]{%
+  \par\noindent
+  \begin{minipage}[c]{0.66in}
+    \includegraphics[width=0.5in]{#1}%
+  \end{minipage}%
+  \begin{minipage}[c]{\dimexpr\linewidth-0.66in\relax}
+    {\bfseries\fontsize{10.5}{13}\selectfont\color{InkDark}#2\par}
+    \vspace{1.5pt}
+    {\fontsize{9}{12.5}\selectfont\color{InkBody}#3\par}
+  \end{minipage}\par}
+
+%% Styled table of contents (unchanged \tableofcontents interface).
+\renewcommand{\tableofcontents}{%
+  \displayheading{Contents}%
+  \vspace{-2pt}{\color{RuleGray}\hrule height 0.6pt}\vspace{6pt}%
+  \@starttoc{toc}\clearpage}
+\titlecontents{section}
+  [0pt]{\addvspace{16pt}}
+  {\lightfont\fontsize{13.5}{17}\selectfont
+   {\color{OutlookOrange}\thecontentslabel\hspace{18pt}}\color{InkDark}}
+  {\lightfont\fontsize{13.5}{17}\selectfont\color{InkDark}}
+  {\hfill{\fontsize{10}{12}\selectfont\color{InkMuted}\contentspage}}
+\titlecontents{part}
+  [0pt]{\addvspace{24pt}}
+  {}
+  {\bfseries\fontsize{9.5}{12}\selectfont\color{InkMuted}%
+   \addfontfeature{LetterSpace=8.0}\MakeUppercase}
+  {}
+
+%% ------------------------------------------------------------------
+%% Cover page.
+%%   \outlookcover{Wordmark}{Kicker line}{Giant title (use \\)}
+%%                {Edition line}{path/to/band-image}
+%% The band image is a full-bleed photo strip across the bottom, like
+%% the model reports' cover photography (see docs_src/image_sources.md).
+%% ------------------------------------------------------------------
+\newcommand{\outlookcover}[5]{%
+  \thispagestyle{empty}%
+  \bottomband[4.1in]{#5}%
+  \vspace*{6pt}
+  \tanbar\vspace{14pt}
+  {\bfseries\fontsize{17}{20}\selectfont\color{InkDark}#1\par}
+  \vspace{2pt}
+  {\fontsize{9}{12}\selectfont\color{InkBody}%
+   \addfontfeature{LetterSpace=10.0}\MakeUppercase{#2}\par}
+  \vspace{48pt}
+  {\displayfont\fontsize{54}{58}\selectfont\color{InkDark}#3\par}
+  \vspace{26pt}
+  {\displayfont\fontsize{26}{30}\selectfont\color{OutlookOrange}#4\par}
+  \clearpage}
+
+%% Footnotes: body ink at 8pt over a short hairline rule in RuleGray.
+%% Use them sparingly -- a definition or data caveat that would clutter
+%% the column, never a second argument.
+\renewcommand{\footnoterule}{%
+  \vspace*{4pt}{\color{RuleGray}\hrule width 72pt height 0.6pt}\vspace*{5pt}}
+\renewcommand{\footnotesize}{\fontsize{8}{10.5}\selectfont}
+
+%% Citations and references. Author-year citations via natbib
+%% (\citet{...} for "Copeland et al. (2025) show"; \citep{...} for a
+%% parenthetical), with entries in reports/refs.bib and the Chicago
+%% author-date bibliography style used by economics journals. natbib
+%% must load before hyperref.
+\RequirePackage[round]{natbib}
+\setlength{\bibsep}{7pt}
+\renewcommand{\bibfont}{\fontsize{9.5}{13.5}\selectfont\RaggedRight}
+
+%% hyperref last, quietly styled: links are not boxed; URLs pick up
+%% the accent, internal links stay in ink.
+\RequirePackage[colorlinks=true, urlcolor=OutlookOrange,
+  linkcolor=InkDark, citecolor=InkDark]{hyperref}

@@ -1,6 +1,6 @@
 # What every tape here shares: the window, the font and the theme
 Set Shell "bash"
-Set FontSize 17
+Set FontSize 23
 Set Width 1180
 Set Height 640
 Set Padding 28
