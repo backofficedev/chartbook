@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import warnings
 from collections import deque
 from dataclasses import dataclass, field
@@ -288,18 +289,20 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
     if tool == "pytest":
         target = str(spec["target"]).strip()
         try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", target],
-                # No bytecode kept: Python takes a cached file for current by its size and whole second, so a
-                # test edited to the same length within a second of a run was passed on what it said before
-                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                cwd=base,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                encoding="utf-8",
-                errors="replace",
-            )
+            # A bytecode cache of its own, empty: Python takes a cached file for current by its size and whole
+            # second, so a test (or what it imports) edited to the same length within a second of an earlier
+            # run, this command's or one by hand, was passed on what it said before
+            with tempfile.TemporaryDirectory(prefix="chartbook-verify-", ignore_cleanup_errors=True) as cache:
+                proc = subprocess.run(
+                    [sys.executable, "-m", "pytest", "-q", target],
+                    env={**os.environ, "PYTHONPYCACHEPREFIX": cache},
+                    cwd=base,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    encoding="utf-8",
+                    errors="replace",
+                )
         except subprocess.TimeoutExpired:
             return VerifierRun(
                 tool=tool, target=label, status="failed",
