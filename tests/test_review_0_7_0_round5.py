@@ -451,7 +451,7 @@ def test_u5_the_table_path_refusal_says_to_rewrite_the_links(work):
 
 
 def test_u6_rows_are_said_to_have_begun_in_060():
-    assert lock.ROWS_SINCE == "0.6.0" and lock.SINCE == "0.7.0.dev0"
+    assert lock.ROWS_SINCE == "0.6.0" and lock.SINCE == "0.7.0"
     assert "from before ChartBook 0.6.0, which recorded no rows" in lock.without_rows_said(["acme/rates:x"])
 
     class Taken:
