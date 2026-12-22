@@ -26,6 +26,7 @@ import copy
 import datetime as _dt
 import functools
 import importlib.metadata
+import os
 import re
 import subprocess
 import sys
@@ -289,6 +290,9 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
         try:
             proc = subprocess.run(
                 [sys.executable, "-m", "pytest", "-q", target],
+                # No bytecode kept: Python takes a cached file for current by its size and whole second, so a
+                # test edited to the same length within a second of a run was passed on what it said before
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
                 cwd=base,
                 capture_output=True,
                 text=True,

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
 - A project made by `chartbook init` asks for `chartbook>=0.7.0`, not `>=0.6.0`.
+- `chartbook claims audit --run-verifiers` runs a pytest verifier as it now is: one edited within a second of the last run, to the same length, could pass on what it said before.
 
 ## [0.7.0] - 2026-12-21
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.metadata
 import json
+import os
 import re
 import subprocess
 import warnings
@@ -698,6 +699,18 @@ class TestVerifiersAndTrust:
         )
         _init_git(base)
         return base
+
+    def test_a_test_edited_within_the_second_is_run_as_it_now_is(self, isolated_env, monkeypatch):
+        """Found by a run of the suite: bytecode of the same size and second was taken for current, and a failing test passed."""
+        monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)
+        proj = self._make_verifier_project(isolated_env["root"] / "verif", passing=True)
+        config.record_trust(proj, "run", id="acme/verif")
+        file = proj / "tests" / "test_claim_math.py"
+        os.utime(file, (1_700_000_000, 1_700_000_000))
+        assert audit.audit_claims(proj, run_verifiers=True).ok
+        file.write_text("def test_identity():\n    assert 2 + 2 == 5\n", encoding="utf-8", newline="\n")
+        os.utime(file, (1_700_000_000, 1_700_000_000))
+        assert not audit.audit_claims(proj, run_verifiers=True).ok
 
     def test_static_check_never_executes_and_run_verifiers_enforces_trust_gate(self, isolated_env, monkeypatch):
         proj = self._make_verifier_project(isolated_env["root"] / "verif", passing=True)
