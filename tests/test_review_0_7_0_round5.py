@@ -317,15 +317,16 @@ class TestA9Tables:
 # A3, A4, U1, U3, U5 (docs) ---------------------------------------------------------------------
 
 
-def _unreleased() -> str:
+def _of_0_7_0() -> str:
+    """The changelog's section for 0.7.0, the release these examples came with."""
     text = (Path(__file__).resolve().parents[1] / "docs_src" / "changelog.md").read_text(encoding="utf-8")
-    return text.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+    return text.split("\n## [0.7.0]", 1)[1].split("\n## [", 1)[0]
 
 
 def test_a4_u1_u3_u5_the_changelog_examples_are_ones_the_code_takes():
     from chartbook.refs import parse_asset_ref
 
-    said = _unreleased()
+    said = _of_0_7_0()
     assert "{peak_10y#peak}" not in said and "\\cbcheck{4.98\\%}{claim/peak_10y#peak}" in said
     assert "(cb:yields)" not in said and "definition_hash`, and goes stale" not in said
     assert "or a small keyed CSV" not in said

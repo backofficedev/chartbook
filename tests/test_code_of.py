@@ -135,23 +135,34 @@ class TestAsItWasFound:
 
 
 class TestTheOtherOfUnicodesForms:
-    """``é`` is one character (NFC) or an ``e`` and an accent (NFD). The disk has one of them, and opens the folder by either."""
+    """``é`` is one character (NFC) or an ``e`` and an accent (NFD). The disk has one of them, and opens the folder by either.
+
+    The folder is placed by the form the commit's tree has, which need not be the disk's: git on macOS
+    composes a name as it is added (``core.precomposeunicode``).
+    """
+
+    @staticmethod
+    def _in_the_tree(top) -> str:
+        """The one folder at the top of the commit, as the tree spells it."""
+        listed = snapshot._git(top, "-c", "core.precomposeunicode=false", "ls-tree", "-z", "--name-only", "HEAD").split("\0")
+        (name,) = [entry for entry in listed if entry and not entry.startswith(".")]
+        return name
 
     @pytest.mark.parametrize("on_disk, typed", [("NFC", "NFD"), ("NFD", "NFC")])
-    def test_the_folder_is_placed_by_the_form_the_disk_has(self, work, on_disk, typed):
+    def test_the_folder_is_placed_by_the_form_the_tree_has(self, work, on_disk, typed):
         name = "dépôt"
         directory = _folder(work / "mono" / unicodedata.normalize(on_disk, name) / "pipe")
         _committed(work / "mono")
         other = work / "mono" / unicodedata.normalize(typed, name) / "pipe"
         if not other.is_dir():
             pytest.skip("this disk tells the two forms apart")
-        (listed,) = [entry for entry in os.listdir(work / "mono") if not entry.startswith(".")]  # the disk's own word for it
+        in_tree = self._in_the_tree(work / "mono")
         assert str(other) != str(directory)
         for spelled in (directory, other):
-            assert snapshot.code_of(spelled).subdirectory == f"{listed}/pipe"
+            assert snapshot.code_of(spelled).subdirectory == f"{in_tree}/pipe"
 
     def test_git_would_have_given_another_than_the_disk_has(self, work):
-        """Why git's own word for the place is not asked: where git composes names (macOS), a folder the disk has in the other form comes back composed."""
+        """Where git composes names (macOS), a folder the disk has in the other form is composed in the tree: that is its place."""
         name = unicodedata.normalize("NFD", "dépôt")
         directory = _folder(work / "mono" / name / "pipe")
         _committed(work / "mono")
@@ -160,7 +171,7 @@ class TestTheOtherOfUnicodesForms:
         if said == f"{listed}/pipe":
             pytest.skip("git gives the disk's form here")
         assert unicodedata.normalize("NFC", said) == unicodedata.normalize("NFC", f"{listed}/pipe")
-        assert snapshot.code_of(directory).subdirectory == f"{listed}/pipe"
+        assert snapshot.code_of(directory).subdirectory == f"{self._in_the_tree(work / 'mono')}/pipe"
 
 
 #: What git says of a repository on a network share (and on a drive letter mapped to one), on Windows: it ends 128
