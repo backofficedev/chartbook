@@ -1,0 +1,49 @@
+# Protect Costly Outputs
+
+> "An LLM run over ten years of filings cost \$400. An agent cleaned the folder and started it again."
+
+Some outputs—LLM extraction runs, long simulations, GPU training—are too expensive to rebuild by accident. Mark them with `keep = true` in `chartbook.toml`.
+
+## 1. Mark the asset `keep = true`
+
+```toml
+[dataframes.filings_extracted]
+name = "Extracted 10-K Filings"
+path = "./_data/filings_extracted.parquet"
+keep = true
+```
+
+When `keep = true` is set:
+
+1. **Every version stays in your store** across snapshots.
+2. **If the output is missing on disk** (for example, after someone cleaned `_data/` or cloned fresh) while a snapshot exists in the store, **`chartbook run` stops before running the build script** and prompts you to restore it instead of remaking it:
+
+```console
+$ chartbook run
+Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet). The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
+  chartbook restore           puts it back
+  chartbook run --remake      runs the build without it, which makes it again
+Nothing was built.
+```
+
+## 2. Restore on a fresh clone
+
+```bash
+chartbook restore
+```
+
+`chartbook restore` puts your pipeline's `keep = true` outputs back on disk from the matching snapshot in your store—no expensive script re-run needed. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
+
+```{image} ../_static/screenshots/tutorial-versions-light.png
+:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-versions-dark.png
+:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:class: only-dark cb-screenshot
+:align: center
+```
+
+For integrating `keep = true` with `doit` `uptodate` checks, see {doc}`../reference/configuration`.

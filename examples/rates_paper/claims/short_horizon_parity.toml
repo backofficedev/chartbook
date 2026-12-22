@@ -1,3 +1,0 @@
-diff_bps = { value = 0.0, unit = "bps" }
-rmse_ar1 = { value = 5.47, unit = "bps" }
-rmse_rw = { value = 5.47, unit = "bps" }

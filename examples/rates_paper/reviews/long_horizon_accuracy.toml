@@ -1,8 +1,0 @@
-[[review]]
-asset = "claim/long_horizon_accuracy"
-target_hash = "sha256:51478c12ad40bd4d8079db2a9016b5df3071b60636f1d9ec2a8b00be57994f87"
-scope = "definition"
-reviewer = "jeremy"
-reviewer_type = "human"
-verdict = "approved"
-reviewed_at = "2026-12-14T05:34:16Z"

@@ -1,0 +1,1375 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook.plotting._types &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.plotting._types · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting._types</span></code></span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="module-chartbook.plotting._types">
+<span id="chartbook-plotting-types"></span><h1><a class="reference internal" href="#module-chartbook.plotting._types" title="chartbook.plotting._types"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting._types</span></code></a><a class="headerlink" href="#module-chartbook.plotting._types" title="Link to this heading">¶</a></h1>
+<p>Type definitions for chartbook.plotting.</p>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<section id="classes">
+<h3>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.plotting._types.ChartConfig" title="chartbook.plotting._types.ChartConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ChartConfig</span></code></a></p></td>
+<td><p>Configuration for a single chart.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.plotting._types.ChartResult" title="chartbook.plotting._types.ChartResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ChartResult</span></code></a></p></td>
+<td><p>Result of creating a chart.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig" title="chartbook.plotting._types.DualAxisConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DualAxisConfig</span></code></a></p></td>
+<td><p>Configuration for dual-axis charts.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig" title="chartbook.plotting._types.OverlayConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OverlayConfig</span></code></a></p></td>
+<td><p>Configuration for chart overlays.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="api">
+<h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.plotting._types.</span></span><span class="sig-name descname"><span class="pre">ChartConfig</span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#ChartConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.ChartConfig" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for a single chart.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.caption">
+<span class="sig-name descname"><span class="pre">caption</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.caption" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.chart_id">
+<span class="sig-name descname"><span class="pre">chart_id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.chart_id" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.chart_type">
+<span class="sig-name descname"><span class="pre">chart_type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Literal" title="(in Python v3.15)"><span class="pre">Literal</span></a><span class="p"><span class="pre">[</span></span><span class="pre">line</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bar</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">scatter</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">pie</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">area</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.chart_type" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.color">
+<span class="sig-name descname"><span class="pre">color</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.color" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.color_by">
+<span class="sig-name descname"><span class="pre">color_by</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.color_by" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.extra_kwargs">
+<span class="sig-name descname"><span class="pre">extra_kwargs</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.extra_kwargs" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.labels">
+<span class="sig-name descname"><span class="pre">labels</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.labels" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.names">
+<span class="sig-name descname"><span class="pre">names</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.names" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.note">
+<span class="sig-name descname"><span class="pre">note</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.note" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.size">
+<span class="sig-name descname"><span class="pre">size</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.size" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.source">
+<span class="sig-name descname"><span class="pre">source</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.source" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.stacked">
+<span class="sig-name descname"><span class="pre">stacked</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.stacked" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.title">
+<span class="sig-name descname"><span class="pre">title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.values">
+<span class="sig-name descname"><span class="pre">values</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.values" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.x">
+<span class="sig-name descname"><span class="pre">x</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.x" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.x_range">
+<span class="sig-name descname"><span class="pre">x_range</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.x_range" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.x_tickformat">
+<span class="sig-name descname"><span class="pre">x_tickformat</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.x_tickformat" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.x_title">
+<span class="sig-name descname"><span class="pre">x_title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.x_title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.y">
+<span class="sig-name descname"><span class="pre">y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.y" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.y_range">
+<span class="sig-name descname"><span class="pre">y_range</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.y_range" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.y_tickformat">
+<span class="sig-name descname"><span class="pre">y_tickformat</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.y_tickformat" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartConfig.y_title">
+<span class="sig-name descname"><span class="pre">y_title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartConfig.y_title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.plotting._types.</span></span><span class="sig-name descname"><span class="pre">ChartResult</span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#ChartResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.ChartResult" title="Link to this definition">¶</a></dt>
+<dd><p>Result of creating a chart.</p>
+<p>This object holds the generated figure and provides methods to display
+and save the chart. Call <code class="docutils literal notranslate"><span class="pre">.show()</span></code> to display inline, or <code class="docutils literal notranslate"><span class="pre">.save(chart_id)</span></code>
+to export to multiple formats.</p>
+<p class="rubric" id="id1">Attributes</p>
+<p>figure : plotly.graph_objects.Figure
+The Plotly figure object. Can be further customized before saving.
+chart_type : str
+The type of chart (line, bar, scatter, pie, area, or dual_*).
+mpl_figure : matplotlib.figure.Figure
+Matplotlib Figure for fine-grained control. Lazily created on first access.
+mpl_axes : matplotlib.axes.Axes
+Matplotlib Axes for fine-grained control. Lazily created on first access.</p>
+<p class="rubric" id="id2">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>  <span class="c1"># Display inline</span>
+<span class="n">result</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"gdp_chart"</span><span class="p">)</span>  <span class="c1"># Save to files</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">html_path</span><span class="p">)</span>  <span class="c1"># Access saved file path</span>
+</pre></div>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.chart_id">
+<span class="sig-name descname"><span class="pre">chart_id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.chart_id" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.chart_type">
+<span class="sig-name descname"><span class="pre">chart_type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.chart_type" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.close">
+<span class="sig-name descname"><span class="pre">close</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#ChartResult.close"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.ChartResult.close" title="Link to this definition">¶</a></dt>
+<dd><p>Close the lazily created matplotlib figure, if any.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.figure">
+<span class="sig-name descname"><span class="pre">figure</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://plotly.com/python-api-reference/generated/plotly.graph_objects.html#plotly.graph_objects.Figure" title="(in )"><span class="pre">plotly.graph_objects.Figure</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.figure" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.html_path">
+<span class="sig-name descname"><span class="pre">html_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.html_path" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.mpl_axes">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mpl_axes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">matplotlib.axes.Axes</span></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.mpl_axes" title="Link to this definition">¶</a></dt>
+<dd><p>Access matplotlib Axes for fine-grained control.</p>
+<p>The matplotlib axes is lazily created on first access. You can
+customize it and then call <code class="docutils literal notranslate"><span class="pre">.save()</span></code> to export with your changes.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The matplotlib Axes object.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>matplotlib.axes.Axes</p>
+</dd>
+</dl>
+<p class="rubric" id="id3">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">ax</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">mpl_axes</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="n">y</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'red'</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s1">'--'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Target'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">result</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"annotated_chart"</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.mpl_figure">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mpl_figure</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">matplotlib.figure.Figure</span></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.mpl_figure" title="Link to this definition">¶</a></dt>
+<dd><p>Access matplotlib Figure for fine-grained control.</p>
+<p>The matplotlib figure is lazily created on first access. You can
+customize it and then call <code class="docutils literal notranslate"><span class="pre">.save()</span></code> to export with your changes.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The matplotlib Figure object.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>matplotlib.figure.Figure</p>
+</dd>
+</dl>
+<p class="rubric" id="id4">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">fig</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">mpl_figure</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="s2">"Custom Title"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"custom_chart"</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.output_dir">
+<span class="sig-name descname"><span class="pre">output_dir</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.output_dir" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.paths">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">paths</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.paths" title="Link to this definition">¶</a></dt>
+<dd><p>Get all saved file paths as a dictionary.</p>
+<p>Returns an empty dict if <code class="docutils literal notranslate"><span class="pre">.save()</span></code> has not been called yet.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Mapping of format name to file path.
+Keys: ‘html’, ‘png’, ‘png_wide’, ‘pdf’, ‘pdf_wide’</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)">dict</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, Path]</p>
+</dd>
+</dl>
+<p class="rubric" id="id5">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">paths</span>  <span class="c1"># Empty before save</span>
+<span class="c1"># Output: {}</span>
+<span class="n">result</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">paths</span>
+<span class="c1"># Output: {'html': Path('./_output/gdp.html'), 'png': Path('./_output/gdp.png'), ...}</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.pdf_path">
+<span class="sig-name descname"><span class="pre">pdf_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.pdf_path" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.pdf_wide_path">
+<span class="sig-name descname"><span class="pre">pdf_wide_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.pdf_wide_path" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.png_path">
+<span class="sig-name descname"><span class="pre">png_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.png_path" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.png_wide_path">
+<span class="sig-name descname"><span class="pre">png_wide_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.ChartResult.png_wide_path" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.save">
+<span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">chart_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interactive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.plotting._types.ChartResult" title="chartbook.plotting._types.ChartResult"><span class="pre">chartbook.plotting._types.ChartResult</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#ChartResult.save"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.ChartResult.save" title="Link to this definition">¶</a></dt>
+<dd><p>Save the chart to multiple formats.</p>
+<p>Generates up to 5 files:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">{chart_id}.html</span></code> - Interactive Plotly chart (if interactive=True)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">{chart_id}.png</span></code> - Static PNG (8×6”)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">{chart_id}_wide.png</span></code> - Static PNG wide format (12×6”)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">{chart_id}.pdf</span></code> - Static PDF (8×6”)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">{chart_id}_wide.pdf</span></code> - Static PDF wide format (12×6”)</p></li>
+</ul>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>chart_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Unique identifier for the chart. Used in filenames and for
+linking to chartbook.toml.</p></li>
+<li><p><strong>output_dir</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> or </em><em>Path</em><em>, </em><em>optional</em>) – Directory to save files. Default: global config default_output_dir.</p></li>
+<li><p><strong>interactive</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether to generate interactive HTML file.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Self, for method chaining.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.plotting._types.ChartResult" title="chartbook.plotting._types.ChartResult">ChartResult</a></p>
+</dd>
+</dl>
+<p class="rubric" id="id6">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"gdp_chart"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">html_path</span><span class="p">)</span>
+<span class="c1"># Output: ./_output/gdp_chart.html</span>
+
+<span class="c1"># Method chaining</span>
+<span class="n">paths</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"gdp"</span><span class="p">)</span><span class="o">.</span><span class="n">paths</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.plotting._types.ChartResult.show">
+<span class="sig-name descname"><span class="pre">show</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.plotting._types.ChartResult" title="chartbook.plotting._types.ChartResult"><span class="pre">chartbook.plotting._types.ChartResult</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#ChartResult.show"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.ChartResult.show" title="Link to this definition">¶</a></dt>
+<dd><p>Display the figure inline.</p>
+<p>Uses Plotly’s interactive display. In Jupyter notebooks, this will
+render the chart directly in the output cell.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Self, for method chaining and Jupyter display.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#chartbook.plotting._types.ChartResult" title="chartbook.plotting._types.ChartResult">ChartResult</a></p>
+</dd>
+</dl>
+<p class="rubric" id="id7">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">"gdp"</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.plotting._types.</span></span><span class="sig-name descname"><span class="pre">DualAxisConfig</span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#DualAxisConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for dual-axis charts.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.caption">
+<span class="sig-name descname"><span class="pre">caption</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.caption" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.chart_id">
+<span class="sig-name descname"><span class="pre">chart_id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.chart_id" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.extra_kwargs">
+<span class="sig-name descname"><span class="pre">extra_kwargs</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.extra_kwargs" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_colors">
+<span class="sig-name descname"><span class="pre">left_colors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_colors" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_type">
+<span class="sig-name descname"><span class="pre">left_type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Literal" title="(in Python v3.15)"><span class="pre">Literal</span></a><span class="p"><span class="pre">[</span></span><span class="pre">line</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bar</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">scatter</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">area</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_type" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_y">
+<span class="sig-name descname"><span class="pre">left_y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_y" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_y_range">
+<span class="sig-name descname"><span class="pre">left_y_range</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_y_range" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_y_tickformat">
+<span class="sig-name descname"><span class="pre">left_y_tickformat</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_y_tickformat" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.left_y_title">
+<span class="sig-name descname"><span class="pre">left_y_title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.left_y_title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.note">
+<span class="sig-name descname"><span class="pre">note</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.note" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_colors">
+<span class="sig-name descname"><span class="pre">right_colors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_colors" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_type">
+<span class="sig-name descname"><span class="pre">right_type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Literal" title="(in Python v3.15)"><span class="pre">Literal</span></a><span class="p"><span class="pre">[</span></span><span class="pre">line</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bar</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">scatter</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">area</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_type" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_y">
+<span class="sig-name descname"><span class="pre">right_y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_y" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_y_range">
+<span class="sig-name descname"><span class="pre">right_y_range</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_y_range" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_y_tickformat">
+<span class="sig-name descname"><span class="pre">right_y_tickformat</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_y_tickformat" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.right_y_title">
+<span class="sig-name descname"><span class="pre">right_y_title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.right_y_title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.source">
+<span class="sig-name descname"><span class="pre">source</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.source" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.title">
+<span class="sig-name descname"><span class="pre">title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.x">
+<span class="sig-name descname"><span class="pre">x</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.x" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.DualAxisConfig.x_title">
+<span class="sig-name descname"><span class="pre">x_title</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#chartbook.plotting._types.DualAxisConfig.x_title" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.plotting._types.</span></span><span class="sig-name descname"><span class="pre">OverlayConfig</span></span><a class="reference internal" href="../../_modules/chartbook/plotting/_types.html#OverlayConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for chart overlays.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.bands">
+<span class="sig-name descname"><span class="pre">bands</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.bands" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.hlines">
+<span class="sig-name descname"><span class="pre">hlines</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.hlines" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.nber_recessions">
+<span class="sig-name descname"><span class="pre">nber_recessions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.nber_recessions" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.regression_line">
+<span class="sig-name descname"><span class="pre">regression_line</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.regression_line" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.shaded_regions">
+<span class="sig-name descname"><span class="pre">shaded_regions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.shaded_regions" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.plotting._types.OverlayConfig.vlines">
+<span class="sig-name descname"><span class="pre">vlines</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.plotting._types.OverlayConfig.vlines" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../../_sources/apidocs/chartbook/chartbook.plotting._types.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting._types</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig"><code class="docutils literal notranslate"><span class="pre">ChartConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.caption"><code class="docutils literal notranslate"><span class="pre">ChartConfig.caption</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.chart_id"><code class="docutils literal notranslate"><span class="pre">ChartConfig.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.chart_type"><code class="docutils literal notranslate"><span class="pre">ChartConfig.chart_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.color"><code class="docutils literal notranslate"><span class="pre">ChartConfig.color</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.color_by"><code class="docutils literal notranslate"><span class="pre">ChartConfig.color_by</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.extra_kwargs"><code class="docutils literal notranslate"><span class="pre">ChartConfig.extra_kwargs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.labels"><code class="docutils literal notranslate"><span class="pre">ChartConfig.labels</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.names"><code class="docutils literal notranslate"><span class="pre">ChartConfig.names</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.note"><code class="docutils literal notranslate"><span class="pre">ChartConfig.note</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.size"><code class="docutils literal notranslate"><span class="pre">ChartConfig.size</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.source"><code class="docutils literal notranslate"><span class="pre">ChartConfig.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.stacked"><code class="docutils literal notranslate"><span class="pre">ChartConfig.stacked</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.values"><code class="docutils literal notranslate"><span class="pre">ChartConfig.values</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_range"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_tickformat"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_range"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_tickformat"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_title</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult"><code class="docutils literal notranslate"><span class="pre">ChartResult</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.chart_id"><code class="docutils literal notranslate"><span class="pre">ChartResult.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.chart_type"><code class="docutils literal notranslate"><span class="pre">ChartResult.chart_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.close"><code class="docutils literal notranslate"><span class="pre">ChartResult.close()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.figure"><code class="docutils literal notranslate"><span class="pre">ChartResult.figure</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.html_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.html_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.mpl_axes"><code class="docutils literal notranslate"><span class="pre">ChartResult.mpl_axes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.mpl_figure"><code class="docutils literal notranslate"><span class="pre">ChartResult.mpl_figure</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.output_dir"><code class="docutils literal notranslate"><span class="pre">ChartResult.output_dir</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.paths"><code class="docutils literal notranslate"><span class="pre">ChartResult.paths</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.pdf_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.pdf_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.pdf_wide_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.pdf_wide_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.png_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.png_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.png_wide_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.png_wide_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.save"><code class="docutils literal notranslate"><span class="pre">ChartResult.save()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.show"><code class="docutils literal notranslate"><span class="pre">ChartResult.show()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.caption"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.caption</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.chart_id"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.extra_kwargs"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.extra_kwargs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_colors"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_colors</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_type"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_range"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_tickformat"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.note"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.note</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_colors"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_colors</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_type"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_range"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_tickformat"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.source"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.x"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.x</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.x_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.x_title</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig"><code class="docutils literal notranslate"><span class="pre">OverlayConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.bands"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.bands</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.hlines"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.hlines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.nber_recessions"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.nber_recessions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.regression_line"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.regression_line</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.shaded_regions"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.shaded_regions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.vlines"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.vlines</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting._types</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig"><code class="docutils literal notranslate"><span class="pre">ChartConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.caption"><code class="docutils literal notranslate"><span class="pre">ChartConfig.caption</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.chart_id"><code class="docutils literal notranslate"><span class="pre">ChartConfig.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.chart_type"><code class="docutils literal notranslate"><span class="pre">ChartConfig.chart_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.color"><code class="docutils literal notranslate"><span class="pre">ChartConfig.color</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.color_by"><code class="docutils literal notranslate"><span class="pre">ChartConfig.color_by</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.extra_kwargs"><code class="docutils literal notranslate"><span class="pre">ChartConfig.extra_kwargs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.labels"><code class="docutils literal notranslate"><span class="pre">ChartConfig.labels</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.names"><code class="docutils literal notranslate"><span class="pre">ChartConfig.names</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.note"><code class="docutils literal notranslate"><span class="pre">ChartConfig.note</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.size"><code class="docutils literal notranslate"><span class="pre">ChartConfig.size</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.source"><code class="docutils literal notranslate"><span class="pre">ChartConfig.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.stacked"><code class="docutils literal notranslate"><span class="pre">ChartConfig.stacked</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.values"><code class="docutils literal notranslate"><span class="pre">ChartConfig.values</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_range"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_tickformat"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.x_title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.x_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_range"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_tickformat"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartConfig.y_title"><code class="docutils literal notranslate"><span class="pre">ChartConfig.y_title</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult"><code class="docutils literal notranslate"><span class="pre">ChartResult</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.chart_id"><code class="docutils literal notranslate"><span class="pre">ChartResult.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.chart_type"><code class="docutils literal notranslate"><span class="pre">ChartResult.chart_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.close"><code class="docutils literal notranslate"><span class="pre">ChartResult.close()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.figure"><code class="docutils literal notranslate"><span class="pre">ChartResult.figure</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.html_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.html_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.mpl_axes"><code class="docutils literal notranslate"><span class="pre">ChartResult.mpl_axes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.mpl_figure"><code class="docutils literal notranslate"><span class="pre">ChartResult.mpl_figure</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.output_dir"><code class="docutils literal notranslate"><span class="pre">ChartResult.output_dir</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.paths"><code class="docutils literal notranslate"><span class="pre">ChartResult.paths</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.pdf_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.pdf_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.pdf_wide_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.pdf_wide_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.png_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.png_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.png_wide_path"><code class="docutils literal notranslate"><span class="pre">ChartResult.png_wide_path</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.save"><code class="docutils literal notranslate"><span class="pre">ChartResult.save()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.ChartResult.show"><code class="docutils literal notranslate"><span class="pre">ChartResult.show()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.caption"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.caption</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.chart_id"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.chart_id</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.extra_kwargs"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.extra_kwargs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_colors"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_colors</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_type"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_range"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_tickformat"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.left_y_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.left_y_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.note"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.note</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_colors"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_colors</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_type"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_type</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_range"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_range</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_tickformat"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_tickformat</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.right_y_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.right_y_title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.source"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.title</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.x"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.x</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.DualAxisConfig.x_title"><code class="docutils literal notranslate"><span class="pre">DualAxisConfig.x_title</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig"><code class="docutils literal notranslate"><span class="pre">OverlayConfig</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.bands"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.bands</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.hlines"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.hlines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.nber_recessions"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.nber_recessions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.regression_line"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.regression_line</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.shaded_regions"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.shaded_regions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.plotting._types.OverlayConfig.vlines"><code class="docutils literal notranslate"><span class="pre">OverlayConfig.vlines</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

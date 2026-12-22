@@ -1,6 +1,0 @@
-as_of = 2025-12-31
-forecast = { value = 4.2602, unit = "pct" }
-half_width = { value = 47.6, unit = "bps" }
-high = { value = 4.7362, unit = "pct" }
-low = { value = 3.7842, unit = "pct" }
-ten_year = { value = 4.2568, unit = "pct" }

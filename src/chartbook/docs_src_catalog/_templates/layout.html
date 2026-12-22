@@ -1,8 +1,0 @@
-{#- Extend the theme's layout rather than copying it, so the page keeps
-    matching whatever pydata-sphinx-theme version is installed. The only
-    addition is ablog's previous/next bar above each chart post. -#}
-{%- extends "!layout.html" %}
-{% block docs_body %}
-{% include "blog_top_nav.html" %}
-{{ super() }}
-{% endblock docs_body %}

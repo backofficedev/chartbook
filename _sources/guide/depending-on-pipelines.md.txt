@@ -1,0 +1,103 @@
+# Use Another Project's Data
+
+> "My forecast reads the yield curve another project cleaned. When that project changes, my numbers move and I don't know why."
+
+Reading files directly from another project's folder (`../yield_curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook pin --update`, which shows you what changed.
+
+## 1. Snapshot the upstream pipeline (`yield_curve`)
+
+In `examples/yield_curve`, build the data, commit your code, and freeze a snapshot into your store:
+
+```bash
+cd examples/yield_curve
+chartbook run
+git add -A && git commit -m "Build yield curve"
+chartbook snapshot
+```
+
+`chartbook snapshot` copies the committed build's declared outputs into your store (`~/.chartbook/store` by default) and labels it with the git commit.
+
+## 2. Add the dependency in the downstream pipeline (`rate_forecast`)
+
+In `examples/rate_forecast`, declare the dependency with `chartbook add`:
+
+```console
+$ chartbook add backofficedev/yield_curve
+Added dependency "backofficedev/yield_curve" to chartbook.toml.
+Pinned backofficedev/yield_curve at 4f2a91c (2026-12-08T21:14:03Z) in chartbook.lock.
+```
+
+`chartbook add` adds `"backofficedev/yield_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
+
+## 3. Load the pinned data in Python
+
+```python
+from chartbook import data
+
+yields = data.load("yield_curve:fed_yield_curve")
+```
+
+`data.load()` returns a Polars `LazyFrame` pointing to the exact snapshot pinned in `chartbook.lock`. When `chartbook run` executes `rate_forecast`, it reads that frozen snapshot—even if `yield_curve` is later edited or rebuilt on disk.
+
+| Context | How `data.load()` resolves |
+|---|---|
+| Inside a pipeline with `chartbook.lock` | Reads the exact snapshot pinned in `chartbook.lock` |
+| In an ad-hoc notebook or REPL (no `chartbook.toml`) | Reads the newest snapshot in your configured stores |
+
+Set `lock = true` under `[dependencies]` in `chartbook.toml` if you want `chartbook run` to fail whenever a dependency is unpinned (`--frozen` on `chartbook run` or `chartbook pin` enforces the same in CI).
+
+## 4. Update on your schedule
+
+When `yield_curve` publishes a new snapshot, `rate_forecast` stays on its old pin until you ask for the update:
+
+```console
+$ chartbook pin --update
+backofficedev/yield_curve: 4f2a91c -> 9b3e10a
+  dataframe/fed_yield_curve: sha256:a1b2… -> sha256:c3d4… (rows: 15,820 -> 15,842)
+Updated chartbook.lock.
+```
+
+The diff in `chartbook.lock` shows the exact upstream commit and hash change in git.
+
+Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
+
+```{image} ../_static/screenshots/tutorial-model-light.png
+:alt: A model page showing the pinned upstream dataframe, commit, and verified content hash
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-model-dark.png
+:alt: A model page showing the pinned upstream dataframe, commit, and verified content hash
+:class: only-dark cb-screenshot
+:align: center
+```
+
+## Cloning without a shared store
+
+If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:
+
+```console
+$ chartbook run
+Missing pinned snapshot(s) for:
+  backofficedev/yield_curve (commit 4f2a91c)
+Run:
+  chartbook run --project-dir ... && chartbook snapshot --project-dir ...
+```
+
+## Working on two pipelines at once
+
+If you are editing `yield_curve` and `rate_forecast` side by side and want `rate_forecast` to read `yield_curve`'s local working files temporarily without snapshotting every edit:
+
+```bash
+chartbook link backofficedev/yield_curve ../yield_curve
+```
+
+Remove `chartbook.links.toml` (or run `chartbook link --clear`) when you are done so `rate_forecast` returns to its pinned snapshot.
+
+For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`numbers-in-a-paper`.
+
+## Next
+
+- {doc}`catalogs-and-data` — share one store across your team
+- {doc}`audit-a-result` — trace a result's full upstream lineage

@@ -1,0 +1,920 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="./"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>Contributing &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="Contributing · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">Contributing</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="contributing">
+<h1>Contributing<a class="headerlink" href="#contributing" title="Link to this heading">¶</a></h1>
+<p>Thank you for your interest in contributing to chartbook!</p>
+<section id="development-setup">
+<h2>Development Setup<a class="headerlink" href="#development-setup" title="Link to this heading">¶</a></h2>
+<ol class="arabic">
+<li><p><strong>Fork and Clone</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>&lt;your-repo-url&gt;
+<span class="nb">cd</span><span class="w"> </span>chartbook
+</pre></div>
+</div>
+</li>
+<li><p><strong>Install uv</strong>, once per machine: <a class="reference external" href="https://docs.astral.sh/uv/getting-started/installation/">docs.astral.sh/uv</a>.</p></li>
+<li><p><strong>Sync the environment</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync
+</pre></div>
+</div>
+<p>That makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>: the package in editable mode and the <code class="docutils literal notranslate"><span class="pre">dev</span></code> dependency group (doit, hatch, pytest, jupytext, nbconvert, and what the integration tests need). <code class="docutils literal notranslate"><span class="pre">.python-version</span></code> names the Python; uv fetches it if the machine has none.</p>
+</li>
+<li><p><strong>Run everything</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> puts the environment’s tools first on the path for that command and its subprocesses, so the nested doit of the examples, <code class="docutils literal notranslate"><span class="pre">sphinx-build</span></code> and <code class="docutils literal notranslate"><span class="pre">hatch</span></code> are the project’s own. Nothing to activate. Plain <code class="docutils literal notranslate"><span class="pre">doit</span></code> runs the notebooks, the package docs, the three example pipelines and their catalog, the wheel and sdist, and then the test matrix; <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">build_package</span></code> stops before the tests, and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">list</span></code> shows every task.</p>
+<p>The example pipelines are built only once you have trusted their folders: once, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">chartbook</span> <span class="pre">trust</span> <span class="pre">examples</span></code> (a folder’s trust covers every pipeline under it).</p>
+</li>
+</ol>
+</section>
+<section id="making-changes">
+<h2>Making Changes<a class="headerlink" href="#making-changes" title="Link to this heading">¶</a></h2>
+<ol class="arabic">
+<li><p><strong>Create a Branch</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>feature/your-feature-name
+</pre></div>
+</div>
+</li>
+<li><p><strong>Make Your Changes</strong></p>
+<ul class="simple">
+<li><p>Write clear, documented code</p></li>
+<li><p>Follow existing patterns</p></li>
+<li><p>Add tests for new features</p></li>
+</ul>
+</li>
+<li><p><strong>Run Tests</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span><span class="w">   </span><span class="c1"># the suite on eight cores: some ten minutes, where one process takes an hour or two</span>
+uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_x.py<span class="w"> </span>-q<span class="w">   </span><span class="c1"># one file</span>
+</pre></div>
+</div>
+</li>
+<li><p><strong>Format Code</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </span>fmt
+</pre></div>
+</div>
+</li>
+</ol>
+</section>
+<section id="changing-something-users-rely-on">
+<h2>Changing Something Users Rely On<a class="headerlink" href="#changing-something-users-rely-on" title="Link to this heading">¶</a></h2>
+<p>ChartBook is <a class="reference internal" href="reference/stability.html"><span class="doc">experimental</span></a>, so things may change. When you change something a user would notice — a manifest field, a command or option, a public function — add a changelog entry marked <strong>breaking</strong> that says what to do instead. If a file format changes, make the loader recognize the old form and refuse it with the fix; never read it as something else.</p>
+</section>
+<section id="submitting-changes">
+<h2>Submitting Changes<a class="headerlink" href="#submitting-changes" title="Link to this heading">¶</a></h2>
+<ol class="arabic">
+<li><p><strong>Commit Your Changes</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>add<span class="w"> </span>.
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Add feature: description"</span>
+</pre></div>
+</div>
+</li>
+<li><p><strong>Push to Your Fork</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>feature/your-feature-name
+</pre></div>
+</div>
+</li>
+<li><p><strong>Create Pull Request</strong></p>
+<ul class="simple">
+<li><p>Go to the repository</p></li>
+<li><p>Create PR from your branch</p></li>
+<li><p>Describe your changes</p></li>
+</ul>
+</li>
+</ol>
+</section>
+<section id="code-style">
+<h2>Code Style<a class="headerlink" href="#code-style" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Use type hints</p></li>
+<li><p>Write docstrings in reStructuredText format (<code class="docutils literal notranslate"><span class="pre">:param</span></code>, <code class="docutils literal notranslate"><span class="pre">:type</span></code>, <code class="docutils literal notranslate"><span class="pre">:returns:</span></code>, <code class="docutils literal notranslate"><span class="pre">:rtype:</span></code>)</p></li>
+<li><p>Follow PEP 8</p></li>
+<li><p>Keep functions focused</p></li>
+</ul>
+<section id="function-naming-conventions">
+<h3>Function Naming Conventions<a class="headerlink" href="#function-naming-conventions" title="Link to this heading">¶</a></h3>
+<p>Use consistent verb prefixes to indicate function behavior:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Prefix</p></th>
+<th class="head"><p>Usage</p></th>
+<th class="head"><p>Example</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">load_*</span></code></p></td>
+<td><p>Reading files/config from disk (I/O)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">load_manifest()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">get_*</span></code></p></td>
+<td><p>Retrieving values from data structures (no I/O)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">get_pipeline_ids()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">find_*</span></code></p></td>
+<td><p>Searching across data structures</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">find_latest_source_modification()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">resolve_*</span></code></p></td>
+<td><p>Converting paths/references to final form</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">resolve_platform_path()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">validate_*</span></code></p></td>
+<td><p>Validation (returns bool or raises exception)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">validate_config_file()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">normalize_*</span></code></p></td>
+<td><p>Standardizing data format</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normalize_tags()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">create_*</span></code></p></td>
+<td><p>Creating new objects/files</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">create_config()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">build_*</span></code></p></td>
+<td><p>Assembling complex structures</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">build_diagnostics()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">generate_*</span></code></p></td>
+<td><p>Generating output/transformations</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">generate_docs()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_*</span></code></p></td>
+<td><p>Private/internal functions</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_load_pipeline_manifest()</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="naming-principles">
+<h3>Naming Principles<a class="headerlink" href="#naming-principles" title="Link to this heading">¶</a></h3>
+<ol class="arabic simple">
+<li><p><strong>Use consistent terminology</strong>: Use “manifest” for the parsed <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> data (matching the public <code class="docutils literal notranslate"><span class="pre">load_manifest()</span></code>), and reserve “config”/“settings” for global <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> data</p></li>
+<li><p><strong>Use plural for list returns</strong>: <code class="docutils literal notranslate"><span class="pre">get_pipeline_ids()</span></code> not <code class="docutils literal notranslate"><span class="pre">get_pipeline_id_list()</span></code></p></li>
+<li><p><strong>Mark internal functions</strong>: Prefix with underscore for module-internal functions</p></li>
+<li><p><strong>Distinguish I/O from memory</strong>: Use <code class="docutils literal notranslate"><span class="pre">load_*</span></code> for disk operations, <code class="docutils literal notranslate"><span class="pre">get_*</span></code> for in-memory access</p></li>
+<li><p><strong>Be specific and descriptive</strong>: Names should clearly indicate what the function does</p></li>
+</ol>
+</section>
+</section>
+<section id="testing">
+<h2>Testing<a class="headerlink" href="#testing" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Write tests for new features</p></li>
+<li><p>Ensure all tests pass</p></li>
+<li><p>Add integration tests when needed</p></li>
+</ul>
+<section id="running-tests-locally">
+<h3>Running Tests Locally<a class="headerlink" href="#running-tests-locally" title="Link to this heading">¶</a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span><span class="nb">test</span><span class="w">          </span><span class="c1"># the suite on the default Python, on every processor (hatch test --parallel -v; JUnit report in _build/test-results/junit.xml)</span>
+uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span>test_all<span class="w">      </span><span class="c1"># the matrix: Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13, each in parallel (hatch test --all --parallel)</span>
+uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span><span class="w">     </span><span class="c1"># the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does)</span>
+uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w">          </span><span class="c1"># the same in one process: an hour or two of tests, by the machine</span>
+uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--cover<span class="w"> </span><span class="c1"># with coverage</span>
+</pre></div>
+</div>
+<p>The matrix is hatch’s: <code class="docutils literal notranslate"><span class="pre">[tool.hatch.envs.hatch-test]</span></code> in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> defines the six environments, which hatch builds in its own environment folder (its data directory, or wherever <code class="docutils literal notranslate"><span class="pre">[dirs.env]</span> <span class="pre">virtual</span></code> in hatch’s config says; <code class="docutils literal notranslate"><span class="pre">.hatch/</span></code> is git-ignored for that), resolving their dependencies itself. uv owns <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, and the <code class="docutils literal notranslate"><span class="pre">dev</span></code> group carries hatch, so <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code> reaches both. The matrix needs the Python versions; hatch downloads any it does not find on the path. A test keeps the <code class="docutils literal notranslate"><span class="pre">dev</span></code> group a superset of what the matrix environments get, so <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span></code> and <code class="docutils literal notranslate"><span class="pre">hatch</span> <span class="pre">test</span></code> see the same packages.</p>
+</section>
+</section>
+<section id="documentation">
+<h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Update docs for new features</p></li>
+<li><p>Add examples</p></li>
+<li><p>Keep README current</p></li>
+</ul>
+<section id="building-documentation">
+<h3>Building Documentation<a class="headerlink" href="#building-documentation" title="Link to this heading">¶</a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span>sphinx<span class="w">        </span><span class="c1"># the notebooks, then the site into ./docs (for GitHub Pages)</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="building-a-release">
+<h2>Building a release<a class="headerlink" href="#building-a-release" title="Link to this heading">¶</a></h2>
+<p>The project template goes into the wheel and the sdist by <code class="docutils literal notranslate"><span class="pre">hatch_build.py</span></code>: the files git tracks in <code class="docutils literal notranslate"><span class="pre">template/</span></code>, and the commit they are at, which <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> writes into a new project’s <code class="docutils literal notranslate"><span class="pre">.cruft.json</span></code>. Build a release from a clean checkout, with git at hand:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build<span class="w">                  </span><span class="c1"># or: uv run doit build_package, which builds the examples first</span>
+</pre></div>
+</div>
+<p>A build that cannot record the commit stops and says what to do: a folder whose <code class="docutils literal notranslate"><span class="pre">.git</span></code> git cannot read (git not installed, or a folder git does not trust), a copy with neither a <code class="docutils literal notranslate"><span class="pre">.git</span></code> nor an sdist’s <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code> (a source zip), a <code class="docutils literal notranslate"><span class="pre">template/</span></code> with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook</span></code> from PyPI runs no build, so only a build of the package itself meets this.</p>
+<p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.6.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
+<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.6.1</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.6.2.dev0</span></code>).</p>
+<p>Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build
+uv<span class="w"> </span>publish<span class="w">                </span><span class="c1"># PyPI; the token from UV_PUBLISH_TOKEN, or --token</span>
+</pre></div>
+</div>
+</section>
+<section id="questions">
+<h2>Questions?<a class="headerlink" href="#questions" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Open an issue for discussion</p></li>
+<li><p>Check existing issues first</p></li>
+<li><p>Be respectful and constructive</p></li>
+</ul>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="roadmap.html"
+          title="Previous article"
+          >Roadmap</a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="_sources/contributing.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Contributing</a><ul>
+<li><a class="reference internal" href="#development-setup">Development Setup</a></li>
+<li><a class="reference internal" href="#making-changes">Making Changes</a></li>
+<li><a class="reference internal" href="#changing-something-users-rely-on">Changing Something Users Rely On</a></li>
+<li><a class="reference internal" href="#submitting-changes">Submitting Changes</a></li>
+<li><a class="reference internal" href="#code-style">Code Style</a><ul>
+<li><a class="reference internal" href="#function-naming-conventions">Function Naming Conventions</a></li>
+<li><a class="reference internal" href="#naming-principles">Naming Principles</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing">Testing</a><ul>
+<li><a class="reference internal" href="#running-tests-locally">Running Tests Locally</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#documentation">Documentation</a><ul>
+<li><a class="reference internal" href="#building-documentation">Building Documentation</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#building-a-release">Building a release</a></li>
+<li><a class="reference internal" href="#questions">Questions?</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Contributing</a><ul>
+<li><a class="reference internal" href="#development-setup">Development Setup</a></li>
+<li><a class="reference internal" href="#making-changes">Making Changes</a></li>
+<li><a class="reference internal" href="#changing-something-users-rely-on">Changing Something Users Rely On</a></li>
+<li><a class="reference internal" href="#submitting-changes">Submitting Changes</a></li>
+<li><a class="reference internal" href="#code-style">Code Style</a><ul>
+<li><a class="reference internal" href="#function-naming-conventions">Function Naming Conventions</a></li>
+<li><a class="reference internal" href="#naming-principles">Naming Principles</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing">Testing</a><ul>
+<li><a class="reference internal" href="#running-tests-locally">Running Tests Locally</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#documentation">Documentation</a><ul>
+<li><a class="reference internal" href="#building-documentation">Building Documentation</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#building-a-release">Building a release</a></li>
+<li><a class="reference internal" href="#questions">Questions?</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="_static/doctools.js?v=c73fddf3"></script>
+  <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="_static/copybutton.js?v=f281be69"></script>
+  <script src="_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

@@ -1,0 +1,1578 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook.backends &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.backends · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../../reference/api.html"
+      >API Reference</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="module-chartbook.backends">
+<span id="chartbook-backends"></span><h1><a class="reference internal" href="#module-chartbook.backends" title="chartbook.backends"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><a class="headerlink" href="#module-chartbook.backends" title="Link to this heading">¶</a></h1>
+<p>Backends: the engines behind a pipeline’s <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>.</p>
+<p>A dataframe is a file, or it is a table or a query in a <strong>source</strong>: a named,
+configured instance of a backend, declared in the manifest::</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[sources.local]
+backend = "duckdb"
+url = "duckdb:///./_data/local.duckdb"
+
+[dataframes.slopes]
+source = "local"
+query = "select Date, SVENY10 - SVENY02 as slope from fed_yield_curve"
+</pre></div>
+</div>
+<p>The rule, from <code class="docutils literal notranslate"><span class="pre">docs_src/design/data-access.md</span></code>: <strong>a name resolves to a
+location; the backend runs the query; Arrow comes back; Polars wraps it.</strong>
+ChartBook never parses, plans or rewrites SQL. It knows where a name lives
+and which dialect lives there, and it substitutes identifiers. The SQL is
+the user’s (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.data.sql</span></code>).</p>
+<p>Three backends are built. <code class="docutils literal notranslate"><span class="pre">parquet</span></code> is what a file-backed dataframe has
+always been: it reads the file, parquet, CSV, JSON lines or Arrow IPC
+(:mod:<code class="docutils literal notranslate"><span class="pre">chartbook.formats</span></code>), and in SQL it is DuckDB’s reader of its format,
+<code class="docutils literal notranslate"><span class="pre">read_parquet('…')</span></code>, <code class="docutils literal notranslate"><span class="pre">read_csv('…',</span> <span class="pre">…)</span></code> or <code class="docutils literal notranslate"><span class="pre">read_json('…',</span> <span class="pre">…)</span></code>.
+<code class="docutils literal notranslate"><span class="pre">duckdb</span></code> is the local engine: a file, or <code class="docutils literal notranslate"><span class="pre">:memory:</span></code>, that holds tables
+and runs any SQL that mentions them, and reads those files too, so a
+query can join a table of one source with a file of this pipeline.
+<code class="docutils literal notranslate"><span class="pre">databricks</span></code> is a SQL warehouse (:mod:<code class="docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code>),
+whose driver <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook[databricks]</span></code> installs. A source’s
+backend is found by its name: <code class="docutils literal notranslate"><span class="pre">duckdb</span></code> here, any other in the entry-point
+group <code class="docutils literal notranslate"><span class="pre">chartbook.backends</span></code>, as a kind of store is in <code class="docutils literal notranslate"><span class="pre">chartbook.stores</span></code>.
+What a backend does for ChartBook is :class:<code class="docutils literal notranslate"><span class="pre">Backend</span></code>. A manifest that
+names a backend nothing provides is refused, so that the message can say so.</p>
+<p><strong>Credentials never enter a manifest.</strong> A source’s <code class="docutils literal notranslate"><span class="pre">url</span></code> is the public
+part. The machine supplies the rest (:func:<code class="docutils literal notranslate"><span class="pre">source_url</span></code>): an environment
+variable <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_SOURCE_&lt;NAME&gt;_URL</span></code> holding a complete URL, then a
+<code class="docutils literal notranslate"><span class="pre">url</span></code> for the source in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/sources.toml</span></code>, then the manifest’s
+URL alone, which is all a DuckDB file needs. A manifest URL that carries a
+user name or a password is refused when the manifest loads, and so is a
+machine URL for a different engine than the manifest’s backend. A
+warehouse’s backend may take its credentials from the engine’s own
+environment variables too, and sends them only to a host the machine names.</p>
+<p><strong>No writes.</strong> A connection to a DuckDB file is opened read-only.
+ChartBook never creates, loads or alters a table; <code class="docutils literal notranslate"><span class="pre">table</span></code> and <code class="docutils literal notranslate"><span class="pre">query</span></code>
+describe what the pipeline’s own tools have already made. A <code class="docutils literal notranslate"><span class="pre">:memory:</span></code>
+source is the exception by nature: it holds nothing until something is put
+in it through :func:<code class="docutils literal notranslate"><span class="pre">chartbook.data.connect</span></code>, so it is one writable
+connection for the life of the process.</p>
+<p><strong>Connections are not kept.</strong> A DuckDB file is opened afresh for each
+load, so a rebuilt file is seen on the next call. A lazy frame handed out
+keeps its own connection alive for as long as it lives, and DuckDB locks
+the file against writers for that long; drop the frame before rebuilding
+the file in the same process.</p>
+<section id="submodules">
+<h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+</div>
+</section>
+<section id="package-contents">
+<h2>Package Contents<a class="headerlink" href="#package-contents" title="Link to this heading">¶</a></h2>
+<section id="classes">
+<h3>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.Backend" title="chartbook.backends.Backend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Backend</span></code></a></p></td>
+<td><p>An engine behind a source: what ChartBook asks of one.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.DuckDBBackend" title="chartbook.backends.DuckDBBackend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DuckDBBackend</span></code></a></p></td>
+<td><p>A DuckDB file, opened read-only for each use, or an in-memory engine.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.ParquetBackend" title="chartbook.backends.ParquetBackend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParquetBackend</span></code></a></p></td>
+<td><p>What a file-backed dataframe has always been, in any format it is stored in.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="functions">
+<h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.backend_class" title="chartbook.backends.backend_class"><code class="xref py py-obj docutils literal notranslate"><span class="pre">backend_class</span></code></a></p></td>
+<td><p>The :class:<code class="docutils literal notranslate"><span class="pre">Backend</span></code> class a source’s <code class="docutils literal notranslate"><span class="pre">backend</span></code> names; None if nothing provides it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.backend_for" title="chartbook.backends.backend_for"><code class="xref py py-obj docutils literal notranslate"><span class="pre">backend_for</span></code></a></p></td>
+<td><p>The backend that reads a location: parquet for a file, else the source’s.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.backend_names" title="chartbook.backends.backend_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">backend_names</span></code></a></p></td>
+<td><p>Every backend a source may name here: <code class="docutils literal notranslate"><span class="pre">duckdb</span></code>, and each one a plugin provides.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.check_backend" title="chartbook.backends.check_backend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_backend</span></code></a></p></td>
+<td><p>Refuse a backend nothing provides, and say which there are.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.check_url" title="chartbook.backends.check_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_url</span></code></a></p></td>
+<td><p>Refuse a source URL that carries credentials or the wrong scheme.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.duckdb_connection" title="chartbook.backends.duckdb_connection"><code class="xref py py-obj docutils literal notranslate"><span class="pre">duckdb_connection</span></code></a></p></td>
+<td><p>A DuckDB connection whose time zone is UTC, whatever the machine’s.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.duckdb_path" title="chartbook.backends.duckdb_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">duckdb_path</span></code></a></p></td>
+<td><p>The file a <code class="docutils literal notranslate"><span class="pre">duckdb://</span></code> URL names, absolute; or <code class="docutils literal notranslate"><span class="pre">:memory:</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.machine_source_url" title="chartbook.backends.machine_source_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">machine_source_url</span></code></a></p></td>
+<td><p>The URL this machine gives a source, credentials and all; None if it gives none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.open_backend" title="chartbook.backends.open_backend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_backend</span></code></a></p></td>
+<td><p>The backend a source names, made from its public URL and its name.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.quote_identifier" title="chartbook.backends.quote_identifier"><code class="xref py py-obj docutils literal notranslate"><span class="pre">quote_identifier</span></code></a></p></td>
+<td><p>Quote a one-to-three-part identifier for DuckDB: <code class="docutils literal notranslate"><span class="pre">&quot;a&quot;.&quot;b&quot;.&quot;c&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.quote_literal" title="chartbook.backends.quote_literal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">quote_literal</span></code></a></p></td>
+<td><p>Quote a string for SQL: <code class="docutils literal notranslate"><span class="pre">'…'</span></code> with a quote inside doubled.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.refuse_in_an_untrusted_build" title="chartbook.backends.refuse_in_an_untrusted_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_in_an_untrusted_build</span></code></a></p></td>
+<td><p>Refuse to reach an engine in a build of files from a store.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.scheme_of" title="chartbook.backends.scheme_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scheme_of</span></code></a></p></td>
+<td><p>The scheme of a URL, lower-cased; empty when it has none.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.source_env_var" title="chartbook.backends.source_env_var"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_env_var</span></code></a></p></td>
+<td><p>The environment variable that may hold a source’s URL.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.source_url" title="chartbook.backends.source_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_url</span></code></a></p></td>
+<td><p>The URL a source is opened with, credentials and all.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.subselect" title="chartbook.backends.subselect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">subselect</span></code></a></p></td>
+<td><p>A query as a table expression: <code class="docutils literal notranslate"><span class="pre">(…)</span></code> on its own lines.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="data">
+<h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.BACKEND_PLUGIN_GROUP" title="chartbook.backends.BACKEND_PLUGIN_GROUP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BACKEND_PLUGIN_GROUP</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.EXTRAS" title="chartbook.backends.EXTRAS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EXTRAS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.MEMORY_URL" title="chartbook.backends.MEMORY_URL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MEMORY_URL</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.backends.SOURCES_FILE" title="chartbook.backends.SOURCES_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SOURCES_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.backends.SOURCE_ENV_PREFIX" title="chartbook.backends.SOURCE_ENV_PREFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SOURCE_ENV_PREFIX</span></code></a></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="api">
+<h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.backends.BACKEND_PLUGIN_GROUP">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">BACKEND_PLUGIN_GROUP</span></span><a class="headerlink" href="#chartbook.backends.BACKEND_PLUGIN_GROUP" title="Link to this definition">¶</a></dt>
+<dd><p>‘chartbook.backends’</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.backends.Backend">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">Backend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend" title="Link to this definition">¶</a></dt>
+<dd><p>An engine behind a source: what ChartBook asks of one.</p>
+<p><code class="docutils literal notranslate"><span class="pre">name</span></code> is what <code class="docutils literal notranslate"><span class="pre">[sources.x]</span> <span class="pre">backend</span></code> says. A backend is made from a
+source’s public URL, as its location carries it, and the source’s name,
+by which the machine’s own URL and credentials are found; it connects
+only when asked. Every call that reaches the engine raises</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Class<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">BackendError</span></code> with the engine’s own message when it fails; an
+error found only when a lazy frame is collected comes as Polars’
+<code class="docutils literal notranslate"><span class="pre">ComputeError</span></code> with the engine’s message in it, or as the</p>
+</dd>
+<dt class="field-even">Class<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">BackendError</span></code> itself, by Polars version.</p>
+</dd>
+</dl>
+<p><code class="docutils literal notranslate"><span class="pre">reads_files</span></code> says whether SQL run in it may name a file of this
+machine as :class:<code class="docutils literal notranslate"><span class="pre">ParquetBackend</span></code> writes one, <code class="docutils literal notranslate"><span class="pre">read_parquet('…')</span></code> say:
+so whether :func:<code class="docutils literal notranslate"><span class="pre">chartbook.data.sql</span></code> may join this engine’s tables
+with a pipeline’s files in one query.</p>
+<p class="rubric">Initialization</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.check_url">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">check_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.check_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.check_url" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse a manifest URL this backend cannot open, with what to write instead.</p>
+<p>Credentials and the scheme are checked before this (:func:<code class="docutils literal notranslate"><span class="pre">check_url</span></code>).</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – Saying what is wrong with it.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.connect">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">connect</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.connect"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.connect" title="Link to this definition">¶</a></dt>
+<dd><p>The engine’s own connection, for :func:<code class="docutils literal notranslate"><span class="pre">chartbook.data.connect</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.describe">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.describe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.describe" title="Link to this definition">¶</a></dt>
+<dd><p>A dataframe’s columns, with the engine’s type names, and its row count.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.engine">
+<span class="sig-name descname"><span class="pre">engine</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.engine"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.engine" title="Link to this definition">¶</a></dt>
+<dd><p>What tells one engine from another: two locations with the same run in one query.</p>
+<p>By default the backend, its URL and the source’s name, since the
+machine may give each source its own place to connect to.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.backends.Backend.name" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.reads_files">
+<span class="sig-name descname"><span class="pre">reads_files</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.backends.Backend.reads_files" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.ref">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.ref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.ref" title="Link to this definition">¶</a></dt>
+<dd><p>A table as a quoted identifier; a query as a sub-select: what stands for it in SQL here.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.scan">
+<span class="sig-name descname"><span class="pre">scan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.scan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.scan" title="Link to this definition">¶</a></dt>
+<dd><p>A table or a query, as a Polars LazyFrame.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.span">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">span</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.span"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.span" title="Link to this definition">¶</a></dt>
+<dd><p>The first and last date in one column, read as timestamps; a value that is not one is left out.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.Backend.sql">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sql</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrow</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#Backend.sql"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.Backend.sql" title="Link to this definition">¶</a></dt>
+<dd><p>Run SQL in this engine and return a Polars LazyFrame.</p>
+<p>The engine binds the query here, so a name it does not know is
+refused at once; collecting the frame runs it. <em>arrow</em> is Arrow
+data the query names, by the name it goes by, for an engine that
+reads files (<code class="docutils literal notranslate"><span class="pre">reads_files</span></code>) and can scan Arrow data: an Arrow IPC
+file, which DuckDB has no reader of its own for. A backend whose
+<code class="docutils literal notranslate"><span class="pre">sql()</span></code> takes no such argument is handed none, and a query naming
+such a file is refused before it reaches it.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.backends.BackendError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">BackendError</span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#BackendError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.BackendError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Exception</span></code></a></p>
+<p>Raised when a source cannot be opened or a query cannot be run.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">DuckDBBackend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connection</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#chartbook.backends.Backend" title="chartbook.backends.Backend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.backends.Backend</span></code></a></p>
+<p>A DuckDB file, opened read-only for each use, or an in-memory engine.</p>
+<p>A file is opened afresh by every :meth:<code class="docutils literal notranslate"><span class="pre">connect</span></code>, so nothing in the
+process keeps a stale handle: a frame handed out keeps its own
+connection for as long as it lives, and no longer. The in-memory engine
+of a <code class="docutils literal notranslate"><span class="pre">:memory:</span></code> source is one connection for the life of the process,
+since what is put in it through <code class="docutils literal notranslate"><span class="pre">data.connect()</span></code> is all it holds.</p>
+<p class="rubric">Initialization</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.check_url">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">check_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.check_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.check_url" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.connect">
+<span class="sig-name descname"><span class="pre">connect</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.connect"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.connect" title="Link to this definition">¶</a></dt>
+<dd><p>The raw <code class="docutils literal notranslate"><span class="pre">duckdb</span></code> connection.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – If the file is not there, or cannot be opened;
+or if this is a build of files from a store, whose manifest
+anyone who can write the store may have written: such a build
+runs no table and no query (a query can read any file of the
+machine), and says so on the page.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.describe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.describe" title="Link to this definition">¶</a></dt>
+<dd><p>A dataframe’s columns, with DuckDB’s type names, and its row count.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.engine">
+<span class="sig-name descname"><span class="pre">engine</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.engine"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.engine" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#chartbook.backends.DuckDBBackend.name" title="Link to this definition">¶</a></dt>
+<dd><p>‘duckdb’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.reads_files">
+<span class="sig-name descname"><span class="pre">reads_files</span></span><a class="headerlink" href="#chartbook.backends.DuckDBBackend.reads_files" title="Link to this definition">¶</a></dt>
+<dd><p>True</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.ref">
+<span class="sig-name descname"><span class="pre">ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.ref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.ref" title="Link to this definition">¶</a></dt>
+<dd><p>A table as a quoted identifier; a query as a sub-select.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.scratch">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">scratch</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.backends.DuckDBBackend" title="chartbook.backends.DuckDBBackend"><span class="pre">chartbook.backends.DuckDBBackend</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.scratch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.scratch" title="Link to this definition">¶</a></dt>
+<dd><p>A fresh in-memory engine of its own, for SQL over files alone.</p>
+<p>Nothing put into any source’s connection is visible in it.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.span">
+<span class="sig-name descname"><span class="pre">span</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.span"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.span" title="Link to this definition">¶</a></dt>
+<dd><p>The first and last date in one column, read as timestamps.</p>
+<p><code class="docutils literal notranslate"><span class="pre">try_cast(col</span> <span class="pre">as</span> <span class="pre">timestamp)</span></code>: a date or timestamp column is itself,
+a text column is parsed where it can be, and anything else is null.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.DuckDBBackend.sql">
+<span class="sig-name descname"><span class="pre">sql</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrow</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">one_read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#DuckDBBackend.sql"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.DuckDBBackend.sql" title="Link to this definition">¶</a></dt>
+<dd><p>Run SQL in this engine and return a Polars LazyFrame.</p>
+<p>The engine binds the query here, so a name it does not know or SQL
+it cannot parse is refused at once. Collecting the frame runs it;
+an error that only running can find, such as a cast that fails on
+a value, is raised then with DuckDB’s message: as Polars’
+<code class="docutils literal notranslate"><span class="pre">ComputeError</span></code> or as DuckDB’s own exception, by Polars version.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>arrow</strong> – Arrow data the query names, by the name it goes by:
+an Arrow IPC file, which DuckDB has no reader of its own for
+(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.formats.arrow_dataset</span></code>). It is registered with
+the connection the query runs in, for as long as that lives.</p></li>
+<li><p><strong>one_read</strong> – Refuse a query that is not one statement that reads
+(:func:<code class="docutils literal notranslate"><span class="pre">_one_select</span></code>): for <code class="docutils literal notranslate"><span class="pre">data.sql()</span></code>, which runs nothing
+until it is collected.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – If DuckDB refuses the query. The message is
+DuckDB’s own; the SQL is the user’s.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.backends.EXTRAS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">EXTRAS</span></span><a class="headerlink" href="#chartbook.backends.EXTRAS" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.backends.MEMORY_URL">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">MEMORY_URL</span></span><a class="headerlink" href="#chartbook.backends.MEMORY_URL" title="Link to this definition">¶</a></dt>
+<dd><p>‘duckdb:///:memory:’</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.backends.ParquetBackend">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">ParquetBackend</span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#ParquetBackend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.ParquetBackend" title="Link to this definition">¶</a></dt>
+<dd><p>What a file-backed dataframe has always been, in any format it is stored in.</p>
+<p>It reads through :mod:<code class="docutils literal notranslate"><span class="pre">chartbook.formats</span></code>, as everything that reads a
+file does. In SQL a file is DuckDB’s reader of its format:
+<code class="docutils literal notranslate"><span class="pre">read_parquet('…')</span></code>, which DuckDB reads as a table, partitions and
+all; <code class="docutils literal notranslate"><span class="pre">read_csv('…',</span> <span class="pre">…)</span></code>; or <code class="docutils literal notranslate"><span class="pre">read_json('…',</span> <span class="pre">…)</span></code>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.backends.ParquetBackend.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#chartbook.backends.ParquetBackend.name" title="Link to this definition">¶</a></dt>
+<dd><p>‘parquet’</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.ParquetBackend.ref">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.FileLocation" title="chartbook.resolve.FileLocation"><span class="pre">chartbook.resolve.FileLocation</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#ParquetBackend.ref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.ParquetBackend.ref" title="Link to this definition">¶</a></dt>
+<dd><p>The file as a DuckDB table expression.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.backends.ParquetBackend.scan">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">scan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.FileLocation" title="chartbook.resolve.FileLocation"><span class="pre">chartbook.resolve.FileLocation</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#ParquetBackend.scan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.ParquetBackend.scan" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.backends.SOURCES_FILE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">SOURCES_FILE</span></span><a class="headerlink" href="#chartbook.backends.SOURCES_FILE" title="Link to this definition">¶</a></dt>
+<dd><p>‘sources.toml’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.backends.SOURCE_ENV_PREFIX">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">SOURCE_ENV_PREFIX</span></span><a class="headerlink" href="#chartbook.backends.SOURCE_ENV_PREFIX" title="Link to this definition">¶</a></dt>
+<dd><p>‘CHARTBOOK_SOURCE_’</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.backend_class">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">backend_class</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#backend_class"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.backend_class" title="Link to this definition">¶</a></dt>
+<dd><p>The :class:<code class="docutils literal notranslate"><span class="pre">Backend</span></code> class a source’s <code class="docutils literal notranslate"><span class="pre">backend</span></code> names; None if nothing provides it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">duckdb</span></code> is built in. Another name is looked up once per process in the
+entry-point group <code class="docutils literal notranslate"><span class="pre">chartbook.backends</span></code>; the first entry with the name
+wins. A plugin whose driver is not installed still loads: the driver is
+imported when the backend connects, and the message then names the extra.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the plugin is there and cannot be loaded, naming it.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.backend_for">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">backend_for</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#backend_for"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.backend_for" title="Link to this definition">¶</a></dt>
+<dd><p>The backend that reads a location: parquet for a file, else the source’s.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#NotImplementedError" title="(in Python v3.15)"><strong>NotImplementedError</strong></a> – For a kind of location nothing here reads.</p></li>
+<li><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – For a source whose backend nothing provides here,
+as a location read from another pipeline’s record may name.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.backend_names">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">backend_names</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#backend_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.backend_names" title="Link to this definition">¶</a></dt>
+<dd><p>Every backend a source may name here: <code class="docutils literal notranslate"><span class="pre">duckdb</span></code>, and each one a plugin provides.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.check_backend">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">check_backend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#check_backend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.check_backend" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse a backend nothing provides, and say which there are.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>where</strong> – The manifest table, for the message.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.check_url">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">check_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#check_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.check_url" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse a source URL that carries credentials or the wrong scheme.</p>
+<p>Then what the backend itself refuses (:meth:<code class="docutils literal notranslate"><span class="pre">Backend.check_url</span></code>): for a
+DuckDB URL, one with a host, a user, connection options or a fragment,
+<code class="docutils literal notranslate"><span class="pre">duckdb:///&lt;file&gt;</span></code> and nothing else.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.duckdb_connection">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">duckdb_connection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">read_only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/backends.html#duckdb_connection"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.duckdb_connection" title="Link to this definition">¶</a></dt>
+<dd><p>A DuckDB connection whose time zone is UTC, whatever the machine’s.</p>
+<p>DuckDB hands a time-zone column (<code class="docutils literal notranslate"><span class="pre">TIMESTAMPTZ</span></code>) to Polars and pandas in
+its session’s zone, which is the machine’s own unless set: the same
+snapshot and the same query gave other hours, and other dates, on a
+machine elsewhere. <code class="docutils literal notranslate"><span class="pre">hour(t)</span></code> and <code class="docutils literal notranslate"><span class="pre">cast(t</span> <span class="pre">as</span> <span class="pre">date)</span></code> are UTC’s.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.duckdb_path">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">duckdb_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">manifest_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#duckdb_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.duckdb_path" title="Link to this definition">¶</a></dt>
+<dd><p>The file a <code class="docutils literal notranslate"><span class="pre">duckdb://</span></code> URL names, absolute; or <code class="docutils literal notranslate"><span class="pre">:memory:</span></code>.</p>
+<p>Follows the SQLAlchemy convention: <code class="docutils literal notranslate"><span class="pre">duckdb:///relative.db</span></code> is relative
+to the pipeline’s directory, <code class="docutils literal notranslate"><span class="pre">duckdb:////abs/path.db</span></code> is absolute, and
+<code class="docutils literal notranslate"><span class="pre">duckdb:///:memory:</span></code> is nothing on disk.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the URL has a host or a user (<code class="docutils literal notranslate"><span class="pre">duckdb://x/f</span></code>),
+connection options (<code class="docutils literal notranslate"><span class="pre">?access_mode=…</span></code>) or a fragment. ChartBook
+passes none of those to the engine, so it refuses to look as if it
+did.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.machine_source_url">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">machine_source_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#machine_source_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.machine_source_url" title="Link to this definition">¶</a></dt>
+<dd><p>The URL this machine gives a source, credentials and all; None if it gives none.</p>
+<p>The environment variable :func:<code class="docutils literal notranslate"><span class="pre">source_env_var</span></code> names, then <code class="docutils literal notranslate"><span class="pre">url</span></code>
+under <code class="docutils literal notranslate"><span class="pre">[&lt;name&gt;]</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/sources.toml</span></code>.</p>
+<p>In a build of files from a store, none: such a build reaches no engine,
+and has no use for this machine’s credentials.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>name</strong> – The source’s name in <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">sources.toml</span></code> is there and cannot be read.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.open_backend">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">open_backend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.backends.Backend" title="chartbook.backends.Backend"><span class="pre">chartbook.backends.Backend</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#open_backend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.open_backend" title="Link to this definition">¶</a></dt>
+<dd><p>The backend a source names, made from its public URL and its name.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – If nothing here provides it: a record from
+another machine may name a backend this one has no plugin for.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.quote_identifier">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">quote_identifier</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">identifier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'&quot;'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#quote_identifier"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.quote_identifier" title="Link to this definition">¶</a></dt>
+<dd><p>Quote a one-to-three-part identifier for DuckDB: <code class="docutils literal notranslate"><span class="pre">&quot;a&quot;.&quot;b&quot;.&quot;c&quot;</span></code>.</p>
+<p>With a backtick for <em>quote</em>, as Databricks quotes one, each part is
+between backticks instead, and a backtick inside it is doubled.</p>
+<p>A part is quoted with double quotes, and a double quote inside it is
+doubled. What is between the dots is the user’s; nothing is guessed.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.quote_literal">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">quote_literal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#quote_literal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.quote_literal" title="Link to this definition">¶</a></dt>
+<dd><p>Quote a string for SQL: <code class="docutils literal notranslate"><span class="pre">'…'</span></code> with a quote inside doubled.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.refuse_in_an_untrusted_build">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">refuse_in_an_untrusted_build</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#refuse_in_an_untrusted_build"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.refuse_in_an_untrusted_build" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse to reach an engine in a build of files from a store.</p>
+<p>Anyone who can write the store may have written its manifest: a query
+can read any file of the machine, and a warehouse’s URL could send this
+machine’s credentials elsewhere.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.backends.BackendError" title="chartbook.backends.BackendError"><strong>chartbook.backends.BackendError</strong></a> – In such a build.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.scheme_of">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">scheme_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#scheme_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.scheme_of" title="Link to this definition">¶</a></dt>
+<dd><p>The scheme of a URL, lower-cased; empty when it has none.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.source_env_var">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">source_env_var</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#source_env_var"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.source_env_var" title="Link to this definition">¶</a></dt>
+<dd><p>The environment variable that may hold a source’s URL.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.source_url">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">source_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">manifest_url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#source_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.source_url" title="Link to this definition">¶</a></dt>
+<dd><p>The URL a source is opened with, credentials and all.</p>
+<p>In order: the environment variable :func:<code class="docutils literal notranslate"><span class="pre">source_env_var</span></code> gives;
+<code class="docutils literal notranslate"><span class="pre">url</span></code> under <code class="docutils literal notranslate"><span class="pre">[&lt;name&gt;]</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/sources.toml</span></code>; the
+manifest’s own URL, which is enough for a DuckDB file.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> – The source’s name in <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>.</p></li>
+<li><p><strong>manifest_url</strong> – Its <code class="docutils literal notranslate"><span class="pre">url</span></code> as the manifest has it.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.backends.subselect">
+<span class="sig-prename descclassname"><span class="pre">chartbook.backends.</span></span><span class="sig-name descname"><span class="pre">subselect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sql</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/backends.html#subselect"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.backends.subselect" title="Link to this definition">¶</a></dt>
+<dd><p>A query as a table expression: <code class="docutils literal notranslate"><span class="pre">(…)</span></code> on its own lines.</p>
+<p>Two things are dropped from the end of the text, each as many times as
+one is left there, so that a query that ends with <code class="docutils literal notranslate"><span class="pre">;</span></code>, with a <code class="docutils literal notranslate"><span class="pre">--</span></code>
+comment, or with both (<code class="docutils literal notranslate"><span class="pre">select</span> <span class="pre">…</span> <span class="pre">from</span> <span class="pre">t;</span> <span class="pre">--</span> <span class="pre">note</span></code>) still stands where
+a table would: a semicolon that is the last character; and a <code class="docutils literal notranslate"><span class="pre">--</span></code>
+comment that runs to the end, when its <code class="docutils literal notranslate"><span class="pre">--</span></code> is outside every string
+(<code class="docutils literal notranslate"><span class="pre">'…'</span></code>, <code class="docutils literal notranslate"><span class="pre">E'…'</span></code>, <code class="docutils literal notranslate"><span class="pre">$$…$$</span></code>), quoted identifier (<code class="docutils literal notranslate"><span class="pre">&quot;…&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">`…`</span></code>)
+and block comment, as :func:<code class="docutils literal notranslate"><span class="pre">_ends_in</span></code> reads them. Nothing else
+changes: a <code class="docutils literal notranslate"><span class="pre">;</span></code> or a <code class="docutils literal notranslate"><span class="pre">--</span></code> inside quotes stays, and a comment after a
+quote the scanner takes as left open stays too, which the engine reads
+as the comment it is. The parenthesis closes on a new line.</p>
+</dd></dl>
+
+</section>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="chartbook.formats.html"
+          title="Previous article"
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+        <span class="flex items-center text-xs font-light">
+          Next
+          <span class="icon-[prime--angle-right]"></span>
+        </span>
+        <a
+          class="hover:text-accent-content pr-1 text-sm underline"
+          href="chartbook.assets.html"
+          title="Next article"
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a
+        >
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../../_sources/apidocs/chartbook/chartbook.backends.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><ul class="simple">
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate_0_5.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><ul>
+<li><a class="reference internal" href="#submodules">Submodules</a></li>
+<li><a class="reference internal" href="#package-contents">Package Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.backends.BACKEND_PLUGIN_GROUP"><code class="docutils literal notranslate"><span class="pre">BACKEND_PLUGIN_GROUP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend"><code class="docutils literal notranslate"><span class="pre">Backend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.Backend.check_url"><code class="docutils literal notranslate"><span class="pre">Backend.check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.connect"><code class="docutils literal notranslate"><span class="pre">Backend.connect()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.describe"><code class="docutils literal notranslate"><span class="pre">Backend.describe()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.engine"><code class="docutils literal notranslate"><span class="pre">Backend.engine()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.name"><code class="docutils literal notranslate"><span class="pre">Backend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.reads_files"><code class="docutils literal notranslate"><span class="pre">Backend.reads_files</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.ref"><code class="docutils literal notranslate"><span class="pre">Backend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.scan"><code class="docutils literal notranslate"><span class="pre">Backend.scan()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.span"><code class="docutils literal notranslate"><span class="pre">Backend.span()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.sql"><code class="docutils literal notranslate"><span class="pre">Backend.sql()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.BackendError"><code class="docutils literal notranslate"><span class="pre">BackendError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.check_url"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.connect"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.connect()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.describe"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.describe()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.engine"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.engine()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.name"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.reads_files"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.reads_files</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.ref"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.scratch"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.scratch()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.span"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.span()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.sql"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.sql()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.EXTRAS"><code class="docutils literal notranslate"><span class="pre">EXTRAS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.MEMORY_URL"><code class="docutils literal notranslate"><span class="pre">MEMORY_URL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend"><code class="docutils literal notranslate"><span class="pre">ParquetBackend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.name"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.ref"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.scan"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.scan()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.SOURCES_FILE"><code class="docutils literal notranslate"><span class="pre">SOURCES_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.SOURCE_ENV_PREFIX"><code class="docutils literal notranslate"><span class="pre">SOURCE_ENV_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_class"><code class="docutils literal notranslate"><span class="pre">backend_class()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_for"><code class="docutils literal notranslate"><span class="pre">backend_for()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_names"><code class="docutils literal notranslate"><span class="pre">backend_names()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.check_backend"><code class="docutils literal notranslate"><span class="pre">check_backend()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.check_url"><code class="docutils literal notranslate"><span class="pre">check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.duckdb_connection"><code class="docutils literal notranslate"><span class="pre">duckdb_connection()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.duckdb_path"><code class="docutils literal notranslate"><span class="pre">duckdb_path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.machine_source_url"><code class="docutils literal notranslate"><span class="pre">machine_source_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.open_backend"><code class="docutils literal notranslate"><span class="pre">open_backend()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.quote_identifier"><code class="docutils literal notranslate"><span class="pre">quote_identifier()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.quote_literal"><code class="docutils literal notranslate"><span class="pre">quote_literal()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.refuse_in_an_untrusted_build"><code class="docutils literal notranslate"><span class="pre">refuse_in_an_untrusted_build()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.scheme_of"><code class="docutils literal notranslate"><span class="pre">scheme_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.source_env_var"><code class="docutils literal notranslate"><span class="pre">source_env_var()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.source_url"><code class="docutils literal notranslate"><span class="pre">source_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.subselect"><code class="docutils literal notranslate"><span class="pre">subselect()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><ul>
+<li><a class="reference internal" href="#submodules">Submodules</a></li>
+<li><a class="reference internal" href="#package-contents">Package Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.backends.BACKEND_PLUGIN_GROUP"><code class="docutils literal notranslate"><span class="pre">BACKEND_PLUGIN_GROUP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend"><code class="docutils literal notranslate"><span class="pre">Backend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.Backend.check_url"><code class="docutils literal notranslate"><span class="pre">Backend.check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.connect"><code class="docutils literal notranslate"><span class="pre">Backend.connect()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.describe"><code class="docutils literal notranslate"><span class="pre">Backend.describe()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.engine"><code class="docutils literal notranslate"><span class="pre">Backend.engine()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.name"><code class="docutils literal notranslate"><span class="pre">Backend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.reads_files"><code class="docutils literal notranslate"><span class="pre">Backend.reads_files</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.ref"><code class="docutils literal notranslate"><span class="pre">Backend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.scan"><code class="docutils literal notranslate"><span class="pre">Backend.scan()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.span"><code class="docutils literal notranslate"><span class="pre">Backend.span()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.Backend.sql"><code class="docutils literal notranslate"><span class="pre">Backend.sql()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.BackendError"><code class="docutils literal notranslate"><span class="pre">BackendError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.check_url"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.connect"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.connect()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.describe"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.describe()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.engine"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.engine()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.name"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.reads_files"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.reads_files</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.ref"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.scratch"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.scratch()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.span"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.span()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.DuckDBBackend.sql"><code class="docutils literal notranslate"><span class="pre">DuckDBBackend.sql()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.EXTRAS"><code class="docutils literal notranslate"><span class="pre">EXTRAS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.MEMORY_URL"><code class="docutils literal notranslate"><span class="pre">MEMORY_URL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend"><code class="docutils literal notranslate"><span class="pre">ParquetBackend</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.name"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.ref"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.ref()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.ParquetBackend.scan"><code class="docutils literal notranslate"><span class="pre">ParquetBackend.scan()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.backends.SOURCES_FILE"><code class="docutils literal notranslate"><span class="pre">SOURCES_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.SOURCE_ENV_PREFIX"><code class="docutils literal notranslate"><span class="pre">SOURCE_ENV_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_class"><code class="docutils literal notranslate"><span class="pre">backend_class()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_for"><code class="docutils literal notranslate"><span class="pre">backend_for()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.backend_names"><code class="docutils literal notranslate"><span class="pre">backend_names()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.check_backend"><code class="docutils literal notranslate"><span class="pre">check_backend()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.check_url"><code class="docutils literal notranslate"><span class="pre">check_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.duckdb_connection"><code class="docutils literal notranslate"><span class="pre">duckdb_connection()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.duckdb_path"><code class="docutils literal notranslate"><span class="pre">duckdb_path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.machine_source_url"><code class="docutils literal notranslate"><span class="pre">machine_source_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.open_backend"><code class="docutils literal notranslate"><span class="pre">open_backend()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.quote_identifier"><code class="docutils literal notranslate"><span class="pre">quote_identifier()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.quote_literal"><code class="docutils literal notranslate"><span class="pre">quote_literal()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.refuse_in_an_untrusted_build"><code class="docutils literal notranslate"><span class="pre">refuse_in_an_untrusted_build()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.scheme_of"><code class="docutils literal notranslate"><span class="pre">scheme_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.source_env_var"><code class="docutils literal notranslate"><span class="pre">source_env_var()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.source_url"><code class="docutils literal notranslate"><span class="pre">source_url()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.backends.subselect"><code class="docutils literal notranslate"><span class="pre">subselect()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><ul class="simple">
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claims.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claims</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tables.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tables</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate_0_5.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.upgrade.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.upgrade</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.search.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.search</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>
