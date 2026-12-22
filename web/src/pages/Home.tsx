@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { activity, ago, allSnapshots, assetsOf, byId, charts, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
+import { ago, assetsOf, byId, charts, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { RecentWork } from "../components/Recent";
-import { Card, RecLink, SectionTitle, Stat } from "../components/ui";
+import { Card, RecLink, SectionTitle } from "../components/ui";
 import { PipelinePage } from "./PipelinePage";
 
 export function Home() {
@@ -13,7 +13,6 @@ export function Home() {
   const queues = pipelines.map((p) => newest.filter((c) => c.pipeline === p.id));
   const recent: typeof charts = [];
   for (let i = 0; recent.length < 6 && queues.some((q) => q.length > i); i++) for (const q of queues) if (q[i] && recent.length < 6) recent.push(q[i]);
-  const feed = activity().slice(0, 8);
   const maintainer = pipelines.map((p) => p.maintainer).find(Boolean);
 
   return (
@@ -32,14 +31,6 @@ export function Home() {
           {maintainer && <> Maintained by {maintainer}.</>}
         </p>
       </section>
-
-      <Card className="mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 md:grid-cols-5">
-        <Stat label="Pipelines" value={pipelines.length} />
-        <Stat label="Charts" value={charts.length} />
-        <Stat label="Datasets" value={dataframes.length} sub={`${dataframes.reduce((n, d) => n + (d.row_count ?? 0), 0).toLocaleString()} rows`} />
-        <Stat label="Models" value={models.length} />
-        <Stat label="Snapshots" value={allSnapshots.length} sub={site.stores.map((s) => `store “${s.name}”`).join(", ")} />
-      </Card>
 
       <RecentWork />
 
@@ -60,31 +51,6 @@ export function Home() {
         </div>
       </section>
 
-      <section className="mb-14">
-        <SectionTitle>Activity</SectionTitle>
-        <Card className="p-2">
-          <ul>
-            {feed.map(({ pipeline, snap, changed }) => (
-              <li key={pipeline.id + snap.name} className="flex gap-3 rounded-lg px-3 py-3 hover:bg-surface-2">
-                <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: pipelineColor(pipeline.id) }} />
-                <div className="min-w-0 flex-1 text-[13.5px]">
-                  <div className="text-ink">
-                    <RecLink r={pipeline} className="font-medium hover:underline" /> <span className="text-ink-3">snapshot</span>{" "}
-                    <span className="font-mono text-[12px] text-ink-2">{snap.commit.slice(0, 7)}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-[12.5px] text-ink-3">
-                    {changed.length ? <>Changed: {changed.map((c) => c.name).join(", ")}</> : snap.changes === 0 ? "Nothing changed" : "First snapshot in this store"}
-                  </div>
-                </div>
-                <span className="tnum shrink-0 text-[12px] text-ink-3" title={fmtDateTime(snap.made_at)}>
-                  {ago(snap.made_at)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </section>
-
       <section>
         <SectionTitle>Pipelines</SectionTitle>
         <PipelineGrid />
@@ -103,6 +69,8 @@ export function PipelineGrid() {
         const parts = [
           [count("Chart"), "chart"],
           [count("Dataframe"), "dataset"],
+          [count("Table"), "table"],
+          [count("Claim"), "claim"],
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],
         ].filter(([n]) => n) as [number, string][];

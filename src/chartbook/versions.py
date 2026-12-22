@@ -44,7 +44,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -273,7 +272,7 @@ def behind(catalog: Path) -> Behind:
         if note.get("disabled"):
             continue  # not shown, by the catalog's own word
         try:
-            chosen = selected_snapshots(found, pipeline, **said_which(note))
+            chosen = selected_snapshots(found, pipeline, **said_which(note), complete=not away and not unreadable)
         except ValueError as error:
             # Several repositories claim it: its build stops and says so, until the catalog is told which
             refused = refused or str(error).strip().splitlines()[0].rstrip(".")
@@ -349,13 +348,24 @@ def _kept_by_04(taken) -> Path:
     return get_cache_path() / VERSIONS_DIR / slug(taken.pipeline) / name
 
 
+def _built_with() -> str:
+    """What a kept site is built with: this ChartBook (:func:`fingerprint`) and the look the settings give.
+
+    A change of either builds the versions again: a catalog's snapshot sites look as its own pages do.
+    """
+    from chartbook.config import get_site_look
+
+    look = get_site_look()
+    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}"
+
+
 def _why_done(kept: Path) -> str | None:
-    """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it."""
+    """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it, or in another look."""
     try:
         built_with, _, why = (kept / _DONE).read_text(encoding="utf-8").partition("\n")
     except OSError:
         return None
-    return why.strip() if built_with.strip() == fingerprint() else None
+    return why.strip() if built_with.strip() == _built_with() else None
 
 
 def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
@@ -366,7 +376,12 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
         (:func:`version_name`, :func:`slug`).
     """
     from chartbook import snapshot as snapshots
-    from chartbook.config import UNTRUSTED_ENV_VAR
+    from chartbook.config import (
+        PUBLISHED_ONLY_ENV_VAR,
+        STORED_VERSION_ENV_VAR,
+        UNTRUSTED_ENV_VAR,
+        site_look_environment,
+    )
 
     kept = _kept(taken)
     why = _why_done(kept)
@@ -400,7 +415,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             folder = Path(scratch) / slug(taken.pipeline).split("--")[-1]
             try:
                 # Its documents, charts, notebooks and notes; the data is shown from the snapshot's index
-                laid = snapshots.materialize(taken, folder, store, data=False)
+                laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
             except snapshots.StoreNotReadyError as error:
                 # Not all in the store yet, a sync not finished perhaps: tried again next time
                 why = f"it is not all in the store yet: {_one_line(error)}"
@@ -408,14 +423,25 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             except Exception as error:  # noqa: BLE001 - a version that cannot be laid out is said, not fatal
                 why = f"it could not be laid out from the store: {_one_line(error)}"
             else:
+                from chartbook.build_docs import python_module as _python_module
+
                 try:
                     result = subprocess.run(
-                        [sys.executable, "-m", "chartbook.cli", "docs", "build", str(staging / "site"), "-f"],
+                        [*_python_module("chartbook.cli"), "docs", "build", str(staging / "site"), "-f"],
                         cwd=laid.folder,
                         capture_output=True,
                         text=True,
                         timeout=timeout,
-                        env={**_without_credentials(os.environ), UNTRUSTED_ENV_VAR: "1"}, encoding="utf-8", errors="replace"
+                        # The look is the builder's, as every site of the catalog's is: its settings, said to
+                        # the build, whose own manifest's lines of a look (an old snapshot's) are passed over
+                        env={
+                            **_without_credentials(os.environ),
+                            **site_look_environment(),
+                            UNTRUSTED_ENV_VAR: "1",
+                            STORED_VERSION_ENV_VAR: "1",
+                            PUBLISHED_ONLY_ENV_VAR: "1",
+                        },
+                        encoding="utf-8", errors="replace"
                     )
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
@@ -433,7 +459,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
         if not again:
-            (staging / _DONE).write_text(f"{fingerprint()}\n{why}\n", encoding="utf-8", newline="\n")
+            (staging / _DONE).write_text(f"{_built_with()}\n{why}\n", encoding="utf-8", newline="\n")
         if kept.is_dir() and _why_done(kept) is None:
             # The placeholder of a build that is to be tried again, or what another ChartBook built: this replaces it
             shutil.rmtree(kept, ignore_errors=True)
@@ -466,8 +492,17 @@ def forget(taken) -> bool:
         folder = _kept(taken)
     except ValueError:
         return False
-    old = _forget_04s(taken)
-    if not folder.is_dir():
+    # A cache that cannot be read (a folder not open to this user) is only a copy of a site, not the store's
+    # removal, which is done: gc said "Nothing was removed." of a snapshot it had moved. Each part on its own,
+    # so an unreadable folder of 0.4's leaves this one's site to be cleared
+    try:
+        old = _forget_04s(taken)
+    except OSError:
+        old = False
+    try:
+        if not folder.is_dir():
+            return old
+    except OSError:
         return old
     shutil.rmtree(folder, ignore_errors=True)
     return True
@@ -632,6 +667,11 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
         made_at)``: the snapshot and its :class:`Rendered`, for
         :func:`add_to_site` to copy.
     """
+    from chartbook.sitefiles import refuse_pages_that_would_collide
+
+    # Before any version is built: two pipelines sharing pages share a versions/ folder too. Charts are
+    # checked where the Sphinx and MkDocs pages are written (write_site); the React site's never meet
+    refuse_pages_that_would_collide(index, check_charts=False)
     from chartbook import snapshot as snapshots
     from chartbook.store import default_store
 
@@ -705,7 +745,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     return done
 
 
-def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None) -> list[Rendered]:
+def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False) -> list[Rendered]:
     """Put the site of every snapshot a catalog's index lists into its rendered site.
 
     Each is built once on this machine and kept (:func:`render`), and copied
@@ -725,6 +765,11 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
     by_moment = {moment: taken for moment, (taken, _) in rendered_by_moment.items()}
     wanted: dict[str, set[str]] = {}
     done = []
+    # A version's pages are led back to the catalog's pages of the same assets where it has them (_lead_back):
+    # what was copied before is kept only while the catalog has the same pages
+    pages = sorted(page.relative_to(html_dir).as_posix() for page in (html_dir / "cb").rglob("*.html")) if (html_dir / "cb").is_dir() else []
+    # A React catalog has none of those pages: its line leads to the pipeline's page, a route of the shell
+    catalog_pages = hashlib.sha256("\n".join(["react" if react else "sphinx", *pages]).encode("utf-8")).hexdigest()
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
             continue
@@ -749,10 +794,19 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             if not said:
                 rendered = render(taken, store)  # not built yet, or cleared since: build it now
             target = html_dir / site_path(record["id"], name)
+            newest = entry is record["snapshots"][0]
+            stamp = _copied_stamp(rendered, taken, newest, catalog_pages)
+            if stamp is not None and _read_stamp(target) == stamp:
+                # Copied by an earlier build of this tree, from the same site and led back the same way: kept
+                wanted.setdefault(folder, set()).add(name)
+                done.append(rendered)
+                continue
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
             if not not_copied and rendered.built:
-                _lead_back(target, html_dir, record["id"], taken, newest=entry is record["snapshots"][0])
+                _lead_back(target, html_dir, record["id"], taken, newest=newest, react=react)
+            if not not_copied and stamp is not None:
+                _write_stamp(target, stamp)
             if not_copied:
                 # One version's pages that cannot be laid out here do not stop the catalog: its page says why
                 shutil.rmtree(target, ignore_errors=True)
@@ -764,6 +818,43 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             done.append(rendered)
     _prune(html_dir / VERSIONS_DIR, wanted)
     return done
+
+
+#: The file in a version's folder, in a catalog's site, that says what was copied there: a later build that
+#: would copy the same leaves the folder as it is. Its first line names the form of the line pages are led back by
+COPIED_STAMP = ".cb-copied"
+_STAMP_FORM = "chartbook/version-copy/v1"
+
+
+def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str) -> str | None:
+    """What a version's folder in a catalog's site holds, said in one text: the site it was copied from, as built, and how it was led back.
+
+    None when there is nothing built to name: such a folder is copied each time.
+    """
+    try:
+        built = rendered.folder.stat().st_mtime_ns if rendered.folder.is_dir() else None
+    except OSError:
+        return None
+    if built is None:
+        return None
+    # The kept site by a hash of where it is: the stamp is copied into the site, which names no path of this machine
+    where = hashlib.sha256(str(rendered.folder).encode("utf-8")).hexdigest()[:16]
+    return "\n".join((_STAMP_FORM, where, str(built), str(bool(rendered.built)),
+                      taken.pipeline, taken.commit, taken.made_at, "newest" if newest else "earlier", catalog_pages, ""))
+
+
+def _read_stamp(target: Path) -> str | None:
+    try:
+        return (target / COPIED_STAMP).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _write_stamp(target: Path, stamp: str) -> None:
+    try:
+        (target / COPIED_STAMP).write_text(stamp, encoding="utf-8", newline="\n")
+    except OSError:
+        pass  # copied again next time
 
 
 def _too_deep(rendered: Rendered, targets) -> str:
@@ -801,7 +892,7 @@ def _copy_site(rendered: Rendered, target: Path) -> str:
 _LED_BACK = "cb-version-of-a-catalog"
 
 
-def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool) -> None:
+def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool, react: bool = False) -> None:
     """Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.
 
     A version's site is the pipeline's own, with its own contents and
@@ -812,6 +903,10 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
     otherwise. The site kept in the cache is left as built: where a
     version's site is, and what the catalog shows, are the catalog's to
     say. A page that cannot be read or written is left as it is.
+
+    In a React catalog (*react*) every page leads to the pipeline's page,
+    ``index.html#/p/<pipeline>``: the catalog's pages are routes of its
+    shell, at no path a version's page has.
     """
     made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
     what = "the newest snapshot" if newest else "an earlier snapshot"
@@ -833,16 +928,39 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         if opened is None or _LED_BACK in text:
             continue
         up = "../" * (relative.count("/") + 3)  # out of versions/<pipeline>/<version>/
-        same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
-        if not (catalog_site / same).is_file():
-            same = "index.html"
-        where = "this page in the catalog" if same == relative else "this pipeline in the catalog"
+        if react:
+            same, where = f"index.html#/p/{slug(pipeline_id)}", "this pipeline in the catalog"
+        else:
+            same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
+            if not (catalog_site / same).is_file():
+                same = "index.html"
+            where = "this page in the catalog" if same == relative else (
+                "this pipeline in the catalog" if same == pipeline_page else "the catalog")
+        # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
+        # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
+        beside = (
+            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}" if react else ""
+        )
+        dark_css = (
+            f":root[data-theme='dark'] .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
+            f":root[data-theme='dark'] .{_LED_BACK} a{{color:#86b6ef!important}}"
+            f"@media (prefers-color-scheme:dark){{:root:not([data-theme='light']) .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
+            f":root:not([data-theme='light']) .{_LED_BACK} a{{color:#86b6ef!important}}}}"
+            if react
+            else ""
+        )
+        style_tag = f"<style>{beside}{dark_css}</style>" if (beside or dark_css) else ""
+        catalog_home = (
+            f' · <a href="{up}index.html" style="color:#1f4f8f;">All pipelines</a>'
+            if react
+            else ""
+        )
         line = (
-            f'<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'
-            f'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;">'
+            f'{style_tag}<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
+            f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
-            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#0b57d0;">Back to {where}</a>'
-            f"{'' if newest else ', which shows its newest snapshot'}.</div>"
+            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'
+            f"{'' if newest else ', which shows its newest snapshot'}{catalog_home}.</div>"
         )
         try:
             written = page.stat()

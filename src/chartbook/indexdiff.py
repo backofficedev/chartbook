@@ -27,12 +27,13 @@ store of the machine that built the index.
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Union
 
-from chartbook.index import INDEX_FILE, published
+from chartbook.index import INDEX_FILE, published, published_view
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
 DATA_FIELDS = (
@@ -42,6 +43,9 @@ DATA_FIELDS = (
 
 #: Kinds whose file is a rendering, which a renderer may write differently each time.
 RENDERED_KINDS = ("Chart", "Notebook")
+
+#: Kinds whose records carry their values (``values``, ``table``): a change is said value by value and cell by cell.
+VALUED_KINDS = ("Claim", "Table")
 
 #: Fields that are worked out, not declared, with the words for a change in each.
 COMPUTED_WORDS = {
@@ -61,8 +65,13 @@ COMPUTED_WORDS = {
 ENVELOPE_FIELDS = ("root", "schema")
 
 
+def _items(value) -> list:
+    """A field that is a list of records, as an index of this version writes it; anything else (another schema's, or a file edited by hand) as none."""
+    return value if isinstance(value, list) else []
+
+
 def _names(versions) -> list[str]:
-    return [v["version"] for v in (versions or []) if isinstance(v, dict) and isinstance(v.get("version"), str)]
+    return [v["version"] for v in _items(versions) if isinstance(v, dict) and isinstance(v.get("version"), str)]
 
 
 @dataclass
@@ -83,14 +92,31 @@ class Change:
     def words(self) -> list[str]:
         """What the change is, in a reviewer's words, in order of weight."""
         said = []
-        if any(name in self.fields for name in DATA_FIELDS):
+        if self.kind in VALUED_KINDS:
+            noun = self.kind.lower()
+            spec_changed = "spec_hash" in self.fields
+            values_changed = any(name in self.fields for name in ("values", "table"))
+            content_changed = any(name in self.fields for name in DATA_FIELDS)
+            if spec_changed:
+                said.append(f"{noun} definition changed")
+            if self.kind == "Table" and content_changed and not values_changed and not spec_changed:
+                said.append("rendered differently")  # a display-only table: its file is a rendering
+            elif values_changed or (content_changed and not spec_changed):
+                said.append(f"{noun} values changed")
+            if "body" in self.fields:
+                said.append("claim prose changed")
+            if "provenance" in self.fields:
+                said.append("provenance changed")
+            if "verified_by" in self.fields:
+                said.append("verifiers changed")
+        elif any(name in self.fields for name in DATA_FIELDS):
             # A chart is a rendering of data, and a notebook's HTML a record
             # of a run; a renderer may write either differently each time
             # (an id, a time), and their data is their dataframes'
             said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
         if "dependencies" in self.fields:
             before, after = self.fields["dependencies"]
-            pins = lambda entries: {e.get("id"): e.get("pinned_hash") for e in (entries or []) if isinstance(e, dict)}
+            pins = lambda entries: {str(e.get("id")): e.get("pinned_hash") for e in _items(entries) if isinstance(e, dict)}
             said.append("pins moved" if pins(before) != pins(after) else "dependencies changed")
         if "versions" in self.fields:
             before, after = set(_names(self.fields["versions"][0])), set(_names(self.fields["versions"][1]))
@@ -102,7 +128,7 @@ class Change:
             if not new and not gone:
                 said.append("versions changed")
         if "snapshots" in self.fields:
-            before, after = ({(s.get("commit"), s.get("made_at")) for s in (v or []) if isinstance(s, dict)} for v in self.fields["snapshots"])
+            before, after = ({(str(s.get("commit")), str(s.get("made_at"))) for s in _items(v) if isinstance(s, dict)} for v in self.fields["snapshots"])
             if after - before:
                 said.append(f"{len(after - before)} new snapshot(s)")
             if before - after:
@@ -120,7 +146,10 @@ class Change:
             said.append("scores changed")
         if "date_range" in self.fields:
             before, after = self.fields["date_range"]
-            last_before, last_after = (before or {}).get("last"), (after or {}).get("last")
+            last_before, last_after = (
+                range_.get("last") if isinstance(range_, dict) and isinstance(range_.get("last"), str) else None
+                for range_ in (before, after)
+            )
             if last_before and last_after and last_after > last_before:
                 said.append("data reaches further")
             elif last_before and last_after and last_after < last_before:
@@ -133,10 +162,29 @@ class Change:
         handled = set(DATA_FIELDS) | set(COMPUTED_WORDS) | {
             "dependencies", "versions", "snapshots", "from_snapshot", "aliases", "stale_inputs", "metrics", "date_range",
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
+            "spec_hash",   # derived from declared fields & docs; those fields explain what changed (Claim handles it explicitly)
         }
+        if self.kind in VALUED_KINDS:
+            handled |= {"values", "table", "body", "provenance", "verified_by", "links_out", "cited_by"}
+        if self.kind == "Table":
+            # How its data is kept, said by its definition's hash where it matters
+            handled |= {"tier", "data_format", "key_cols", "data_path", "preview_path"}
+        elif self.kind == "Review":
+            if "current" in self.fields or "status" in self.fields:
+                _, after_current = self.fields.get("current", (None, None))
+                _, after_status = self.fields.get("status", (None, None))
+                if after_status == "fresh" or after_current is True:
+                    said.append("review is current")
+                elif after_status == "unbuilt":
+                    said.append("review target unbuilt")
+                else:
+                    said.append("review became historical")
+                handled |= {"current", "status"}
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
+        if not said and "spec_hash" in self.fields:
+            said.append("specification changed")
         return said
 
 
@@ -218,23 +266,32 @@ def diff(before: dict, after: dict) -> IndexDiff:
     for name in ENVELOPE_FIELDS:
         if before.get(name) != after.get(name):
             result.envelope[name] = (before.get(name), after.get(name))
-    first = {_key(r): _timeless(r) for r in published(before).get("records", [])}
-    second = {_key(r): _timeless(r) for r in published(after).get("records", [])}
+    # Read, not copied: an index is compared as published without a copy of it, and only what differs is copied
+    first = {_key(r): _timeless(r) for r in _as_published(before).get("records", [])}
+    second = {_key(r): _timeless(r) for r in _as_published(after).get("records", [])}
     for key in sorted(set(second) - set(first)):
-        result.added.append(second[key])
+        result.added.append(copy.deepcopy(second[key]))
     for key in sorted(set(first) - set(second)):
-        result.removed.append(first[key])
+        result.removed.append(copy.deepcopy(first[key]))
     for key in sorted(set(first) & set(second)):
         a, b = first[key], second[key]
         if a == b:
             continue
         fields = {
-            name: (a.get(name), b.get(name))
+            name: copy.deepcopy((a.get(name), b.get(name)))
             for name in sorted(set(a) | set(b))
             if a.get(name) != b.get(name)
         }
         result.changed.append(Change(key[0], key[1], fields))
     return result
+
+
+def _as_published(index: dict) -> dict:
+    """An index as :func:`chartbook.index.published` gives it, sharing what it does not change where its shape allows."""
+    try:
+        return published_view(index)
+    except Exception:  # noqa: BLE001 - an index of another shape: compared as published says it, error and all
+        return published(index)
 
 
 #: What a page shows of a file's data, worked out from its bytes: a file's content hash says whether they moved.
@@ -270,7 +327,117 @@ def _short(value) -> str:
 
 
 def _column_names(columns) -> list[str]:
-    return [c["name"] for c in (columns or []) if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    return [c["name"] for c in _items(columns) if isinstance(c, dict) and isinstance(c.get("name"), str)]
+
+
+def _fmt_claim_scalar(entry) -> str:
+    """Compact human representation of a single claim value entry from ``index.json``."""
+    if isinstance(entry, dict) and "value" in entry:
+        unit = entry.get("unit")
+        text = f"{entry['value']} {unit}" if unit else str(entry["value"])
+        if entry.get("se") is not None:
+            text += f" (se={entry['se']})"
+        return text
+    if isinstance(entry, dict) and "values" in entry:
+        unit = entry.get("unit")
+        vals = json.dumps(entry["values"], default=str, ensure_ascii=False)
+        return f"{vals} {unit}" if unit else vals
+    return _short(entry)
+
+
+def _is_leaf(item: object) -> bool:
+    """Whether an index ``values`` entry is one value or a vector, and not a group (the shared leaf predicate, spec §3.3)."""
+    if not isinstance(item, dict):
+        return True
+    if "value" in item:
+        return not isinstance(item["value"], (dict, list))
+    if "values" in item:
+        values = item["values"]
+        return isinstance(values, list) or (isinstance(values, dict) and not any(isinstance(v, dict) for v in values.values()))
+    return False
+
+
+def _leaves(values: dict, prefix: str = "") -> dict:
+    """An index ``values`` mapping with its groups walked: each value and vector by its path (``ols/beta``)."""
+    found: dict = {}
+    for key, item in values.items():
+        path = f"{prefix}{key}"
+        if _is_leaf(item):
+            found[path] = item
+        else:
+            found.update(_leaves(item, f"{path}/"))
+    return found
+
+
+def _format_claim_deltas(change: Change) -> list[str]:
+    """Format key-by-key numeric/vector and keyed-CSV cell deltas from ``index.json`` alone (zero data-store reads)."""
+    lines: list[str] = []
+    if "values" in change.fields:
+        before_raw, after_raw = change.fields["values"]
+        before = _leaves(before_raw) if isinstance(before_raw, dict) else {}
+        after = _leaves(after_raw) if isinstance(after_raw, dict) else {}
+        for key in sorted(set(before) | set(after)):
+            if key not in before:
+                lines.append(f"    value +{key}: {_fmt_claim_scalar(after[key])}")
+            elif key not in after:
+                lines.append(f"    value -{key}: {_fmt_claim_scalar(before[key])}")
+            elif before[key] != after[key]:
+                b_item, a_item = before[key], after[key]
+                if (
+                    isinstance(b_item, dict) and isinstance(a_item, dict)
+                    and isinstance(b_item.get("values"), dict) and isinstance(a_item.get("values"), dict)
+                ):
+                    b_vec, a_vec = b_item["values"], a_item["values"]
+                    unit_b, unit_a = b_item.get("unit"), a_item.get("unit")
+                    if unit_b != unit_a:
+                        lines.append(f"    value {key} unit: {unit_b or '(none)'} -> {unit_a or '(none)'}")
+                    u_suffix = f" {unit_a}" if unit_a else ""
+                    for vk in sorted(set(b_vec) | set(a_vec)):
+                        if vk not in b_vec:
+                            lines.append(f"    value +{key}/{vk}: {a_vec[vk]}{u_suffix}")
+                        elif vk not in a_vec:
+                            lines.append(f"    value -{key}/{vk}: {b_vec[vk]}{u_suffix}")
+                        elif b_vec[vk] != a_vec[vk]:
+                            lines.append(f"    value {key}/{vk}: {b_vec[vk]} -> {a_vec[vk]}{u_suffix}")
+                else:
+                    lines.append(f"    value {key}: {_fmt_claim_scalar(b_item)} -> {_fmt_claim_scalar(a_item)}")
+
+    if "table" in change.fields:
+        before_tbl, after_tbl = change.fields["table"]
+        b_dict = before_tbl if isinstance(before_tbl, dict) else {}
+        a_dict = after_tbl if isinstance(after_tbl, dict) else {}
+        key_cols = a_dict.get("key_cols") or b_dict.get("key_cols")
+        if not key_cols:
+            key_col = a_dict.get("key_col") or b_dict.get("key_col")
+            key_cols = [key_col] if isinstance(key_col, str) and key_col else []
+        key_cols = [str(column) for column in key_cols if isinstance(column, str)] if isinstance(key_cols, list) else []
+        b_rows_list = b_dict.get("rows") if isinstance(b_dict.get("rows"), list) else []
+        a_rows_list = a_dict.get("rows") if isinstance(a_dict.get("rows"), list) else []
+        a_units = a_dict.get("units") if isinstance(a_dict.get("units"), dict) else {}
+
+        def keyed(rows: list) -> dict:
+            # A row's key is its key columns' values joined by "/", as a reference names it (#S1/B1/alpha)
+            return {
+                "/".join(str(r[column]) for column in key_cols): r
+                for r in rows if isinstance(r, dict) and all(column in r for column in key_cols)
+            }
+
+        if key_cols:
+            b_rows, a_rows = keyed(b_rows_list), keyed(a_rows_list)
+            for rkey in sorted(set(b_rows) | set(a_rows)):
+                if rkey not in b_rows:
+                    lines.append(f"    row +{rkey}")
+                elif rkey not in a_rows:
+                    lines.append(f"    row -{rkey}")
+                else:
+                    brow, arow = b_rows[rkey], a_rows[rkey]
+                    for col in sorted((set(brow) | set(arow)) - set(key_cols)):
+                        if brow.get(col) != arow.get(col):
+                            u_suffix = f" {a_units[col]}" if a_units.get(col) else ""
+                            lines.append(
+                                f"    cell {rkey}/{col}: {_short(brow.get(col))} -> {_short(arow.get(col))}{u_suffix}"
+                            )
+    return lines
 
 
 def format_diff(found: IndexDiff) -> str:
@@ -292,10 +459,12 @@ def format_diff(found: IndexDiff) -> str:
         lines.append(f"Changed {len(found.changed)}:")
         for change in found.changed:
             lines.append(f"  {change.kind} {change.id}: {'; '.join(change.words)}")
-            for name in ("content_hash", "definition_hash", "row_count", "stale_inputs", "date_range"):
+            for name in ("spec_hash", "content_hash", "definition_hash", "row_count", "stale_inputs", "date_range"):
                 if name in change.fields:
                     b, a = change.fields[name]
                     lines.append(f"    {name}: {_short(b)} -> {_short(a)}")
+            if change.kind in VALUED_KINDS:
+                lines.extend(_format_claim_deltas(change))
             if "columns" in change.fields:
                 b, a = (_column_names(v) for v in change.fields["columns"])
                 added, gone = [c for c in a if c not in b], [c for c in b if c not in a]

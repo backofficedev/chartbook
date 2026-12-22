@@ -469,6 +469,18 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
 
     asked = {key: (answer, called, question) for answer, key, called, question in SITE_TEXT_ANSWERS}
     project = {key: answers.get(answer) for answer, key, _, _ in SITE_TEXT_ANSWERS}
+    slug = answers.get("project_slug")
+    if isinstance(slug, str) and slug:
+        # The folder's name, and the pipeline's ID while it has no remote: one every system can name folders after
+        from chartbook.identity import _sanitize_component, portable_pipeline_id
+
+        try:
+            portable_pipeline_id(_sanitize_component(slug))
+        except ValueError as error:
+            raise ScaffoldError(
+                f"The project's folder name {slug!r} cannot be used: {error} Nothing was created. Run "
+                f"`chartbook init` again and give another project name."
+            ) from None
     for key, error in site_text_refused(project):
         _, called, question = asked[key]
         hint = f" {error.hint}" if error.hint else ""

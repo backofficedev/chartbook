@@ -35,6 +35,32 @@ def pytest_configure(config):
         config.option.basetemp = folder
 
 
+def pytest_collection_modifyitems(config, items):
+    """With ``CHARTBOOK_TEST_SHARD=i/n``, only the test files of shard *i* of *n*: CI splits Windows, its slowest runner, across several.
+
+    A file's shard is fixed by its path, so its fixtures of a module or a class
+    are made in one shard only, and every worker of a run on several cores
+    collects the same tests. Unset, every test runs.
+    """
+    import os
+    import zlib
+
+    said = os.environ.get("CHARTBOOK_TEST_SHARD", "").strip()
+    if not said:
+        return
+    which, _, count = said.partition("/")
+    which, count = int(which), int(count)
+    if not 1 <= which <= count:
+        raise pytest.UsageError(f"CHARTBOOK_TEST_SHARD={said}: give i/n with 1 <= i <= n")
+    kept, left = [], []
+    for item in items:
+        path = item.nodeid.split("::", 1)[0].replace("\\", "/")
+        (kept if zlib.crc32(path.encode()) % count == which - 1 else left).append(item)
+    if left:
+        config.hook.pytest_deselected(items=left)
+        items[:] = kept
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _keep_the_run_out_of_the_real_store(tmp_path_factory):
     """Scratch folders for the whole run: what a fixture of a class, a module or the session is given.

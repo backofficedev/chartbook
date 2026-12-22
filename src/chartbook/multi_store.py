@@ -237,6 +237,7 @@ class Stores:
     def __init__(self, entries, catalog=None):
         self.entries = list(entries)
         self.catalog = catalog
+        self.missing_catalog = None
         self._warned = set()
         if not self.entries:
             raise ValueError("At least one store is required")
@@ -260,19 +261,33 @@ class Stores:
         if path and path.is_dir():
             path /= "catalog.toml"
         raw = {}
+        # Named by the settings, and not there (a synced or network folder not mounted): reads go on from the
+        # settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)
+        missing = path if path and not catalog and not path.is_file() else None
         if path and path.is_file():
-            raw = tomlfile.read(path)
+            try:
+                raw = tomlfile.read(path)
+            except tomlfile.TOMLDecodeError as error:
+                raise ValueError(f"{named or path} is not valid TOML: {error}") from None
         if path and path.name == "chartbook.toml" and (raw.get("project", {}).get("type") == "catalog" or "pipelines" in raw):
             raise ValueError(f"{path} is an old catalog. Run `chartbook catalog migrate`.")
         definitions = raw.get("stores", {})
+        where = named or path
         if not isinstance(definitions, dict):
-            raise ValueError("[stores] must be a table")
-        entries, seen = [], set()
+            raise ValueError(f"{where}: [stores] must be a table")
+        entries, seen = [], {}
         for name, spec in definitions.items():
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in (".", ".."):
                 raise ValueError(f"Invalid store name {name!r}")
-            if not isinstance(spec, dict) or set(spec) - {"url", "read_only", "pipelines"}:
-                raise ValueError(f"[stores.{name}] accepts url, read_only and pipelines")
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"{where}: [stores.{name}] must be a table, e.g. [stores.{name}] on a line of its own, then url = \"…\""
+                )
+            unknown = sorted(set(spec) - {"url", "read_only", "pipelines"})
+            if unknown:
+                raise ValueError(
+                    f"{where}: [stores.{name}] has {', '.join(map(repr, unknown))}; a store accepts url, read_only and pipelines"
+                )
             url = spec.get("url")
             if isinstance(url, dict):
                 if set(url) - {"unix", "windows"} or not all(isinstance(v, str) and v.strip() for v in url.values()):
@@ -282,14 +297,25 @@ class Stores:
                     raise ValueError(f"[stores.{name}] has no URL for this platform ({platform_key})")
                 url = url[platform_key]
             if not isinstance(url, str) or not url.strip():
-                raise ValueError(f"[stores.{name}] needs a nonempty url")
+                raise ValueError(
+                    f"{where}: [stores.{name}] needs a url, the store's folder or URL"
+                    + (f"; it is {url!r}, not a string" if url is not None and not isinstance(url, str) else "")
+                )
             if store_kind(url) == "folder":
                 from chartbook.config import _absolute_if_folder
                 url = str(Path(_absolute_if_folder(url, path)).resolve())
             identity = url.rstrip("/")
+            if store_kind(url) == "folder":
+                # By the folder itself, where it is there: a disk that ignores letter case (macOS, Windows) takes
+                # `…/Store` and `…/store` for one folder, which as text are two
+                try:
+                    found = os.stat(url)
+                    identity = ("folder", found.st_dev, found.st_ino) if found.st_ino else identity
+                except OSError:
+                    pass
             if identity in seen:
-                raise ValueError(f"Store {name!r} names a store already listed")
-            seen.add(identity)
+                raise ValueError(f"{where}: store {name!r} names a store already listed, as {seen[identity]!r}; list a store once")
+            seen[identity] = name
             read_only = spec.get("read_only", False)
             pipelines = spec.get("pipelines", [])
             if not isinstance(read_only, bool):
@@ -315,15 +341,36 @@ class Stores:
                     entry.store.catalog_name = entry.name
         if entries:
             from chartbook.config import get_store_setting
-            _, origin = get_store_setting()
-            if origin in ("user", "system") and str(path) not in settings_warnings:
+            setting, origin = get_store_setting()
+            plain = str(Path(setting).resolve()) if store_kind(setting) == "folder" else setting.rstrip("/")
+            listed = any(entry.url.rstrip("/") == plain for entry in entries)
+            if origin in ("user", "system") and not listed and str(path) not in settings_warnings:
                 settings_warnings.add(str(path))
                 warnings.warn("[store] url in settings is ignored because the catalog defines [stores].", stacklevel=2)
             if isinstance(entries[0].store, FolderStore):
                 _remember(entries[0].store.root)
             return cls(entries, path)
         url = get_store_url()
-        return cls([NamedStore("default", url, store_for_url(url), create=True)], path)
+        stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
+        stores.missing_catalog = missing
+        return stores
+
+    def refuse_a_missing_catalog(self) -> None:
+        """Stop where the settings name a catalog that is not there: what is written, or listed, would be another store's.
+
+        :raises ValueError: Naming the catalog and what to do.
+        """
+        missing = self.missing_catalog
+        if missing is None:
+            return
+        from chartbook.config import get_global_settings_path
+
+        raise ValueError(
+            f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
+            f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
+            f"names another catalog; to use this machine's own instead, take [catalog] path out of "
+            f"{get_global_settings_path()}."
+        )
 
     def find(self, commit, subdirectory=""):
         from chartbook.snapshot import find
@@ -350,6 +397,7 @@ class Stores:
         raise ValueError(f"Unknown store {name!r}; choose {', '.join(e.name for e in self.entries)}")
 
     def for_writing(self, pipeline, names=None):
+        self.refuse_a_missing_catalog()
         chosen = ([self.named(name) for name in names] if names else
                   [e for e in self.entries if pipeline in e.pipelines] or [self.entries[0]])
         for entry in chosen:
@@ -379,7 +427,14 @@ class Stores:
 
     def name_of(self, path):
         path = Path(path)
+        norm_path = os.path.normcase(os.path.abspath(path))
         for entry in self._available():
+            root = getattr(entry.store, "root", None) or getattr(entry.store, "_root", None)
+            if isinstance(root, Path):
+                norm_root = os.path.normcase(os.path.abspath(root))
+                if norm_path == norm_root or norm_path.startswith(norm_root + os.sep):
+                    return entry.name
+                continue
             try:
                 if path in entry.store.all_snapshot_files():
                     return entry.name
@@ -408,18 +463,28 @@ class Stores:
         # logical record and hashes, never a path to bytes in another store.
         import json
         from chartbook.store import _any_length
+        # The same record names the same pipeline and commit, and so is in a folder of the same pipeline whose
+        # name ends in the same commit: only records that share both are read and compared
+        paths = list(paths)
+        groups: dict = {}
+        for path in paths:
+            groups.setdefault(Stores._dedup_group(Path(path)), []).append(path)
+        alone = {id(group[0]) for key, group in groups.items() if key is not None and len(group) == 1}
         found, seen = [], set()
         for path in paths:
+            if id(path) in alone:
+                found.append(path)
+                continue
             try:
                 content = Path(_any_length(path)).read_bytes()
                 try:
                     document = json.loads(content)
                     if isinstance(document, dict):
+                        from chartbook.store import snapshot_parts
+
                         document.pop("stored", None)
-                        parts = list(document.get("records", [])) + [document.get("documents"), document.get("index")]
-                        for part in parts:
-                            if isinstance(part, dict):
-                                part.pop("stored", None)
+                        for part in snapshot_parts(document):
+                            part.pop("stored", None)
                     content = json.dumps(document, sort_keys=True).encode()
                 except (ValueError, TypeError, AttributeError):
                     pass
@@ -430,17 +495,40 @@ class Stores:
                 seen.add(content)
         return found
 
+    @staticmethod
+    def _dedup_group(path: Path):
+        """Records that may be one: a ``snapshot.json`` by its pipeline's folder and its commit's start; None for any other file."""
+        if path.name != "snapshot.json":
+            return None
+        folder = path.parent.parent
+        return folder.parent.name, folder.name.rpartition("_")[2]
+
+    def _collect_dedup(self, method, *args):
+        """Collect snapshot file paths across available stores, deduplicating only when >1 store contributed."""
+        found = []
+        sources = 0
+        for entry in self._available():
+            try:
+                items = getattr(entry.store, method)(*args)
+            except (StoreUnreachableError, OSError) as error:
+                self._unreachable(entry, error)
+                continue
+            if items:
+                found.extend(items)
+                sources += 1
+        return self._deduplicated(found) if sources > 1 else found
+
     def all_snapshot_files(self):
-        return self._deduplicated(self._collect("all_snapshot_files"))
+        return self._collect_dedup("all_snapshot_files")
 
     def snapshot_files(self, commit, name):
-        return self._deduplicated(self._collect("snapshot_files", commit, name))
+        return self._collect_dedup("snapshot_files", commit, name)
 
     def snapshot_commits(self):
         return set(self._collect("snapshot_commits"))
 
     def pinned_snapshot_files(self):
-        return self._deduplicated(self._collect("pinned_snapshot_files"))
+        return self._collect_dedup("pinned_snapshot_files")
 
     def has(self, content_hash, pipeline=None):
         return next(self._holding(content_hash, pipeline), None) is not None
@@ -576,6 +664,7 @@ class Stores:
         return self.default().begin(*args, **kwargs)
 
     def put(self, *args, **kwargs):
+        self.refuse_a_missing_catalog()
         self.for_writing("", [self.entries[0].name])
         return self.default().put(*args, **kwargs)
 

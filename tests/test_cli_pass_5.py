@@ -1,0 +1,74 @@
+"""CLI bugs found by the fifth overnight pass (2026-12-05).
+
+- Dropping a pipeline's last dependency left its pin: ``chartbook run`` said "built", and the snapshot it sent the
+  user to was refused for the pin of what is no longer a dependency.
+"""
+
+import sys
+
+import tomli
+import tomli_w
+from click.testing import CliRunner
+
+from chartbook import lock
+from chartbook.cli import main
+from tests.test_lock_by_kind import _git
+from tests.test_pin_update import consumer, store, work  # noqa: F401 - fixtures
+
+
+def test_a_run_lets_go_of_the_pins_of_the_last_dependency_dropped(consumer):  # noqa: F811
+    raw = tomli.loads((consumer / "chartbook.toml").read_text(encoding="utf-8"))
+    del raw["dependencies"]
+    raw["scripts"] = {"build": f'"{sys.executable}" -c "pass"'}
+    (consumer / "chartbook.toml").write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+    _git(consumer, "add", "-A")
+    _git(consumer, "commit", "--quiet", "-m", "No dependencies")
+    result = CliRunner().invoke(main, ["run"])
+    assert result.exit_code == 0, result.output
+    assert "no longer a dependency" in result.output
+    path = consumer / lock.LOCK_FILE
+    assert not path.is_file() or not lock.read_lock(path).dependencies
+
+
+def test_an_add_whose_commit_has_no_snapshot_names_the_add_to_come_back_with(consumer, work):  # noqa: F811
+    """Found: it named `chartbook pin`, which adds nothing, after it had taken the entry out again."""
+    rates = work / "rates"
+    (rates / "note.txt").write_text("x", encoding="utf-8")
+    _git(rates, "add", "-A")
+    _git(rates, "commit", "--quiet", "-m", "No snapshot of this")
+    commit = _git(rates, "rev-parse", "--short", "HEAD").strip()
+    raw = tomli.loads((consumer / "chartbook.toml").read_text(encoding="utf-8"))
+    del raw["dependencies"]["acme/rates"]
+    (consumer / "chartbook.toml").write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+    (consumer / lock.LOCK_FILE).unlink()
+    result = CliRunner().invoke(main, ["add", "acme/rates", "--commit", commit])
+    assert result.exit_code == 1, result.output
+    assert "was not added" in result.output
+    assert f"chartbook add acme/rates --commit {commit}" in result.output
+    assert "Then here again: chartbook pin" not in result.output
+
+
+def test_a_reader_that_stops_reading_is_no_error(consumer, monkeypatch):  # noqa: F811
+    from chartbook import cli
+
+    def gone(*args, **kwargs):
+        raise BrokenPipeError(32, "Broken pipe")
+
+    monkeypatch.setattr(cli, "_reader_gone", lambda: (_ for _ in ()).throw(SystemExit(0)))
+    monkeypatch.setattr(cli.click, "echo", gone)
+    result = CliRunner().invoke(main, ["ls"])
+    assert result.exit_code == 0
+
+
+def test_frozen_with_snapshot_or_upstream_is_a_usage_error(consumer):  # noqa: F811
+    for other in ("--snapshot", "--upstream"):
+        result = CliRunner().invoke(main, ["run", "--frozen", other])
+        assert result.exit_code == 2, result.output
+        assert "One or the other." in result.output
+
+
+def test_a_clone_line_names_the_pipelines_folder_within_its_repository():
+    from chartbook import missing
+
+    source = open(missing.__file__, encoding="utf-8").read()
+    assert 'within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""' in source

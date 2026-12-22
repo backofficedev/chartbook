@@ -280,12 +280,23 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     from chartbook.resolve import declared_files
 
     directory = Path(directory).resolve()
-    marked = snapshots.keeps_of(_read_manifest(directory))
+    raw = _read_manifest(directory)
+    marked = snapshots.keeps_of(raw)
     if not marked:
         return []
     declared = {str(local): (path, absolute) for local, path, absolute in declared_files(directory)}
     missing = []
+    # A structured table is its data file, display file and preview: missing where any of them is, and stopped for
+    # only where `chartbook restore` would put every missing one back (snapshots.restorable_table)
+    parts_missing = {}
     for name in sorted(marked):
+        table_entry = snapshots.structured_table_entry(raw, name)
+        if table_entry is not None:
+            gone = snapshots.missing_table_parts(directory, table_entry)
+            if gone:
+                parts_missing[name] = gone
+                missing.append(name)
+            continue
         if name not in declared:
             continue  # a table or a query: nothing on disk to miss
         found = hashing.find_files(declared[name][1])
@@ -300,6 +311,11 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         return []
     held = []
     for name in missing:
+        if name in parts_missing:
+            holder = snapshots.restorable_table(history, store, name, parts_missing[name])
+            if holder is not None:
+                held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
+            continue
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
@@ -396,8 +412,10 @@ class RunReport:
         not_noted: Of those, by ID, the ones of whose build no note could
             be kept because git does not trust the repository they are in,
             with what :func:`chartbook.snapshot.code_of` says of it: the
-            command that makes git trust it. A snapshot of one would be
-            refused, so ``chartbook run`` ends by saying this instead.
+            command that makes git trust it; or because another run of it
+            began while it ran, or the note could not be written. A
+            snapshot of one would be refused, so ``chartbook run`` ends by
+            saying this instead.
         linked: Of those, by ID, the ones whose build read a dependency
             by ``chartbook.links.toml``, or left a file that an earlier
             such build made, with why a snapshot of it is refused
@@ -444,6 +462,55 @@ def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[st
     if not entries or not entries[0].read_only or any(pipeline in entry.pipelines for entry in entries):
         return None
     return next((entry.name for entry in entries if not entry.read_only), None)
+
+
+@contextlib.contextmanager
+def _checks_warnings(said: list):
+    """Record the warnings the post-build checks give, into *said*, for the run to say in its own words.
+
+    Each of ChartBook's own ``UserWarning`` is recorded every time it is
+    given, not once per line of code, and whatever filter would hide it:
+    these are the run's lines. A filter that makes it an error
+    (``PYTHONWARNINGS=error``) is never overridden, and still raises. Every
+    other warning meets the filters as they are.
+    """
+    import warnings
+
+    def an_error() -> bool:
+        # The first filter that would take one of ChartBook's own UserWarnings, as Python reads them, says "error"
+        for action, _, category, module, _ in warnings.filters:
+            if issubclass(UserWarning, category) and (module is None or module.match("chartbook.check")):
+                return action == "error"
+        return warnings.defaultaction == "error"
+
+    with warnings.catch_warnings(record=True) as recorded:
+        if not an_error():
+            warnings.filterwarnings("always", category=UserWarning, module=r"chartbook(\.|$)")
+        try:
+            yield
+        finally:
+            said.extend(recorded)
+
+
+def _said_of_checks(recorded: list) -> list[str]:
+    """Of the warnings :func:`_checks_warnings` recorded, ChartBook's own ``UserWarning`` messages, each once; every other is given again as it was."""
+    import warnings
+
+    import chartbook
+
+    package = Path(chartbook.__file__).resolve().parent
+    ours = []
+    for one in recorded:
+        try:
+            from_here = Path(one.filename).resolve().is_relative_to(package)
+        except (OSError, ValueError, TypeError):
+            from_here = False
+        if issubclass(one.category, UserWarning) and from_here:
+            ours.append(str(one.message))
+        else:
+            # A library's DeprecationWarning, ResourceWarning...: not the run's to say, and not swallowed
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno, source=one.source)
+    return list(dict.fromkeys(ours))
 
 
 def way_out_said(store: Optional[Store], pipeline: str) -> str:
@@ -508,9 +575,10 @@ def _declares_what_a_snapshot_holds(directory: Path) -> bool:
     from chartbook.resolve import declared_files, declared_in_source
 
     try:
-        if section_that_is_no_table(_read_manifest(directory), MANIFEST_NAME):
+        raw = _read_manifest(directory)
+        if section_that_is_no_table(raw, MANIFEST_NAME):
             return True  # it means to declare something: the snapshot says what is wrong with how
-        return bool(declared_files(directory)) or bool(declared_in_source(directory))
+        return bool(declared_files(directory)) or bool(declared_in_source(directory)) or bool(raw.get("claims"))
     except (OSError, ValueError):
         return True  # a manifest that cannot be read is said by what reads it next
 
@@ -547,6 +615,32 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
         if isinstance(scores, str) and scores.strip():
             path = Path(os.path.normpath(directory / scores))
             written.append((f"model/{name}'s scores", scores, [path] if path.is_file() else []))
+    # Claim data_path and Table companion paths (data_path, preview_path) are written during a build:
+    # classifying them here ensures built.py never triggers a false source-change refusal.
+    try:
+        raw_m = _read_manifest(directory)
+    except (OSError, ValueError):
+        raw_m = {}
+    claims_map = raw_m.get("claims") or {}
+    for name in sorted(claims_map) if isinstance(claims_map, dict) else ():
+        centry = claims_map[name]
+        if not isinstance(centry, dict):
+            continue
+        for field_key in ("data_path", "table_path"):
+            declared_p = centry.get(field_key)
+            if isinstance(declared_p, str) and declared_p.strip():
+                path = Path(os.path.normpath(directory / declared_p))
+                written.append((f"claim/{name}", declared_p, [path] if path.is_file() else []))
+    tables_map = raw_m.get("tables") or {}
+    for name in sorted(tables_map) if isinstance(tables_map, dict) else ():
+        tentry = tables_map[name]
+        if not isinstance(tentry, dict):
+            continue
+        for field_key in ("data_path", "preview_path"):
+            declared_p = tentry.get(field_key)
+            if isinstance(declared_p, str) and declared_p.strip():
+                path = Path(os.path.normpath(directory / declared_p))
+                written.append((f"table/{name}", declared_p, [path] if path.is_file() else []))
     # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
     from chartbook.backends import MEMORY_URL, duckdb_path
     from chartbook.manifest import validate_sources
@@ -581,13 +675,16 @@ def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
 
 
 def _read_manifest(directory: Path) -> dict:
-    """Read a pipeline's chartbook.toml; an error in it names the file.
+    """Read a pipeline's merged chartbook.toml (+ [project] includes); an error in it names the file.
 
     Several manifests are read in one run, so "invalid statement at line 3"
     has to say whose line 3.
     """
+    from chartbook.manifest import read_merged_manifest
+
     try:
-        return _read_manifest_file(directory)
+        merged, _ = read_merged_manifest(directory)
+        return merged
     except FileNotFoundError:
         raise
     except ValueError as error:
@@ -595,6 +692,44 @@ def _read_manifest(directory: Path) -> dict:
         if manifest_path in str(error):
             raise
         raise ValueError(f"{manifest_path}: {error}") from None
+
+
+def date_cols_missing(directory: Union[str, Path]) -> list[str]:
+    """What a build left of each dataframe whose ``date_col`` names no column of it, said in a line each.
+
+    The reference says the build warns of it; only a snapshot did, after
+    the run, and a rows hash then took the frame for one with no dates.
+    A frame that cannot be read, or is not there, is left to what reads it.
+    """
+    from chartbook import formats
+
+    directory = Path(directory)
+    try:
+        dataframes = (_read_manifest(directory).get("dataframes") or {})
+    except (OSError, ValueError):
+        return []
+    if not isinstance(dataframes, dict):
+        return []  # a manifest that cannot be read so: said by run --check
+    said = []
+    for name, entry in dataframes.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("date_col"), str) or not entry.get("path"):
+            continue
+        date_col = entry["date_col"]
+        try:
+            columns = formats.scan(directory / entry["path"], entry.get("format"), entry.get("read_options")).collect_schema().names()
+        except Exception:  # noqa: BLE001 - unbuilt or unreadable: said by whatever reads it
+            continue
+        if date_col in columns:
+            continue
+        alike = [column for column in columns if column.lower() == date_col.lower()]
+        hint = f" It has {alike[0]!r}: the name is matched with its capitals." if alike else (
+            f" Its columns are: {', '.join(columns[:12])}{', ...' if len(columns) > 12 else ''}."
+        )
+        said.append(
+            f"[dataframes.{name}] date_col is {date_col!r}, which the dataframe does not have, so its rows are "
+            f"compared as rows with no date.{hint}"
+        )
+    return said
 
 
 def _locked_commit(directory: Path, key: str) -> Optional[str]:
@@ -630,7 +765,7 @@ def _working_copy(
             git_cache.fetch_commit(url, commit)
         return git_cache.work_copy(url, commit), ""
     except (GitError, ValueError, OSError) as error:
-        return None, f"could not fetch {strip_url_credentials(entry['git'])}: {error}"
+        return None, f"could not fetch {strip_url_credentials(entry['git'])}: {lock._said_of(strip_url_credentials(url), error)}"
 
 
 def plan(
@@ -679,7 +814,9 @@ def plan(
     try:
         raw = _read_manifest(start)
     except FileNotFoundError:
-        raise RunError(f"No {MANIFEST_NAME} in {start}.") from None
+        from chartbook.errors import no_manifest_said
+
+        raise RunError(no_manifest_said(start)) from None
     if resolve_project_type(raw, source=str(start / MANIFEST_NAME)) == "catalog":
         raise RunError("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
     roots = [start]
@@ -782,6 +919,10 @@ def plan(
             visiting.append(directory)
             for key in sorted(dependencies):
                 entry = dependencies[key]
+                if entry.get("mode") == "results":
+                    # Claim-only dependencies read committed claims via git/store only:
+                    # never clone a working copy, never build upstream, never prompt for trust.
+                    continue
                 if "git" in entry:
                     if not git:
                         continue
@@ -842,7 +983,9 @@ def plan(
                 directory=directory,
                 source=source,
                 scripts=scripts,
-                has_dependencies=bool(dependencies),
+                # Or none now, where its lockfile still pins one: the pin lets those go, as it does where
+                # another dependency is still declared, and a snapshot is not then refused for them
+                has_dependencies=bool(dependencies) or _lockfile_pins_any(directory),
                 built=built,
             )
         )
@@ -859,6 +1002,17 @@ def plan(
         )
         for step in order
     ]
+
+
+def _lockfile_pins_any(directory: Path) -> bool:
+    """Whether a pipeline's lockfile pins any dependency; False where it has none, or one that cannot be read."""
+    path = Path(directory) / lock.LOCK_FILE
+    if not path.is_file():
+        return False
+    try:
+        return bool(lock.read_lock(path).dependencies)
+    except Exception:  # noqa: BLE001 - a lockfile that cannot be read is said where it is read for the pins
+        return False
 
 
 def _cycle(step: Step, store: Optional[Store], git_cache: Optional[GitCache], lockfiles=None, shared=None, members=None):
@@ -1068,6 +1222,17 @@ def execute(
         except (AttributeError, OSError, ValueError):
             pass
     environment = dict(os.environ)
+    # A folder named relatively in the variables that say where ChartBook keeps things is the folder this
+    # process reads, from where it was started: a script runs in the pipeline's folder, where the same words
+    # would name another (a store under the pipeline, written to by every read in the build)
+    from chartbook import config as _config
+
+    for variable in (_config.STORE_ENV_VAR, _config.GIT_CACHE_ENV_VAR, _config.CACHE_ENV_VAR, _config.SYSTEM_SETTINGS_ENV_VAR):
+        value = environment.get(variable, "").strip()
+        if value and _config.store_kind(value) == "folder" and not value.lower().startswith("file:"):
+            expanded = os.path.expanduser(value)
+            if not os.path.isabs(expanded):
+                environment[variable] = os.path.abspath(expanded)
     if foreign:
         # A git dependency's working copy, which is the cache's: git in its
         # build must find that copy, never the repository a git hook says
@@ -1183,10 +1348,14 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
             ).returncode
         finally:
             os.unlink(name)
-    shell = shutil.which("bash") or "/bin/sh"
-    return subprocess.run(
-        [shell, "-e", "-c", script], cwd=directory, env=environment
-    ).returncode
+    bash = shutil.which("bash")
+    # A pipe fails where any command in it does (`make | tee build.log`): its last one alone would hide a build that
+    # failed, and the outputs of the build before it would be taken for this one's. An sh with no pipefail runs as before
+    if bash:
+        command = [bash, "-e", "-o", "pipefail", "-c", script]
+    else:
+        command = ["/bin/sh", "-e", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail; " + script]
+    return subprocess.run(command, cwd=directory, env=environment).returncode
 
 
 def _as_cmd_takes_it(directory: Union[str, Path]) -> Union[str, Path]:
@@ -1475,6 +1644,12 @@ def run(
             f"--frozen is about what `{BUILD_SCRIPT}` pins before it runs, and "
             f"`chartbook run {script}` pins nothing, so `--frozen` has nothing to check."
         )
+    if snapshot and building and not _declares_what_a_snapshot_holds(here):
+        # Before anything is built: the snapshot after the build could only refuse
+        raise RunError(
+            "This pipeline declares nothing with a path, so `--snapshot` has nothing to take a snapshot of. Declare what "
+            "its build writes in chartbook.toml, or run without --snapshot. Nothing was built."
+        )
     if upstream and frozen:
         raise RunError("--frozen writes nothing, and --upstream builds and snapshots upstream pipelines. One or the other.")
     if upstream and not building:
@@ -1482,7 +1657,10 @@ def run(
             f"--upstream builds what `{BUILD_SCRIPT}` pins, and `chartbook run {script}` pins nothing."
         )
     # Under --frozen a git dependency is neither fetched nor built: what is
-    # pinned of it has to be in the store already, and verify() checks that
+    # pinned of it has to be in the store already, and verify() checks that.
+    # A mode = "results" one is the exception: its claims and tables are its
+    # committed files, read from git at the commit pinned where the store
+    # lacks them (lock.fill_results_from_git). No pin moves
     steps = plan(here, git_cache, git=building and not frozen, force=force, store=store, upstream=upstream)
     upstreams = [step for step in steps if step.source == "upstream"]
     for step in upstreams:
@@ -1547,6 +1725,10 @@ def run(
                     alike = None  # a manifest that cannot be read is said by what reads it next
                 if alike:
                     raise RunError(f"{step.id} cannot have a snapshot: {alike} Nothing was built.")
+                # An ID no folder on Windows can be named after, which snapshot.make refuses: said before the build
+                unportable = snapshots.unportable_id_said(step.directory, step.id)
+                if unportable:
+                    raise RunError(f"{step.id} cannot have a snapshot: {unportable} Nothing was built.")
                 try:
                     # A store that takes no snapshot (laid out as ChartBook 0.5 laid one out, say) says so now too
                     snapshots.check_store_takes_one(step.id, store)
@@ -1742,9 +1924,15 @@ def run(
                 # every pin can be had, or nothing runs. Checked whether or not
                 # the manifest has dependencies now: a lockfile may still list
                 # one it dropped.
-                checked = lock.verify(step.directory, store, note=True)
+                # It builds, and needs its inputs: a mode = "results" pin from git the store lacks is read from
+                # git at the commit pinned (lock.fill_results_from_git), the one check that fetches
+                checked = lock.verify(step.directory, store, note=True, fetch=True)
                 if on_verify is not None:
                     on_verify(step, checked)
+                else:
+                    # A display no snapshot holds stops nothing: only a read of that file needs it
+                    for warned in checked.warnings:
+                        echo(f"{step.id}: warning: {warned.asset or warned.dependency} {warned.message}")
                 if checked.problems:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
@@ -1878,6 +2066,13 @@ def run(
             if code != 0:
                 report.failed, report.exit_code = step, code
                 report.reason = f"its {script!r} script exited with {code}"
+                if code == 141 and os.name != "nt":
+                    # 128 + SIGPIPE: under pipefail, a command a later one cut short (`| head`, `grep -q`)
+                    report.reason += (
+                        " (SIGPIPE: a command in a pipe was cut short by the one after it, as `| head` or "
+                        "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
+                        "or put `set +o pipefail` before it)"
+                    )
                 report.undeclared = its_own
                 break
             if step.source == "git":
@@ -1913,8 +2108,58 @@ def run(
                         + (f", and {len(forgotten) - 10} more" if len(forgotten) > 10 else "")
                     )
                     break
+                # Post-build semantic checks (series bounds & cb: cross-links; Slice 1)
+                from chartbook import check as _check
+                from chartbook.manifest import load_manifest as _load_manifest
+
+                try:
+                    _step_manifest = _load_manifest(step.directory)
+                except Exception as error:  # noqa: BLE001 - never in silence
+                    if step.source == "asked":
+                        # The pipeline asked for fails, after its build: its checks vouch for nothing
+                        report.failed, report.exit_code = step, 1
+                        report.undeclared = its_own
+                        report.reason = (
+                            f"it was built, and its {MANIFEST_NAME} does not load, so its series bounds, cb: links and "
+                            f"claims were not checked: {error} `chartbook run --check` says more"
+                        )
+                        break
+                    # An upstream built on the way (an old commit, an unmigrated path): said, and the run goes on
+                    _step_manifest = None
+                    echo(
+                        f"{step.id}: warning: its series bounds, cb: links and claims were not checked, "
+                        f"since {MANIFEST_NAME} does not load: {error}"
+                    )
+                try:
+                    _said: list = []
+                    try:
+                        with _checks_warnings(_said):
+                            _post_problems = [] if _step_manifest is None else [
+                                *_check.check_series_bounds(_step_manifest, step.directory),
+                                *_check.check_crosslinks(_step_manifest, step.directory),
+                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                            ]
+                    finally:
+                        # Said whether or not a check raised after them
+                        for _one in _said_of_checks(_said):
+                            echo(f"{step.id}: warning: {_one}")
+                except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = f"post-build check could not run: {error}"
+                    break
+                if _post_problems:
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    # One problem a line, each as `chartbook run --check` says it
+                    shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
+                    if len(_post_problems) > 5:
+                        shown.append(f"and {len(_post_problems) - 5} more")
+                    report.reason = "post-build check failed:\n  " + ".\n  ".join(shown)
+                    break
 
             left = None
+            not_kept = None
             if noted is not None:
                 # Built, and everything it declares is there: what it left, noted
                 try:
@@ -1922,16 +2167,18 @@ def run(
                 except (OSError, ValueError):
                     left = None
                 if left is None or not noted.kept:
-                    echo(
-                        f"{step.id}: the note of this build could not be kept, so `chartbook snapshot` "
-                        f"will ask for it to be built again, or for `{built.AS_IS}`."
-                    )
+                    not_kept = f"`chartbook snapshot` will ask for it to be built again, or for `{built.AS_IS}`"
 
             if building and step.source == "asked" and not snapshot and not step.snapshot_first:
                 # Built, and no snapshot asked for: none is made, and the run's last line names the
                 # command that makes one. One that declares nothing a snapshot could hold is told nothing
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
+                    if not_kept is not None:
+                        # Another run of it began since, or the note could not be written: said below, as it
+                        # happens (under --frozen too, and where a later step fails); the last lines then name
+                        # no command, which was just said to refuse this build
+                        report.not_noted[step.id] = ""
                     refusal = built.linked(left) if left is not None else None
                     if refusal is not None:
                         report.linked[step.id] = refusal
@@ -1947,6 +2194,20 @@ def run(
                             report.not_noted[step.id] = str(error)
                         except snapshots.SnapshotError:
                             pass
+            if not_kept is not None:
+                echo(f"{step.id}: the note of this build could not be kept, so {not_kept}.")
+            elif noted is not None and left is not None and step.source == "asked" and not snapshot:
+                # A build that writes to its own source (a stamp file, a log git does not ignore): the snapshot after it
+                # would find the source changed since the build began, whatever is committed, each time
+                changed = built.changed_by_the_build(noted)
+                if changed:
+                    shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+                    echo(
+                        f"{step.id}: its build changed source files: {shown}. `chartbook snapshot` takes no build "
+                        f"whose source changed under it, so it will refuse this one each time: have the build write "
+                        f"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "
+                        f"them to .gitignore), or declare them in chartbook.toml if they are what it makes."
+                    )
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves
@@ -1958,9 +2219,21 @@ def run(
                         echo(f"{step.id}: its build left files that are not committed:")
                         for line in changed[:10]:
                             echo(f"  {line}")
+                        results = snapshots._results_the_build_wrote(
+                            step.directory, snapshots.code_of(step.directory), changed
+                        )
+                        if results and len(results) == len(changed):
+                            raise snapshots.SnapshotError(
+                                f"the build rewrote {', '.join(results)}, so no snapshot was made. Review the "
+                                f"diff (`git diff`) and commit, then snapshot"
+                            )
+                        rewritten = any(not line.startswith("??") for line in changed)
                         raise snapshots.SnapshotError(
-                            "its build left changes that are not committed, so no "
-                            "snapshot was made"
+                            "its build left changes that are not committed, so no snapshot was made. Have the build "
+                            "leave them alone, or, where it writes them each time (a log, a cache), take them out of "
+                            "git's view: "
+                            + ("`git rm --cached` the tracked ones, and " if rewritten else "")
+                            + "add them to .gitignore; then `chartbook run --snapshot` again"
                         )
                     now = snapshots.code_of(step.directory).commit
                     if now != commits_before.get(step.directory, now):

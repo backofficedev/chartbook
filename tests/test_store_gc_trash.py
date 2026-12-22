@@ -57,7 +57,7 @@ def _rates(folder: Path, pipeline: str = "acme/rates") -> Path:
         tomli_w.dumps({
             "project": {"id": pipeline},
             "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )
@@ -165,8 +165,13 @@ class TestTheMove:
         old = _again(rates, 4, OLD, store)
         _again(rates, 5, NOW, store)
         before = _tree(store.root)
-        # Older than 340 days: the first alone; then the second, with the default week
-        assert _gc("--yes", "--keep-days", "340").exit_code == 0
+        # Older than a cutoff between the two, counted from today: the first alone; then the
+        # second, with the default week. (A fixed 340 took both once OLD was 340 days old.)
+        from datetime import datetime, timezone
+
+        old_age = (datetime.now(timezone.utc) - datetime.fromisoformat(OLD.replace("Z", "+00:00"))).days
+        keep_days = str(old_age + 15)  # OLDER is a month older than OLD
+        assert _gc("--yes", "--keep-days", keep_days).exit_code == 0
         middle = _tree(store.root)
         assert _gc("--yes").exit_code == 0
         assert not oldest.path.exists() and not old.path.exists() and len(_runs(store)) == 2
@@ -176,7 +181,7 @@ class TestTheMove:
         assert _tree(store.root) == middle
         second_undo = _gc("--undo")
         assert second_undo.exit_code == 0 and oldest.path.is_file(), second_undo.output
-        assert "(chartbook store gc --yes --keep-days 340)" in second_undo.output and "earlier run" not in second_undo.output
+        assert f"(chartbook store gc --yes --keep-days {keep_days})" in second_undo.output and "earlier run" not in second_undo.output
         assert _tree(store.root) == before
         nothing = _gc("--undo")
         assert nothing.exit_code == 0 and nothing.output == "Nothing to put back: the store's trash holds no run of `chartbook store gc`.\n"
@@ -266,6 +271,88 @@ class TestTheMove:
         assert ": 1 snapshot(s), 1 object(s) no pipeline owns and 1 note(s) of lockfiles;" in undone.output
         assert _tree(store.root) == before
         assert store.has(put.content_hash) and [root.lockfile for root in FolderStore(store.root).roots()] == [gone]
+
+    def test_a_note_of_where_snapshots_were_made_from_written_again_gets_the_run_s_lines(self, work, rates, store):
+        """A snapshot of the same commit made since, from another clone, notes its folder: the undo is not refused for that."""
+        first, _ = _two(rates, store)
+        assert _gc("--yes").exit_code == 0
+        note = store.origins_file(first.commit, "_top")
+        assert not note.exists()
+        # Another clone at the first commit makes a snapshot of it again, and notes its own folder
+        clone = work / "clone"
+        _git(work, "clone", "--quiet", str(rates), str(clone))
+        _git(clone, "checkout", "--quiet", first.commit)
+        (clone / "_data").mkdir()
+        (clone / "_output").mkdir()
+        _build(clone, 3)
+        snapshot.make(clone, store=store, made_at="2026-11-20T10:00:00.000000Z", complete=True)
+        assert note.read_text(encoding="utf-8").splitlines() == [str(clone)]
+        dry = _gc("--undo", "--dry-run")
+        assert dry.exit_code == 0 and "1 snapshot(s)" in dry.output, dry.output
+        assert note.read_text(encoding="utf-8").splitlines() == [str(clone)]
+        done = _gc("--undo")
+        assert done.exit_code == 0, done.output
+        assert first.path.is_file() and _runs(store) == []
+        assert note.read_text(encoding="utf-8").splitlines() == [str(clone), str(rates)]
+
+    def test_a_forgotten_note_that_a_pin_has_written_again_stays_as_the_pin_wrote_it(self, rates, store, monkeypatch):
+        """The note there now is what the lockfile pins now: the older one gc forgot is not put back over it."""
+        from tests.test_lock import _age
+
+        first, second = _two(rates, store)
+        gone = store.root.parent / "gone" / "chartbook.lock"
+        store.add_root(gone, set(first.hashes()), machine=store_module.this_machine())
+        _age(store, monkeypatch)
+        result = _gc("--yes", "--forget-missing", "--keep-days", "0")
+        assert result.exit_code == 0, result.output
+        assert store.roots() == [] and not first.path.exists()
+        # The lockfile comes back, and is pinned to the newer snapshot: its note is written again
+        store.add_root(gone, set(second.hashes()), machine=store_module.this_machine())
+        written = {path.name: path.read_bytes() for path in (store.root / store_module.V3_LAYOUT.roots).iterdir()}
+        done = _gc("--undo")
+        assert done.exit_code == 0, done.output
+        assert ": 1 snapshot(s), 0 object(s) no pipeline owns and 0 note(s) of lockfiles;" in done.output
+        assert first.path.is_file() and _runs(store) == []
+        assert {path.name: path.read_bytes() for path in (store.root / store_module.V3_LAYOUT.roots).iterdir()} == written
+
+    def test_what_another_gc_took_meanwhile_is_no_failure(self, work, rates, store, monkeypatch):
+        """Two gc runs at once, in two terminals or on two machines that share the store: the record the other took is gone, as asked."""
+        first, _ = _two(rates, store)
+        record = first.path
+        took = store.root.parent / "taken by the other gc"
+        took.mkdir()
+        move = store_module.TrashRun.take
+
+        def other_first(self, path):
+            if Path(store_module._plain_path(path)) == record and record.exists():
+                os.chmod(record.parent, 0o755)
+                os.rename(record, took / record.name)  # the other gc's move, just before this one's
+            return move(self, path)
+
+        monkeypatch.setattr(store_module.TrashRun, "take", other_first)
+        result = _gc("--yes")
+        assert result.exit_code == 0, result.output
+        assert "could not be removed" not in result.output and "another user's" not in result.output
+        assert (took / "snapshot.json").is_file() and not record.exists()
+
+    def test_a_store_that_went_away_midway_is_a_failure_not_a_removal(self, work, rates, store, monkeypatch):
+        """An unmounted share takes the whole store with it: that is said, not counted as another gc's removal."""
+        first, _ = _two(rates, store)
+        record = first.path
+        away = store.root.parent / "unmounted"
+        move = store_module.TrashRun.take
+
+        def unmount_first(self, path):
+            if Path(store_module._plain_path(path)) == record and not away.exists():
+                for folder in [store.root, *store.root.rglob("*")]:
+                    if folder.is_dir():
+                        os.chmod(folder, 0o755)
+                os.rename(store.root, away)
+            return move(self, path)
+
+        monkeypatch.setattr(store_module.TrashRun, "take", unmount_first)
+        result = _gc("--yes")
+        assert result.exit_code != 0, result.output
 
     def test_undo_takes_no_option_of_gc_s_plan(self, store):
         result = _gc("--undo", "--aggressive")

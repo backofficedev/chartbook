@@ -1,0 +1,1238 @@
+"""Append-only, hash-bound, free-form ``[[review]]`` logs across all ChartBook assets.
+
+Implements Sections 2 and 6 of ``docs_src/design/reviews-and-audit.md``:
+
+- Reviews live in separate git-committed TOML files outside any asset's hashed
+  bytes (default ``./reviews/*.toml``, customizable via ``[project] reviews``).
+- ChartBook Core validates only three fields: ``asset``, ``target_hash``, and
+  optional ``scope`` (``"value"`` default or ``"definition"``). Every other key
+  is 100% free-form TOML, preserved verbatim in ``index.json`` and sanitized
+  before rendering.
+- ``scope = "value"`` matches ``asset.content_hash``; ``scope = "definition"``
+  matches ``asset.spec_hash`` (falling back to legacy ``definition_hash`` on
+  0.6 table/query Dataframes).
+- Every review gets a deterministic, single-colon ID:
+  ``<pipeline_id>:review/<16-hex>``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as _dt
+import hashlib
+import json
+import math
+import os
+import re
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping, Optional, Union
+
+import tomlkit
+
+from chartbook import tomlfile
+from chartbook.hashing import escapes
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.replacing import replace_when_let
+from chartbook.snapshot import safe_relative
+
+#: Default directory scanned for ``*.toml`` review files when ``[project] reviews`` is omitted.
+DEFAULT_REVIEWS_DIR = "reviews"
+
+#: Valid review scope values.
+REVIEW_SCOPES = ("value", "definition")
+
+#: The scope of a review of a whole dependency at one commit (``pipeline`` and ``commit`` in the file).
+PIPELINE_SCOPE = "pipeline"
+
+#: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
+RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash"})
+
+_FULL_COMMIT_RE = re.compile(r"^[0-9a-f]{40}\Z")
+
+#: Hash format expected in ``target_hash`` (e.g. ``sha256:<64-hex>``).
+_HASH_RE = re.compile(r"^[a-z][a-z0-9_-]*:[0-9a-f]{8,128}\Z")
+
+
+@dataclass(frozen=True)
+class ReviewEntry:
+    """One validated ``[[review]]`` entry from a git-committed TOML file."""
+
+    id: str
+    pipeline: str
+    asset: str
+    raw_asset: str
+    target_hash: str
+    scope: str
+    source_path: str
+    fields: dict[str, Any] = field(default_factory=dict)
+    current: bool = False
+    status: str = "unmatched"
+    #: Read from a dependency's own review files ([policy.dependencies] reviews = "adopt")
+    adopted: bool = False
+    #: A value review's record of the definition it saw, so that a new definition of the same
+    #: data (a unit changed) makes it stale too (``spec_hash`` in its file; 0.6 wrote ``definition_hash``)
+    spec_hash: Optional[str] = None
+    #: Why a review that is not current is not, where that is worth saying (a whole dependency's)
+    why: Optional[str] = None
+    #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
+    already: bool = False
+
+    def to_record(self) -> dict[str, Any]:
+        """Serialize as a ``chartbook/v1`` ``Review`` index record."""
+        record = {
+            "kind": "Review",
+            "version": "chartbook/v1",
+            "id": self.id,
+            "pipeline": self.pipeline,
+            "asset": self.asset,
+            "target_hash": self.target_hash,
+            "scope": self.scope,
+            "current": self.current,
+            "status": self.status,
+            "source_path": self.source_path,
+            "fields": dict(self.fields),
+        }
+        if self.adopted:
+            record["adopted"] = True
+        if self.spec_hash:
+            record["spec_hash"] = self.spec_hash
+        if self.why:
+            record["why"] = self.why
+        return record
+
+
+def utc_now_iso() -> str:
+    """Current UTC timestamp in RFC 3339 format with trailing ``Z``."""
+    return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _normalize_datetime(value: _dt.datetime) -> str:
+    if value.tzinfo is None:
+        dt_utc = value.replace(tzinfo=_dt.timezone.utc)
+    else:
+        dt_utc = value.astimezone(_dt.timezone.utc)
+    if dt_utc.microsecond:
+        return dt_utc.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0") + "Z"
+    return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def normalize_review_value(value: Any, *, where: str = "review") -> Any:
+    """Normalize a free-form TOML review value into strict JSON-compatible data (UTC ``Z`` datetimes)."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{where}: non-finite float {value!r} is not allowed in a review.")
+        return value
+    if isinstance(value, _dt.datetime):
+        return _normalize_datetime(value)
+    if isinstance(value, _dt.date):
+        return value.isoformat()
+    if isinstance(value, _dt.time):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return [normalize_review_value(item, where=where) for item in value]
+    if isinstance(value, Mapping):
+        return {
+            str(k): normalize_review_value(v, where=f"{where}.{k}")
+            for k, v in value.items()
+        }
+    return str(value)
+
+
+def normalize_review_fields(raw_fields: Mapping[str, Any], *, where: str = "review") -> dict[str, Any]:
+    """Normalize all free-form review keys verbatim, formatting datetimes as UTC ``Z``."""
+    return {
+        str(k): normalize_review_value(v, where=f"{where}.{k}")
+        for k, v in raw_fields.items()
+        if k not in RESERVED_REVIEW_KEYS
+    }
+
+
+def discover_review_files(
+    raw_manifest: Mapping[str, Any],
+    base_dir: Union[str, Path],
+    *,
+    source: str = "chartbook.toml",
+) -> list[Path]:
+    """Return sorted absolute paths of review TOML files for a pipeline.
+
+    - When ``[project] reviews`` is declared, expands those globs/paths safely
+      via :func:`chartbook.manifest.expand_project_globs`.
+    - When ``[project] reviews`` is omitted, discovers ``./reviews/*.toml``
+      if that directory exists.
+    """
+    from chartbook.manifest import expand_project_globs
+
+    base = Path(base_dir).resolve()
+    project = raw_manifest.get("project") if isinstance(raw_manifest.get("project"), Mapping) else {}
+    declared = project.get("_reviews_declared") if isinstance(project, Mapping) else None
+    patterns = project.get("reviews") if isinstance(project, Mapping) else None
+    if declared is True or (declared is None and patterns is not None):
+        return expand_project_globs(patterns or [], base, field="reviews", source=source)
+
+    default_dir = base / DEFAULT_REVIEWS_DIR
+    if not default_dir.is_dir():
+        return []
+    if escapes(default_dir, base) is not None:
+        return []
+    found: list[Path] = []
+    for candidate in sorted(default_dir.glob("*.toml"), key=lambda p: p.name):
+        if not candidate.is_file():
+            continue
+        if escapes(candidate, base) is not None:
+            raise ValueError(
+                f"{source}: review file {candidate} escapes the pipeline directory {base}."
+            )
+        found.append(candidate.resolve())
+    return found
+
+
+#: Where reviews were read from before 0.7.0 (in development, never released): ``claims/reviews/*.toml``
+OLD_REVIEWS_DIR = "claims/reviews"
+#: The review files a dependency's commit from before 0.7.0 holds, read where it holds none in ``reviews/``
+OLD_REVIEWS_GLOB = f"{OLD_REVIEWS_DIR}/*.toml"
+
+
+def unread_old_reviews(raw_manifest: Mapping[str, Any], base_dir: Union[str, Path]) -> Optional[str]:
+    """A warning when ``claims/reviews/`` holds review files this pipeline does not read; None when it does not.
+
+    Reviews were read from ``./claims/reviews/`` before 0.7.0 and from
+    ``./reviews/`` (or ``[project] reviews``) since. A file left in the
+    old folder counts for nothing, silently: said, with how to move it.
+    """
+    base = Path(base_dir).resolve()
+    old = base / OLD_REVIEWS_DIR
+    if not old.is_dir() or escapes(old, base) is not None:
+        return None
+    holding = []
+    for candidate in sorted(old.glob("*.toml"), key=lambda p: p.name):
+        try:
+            if candidate.is_file() and "review" in tomlfile.read(candidate):
+                holding.append(candidate.resolve())
+        except (OSError, ValueError):
+            continue
+    if not holding:
+        return None
+    try:
+        read = {p.resolve() for p in discover_review_files(raw_manifest, base)}
+    except ValueError:
+        read = set()
+    unread = [p for p in holding if p not in read]
+    if not unread:
+        return None
+    names = ", ".join(p.relative_to(base).as_posix() for p in unread[:3]) + (f" and {len(unread) - 3} more" if len(unread) > 3 else "")
+    return (
+        f"{names}: {'a review file' if len(unread) == 1 else f'{len(unread)} review files'} in {OLD_REVIEWS_DIR}/, "
+        f"which this pipeline does not read: reviews are read from ./{DEFAULT_REVIEWS_DIR}/*.toml (or [project] reviews). "
+        f"Move {'it' if len(unread) == 1 else 'them'}: `mkdir -p {DEFAULT_REVIEWS_DIR} && git mv {OLD_REVIEWS_DIR}/*.toml {DEFAULT_REVIEWS_DIR}/`."
+    )
+
+
+def canonical_asset_id(
+    asset_ref_text: str,
+    pipeline_id: str,
+    dependencies: Optional[Mapping[str, Any]] = None,
+    *,
+    where: str = "review",
+    require_kind: bool = False,
+) -> str:
+    """Normalize a review's ``asset`` reference to canonical ``<pipeline>:<asset>`` form.
+
+    A dependency's asset is named as ``chartbook.lock`` and the index name it:
+    by the dependency's key in ``[dependencies]``, whether the reference gave
+    that key or the dependency's pipeline ID.
+    """
+    if not isinstance(asset_ref_text, str) or not asset_ref_text.strip():
+        raise ValueError(f"{where}: 'asset' must be a non-empty ChartBook asset reference.")
+    try:
+        ref = parse_asset_ref(asset_ref_text.strip(), require_kind=require_kind)
+    except ValueError as err:
+        raise ValueError(f"{where}: invalid asset reference {asset_ref_text!r}: {err}") from err
+    if ref.part is not None:
+        raise ValueError(
+            f"{where}: review asset {asset_ref_text!r} must target a whole asset (no '#{ref.part}' part)."
+        )
+    if ref.rev is not None:
+        raise ValueError(
+            f"{where}: review asset {asset_ref_text!r} cannot include '@{ref.rev}'; bind hashes via 'target_hash'."
+        )
+    if ref.registry is not None:
+        raise ValueError(f"{where}: review asset {asset_ref_text!r} cannot include a registry prefix.")
+
+    if ref.is_local:
+        owner = pipeline_id
+    else:
+        owner = ref.pipeline_id or ""
+        deps = dependencies or {}
+        if owner not in deps:
+            for key, entry in deps.items():
+                if isinstance(entry, Mapping) and entry.get("id") == owner:
+                    owner = key
+                    break
+            else:
+                # The dependency's name without its scope (rates for acme/rates), as derived_from takes it,
+                # where only one dependency goes by it
+                unscoped = [
+                    key
+                    for key, entry in deps.items()
+                    if owner and owner in (key.rpartition("/")[2], str((entry.get("id") if isinstance(entry, Mapping) else None) or key).rpartition("/")[2])
+                ]
+                if len(unscoped) == 1:
+                    owner = unscoped[0]
+
+    if "/" in owner:
+        scope_part, pipe_part = owner.split("/", 1)
+    else:
+        scope_part, pipe_part = None, owner
+
+    canonical = AssetRef(
+        registry=None,
+        scope=scope_part,
+        pipeline=pipe_part,
+        kind=ref.kind,
+        name=ref.name,
+    )
+    return str(canonical)
+
+
+def deterministic_review_id(
+    pipeline_id: str,
+    source_path: str,
+    asset_id: str,
+    target_hash: str,
+    scope: str,
+    fields: Mapping[str, Any],
+    seq: int = 0,
+) -> str:
+    """Compute single-colon deterministic ``Review.id``: ``<pipeline_id>:review/<16-hex>``."""
+    payload = {
+        "source_path": source_path,
+        "asset": asset_id,
+        "target_hash": target_hash,
+        "scope": scope,
+        "fields": fields,
+        "seq": seq,
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha256(encoded).hexdigest()[:16]
+    return f"{pipeline_id}:review/{digest}"
+
+
+def evaluate_review_freshness(
+    scope: str,
+    target_hash: str,
+    target_record: Optional[Mapping[str, Any]],
+    definition_hash: Optional[str] = None,
+) -> tuple[bool, str]:
+    """Compare a review's ``target_hash`` against *target_record* for *scope*.
+
+    A value review vouches for these numbers as defined: with a
+    *definition_hash*, it is stale when the definition has changed too, even
+    on the same data (a dataframe's content hash covers its bytes only).
+
+    Returns ``(current, status)`` where ``status`` is one of:
+    - ``"fresh"``: ``target_hash`` matches the current hash.
+    - ``"stale"``: target asset exists and has a different current hash.
+    - ``"unbuilt"``: target asset exists but has no current hash for *scope*.
+    - ``"unmatched"``: target asset is not present in the index.
+    """
+    if target_record is None:
+        return False, "unmatched"
+    if scope == "value":
+        actual = target_record.get("content_hash")
+        if not isinstance(actual, str) or not actual:
+            return False, "unbuilt"
+        if actual != target_hash:
+            return False, "stale"
+        spec = target_record.get("spec_hash") or target_record.get("definition_hash")
+        if definition_hash and isinstance(spec, str) and spec and spec != definition_hash:
+            return False, "stale"
+        return True, "fresh"
+    if scope == "definition":
+        actual = target_record.get("spec_hash") or target_record.get("definition_hash")
+        if not isinstance(actual, str) or not actual:
+            return False, "unbuilt"
+        return (True, "fresh") if actual == target_hash else (False, "stale")
+    return False, "unmatched"
+
+
+def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """The ID of the dependency *name* names, by its key or its ID (or its ID without the scope, where one matches); None if none."""
+    deps = dependencies or {}
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+
+    def id_of(key: str, entry: Any) -> str:
+        if isinstance(entry, Mapping):
+            return str(entry.get("id") or key)
+        return key
+
+    if name in deps:
+        return id_of(name, deps[name])
+    ids = [id_of(key, entry) for key, entry in deps.items()]
+    if name in ids:
+        return name
+    unscoped = [i for i in ids if i.rpartition("/")[2] == name]
+    return unscoped[0] if len(unscoped) == 1 else None
+
+
+def with_pinned_ids(dependencies: Optional[Mapping[str, Any]], base_dir: Union[str, Path]) -> dict[str, Any]:
+    """*dependencies* with each one's pipeline ID filled in where ``[dependencies]`` does not say it.
+
+    A ``{ id = "acme/rates" }`` dependency says its ID; a ``{ path = "../rates" }``
+    or a ``git`` one does not, and is named by it all the same
+    (``acme/rates:claim/peak``, ``chartbook review add acme/rates``). The
+    ID is the one ``chartbook.lock`` records it was pinned from, else the
+    one its folder's ``chartbook.toml`` declares. The copy is for naming
+    alone: nothing is resolved by it.
+    """
+    from chartbook import lock
+
+    found: dict[str, Any] = {key: (dict(entry) if isinstance(entry, Mapping) else entry) for key, entry in (dependencies or {}).items()}
+    lacking = [key for key, entry in found.items() if isinstance(entry, dict) and not entry.get("id")]
+    if not lacking:
+        return found
+    pinned: dict[str, str] = {}
+    try:
+        locked = lock.read_lock(Path(base_dir))
+    except (lock.LockError, OSError, ValueError):
+        locked = None
+    for entry in (locked.dependencies if locked is not None else ()):
+        if isinstance(entry, Mapping) and isinstance(entry.get("id"), str) and isinstance(entry.get("pinned_from"), str):
+            pinned[entry["id"]] = entry["pinned_from"]
+    for key in lacking:
+        entry = found[key]
+        dep_id = pinned.get(key)
+        if not dep_id and entry.get("_resolved_path"):
+            try:
+                project = tomlfile.read(Path(entry["_resolved_path"]) / "chartbook.toml").get("project")
+                dep_id = project.get("id") if isinstance(project, Mapping) and isinstance(project.get("id"), str) else None
+            except (OSError, ValueError):
+                dep_id = None
+        if dep_id and dep_id != key:
+            entry["id"] = dep_id
+    return found
+
+
+def as_the_lock_names_it(asset_id: str, dependencies: Optional[Mapping[str, Any]]) -> str:
+    """*asset_id* with a dependency's pipeline ID put back as the name ``[dependencies]`` gives it.
+
+    ``chartbook.lock`` and the index name a dependency's asset by its key in
+    ``[dependencies]`` (``fred:claim/yields``); a review of the whole
+    dependency, or one an index recorded, may name it by the dependency's
+    pipeline ID (``finm/fred_public:claim/yields``). The two are the same.
+    """
+    for key, entry in (dependencies or {}).items():
+        dep_id = str(entry.get("id") or key) if isinstance(entry, Mapping) else key
+        if dep_id != key and (asset_id == dep_id or asset_id.startswith(f"{dep_id}:")):
+            return key + asset_id[len(dep_id):]
+    return asset_id
+
+
+def pinned_commits(base_dir: Union[str, Path]) -> dict[str, str]:
+    """The commit ``chartbook.lock`` pins each dependency at; empty with no lockfile.
+
+    Each is found under every name it goes by: the name ``[dependencies]``
+    gives it (the lock's ``id``), and the pipeline ID it was pinned from.
+    """
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(Path(base_dir))
+    except lock.LockError:
+        return {}
+    if locked is None:
+        return {}
+    found: dict[str, str] = {}
+    for entry in locked.dependencies:
+        commit = (entry.get("location") or {}).get("commit") if isinstance(entry, Mapping) else None
+        if not (isinstance(commit, str) and commit):
+            continue
+        for name in (entry.get("id"), entry.get("pinned_from"), (entry.get("location") or {}).get("pipeline")):
+            if isinstance(name, str) and name:
+                found.setdefault(name, commit)
+    return found
+
+
+def pinned_snapshots(base_dir: Union[str, Path]) -> dict[str, str]:
+    """The snapshot ``chartbook.lock`` pins each dependency at, where it is pinned from one, under every name it goes by."""
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(Path(base_dir))
+    except lock.LockError:
+        return {}
+    if locked is None:
+        return {}
+    found: dict[str, str] = {}
+    for entry in locked.dependencies:
+        taken = entry.get("snapshot") if isinstance(entry, Mapping) else None
+        if not (isinstance(taken, str) and taken):
+            continue
+        for name in (entry.get("id"), entry.get("pinned_from"), (entry.get("location") or {}).get("pipeline")):
+            if isinstance(name, str) and name:
+                found.setdefault(name, taken)
+    return found
+
+
+class _ReviewReader:
+    """Turns the ``[[review]]`` tables of one pipeline's files into :class:`ReviewEntry` values."""
+
+    def __init__(
+        self,
+        pipeline_id: str,
+        dependencies: Mapping[str, Any],
+        records_by_id: Optional[Mapping[str, Mapping[str, Any]]],
+        commits: Optional[Mapping[str, str]] = None,
+        commits_from: Optional[Path] = None,
+        adopted: bool = False,
+    ) -> None:
+        self.pipeline_id = pipeline_id
+        self.dependencies = dependencies
+        self.records_by_id = records_by_id
+        self._commits = commits
+        self._commits_from = commits_from
+        self._snapshots: Optional[Mapping[str, str]] = None
+        self.adopted = adopted
+
+    @property
+    def commits(self) -> Mapping[str, str]:
+        if self._commits is None:
+            self._commits = pinned_commits(self._commits_from) if self._commits_from is not None else {}
+        return self._commits
+
+    @property
+    def snapshots(self) -> Mapping[str, str]:
+        if self._snapshots is None:
+            self._snapshots = pinned_snapshots(self._commits_from) if self._commits_from is not None else {}
+        return self._snapshots
+
+    def entries(self, parsed: Mapping[str, Any], shown: str, rel_posix: str, source_path: str) -> list[ReviewEntry]:
+        bad_top = sorted(k for k in parsed if k != "review")
+        if bad_top:
+            hint = " Use [[review]], not [[reviews]]." if "reviews" in bad_top else ""
+            raise ValueError(
+                f"{shown}: review files may only declare [[review]] entries; "
+                f"found unexpected top-level key(s): {', '.join(bad_top)}.{hint}"
+            )
+        raw_list = parsed.get("review")
+        if raw_list is None:
+            return []
+        if not isinstance(raw_list, list):
+            raise ValueError(
+                f"{shown}: 'review' must be an array of tables ([[review]]), "
+                f"got {type(raw_list).__name__}."
+            )
+        found: list[ReviewEntry] = []
+        seen_fingerprints: dict[str, int] = {}
+        for idx, item in enumerate(raw_list):
+            where = f"{shown}: review[{idx}]"
+            if not isinstance(item, Mapping):
+                raise ValueError(f"{where} must be a table.")
+            if "pipeline" in item or "commit" in item:
+                asset_id, raw_asset, target_hash, scope = self._of_a_pipeline(item, where)
+            else:
+                asset_id, raw_asset, target_hash, scope = self._of_an_asset(item, where)
+            # The definition a value review saw: `spec_hash`, which 0.6 wrote as `definition_hash`
+            seen_key = "spec_hash" if "spec_hash" in item else "definition_hash"
+            definition_hash = item.get(seen_key)
+            if definition_hash is not None:
+                if scope != "value" or not isinstance(definition_hash, str) or not _HASH_RE.match(definition_hash.strip()):
+                    raise ValueError(
+                        f"{where}: '{seen_key}' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
+                    )
+                definition_hash = definition_hash.strip()
+            fields = normalize_review_fields(item, where=where)
+
+            # Duplicate-within-file disambiguation (seq = 0, 1, ...) so identical entries never collide
+            fp_key = json.dumps(
+                {"source_path": rel_posix, "asset": asset_id, "target_hash": target_hash, "scope": scope, "fields": fields},
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            seq = seen_fingerprints.get(fp_key, 0)
+            seen_fingerprints[fp_key] = seq + 1
+            review_id = deterministic_review_id(
+                pipeline_id=self.pipeline_id,
+                source_path=rel_posix,
+                asset_id=asset_id,
+                target_hash=target_hash,
+                scope=scope,
+                fields=fields,
+                seq=seq,
+            )
+            why = None
+            if scope == PIPELINE_SCOPE:
+                current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
+            else:
+                target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
+                current, status = evaluate_review_freshness(scope, target_hash, target_record, definition_hash)
+                if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
+                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew
+                    from chartbook.missing import _quoted
+
+                    again = (
+                        f"its owner, {self.pipeline_id}, records it again (`chartbook review add` there): a review of "
+                        f"a dependency is adopted from its own files"
+                        if self.adopted else f"record it again, `chartbook review add {_quoted(raw_asset)}`"
+                    )
+                    why = (
+                        "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
+                        f"and tables anew, so no review recorded before it matches: {again}."
+                    )
+            found.append(
+                ReviewEntry(
+                    id=review_id,
+                    pipeline=self.pipeline_id,
+                    asset=asset_id,
+                    raw_asset=raw_asset,
+                    target_hash=target_hash,
+                    scope=scope,
+                    source_path=source_path,
+                    fields=fields,
+                    current=current,
+                    status=status,
+                    adopted=self.adopted,
+                    spec_hash=definition_hash,
+                    why=why,
+                )
+            )
+        return found
+
+    def _whole_dependency_state(self, asset_id: str, raw_asset: str, target_hash: str) -> tuple[bool, str, Optional[str]]:
+        """Whether a review of a whole dependency is current, its status, and why it is not.
+
+        Of a commit, and of the snapshot taken of it where the pin is one: a
+        new snapshot of the same commit (data built again) is another version,
+        so a review that names no snapshot vouches for none of a pin that is one.
+        """
+        from chartbook.missing import _quoted
+
+        pinned = self.commits.get(asset_id)
+        commit, _, taken = target_hash.partition(":")[2].partition("@")
+        pinned_snapshot = self.snapshots.get(asset_id)
+        if pinned is None:
+            return False, "unmatched", "chartbook.lock pins no commit of this dependency."
+        if pinned != commit:
+            return False, "stale", f"the pin moved to commit {pinned[:12]} since the review (of {commit[:12]})."
+        if pinned_snapshot and not taken:
+            return False, "stale", (
+                f"the review names no snapshot, and chartbook.lock pins snapshot {pinned_snapshot} of that commit; "
+                f"a snapshot of the same commit is data built again. Record the review again with "
+                f"`chartbook review add {_quoted(raw_asset)}`, which writes the snapshot."
+            )
+        if taken and pinned_snapshot != taken:
+            return False, "stale", (
+                "refreshed since review: chartbook.lock pins "
+                + (f"snapshot {pinned_snapshot}" if pinned_snapshot else "no snapshot")
+                + f" of the commit, the review is of snapshot {taken}."
+            )
+        return True, "fresh", None
+
+    def _of_an_asset(self, item: Mapping[str, Any], where: str) -> tuple[str, str, str, str]:
+        from chartbook.config import stored_version_build
+
+        raw_asset = item.get("asset")
+        require_kind = not (self.adopted or stored_version_build())
+        asset_id = canonical_asset_id(
+            raw_asset,
+            self.pipeline_id,
+            self.dependencies,
+            where=where,
+            require_kind=require_kind,
+        )
+        target_hash = item.get("target_hash")
+        if not isinstance(target_hash, str) or not _HASH_RE.match(target_hash.strip()):
+            raise ValueError(
+                f"{where}: 'target_hash' must be an algorithm-prefixed hash "
+                f'(e.g. "sha256:<hex>"), got {target_hash!r}.'
+            )
+        scope = item.get("scope", "value")
+        if not isinstance(scope, str) or scope not in REVIEW_SCOPES:
+            raise ValueError(f"{where}: 'scope' must be 'value' or 'definition', got {scope!r}.")
+        return asset_id, raw_asset.strip(), target_hash.strip(), scope
+
+    def _of_a_pipeline(self, item: Mapping[str, Any], where: str) -> tuple[str, str, str, str]:
+        """A review of a whole dependency at one commit: ``pipeline`` and ``commit``, no ``asset``."""
+        if "asset" in item or "target_hash" in item or "scope" in item:
+            raise ValueError(
+                f"{where}: a review of a whole dependency has `pipeline` and `commit`, and no "
+                f"`asset`, `target_hash` or `scope`."
+            )
+        name = item.get("pipeline")
+        dep_id = canonical_dependency_id(name, self.dependencies) if isinstance(name, str) else None
+        if dep_id is None:
+            raise ValueError(
+                f"{where}: pipeline {name!r} is not one of this pipeline's [dependencies]; a review of a whole "
+                f"pipeline is of a dependency, at the commit chartbook.lock pins."
+            )
+        commit = item.get("commit")
+        if not isinstance(commit, str) or not _FULL_COMMIT_RE.match(commit.strip()):
+            raise ValueError(f"{where}: 'commit' must be a full 40-character commit hash, got {commit!r}.")
+        taken = item.get("snapshot")
+        if taken is not None and not (isinstance(taken, str) and taken.strip() and "@" not in taken):
+            raise ValueError(f"{where}: 'snapshot' must be the time of the pinned snapshot, as chartbook.lock writes it; got {taken!r}.")
+        target = f"commit:{commit.strip()}" + (f"@{taken.strip()}" if taken else "")
+        return as_the_lock_names_it(dep_id, self.dependencies), name.strip(), target, PIPELINE_SCOPE
+
+
+def load_reviews(
+    manifest: Mapping[str, Any],
+    base_dir: Union[str, Path],
+    *,
+    records_by_id: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    commits: Optional[Mapping[str, str]] = None,
+) -> list[ReviewEntry]:
+    """Discover, validate, and evaluate all ``[[review]]`` entries for a pipeline.
+
+    :param manifest: Loaded or raw pipeline manifest dict.
+    :param base_dir: Pipeline root directory.
+    :param records_by_id: Optional index record map (ID -> record) to compute
+        ``current`` and ``status``.
+    :param commits: The commit each dependency is pinned at, by ID, for the
+        reviews of a whole dependency; read from ``chartbook.lock`` when not given.
+    :raises ValueError: On malformed TOML, disallowed top-level tables, or
+        invalid Core fields (``asset``, ``target_hash``, ``scope``, or a whole
+        dependency's ``pipeline`` and ``commit``).
+    """
+    base = Path(base_dir).resolve()
+    project = manifest.get("project") if isinstance(manifest.get("project"), Mapping) else {}
+    pipeline_id = str(project.get("id") or "")
+    if not pipeline_id:
+        from chartbook.identity import derive_pipeline_id
+
+        pipeline_id = derive_pipeline_id(dict(project), base)
+    dependencies = manifest.get("dependencies") if isinstance(manifest.get("dependencies"), Mapping) else {}
+    dependencies = with_pinned_ids(dependencies, base)
+    reader = _ReviewReader(pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base)
+
+    entries: list[ReviewEntry] = []
+    for review_file in discover_review_files(manifest, base, source=str(base / "chartbook.toml")):
+        rel_posix = review_file.relative_to(base).as_posix()
+        try:
+            parsed = tomlfile.read(review_file)
+        except Exception as err:  # noqa: BLE001
+            raise ValueError(f"{review_file}: could not parse review TOML: {err}") from err
+        entries.extend(reader.entries(parsed, str(review_file), rel_posix, f"./{rel_posix}"))
+    return entries
+
+
+def adopted_reviews(
+    base_dir: Union[str, Path],
+    records_by_id: Mapping[str, Mapping[str, Any]],
+    *,
+    git_cache=None,
+    store=None,
+) -> tuple[list[ReviewEntry], list[str]]:
+    """The reviews each dependency commits of its own assets, read at the commit ``chartbook.lock`` pins.
+
+    For ``[policy.dependencies] reviews = "adopt"``. A dependency in a
+    repository (``git``) or a folder (``path``) is read from git at the pinned
+    commit, from its own ``[project] reviews`` files (or ``reviews/*.toml``);
+    one pinned from the store, from the reviews its pinned snapshot recorded.
+    Each review is judged against the pinned record in *records_by_id*, so a
+    review of another version than the one pinned is not current. Reviews of
+    another pipeline's assets are left out: a dependency vouches for its own.
+
+    :returns: The reviews, and a line for each dependency whose reviews could not be read.
+    """
+    from chartbook import lock
+
+    base = Path(base_dir).resolve()
+    try:
+        locked = lock.read_lock(base)
+    except lock.LockError as error:
+        return [], [str(error)]
+    if locked is None:
+        return [], []
+    found: list[ReviewEntry] = []
+    unread: list[str] = []
+    for entry in locked.dependencies:
+        dep_id = entry.get("id") if isinstance(entry, Mapping) else None
+        location = entry.get("location") if isinstance(entry, Mapping) else None
+        if not isinstance(dep_id, str) or not isinstance(location, Mapping):
+            continue
+        try:
+            reviews = _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_cache, store)
+        except Exception as error:  # noqa: BLE001 - another repository's files: said, never fatal
+            unread.append(f"{dep_id}: its reviews could not be read: {error}")
+            continue
+        found.extend(r for r in reviews if r.asset.startswith(f"{dep_id}:"))
+    return found, unread
+
+
+def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_cache, store) -> list[ReviewEntry]:
+    commit = location.get("commit")
+    kind = location.get("kind")
+    shown = f"{dep_id}@{commit[:7]}" if isinstance(commit, str) and commit else dep_id
+    if kind in ("git", "path") and isinstance(commit, str) and _FULL_COMMIT_RE.match(commit):
+        tree = _tree_reader(base, location, commit, git_cache)
+        if tree is not None:
+            entries, read = tree
+            if "chartbook.toml" not in entries:
+                return []
+            raw = tomlfile.loads(tomlfile.text_of(read(["chartbook.toml"])["chartbook.toml"], "chartbook.toml"))
+            project = raw.get("project") if isinstance(raw.get("project"), Mapping) else {}
+            patterns = project.get("reviews")
+            said_where = isinstance(patterns, list)
+            if not said_where:
+                patterns = [f"{DEFAULT_REVIEWS_DIR}/*.toml"]
+            from chartbook.lock import _posix_glob_match
+
+            def matching(globs: list) -> list:
+                return sorted(
+                    path for path, (mode, _oid) in entries.items()
+                    if mode.startswith("100") and any(g and _posix_glob_match(path, g) for g in globs)
+                )
+
+            paths = matching([safe_relative(p) for p in patterns if isinstance(p, str)])
+            if not paths and not said_where:
+                # A commit from before 0.7.0 kept its reviews in claims/reviews/: read there, as its owner left them
+                paths = matching([OLD_REVIEWS_GLOB])
+            dependencies = raw.get("dependencies") if isinstance(raw.get("dependencies"), Mapping) else {}
+            reader = _ReviewReader(dep_id, dependencies, records_by_id, commits={}, adopted=True)
+            found: list[ReviewEntry] = []
+            for path, blob in sorted(read(paths).items()) if paths else []:
+                parsed = tomlfile.loads(tomlfile.text_of(blob, path))
+                found.extend(reader.entries(parsed, f"{shown}:{path}", path, f"{shown}:{path}"))
+            # A review that names the asset by the dependency's own ID is of the same asset
+            own_id = project.get("id")
+            if isinstance(own_id, str) and own_id and own_id != dep_id:
+                for i, review in enumerate(found):
+                    if review.asset.startswith(f"{own_id}:"):
+                        asset = dep_id + review.asset[len(own_id):]
+                        current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.spec_hash)
+                        found[i] = dataclasses.replace(review, asset=asset, current=current, status=status)
+            return found
+    if kind in ("store", "path"):
+        return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
+    return []
+
+
+def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache):
+    """The files at *commit* of a dependency's repository, and a reader of their bytes; None where it is not here."""
+    from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+
+    if location.get("kind") == "git" and isinstance(location.get("url"), str):
+        from chartbook.gitcache import default_git_cache, local_url
+
+        cache = git_cache if git_cache is not None else default_git_cache()
+        url = local_url(location["url"], base)
+        try:
+            entries = cache.tree_entries(url, commit)
+        except Exception:  # noqa: BLE001 - not fetched, or the commit is not in the clone yet
+            cache.fetch_commit(url, commit)
+            entries = cache.tree_entries(url, commit)
+        return entries, lambda paths: cache.read_blobs(url, commit, paths, entries=entries)
+    if location.get("kind") == "path" and isinstance(location.get("path"), str):
+        from chartbook import snapshot
+
+        folder = (base / location["path"]).resolve()
+        if not folder.is_dir():
+            return None
+        code = snapshot.code_of(folder)
+        entries = tree_entries_in_repo(code.top, commit, code.subdirectory)
+        return entries, lambda paths: read_blobs_in_repo(code.top, commit, paths, subdirectory=code.subdirectory, entries=entries)
+    return None
+
+
+def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list[ReviewEntry]:
+    """The reviews a dependency's pinned snapshot recorded in its index, judged against the pins here."""
+    from chartbook import lock, snapshot
+    from chartbook.store import default_store
+
+    store = store if store is not None else default_store()
+    snapshots, _unreadable = snapshot.readable_snapshots(store)
+    taken = next(iter(lock.read_from(entry, snapshots)), None)
+    if taken is None:
+        return []
+    # The snapshot names its assets by its own pipeline ID; here they go by the dependency's name
+    upstream = taken.pipeline or dep_id
+    found: list[ReviewEntry] = []
+    for record in snapshot.stored_index(taken, store)[0]:
+        if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
+            continue
+        asset, target_hash, scope = record.get("asset"), record.get("target_hash"), record.get("scope")
+        if not (isinstance(asset, str) and isinstance(target_hash, str) and isinstance(record.get("id"), str)):
+            continue
+        if upstream != dep_id and asset.startswith(f"{upstream}:"):
+            asset = dep_id + asset[len(upstream):]
+        seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
+        current, status = evaluate_review_freshness(scope, target_hash, records_by_id.get(asset), seen)
+        fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
+        found.append(
+            ReviewEntry(
+                id=record["id"],
+                pipeline=dep_id,
+                asset=asset,
+                raw_asset=asset,
+                target_hash=target_hash,
+                scope=scope,
+                source_path=f"{dep_id}@{taken.commit[:7]}:{record.get('source_path', '')}",
+                fields=dict(fields),
+                current=current,
+                status=status,
+                adopted=True,
+                spec_hash=seen if scope == "value" else None,
+            )
+        )
+    return found
+
+
+def _resolve_target_hashes(
+    project_dir: Path,
+    asset_ref: str,
+) -> tuple[str, str, Optional[str], Optional[str], dict]:
+    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, content_hash, dependencies)``."""
+    from chartbook import index, lock
+    from chartbook.manifest import load_manifest
+
+    manifest = load_manifest(project_dir)
+    pipeline_id = manifest["project"]["id"]
+    # A dependency is named by its key or by its pipeline ID, a path dependency's too
+    dependencies = with_pinned_ids(manifest.get("dependencies") or {}, project_dir)
+    canon_id = canonical_asset_id(asset_ref, pipeline_id, dependencies, where="review add")
+
+    built = index.build_index(manifest)
+    by_id = {r["id"]: r for r in built.get("records", []) if isinstance(r, dict) and isinstance(r.get("id"), str)}
+    rec = by_id.get(canon_id)
+    if rec is not None:
+        spec_h = rec.get("spec_hash") or rec.get("definition_hash")
+        content_h = rec.get("content_hash")
+        return pipeline_id, canon_id, spec_h, content_h, dependencies
+
+    # Cross-pipeline asset: inspect chartbook.lock
+    locked = lock.read_lock(project_dir)
+    if locked is not None and canon_id in locked.assets:
+        lrec = locked.assets[canon_id]
+        spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
+        content_h = lrec.get("content_hash")
+        return pipeline_id, canon_id, spec_h, content_h, dependencies
+
+    raise ValueError(
+        f"Asset {asset_ref!r} (canonical ID {canon_id!r}) was not found in {project_dir} "
+        f"or its chartbook.lock. Check the reference or run `chartbook pin` first."
+    )
+
+
+def add_review(
+    project_dir: Union[str, Path],
+    asset_ref: str,
+    *,
+    scope: Optional[str] = None,
+    file_path: Optional[Union[str, Path]] = None,
+    extra_fields: Optional[Mapping[str, Any]] = None,
+) -> ReviewEntry:
+    """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
+
+    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
+    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
+    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
+
+    When *asset_ref* names one of the pipeline's dependencies rather than an
+    asset, the review is of that whole dependency at the commit
+    ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
+    vouches for every asset of it; it takes no *scope*.
+    """
+    base = Path(project_dir).resolve()
+    fields_in = dict(extra_fields or {})
+    bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
+    if bad_reserved:
+        raise ValueError(
+            f"Reserved review key(s) {', '.join(bad_reserved)} cannot be passed in extra fields; "
+            f"they are computed automatically from the target asset and --scope."
+        )
+
+    dependency = _a_dependency_named(base, asset_ref)
+    if dependency is not None:
+        if scope is not None:
+            raise ValueError(
+                f"{asset_ref!r} is a dependency: a review of a whole dependency vouches for its definitions and "
+                f"values at the pinned commit, so it takes no --scope."
+            )
+        dep_id, commit = dependency
+        head = [("pipeline", asset_ref.strip()), ("commit", commit)]
+        taken = pinned_snapshots(base).get(dep_id) or pinned_snapshots(base).get(asset_ref.strip())
+        if taken:
+            head.append(("snapshot", taken))
+        default_name = dep_id.rpartition("/")[2]
+    else:
+        scope = scope or "value"
+        if scope not in REVIEW_SCOPES:
+            raise ValueError(f"Invalid review scope {scope!r}. Must be 'value' or 'definition'.")
+        # Enforce explicit kind/name on user-authored review targets
+        from chartbook.refs import declared_in
+
+        with declared_in(base):  # a name with no kind is said with the kinds it is declared as
+            parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
+        pipeline_id, canon_id, spec_h, content_h, _dependencies = _resolve_target_hashes(base, parsed_input.explicit_str())
+        if scope == "definition":
+            if not spec_h:
+                raise ValueError(f"Asset {canon_id!r} has no spec_hash available to pin a definition review.")
+            target_hash = spec_h
+        else:
+            if not content_h:
+                raise ValueError(
+                    f"Asset {canon_id!r} has no content_hash (it has not been built yet). "
+                    f"Build the pipeline first, or use --scope definition to review its specification."
+                )
+            target_hash = content_h
+        # Write explicit kind/name (local form `dataframe/x` or cross-pipeline `dep:dataframe/x`)
+        canon_ref = parse_asset_ref(canon_id, require_kind=False)
+        if canon_ref.pipeline_id == pipeline_id:
+            stored_asset = canon_ref.explicit_local_name
+        else:
+            stored_asset = canon_ref.explicit_str()
+        head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
+        if scope == "value" and spec_h:
+            head.append(("spec_hash", spec_h))
+        default_name = parsed_input.name
+
+    if "reviewed_at" not in fields_in:
+        fields_in["reviewed_at"] = utc_now_iso()
+    normalized_fields = normalize_review_fields(fields_in, where="review add")
+
+    if file_path is not None:
+        fp = Path(file_path)
+        target_file = fp.resolve() if fp.is_absolute() else (base / fp).resolve()
+    else:
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", default_name).strip("_") or "reviews"
+        target_file = _default_review_file(base, f"{safe_name}.toml")
+    # Windows resolves a file another writer is replacing that moment to its \\?\ form (Python 3.13)
+    from chartbook.store import _plain_path
+
+    target_file = _plain_path(target_file)
+
+    if escapes(target_file, base) is not None:
+        raise ValueError(f"Review file {target_file} escapes the pipeline directory {base}.")
+    rel_posix = target_file.relative_to(base).as_posix()
+    if safe_relative(rel_posix) is None:
+        raise ValueError(f"Review file path {rel_posix!r} is not a safe relative path.")
+    if not _reviews_are_read_from(base, rel_posix):
+        raise ValueError(
+            f"{rel_posix} is not a file this pipeline's reviews are read from (`[project] reviews`, or "
+            f"{DEFAULT_REVIEWS_DIR}/*.toml when it is not set), so a review written there would count for nothing."
+        )
+
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+    from chartbook.lock import _one_at_a_time
+    from chartbook.manifest import load_manifest
+
+    manifest = load_manifest(base)
+    reader = _ReviewReader(manifest["project"]["id"], with_pinned_ids(manifest.get("dependencies") or {}, base), None, commits_from=base)
+    # Two `review add`s at once, of one file, each read it and write it back with their own entry:
+    # one at a time, so neither loses the other's (the lock a pin of chartbook.lock takes, by the file)
+    head_said = dict(head)
+    with _one_at_a_time(target_file):
+        # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
+        # twice, which would count one person's word twice
+        if target_file.is_file():
+            same = _already_recorded(tomlfile.read(target_file), head_said, normalized_fields)
+            if same:
+                entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+                found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
+                if found is not None:
+                    return dataclasses.replace(found, current=True, status="fresh", why=None, already=True)
+        doc = tomlfile.parse_for_edit(target_file) if target_file.is_file() else tomlkit.document()
+
+        tbl = tomlkit.table()
+        for k, v in [*head, *normalized_fields.items()]:
+            tbl.add(k, v)
+        if "review" in doc:
+            aot = doc["review"]
+            if not isinstance(aot, tomlkit.items.AoT):
+                raise ValueError(f"{target_file}: existing 'review' key is not an array of tables ([[review]]).")
+            aot.append(tbl)
+        else:
+            aot = tomlkit.aot()
+            aot.append(tbl)
+            doc.add("review", aot)
+
+        rendered = tomlkit.dumps(doc)
+        if not rendered.endswith("\n"):
+            rendered += "\n"
+        tmp = target_file.with_name(f"{target_file.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(rendered)
+            replace_when_let(tmp, target_file)
+        except BaseException:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
+
+        # Read the file back as an index build reads it, so the returned entry (its ID, its seq) is the one
+        # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
+        entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+    written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
+    return dataclasses.replace(written, current=True, status="fresh", why=None)
+
+
+def _without_time(fields: Mapping[str, Any]) -> dict:
+    return {k: v for k, v in fields.items() if k != "reviewed_at"}
+
+
+def _entry_written(entries: list, head_said: dict, fields: Mapping[str, Any], ignore_time: bool = False):
+    """The newest of *entries* that is the review *head_said* and *fields* describe (but for its time, with *ignore_time*); None if none is."""
+    wanted = _without_time(fields) if ignore_time else dict(fields)
+    return next(
+        (
+            e for e in reversed(entries)
+            if (_without_time(e.fields) if ignore_time else e.fields) == wanted
+            and (e.raw_asset == head_said.get("asset", head_said.get("pipeline")))
+            and (head_said.get("target_hash") is None or e.target_hash == head_said["target_hash"])
+        ),
+        None,
+    )
+
+
+def _already_recorded(raw: Mapping[str, Any], head_said: dict, fields: Mapping[str, Any]) -> bool:
+    """Whether a review file holds this review, all but its ``reviewed_at``, as its reviewer's newest of the asset and scope."""
+    items = raw.get("review") if isinstance(raw, Mapping) else None
+    if not isinstance(items, list):
+        return False
+    new = {**head_said, **_without_time(fields)}
+    who = fields.get("reviewer")
+    asset = head_said.get("asset", head_said.get("pipeline"))
+    newest = None
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("asset", item.get("pipeline")) != asset or item.get("scope", "value") != head_said.get("scope", item.get("scope", "value")):
+            continue
+        if item.get("reviewer") != who:
+            continue
+        newest = item
+    return newest is not None and _without_time(dict(newest)) == new
+
+
+def _reviews_are_read_from(base: Path, rel_posix: str) -> bool:
+    """Whether a review file at *rel_posix* is one :func:`discover_review_files` reads."""
+    from chartbook.lock import _posix_glob_match
+    from chartbook.manifest import _read_manifest_file
+
+    project = _read_manifest_file(base).get("project") or {}
+    patterns = project.get("reviews") if isinstance(project, Mapping) else None
+    if not isinstance(patterns, list):
+        patterns = [f"{DEFAULT_REVIEWS_DIR}/*.toml"]
+    return any(
+        _posix_glob_match(rel_posix, relative)
+        for relative in (safe_relative(p) if isinstance(p, str) else None for p in patterns)
+        if relative
+    )
+
+
+def _default_review_file(base: Path, file_name: str) -> Path:
+    """Where ``chartbook review add`` writes with no ``--file``: a file the pipeline's reviews are read from.
+
+    ``./reviews/<asset>.toml`` by default. With ``[project] reviews``,
+    the first pattern that a file of that name matches (``./reviews/*.toml``
+    gives ``./reviews/<asset>.toml``), or a pattern that names one file.
+
+    :raises ValueError: If no pattern names a file that could be written, so
+        that a review is never written where it would not be read.
+    """
+    from chartbook.lock import _posix_glob_match
+    from chartbook.manifest import _read_manifest_file
+
+    project = _read_manifest_file(base).get("project") or {}
+    patterns = project.get("reviews") if isinstance(project, Mapping) else None
+    if not isinstance(patterns, list):
+        return (base / DEFAULT_REVIEWS_DIR / file_name).resolve()
+    for pattern in patterns:
+        relative = safe_relative(pattern) if isinstance(pattern, str) else None
+        if not relative:
+            continue
+        if not any(ch in relative for ch in "*?["):
+            return (base / relative).resolve()  # one file, named: every review goes there
+        folder, _, last = relative.rpartition("/")
+        if any(ch in folder for ch in "*?["):
+            # `reviews/**/*.toml`: the folder before the first part with a glob, where it matches
+            plain = []
+            for part in folder.split("/"):
+                if any(ch in part for ch in "*?["):
+                    break
+                plain.append(part)
+            folder = "/".join(plain)
+        candidate = f"{folder}/{file_name}" if folder else file_name
+        if _posix_glob_match(candidate, relative):
+            return (base / candidate).resolve()
+    raise ValueError(
+        f"[project] reviews = {patterns!r} names no file `chartbook review add` can write a review to so that it "
+        f"is read. Pass --file with a path one of the patterns matches."
+    )
+
+
+def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]:
+    """The ID and pinned commit of the dependency *asset_ref* names; None when it names an asset.
+
+    :raises ValueError: If it names both a dependency and an asset of this
+        pipeline, or a dependency ``chartbook.lock`` does not pin.
+    """
+    from chartbook.manifest import load_manifest
+    from chartbook.resolve import declared_assets
+
+    if not isinstance(asset_ref, str) or ":" in asset_ref or "#" in asset_ref:
+        return None
+    manifest = load_manifest(base)
+    dep_id = canonical_dependency_id(asset_ref, with_pinned_ids(manifest.get("dependencies") or {}, base))
+    if dep_id is None:
+        return None
+    try:
+        ref = parse_asset_ref(asset_ref.strip())
+        local = ref.name in (declared_assets(base).get(KIND_TABLES.get(ref.kind, ""), []))
+    except ValueError:
+        local = False
+    if local:
+        raise ValueError(
+            f"{asset_ref!r} names both a dependency and an asset of this pipeline. Write the asset with its kind "
+            f"(e.g. dataframe/{asset_ref}), or the dependency by its full ID."
+        )
+    commit = pinned_commits(base).get(dep_id)
+    if not commit:
+        raise ValueError(
+            f"{dep_id} is not pinned at a commit in chartbook.lock, and a review of a whole dependency is of the "
+            f"commit it is pinned at. Run `chartbook pin` first."
+        )
+    return dep_id, commit
+
+
+def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
+    """Whether one *review* record satisfies a ``[[policy.reviews]]`` rule's scope & free-form match filters."""
+    if not review.get("current"):
+        return False
+    # A review of a whole dependency at the pinned commit vouches for all of it, definition and values
+    if review.get("scope", "value") not in (rule.get("scope", "value"), PIPELINE_SCOPE):
+        return False
+    match_spec = rule.get("match") or {}
+    fields = review.get("fields") or {}
+    for key, expected in match_spec.items():
+        if key not in fields:
+            return False
+        actual = fields[key]
+        # A rule's TOML date or time is compared as a review holds it (ISO text, UTC `Z`)
+        expected = normalize_review_value(expected, where=f"policy.reviews match.{key}")
+        if isinstance(expected, list):
+            if not any(_same_value(actual, option) for option in expected):
+                return False
+        elif not _same_value(actual, expected):
+            return False
+    return True
+
+
+def _same_value(actual: Any, expected: Any) -> bool:
+    """Equal, and of one kind where a bool is one: ``true`` is never ``1`` (Python says they are equal)."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(_same_value(a, e) for a, e in zip(actual, expected))
+    if isinstance(actual, Mapping) and isinstance(expected, Mapping):
+        return actual.keys() == expected.keys() and all(_same_value(actual[k], expected[k]) for k in actual)
+    return actual == expected

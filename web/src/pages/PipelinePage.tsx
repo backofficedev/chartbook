@@ -1,9 +1,12 @@
-import { BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
-import { useState } from "react";
-import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
-import { Card, CodeBlock, Crumbs, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag } from "../components/ui";
+import { navOf, SiteNav } from "../components/SiteNav";
+import { groupOf, navOrder, pageTitle } from "../sitePages";
+import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag, usePaged } from "../components/ui";
 
 function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string }) {
   return (
@@ -20,24 +23,95 @@ function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string })
   );
 }
 
-/** A site page's tab: its first heading, or its file's name. */
-export function pageTitle(path: string, text: string) {
-  const heading = /^#\s+(.+)$/m.exec(text ?? "")?.[1];
-  return (heading ?? path.split("/").pop()!.replace(/\.md$/, "").replace(/[-_]/g, " ")).replace(/[*_`]/g, "").slice(0, 40);
+export { pageTitle };
+
+/** One of the pipeline's site pages: where it is in the page list, its text, and the pages before and after it there. */
+function SitePage({ p, page }: { p: Rec; page: string }) {
+  const groups = navOf(p);
+  const order = navOrder(groups);
+  const at = order.indexOf(page);
+  const before = at > 0 ? order[at - 1] : undefined;
+  const after = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined;
+  const caption = groupOf(groups, page)?.caption;
+  const step = (to: string, dir: "prev" | "next") => (
+    <Link
+      to="/p/$pipe"
+      params={{ pipe: p.key }}
+      search={{ tab: `page:${to}` } as any}
+      className={cx(
+        "group flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl border border-line bg-surface px-4 py-3 shadow-card transition hover:border-line-strong",
+        dir === "next" && "items-end text-right",
+      )}
+    >
+      <span className="inline-flex items-center gap-1 text-[12px] text-ink-3">
+        {dir === "prev" ? <><ArrowLeft className="size-3" /> Previous</> : <>Next <ArrowRight className="size-3" /></>}
+      </span>
+      <span className="max-w-full truncate text-[14px] font-medium text-ink">{pageTitle(to, p.pages?.[to])}</span>
+    </Link>
+  );
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
+        <Link to="/p/$pipe" params={{ pipe: p.key }} search={{ tab: "pages" } as any} className="hover:text-ink">
+          Pages
+        </Link>
+        {caption && (
+          <>
+            <span aria-hidden>/</span>
+            <span>{caption}</span>
+          </>
+        )}
+        {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
+      </div>
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} cbEmbeds={p.page_cb_embeds?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      {(before || after) && (
+        <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
+          {before ? step(before, "prev") : <span className="flex-1" />}
+          {after ? step(after, "next") : <span className="flex-1" />}
+        </nav>
+      )}
+    </>
+  );
 }
 
 export function PipelinePage({ pipe, home = false }: { pipe: string; home?: boolean }) {
   const p = byKey.get(pipe);
-  const [tab, setTab] = useState<string>("overview");
+  // The tab is the URL's (?tab=…): a write-up's link to one of the pipeline's site pages opens it, and Back returns
+  const asked = (useSearch({ strict: false }) as { tab?: unknown }).tab;
+  const navigate = useNavigate();
+  // a list of only notebooks (index_toc.md naming no page) still has its Pages tab
+  const hasPages = Object.keys(p?.pages ?? {}).length > 0 || (p ? navOf(p).some((g) => g.items.length > 0) : false);
+  const known = (t: unknown): t is string =>
+    typeof t === "string" &&
+    (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
+  const tab = known(asked) ? asked : "overview";
+  const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, tab: t === "overview" ? undefined : t }) } as any);
+  // the shell scrolls to the top on a new route; a page opened from another is a new tab of this one
+  useEffect(() => {
+    if (tab.startsWith("page:")) window.scrollTo({ top: 0 });
+  }, [tab]);
+  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
-  const of = (k: string) => a.filter((r) => r.kind === k);
+  const byKind = new Map<string, Rec[]>();
+  for (const r of a) {
+    const k: string = r.kind === "Notebook" ? "Note" : r.kind;
+    if (k === "Series" || k === "Review") continue;
+    const list = byKind.get(k) ?? [];
+    list.push(r);
+    byKind.set(k, list);
+  }
+  const kindLabel = (k: string) =>
+    ({ Note: "Notes", Dataframe: "Data", Chart: "Charts", Claim: "Claims", File: "Files", Model: "Models", Notebook: "Notebooks", Table: "Tables" })[k] ?? k;
+  const pinnedOrder = new Map<string, number>([["Note", 0], ["Dataframe", 1]]);
+  const orderedKinds = [...byKind.keys()].sort((ka, kb) => {
+    const pa = pinnedOrder.get(ka);
+    const pb = pinnedOrder.get(kb);
+    if (pa != null || pb != null) return (pa ?? 999) - (pb ?? 999);
+    return kindLabel(ka).localeCompare(kindLabel(kb));
+  });
   // the newest snapshot whose own site the catalog built: its notebooks, write-ups and the pipeline's pages
   const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
-  const charts = of("Chart");
-  const data = of("Dataframe");
-  const models = of("Model");
-  const nbs = of("Notebook");
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
 
   return (
@@ -45,9 +119,9 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
       {!home && <Crumbs items={[{ label: "Overview", to: "/" }, { label: "Pipelines" }, { label: p.name }]} />}
       <PageHeader
         eyebrow={
-          <span className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-2">
-            <span className="size-2.5 rounded-full" style={{ background: pipelineColor(p.id) }} />
-            Pipeline <span className="font-mono text-[12px] text-ink-3">{p.id}</span>
+          <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink-2">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: pipelineColor(p.id) }} />
+            Pipeline <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{p.id}</span>
           </span>
         }
         title={p.name}
@@ -75,60 +149,81 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
       </PageHeader>
 
       <Tabs
-        value={tab}
+        value={tab.startsWith("page:") ? "pages" : tab}
         onChange={setTab}
         tabs={[
           { id: "overview", label: "Overview" },
           { id: "readme", label: "README" },
-          ...Object.keys(p.pages ?? {}).map((path) => ({ id: `page:${path}`, label: pageTitle(path, p.pages[path]) })),
+          ...(hasPages ? [{ id: "pages", label: "Pages", count: navOrder(navOf(p)).length || undefined }] : []),
           { id: "snapshots", label: "Snapshots", count: p.snapshots?.length },
         ]}
       />
 
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           {tab === "overview" && (
             <div className="space-y-12">
-              {charts.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${charts.length}`}>Charts</SectionTitle>
-                  <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                    {charts.map((c) => (
-                      <ChartCard key={c.id} r={c} showPipeline={false} />
-                    ))}
-                  </div>
-                </section>
-              )}
-              {data.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${data.length}`}>Data</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {data.map((d) => (
-                      <AssetRow key={d.id} r={d} icon={Database} meta={d.row_count != null ? `${fmtInt(d.row_count)} rows × ${d.column_count ?? d.columns?.length}` : d.location?.kind} />
-                    ))}
-                  </Card>
-                </section>
-              )}
-              {models.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${models.length}`}>Models</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {models.map((m) => (
-                      <AssetRow key={m.id} r={m} icon={Cpu} meta={m.metrics?.rmse != null ? `RMSE ${m.metrics.rmse.toFixed(3)}` : undefined} />
-                    ))}
-                  </Card>
-                </section>
-              )}
-              {nbs.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${nbs.length}`}>Notebooks</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {nbs.map((n) => (
-                      <AssetRow key={n.id} r={n} icon={BookOpen} meta={n.cell_count ? `${n.cell_count} cells` : undefined} />
-                    ))}
-                  </Card>
-                </section>
-              )}
+              {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
+              {p.front_text && <Markdown text={p.front_text} links={p.front_links} cbLinks={p.front_cb_links} cbEmbeds={p.front_cb_embeds} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
+              {orderedKinds.map((kind) => {
+                const list = byKind.get(kind) ?? [];
+                if (!list.length) return null;
+                if (kind === "Chart") {
+                  return (
+                    <section key={kind}>
+                      <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                        {list.map((c) => (
+                          <ChartCard key={c.id} r={c} showPipeline={false} />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+                if (kind === "Claim") {
+                  return (
+                    <section key={kind}>
+                      <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                      <Card className="divide-y divide-line overflow-hidden">
+                        {claimPages.shown.map((c) => {
+                          const meta = c.table
+                            ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
+                            : c.values && Object.keys(c.values).length
+                              ? `${Object.keys(c.values).length} values`
+                              : "prose";
+                          return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
+                        })}
+                      </Card>
+                      {claimPages.pager}
+                    </section>
+                  );
+                }
+                const rowSpec = (r: Rec): [any, string | undefined] => {
+                  if (kind === "Note") {
+                    if (r.kind === "Notebook" || r.format === "notebook") {
+                      return [BookOpen, "Notebook"];
+                    }
+                    return [FileText, r.links_out?.length ? `${fmtInt(r.links_out.length)} links` : undefined];
+                  }
+                  if (kind === "Dataframe") return [Database, r.row_count != null ? `${fmtInt(r.row_count)} rows × ${r.column_count ?? r.columns?.length}` : r.location?.kind];
+                  if (kind === "Table") return [Table2, tableMeta(r)];
+                  if (kind === "File") return [FolderOpen, r.file_count != null ? `${fmtInt(r.file_count)} files` : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
+                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${r.metrics.rmse.toFixed(3)}` : undefined];
+                  if (kind === "Notebook") return [BookOpen, r.cell_count ? `${r.cell_count} cells` : undefined];
+                  return [Layers, r.location?.kind];
+                };
+                return (
+                  <section key={kind}>
+                    <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                    <Card className="divide-y divide-line overflow-hidden">
+                      {list.map((r) => {
+                        const [icon, meta] = rowSpec(r);
+                        return <AssetRow key={r.id} r={r} icon={icon} meta={meta} />;
+                      })}
+                    </Card>
+                  </section>
+                );
+              })}
               <section>
                 <SectionTitle>Lineage</SectionTitle>
                 <Card className="p-5">
@@ -137,8 +232,14 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               </section>
             </div>
           )}
-          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} /> : <Empty>This pipeline has no README.</Empty>)}
-          {tab.startsWith("page:") && <Markdown text={p.pages[tab.slice(5)]} />}
+          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} cbEmbeds={p.cb_embeds} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
+          {tab === "pages" && (
+            <Card className="p-5">
+              <SiteNav p={p} />
+              {!navOf(p).some((g) => g.items.length > 0) && <p className="text-[14px] text-ink-3">index_toc.md lists none of this pipeline's pages; each is reached by a link.</p>}
+            </Card>
+          )}
+          {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}
           {tab === "snapshots" && <Snapshots snaps={p.snapshots} />}
         </div>
 

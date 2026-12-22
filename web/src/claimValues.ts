@@ -1,0 +1,130 @@
+// A claim's or table's values as rows: nested TOML tables flattened by "/", an estimate
+// ({value, se, p_value, …}) or a vector ({values}) one row. The values views of the claim and
+// table pages and of an embed all read them so; tested by Node (test/claimValues.test.ts).
+
+/** Whether a value is an estimate: a table with a `value`. */
+export const isEstimate = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v) && "value" in v;
+/** Whether a value is a vector: a table with `values`. */
+export const isVector = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v) && "values" in v;
+
+/** Each `part = value` of *values*, a group (a table that is neither an estimate nor a vector) flattened by "/"; at most *limit*. */
+export function leaves(values: Record<string, any>, limit = Infinity, prefix = "", out: [string, any][] = []): [string, any][] {
+  for (const [k, v] of Object.entries(values ?? {})) {
+    if (out.length >= limit) break;
+    const part = prefix ? `${prefix}/${k}` : k;
+    if (v && typeof v === "object" && !Array.isArray(v) && !isEstimate(v) && !isVector(v) && Object.keys(v).length) leaves(v, limit, part, out);
+    else out.push([part, v]);
+  }
+  return out;
+}
+
+/** A number as a values view writes it. */
+export function fmtNum(v: unknown): string {
+  if (v == null) return "—";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "number") {
+    if (Number.isInteger(v)) return v.toLocaleString("en-US");
+    if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
+    return String(v);
+  }
+  return cellText(v);
+}
+
+/** Any value as text: a scalar as written, a list in brackets, an estimate its value, any other table its JSON. Never "[object Object]". */
+export function cellText(v: unknown): string {
+  if (v == null) return "—";
+  if (Array.isArray(v)) return `[${v.map(cellText).join(", ")}]`;
+  if (typeof v === "object") {
+    if (isEstimate(v)) return cellText(v.value);
+    if (isVector(v)) return cellText(v.values);
+    try {
+      return JSON.stringify(v) ?? "—";
+    } catch {
+      return "—";
+    }
+  }
+  return String(v);
+}
+
+/** One row of a values view: its part, the value as text, its unit, and its details (SE, CI, p, n, bounds). */
+export interface ValueRow {
+  part: string;
+  value: string;
+  unit: string;
+  details: string[];
+  /** A vector's labelled values, each `label: value`, for the page to draw one by one */
+  labelled?: [string, string][];
+}
+
+/** A leaf as a row of a values view. */
+export function valueRow(part: string, v: unknown): ValueRow {
+  const details: string[] = [];
+  if (isEstimate(v)) {
+    if (v.se != null) details.push(`SE ${fmtNum(v.se)}`);
+    if (Array.isArray(v.ci) && v.ci.length === 2) details.push(`CI [${fmtNum(v.ci[0])}, ${fmtNum(v.ci[1])}]`);
+    if (v.p_value != null) details.push(`p = ${fmtNum(v.p_value)}`);
+    if (v.n != null) details.push(`n = ${fmtNum(v.n)}`);
+    if (v.bounds) details.push(`bounds ${cellText(v.bounds)}`);
+    return { part, value: fmtNum(v.value), unit: typeof v.unit === "string" ? v.unit : "", details };
+  }
+  if (isVector(v)) {
+    if (v.bounds) details.push(`bounds ${cellText(v.bounds)}`);
+    const unit = typeof v.unit === "string" ? v.unit : "";
+    const vec = v.values;
+    if (vec && typeof vec === "object" && !Array.isArray(vec)) {
+      const labelled = Object.entries(vec).map(([label, val]) => [label, fmtNum(val)] as [string, string]);
+      return { part, value: labelled.map(([l, x]) => `${l}: ${x}`).join(", "), unit, details, labelled };
+    }
+    return { part, value: Array.isArray(vec) ? `[${vec.map(fmtNum).join(", ")}]` : fmtNum(vec), unit, details };
+  }
+  if (Array.isArray(v)) return { part, value: `[${v.map(fmtNum).join(", ")}]`, unit: "", details };
+  return { part, value: fmtNum(v), unit: "", details };
+}
+
+/** Every row of a values view, at most *limit*. */
+export function valueRows(values: Record<string, any>, limit = Infinity): ValueRow[] {
+  return leaves(values, limit).map(([part, v]) => valueRow(part, v));
+}
+
+/** An embed's one-line text of a leaf: `value unit`, and an estimate's SE and p after it. */
+export function shortText(v: unknown): string {
+  const row = valueRow("", v);
+  const unit = row.unit ? ` ${row.unit}` : "";
+  return [`${row.value}${unit}`, ...row.details].join(" · ");
+}
+
+/** The columns a rows view shows: those declared that are text, and any a row has that the declaration left out none. */
+export function shownColumns(columns: unknown, rows: unknown[]): string[] {
+  const declared = Array.isArray(columns) ? columns.filter((c): c is string => typeof c === "string") : [];
+  if (declared.length) return declared;
+  // none declared (a truncated or odd record): the keys of the rows, in the order first met
+  const seen: string[] = [];
+  for (const row of rows ?? []) {
+    if (row && typeof row === "object" && !Array.isArray(row)) for (const k of Object.keys(row)) if (!seen.includes(k)) seen.push(k);
+  }
+  return seen;
+}
+
+/** A keyed table's key columns: `key_cols`, else `key_col` as a list of one (writers/values.py key_columns). */
+export function keyColumns(table: { key_col?: unknown; key_cols?: unknown } | undefined): string[] {
+  const cols = Array.isArray(table?.key_cols) ? table!.key_cols.filter((c): c is string => typeof c === "string") : [];
+  if (cols.length) return cols;
+  return typeof table?.key_col === "string" ? [table.key_col] : [];
+}
+
+/** A row's part: its key columns' values joined by "/" (`full/1`), as a link names it (writers/values.py row_key). */
+export function rowKey(row: Record<string, any> | undefined, keyCols: string[]): string {
+  return keyCols.map((c) => cellText(row?.[c])).join("/");
+}
+
+/** What a link's part lights in a keyed table: the row (`full/1`), or one cell of it (`full/1/mean`). */
+export function partHit(activePart: string | undefined, key: string, col: string): { row: boolean; cell: boolean } {
+  if (!activePart) return { row: false, cell: false };
+  return { row: activePart === key, cell: activePart === `${key}/${col}` };
+}
+
+/** A column's head with its unit, as a table's page shows it: `mean (pct)` (sphinx.py _column_head). */
+export function columnHead(col: string, units: Record<string, unknown> | undefined): string {
+  const unit = units?.[col];
+  return typeof unit === "string" && unit ? `${col} (${unit})` : col;
+}

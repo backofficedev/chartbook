@@ -51,7 +51,8 @@ and writes a `.cruft.json` that tracks the template's version on GitHub, enablin
 it knows the commit the template is at; otherwise it says how to link the project with `cruft link`).
 The project's environment files ask for the template's private variable `_chartbook_version` or later,
 which is the version of the ChartBook it came with: a test keeps `cookiecutter.json`'s value equal to
-`chartbook.__about__.__version__`, so a release changes both.
+`chartbook.__about__.__version__`, so a release changes both. Between releases, when `main` is a
+development version such as `0.6.1.dev0`, it stays at the last release, which can be installed.
 
 Rendered with cruft instead, it comes from GitHub's main branch:
 

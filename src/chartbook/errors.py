@@ -246,7 +246,8 @@ class AssetNotDeclaredError(LookupError):
                 lines.append(f"Did you mean {close[0]!r}?")
             lines += ["", "To register it, add a table to that file, for example:", ""]
             lines.append(f"    [{table}.{name}]")
-            lines.append(f'    path = "{example_path or "..."}"')
+            path_key = "data_path" if table == "claims" else "path"
+            lines.append(f'    {path_key} = "{example_path or "..."}"')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names
@@ -309,7 +310,9 @@ class DependencyNotDeclaredError(LookupError):
             f"{pipeline!r}, which is not declared in [dependencies] of "
             f"{manifest_path}.",
         ]
-        close = [other] if other else difflib.get_close_matches(pipeline, self.declared, n=1)
+        # A pipeline the catalog or the store has by this very name is meant: no other is suggested
+        meant = found_at is not None or pipeline in known
+        close = [other] if other else [] if meant else difflib.get_close_matches(pipeline, self.declared, n=1)
         if close:
             lines.append(f"Did you mean {close[0]!r}?")
         if other:
@@ -372,7 +375,12 @@ class AssetNotPinnedError(LookupError):
             batch run outside any pipeline, where nothing records a read), or
             ``"differs"`` (the store does not have the pinned bytes, and a
             build of yours of the pinned commit does not hold the same
-            rows: :mod:`chartbook.standins`).
+            rows: :mod:`chartbook.standins`), or ``"results_only_no_display"``
+            (a structured table pinned as its data alone, whose display file
+            is not in the store: :func:`chartbook.tables.path`), or
+            ``"not_fetched"`` (a check reads a ``mode = "results"`` pin from
+            git at its commit, which git on this machine does not have, and
+            a check fetches nothing).
     """
 
     def __init__(self, asset: str, reason: str, message: str):
@@ -485,11 +493,10 @@ class MissingSourceFilesError(Exception):
         ]
 
         for mf in self.missing_files:
+            label, key = _where_declared(mf)
+            lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
             lines.append(
-                f"  - {mf.file_type.capitalize()}: {click.style(str(mf.file_path), fg='cyan')}"
-            )
-            lines.append(
-                f"    Referenced by: {click.style(f'{mf.file_type}s.{mf.item_id}', fg='yellow')} "
+                f"    Referenced by: {click.style(key, fg='yellow')} "
                 f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
             )
 
@@ -615,3 +622,63 @@ class NoSinglePathError(ValueError):
                 f"in a temporary folder for a loader that needs one."
             )
         super().__init__(f"{ref!r} is {what} of {count} file{'s' if count != 1 else ''}, {where}. {how}")
+
+
+def no_manifest_said(directory) -> str:
+    """Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.
+
+    ``No chartbook.toml in …``, then: that no such folder is there; that the
+    path given is the manifest itself, whose folder is meant; or the folder
+    above it whose ``chartbook.toml`` it is inside of (a command typed in
+    ``src/``).
+    """
+    directory = Path(directory)
+    said = f"No chartbook.toml in {directory}."
+    try:
+        if directory.is_file():
+            if directory.name in ("chartbook.toml", "catalog.toml"):
+                return f"{said} That is the manifest itself: give its folder, {directory.parent}."
+            return f"{said} That is a file: give the pipeline's folder."
+        if not directory.exists():
+            return f"{said} There is no such folder."
+        for above in directory.resolve().parents:
+            if (above / "chartbook.toml").is_file():
+                return f"{said} It is inside the pipeline whose chartbook.toml is in {above}: run the command there."
+        # A repository of several pipelines, typed in at its top: the folders right below it that hold one
+        below = sorted(
+            child.name for child in directory.iterdir()
+            if not child.name.startswith(".") and (child / "chartbook.toml").is_file()
+        )
+        if below:
+            shown = ", ".join(below[:10]) + (f", and {len(below) - 10} more" if len(below) > 10 else "")
+            return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
+    except OSError:
+        pass
+    return said
+
+
+#: For each kind of missing file: what it is, in words, and the manifest table and key that name it.
+_DECLARED = {
+    "dataframe": ("Dataframe", "dataframes", "path"),
+    "dataframe_docs": ("Dataframe write-up", "dataframes", "docs_path"),
+    "chart": ("Chart", "charts", "path"),
+    "chart_docs": ("Chart write-up", "charts", "docs_path"),
+    "notebook": ("Notebook", "notebooks", "path"),
+    "note": ("Note", "notes", "path"),
+    "model": ("Model", "models", "path"),
+    "model_metrics": ("Model metrics", "models", "metrics_path"),
+    "model_docs": ("Model write-up", "models", "docs_path"),
+    "file": ("Files", "files", "path"),
+    "file_docs": ("Files write-up", "files", "docs_path"),
+}
+
+
+def _where_declared(mf) -> tuple:
+    """A missing file's kind in words, and where chartbook.toml names it: ``charts.c1.docs_path``, ``project.readme``."""
+    if mf.file_type in _DECLARED:
+        label, table, key = _DECLARED[mf.file_type]
+        item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
+        return label, f"{table}.{item}.{key}"
+    if mf.file_type in ("readme", "logo", "favicon"):
+        return mf.file_type.capitalize(), f"project.{mf.file_type}"
+    return mf.file_type.replace("_", " ").capitalize(), f"{mf.file_type}.{mf.item_id}"

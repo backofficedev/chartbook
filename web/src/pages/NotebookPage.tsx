@@ -1,13 +1,20 @@
 import { ChevronRight, Shield } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadData, site } from "../data";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadData, pipelineOf, site } from "../data";
+import { notebookAbsent } from "../notebookAbsent";
 import { sanitizeHtml } from "../safe";
+import { newNonce, themeCss, widgetFrameDoc } from "../widgetFrame";
+import { loadWidgets } from "../widgetsLoader";
+import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
-import { Markdown, MystTree } from "../components/Myst";
+import type { Glued } from "../sitePages";
+import { EmbedsDrawnContext, LinksContext, Markdown, MystTree } from "../components/Myst";
+import { drawnEmbeds } from "../embedBudget";
 import { Plot } from "../components/Plot";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
-import { AssetCrumbs, Eyebrow, Freshness, useRecord } from "./AssetPages";
+import { ScriptedHtml, useFrame } from "../components/Frame";
+import { AssetCrumbs, Eyebrow, Freshness, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
 
 type Out =
   | { t: "stream"; name: "stdout" | "stderr"; v: string }
@@ -15,8 +22,11 @@ type Out =
   | { t: "plotly"; v: any }
   | { t: "html"; v: string; script?: boolean }
   | { t: "image"; mime: string; v: string }
-  | { t: "md" | "latex" | "text"; v: string };
+  | { t: "md" | "latex" | "text"; v: string }
+  | { t: "widget"; id: string; g: number; v: string };
 type Cell = { t: "md"; src: string } | { t: "code"; src: string; n: number | null; out: Out[]; hide?: string[] };
+/** A notebook's data (chartbook.writers.react.notebook_page): its cells, and each widget group's saved state, once. */
+type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[]; glue?: Record<string, Glued> };
 
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
 
@@ -55,31 +65,64 @@ export function Ansi({ text }: { text: string }) {
 
 // ---- HTML that runs scripts: in a frame of its own --------------------------------
 
-let frames = 0;
+const frameColors = () => ({
+  ink: token("ink"), ink2: token("ink-2"), ink3: token("ink-3"), surface: token("surface"),
+  surface2: token("surface-2"), line: token("line-strong"), accent: token("accent"),
+});
 
 /**
- * Output that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a
- * sandboxed frame: its scripts run, but they cannot reach this page, its data,
- * or the viewer's storage. The frame reports its height so it fits its content.
+ * An ipywidget, drawn from the notebook's saved widget state. Always in a
+ * sandboxed frame of its own, whatever the site (see widgetFrame.ts): the
+ * widget code runs there, never in this page, and is loaded only by a page
+ * that has a widget.
+ *
+ * The frame holds one document, the one written here. When it says it is
+ * leaving that document, or loads a second one, something in it sent it
+ * elsewhere (the widget code cleans the HTML that could, so these are the last
+ * guards): the frame is removed, the output shows its text, and nothing from
+ * the frame is taken any more. Its word that it is leaving comes first: the
+ * page it goes to may never finish loading.
  */
-function ScriptedHtml({ html }: { html: string }) {
-  const ref = useRef<HTMLIFrameElement>(null);
-  const [h, setH] = useState(160);
-  const id = useMemo(() => `cb-frame-${++frames}`, []);
+function WidgetOutput({ o, state }: { o: Extract<Out, { t: "widget" }>; state: Record<string, unknown> }) {
+  const [gone, setGone] = useState(false);
+  const { ref, id, h, alive } = useFrame(() => setGone(true));
+  const loads = useRef(0);
+  const theme = useTheme();
+  const first = useRef(theme);
+  const onLoad = () => {
+    loads.current += 1;
+    const frame = ref.current?.contentWindow;
+    if (loads.current > 1 || !frame) {
+      alive.current = false;
+      setGone(true);
+      return;
+    }
+    // hand it the widget code (loaded once, the first time a page has a widget), or the output keeps its text
+    loadWidgets().then((code) => alive.current && frame.postMessage({ cbWidgets: code }, "*"), () => undefined);
+  };
+  // the site's theme changes: the frame takes the new colours and keeps its widgets as they are
   useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      if (e.source === ref.current?.contentWindow && e.data?.cbFrame === id) setH(Math.min(4000, Math.max(40, e.data.h)));
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, [id]);
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink-2");
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
+    const frame = ref.current?.contentWindow;
+    if (frame && alive.current && loads.current === 1) frame.postMessage({ cbTheme: themeCss(frameColors(), theme) }, "*");
+  }, [theme]);
+  const doc = useMemo(
+    () => widgetFrameDoc({ id, model: o.id, state, text: o.v, nonce: newNonce(), scheme: first.current, colors: frameColors() }),
+    [o.id, o.v, state, id],
+  );
+  if (gone)
+    return (
+      <div>
+        <pre className="max-h-72 overflow-auto border-l-2 border-line pl-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{o.v}</pre>
+        <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
+          <Shield className="size-3" /> This widget tried to open another page, and was closed
+        </div>
+      </div>
+    );
   return (
     <div>
-      <iframe ref={ref} title="Interactive output" sandbox="allow-scripts allow-popups" srcDoc={doc} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
+      <iframe ref={ref} title="Widget" sandbox="allow-scripts" srcDoc={doc} onLoad={onLoad} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
       <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
-        <Shield className="size-3" /> Interactive output, run in a frame of its own
+        <Shield className="size-3" /> Widget, as the notebook saved it, in a frame of its own
       </div>
     </div>
   );
@@ -91,6 +134,8 @@ function LatexOutput({ text }: { text: string }) {
 }
 
 function Output({ o }: { o: Out }) {
+  const { untrusted: ctxUntrusted } = useContext(LinksContext);
+  const isUntrusted = Boolean(site.untrusted || ctxUntrusted);
   switch (o.t) {
     case "stream":
       return (
@@ -122,10 +167,12 @@ function Output({ o }: { o: Out }) {
           <Plot figure={o.v} height={380} compact />
         </Card>
       );
+    case "widget":
+      return <SavedWidget o={o} />;
     case "html":
       // someone else's site (laid out from a store) inserts no HTML at all: every piece is drawn in a sandbox
-      return o.script || site.untrusted ? (
-        <ScriptedHtml html={o.v} />
+      return o.script || isUntrusted ? (
+        <ScriptedHtml html={o.v} untrusted={isUntrusted} />
       ) : (
         <div className="nb-html max-h-[28rem] overflow-auto text-ink-2 scrollbar-thin" dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.v) }} />
       );
@@ -174,12 +221,33 @@ function CodeCell({ c }: { c: Extract<Cell, { t: "code" }> }) {
   );
 }
 
-export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
-  const r = useRecord(pipe, name, "Notebook");
+/** The saved state of each group of widgets the notebook's outputs show (a widget output names its group). */
+const Widgets = createContext<Record<string, unknown>[]>([]);
+
+function SavedWidget({ o }: { o: Extract<Out, { t: "widget" }> }) {
+  const state = useContext(Widgets)[o.g];
+  if (!state || typeof state !== "object") return <Output o={{ t: "text", v: o.v }} />;
+  return <WidgetOutput o={o} state={state as Record<string, unknown>} />;
+}
+
+export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; name: string; kind?: "Notebook" | "Note" }) {
+  const r = useRecord(pipe, name, kind);
   const [cells, setCells] = useState<Cell[] | null>(null);
+  const [widgets, setWidgets] = useState<Record<string, unknown>[]>([]);
+  const [glue, setGlue] = useState<Record<string, Glued> | undefined>(undefined);
   const myst = useMyst();
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (r) loadData<Cell[]>("notebook", r.key).then(setCells);
+    // the writer wrote a data file only for a notebook it read (r.cells): else there is none to ask for
+    if (r?.cells)
+      loadData<NotebookData | Cell[]>("notebook", r.key).then(
+        (d) => {
+          setCells(Array.isArray(d) ? d : d.cells);
+          setWidgets(Array.isArray(d) ? [] : (d.widgets ?? []));
+          setGlue(Array.isArray(d) ? undefined : d.glue);
+        },
+        (e) => setErr(String(e)),
+      );
   }, [r?.key]);
   // every markdown cell in one MyST document: equation numbers run on, references cross cells
   const blocks = useMemo<MystNode[] | null>(() => {
@@ -189,15 +257,46 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
     if (cells[0]?.t === "md" && first?.type === "heading" && first.depth === 1) b[0] = { ...b[0], children: b[0].children!.slice(1) }; // the page carries the title
     return b;
   }, [cells, myst]);
-  if (!r) return <Empty>No notebook is called “{name}”.</Empty>;
+  // the cells are one page: the cb: pictures drawn in place are counted among all of theirs
+  const drawn = useMemo(() => drawnEmbeds((blocks ?? []).map((tree) => ({ tree, embeds: r?.cb_embeds }))).drawn, [blocks, r?.cb_embeds]);
+  if (!r) return <Empty>No {kind === "Note" ? "note" : "notebook"} is called “{name}”.</Empty>;
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />} />
-      {!blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />}
-      <div className="mx-auto max-w-[860px] space-y-6">
-        {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
-      </div>
+      {notebookAbsent(r, err) ? (
+        <Empty>{notebookAbsent(r, err)}</Empty>
+      ) : (
+        !blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />
+      )}
+      <Widgets.Provider value={widgets}>
+        {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
+        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds, untrusted: Boolean(site.untrusted || r.from_store) }}>
+          <EmbedsDrawnContext.Provider value={drawn}>
+            <div className={r.collection ? "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_280px]" : ""}>
+              <div className={cx("space-y-6", !r.collection && "mx-auto max-w-[860px]")}>
+                <NoteCollectionToc r={r} />
+                {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+                <NoteCollectionPager r={r} />
+              </div>
+              {r.collection && (
+                <aside className="space-y-8">
+                  <NoteCollectionSide r={r} />
+                </aside>
+              )}
+            </div>
+          </EmbedsDrawnContext.Provider>
+        </LinksContext.Provider>
+      </Widgets.Provider>
     </>
   );
+}
+
+export function NoteOrNotebookPage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Note");
+  if (!r) return <Empty>No note is called “{name}”.</Empty>;
+  if (r.format === "notebook" || r.cells || r.cell_count != null || r.unreadable) {
+    return <NotebookPage pipe={pipe} name={name} kind="Note" />;
+  }
+  return <NotePage pipe={pipe} name={name} />;
 }

@@ -11,6 +11,11 @@ so it has no member folders to trust and runs no script. `chartbook trust --memb
 `chartbook catalog add` are gone with them, and what this page said of a catalog's members is taken
 out: `chartbook trust FOLDER` trusts a folder and every pipeline under it. `chartbook build` became
 `chartbook run`, and `chartbook check` became `chartbook run --check`.
+
+Changed 2026-12-09, before 0.7.0: a catalog's own folder takes the render's gate, as a pipeline's
+does. A catalog had been let through on the reasoning above, but its own files (a logo, a favicon,
+site pages) go into its site, so an untrusted catalog with `logo = "../../secret.txt"` copied any
+file in. The machine's own catalog in `~/.chartbook` is still let through: ChartBook writes it.
 ```
 
 ## The problem

@@ -48,7 +48,7 @@ docs_path = "./docs_src/dataframes/fred.md"
 [charts.gdp_chart]
 name = "GDP Over Time"
 description = "Interactive line chart showing US Gross Domestic Product over time."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "GDP",
@@ -64,7 +64,7 @@ docs_path = "./docs_src/charts/gdp_chart.md"
 [charts.unemployment_chart]
 name = "Unemployment Rate Over Time"
 description = "Interactive line chart showing US Unemployment Rate over time."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "Unemployment",
@@ -80,7 +80,7 @@ docs_path = "./docs_src/charts/unemployment_chart.md"
 [charts.cpi_inflation_chart]
 name = "CPI Inflation"
 description = "Line chart showing Consumer Price Index inflation with NBER recession shading and 2% target line."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "Inflation",
@@ -109,7 +109,7 @@ docs = """
 [charts.fedfunds_chart]
 name = "Federal Funds Rate"
 description = "Area chart showing the Federal Funds Effective Rate over time with NBER recession shading."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "Monetary Policy",
@@ -138,7 +138,7 @@ docs = """
 [charts.gdp_unemployment_dual_chart]
 name = "GDP and Unemployment Rate"
 description = "Dual-axis chart with GDP as bars (left axis) and Unemployment Rate as a line (right axis)."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "GDP",
@@ -167,7 +167,7 @@ docs = """
 [charts.inflation_gdp_scatter]
 name = "Inflation vs GDP Growth"
 description = "Scatter plot showing the relationship between GDP growth and CPI inflation with regression line."
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = [
     "Macroeconomic",
     "GDP",

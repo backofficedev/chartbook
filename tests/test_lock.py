@@ -131,7 +131,7 @@ def rates(work):
             "charts": {
                 "curve": {
                     "path": "./_output/curve.html",
-                    "dataframe": "treasury",
+                    "depends_on": ["dataframe/treasury"],
                     "docs": "d",
                     "lock": True,
                 }
@@ -363,7 +363,7 @@ class TestPin:
         listing = f"{HELLO.split(':')[1]}  acme/rates:treasury\n"
         overall = "sha256:" + hashlib.sha256(listing.encode()).hexdigest()
         assert json.loads((downstream / LOCK_FILE).read_text(encoding="utf-8")) == {
-            "schema": "chartbook/lock/v2",
+            "schema": "chartbook/lock/v3",
             "root": "downstream",
             "records": [
                 {
@@ -565,12 +565,14 @@ class TestPin:
             {"dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}}},
         )
         report = pin_from_snapshots(downstream, store)
+        # Still pinned, and said to have changed upstream: the newest snapshot here no longer declares them
         assert _statuses(report) == {
             "treasury": "kept",
-            "by_year": "kept",
-            "chart/curve": "kept",
+            "by_year": "stale",
+            "chart/curve": "stale",
             "model/ar1": "not_built",
         }
+        assert {e.detail for e in report.events if e.status == "stale"} == {"the newest snapshot here no longer declares it"}
         assert "acme/rates:by_year" in lock.read_lock(downstream).assets
         # The snapshot pinned from is kept whole, the model it had not built too
         assert (downstream / LOCK_FILE).read_bytes() == before
@@ -815,7 +817,7 @@ class TestReadingAndWriting:
         (work / LOCK_FILE).write_text(
             '{"schema": "chartbook/lock/v9", "root": "x", "records": []}', encoding="utf-8", newline="\n"
         )
-        with pytest.raises(LockError, match="reads 'chartbook/lock/v2'"):
+        with pytest.raises(LockError, match="reads 'chartbook/lock/v3'"):
             lock.read_lock(work)
 
     def test_write_lock_leaves_an_identical_file_alone(self, work):

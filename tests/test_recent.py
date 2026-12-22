@@ -162,15 +162,39 @@ class TestWhatIsSent:
 
 
 class TestTheSettings:
-    def _settings(self, monkeypatch, catalog):
-        monkeypatch.setattr("chartbook.config.read_settings", lambda: {"catalog": catalog})
+    def _settings(self, monkeypatch, catalog, system=None, tmp_path=None):
+        """recent.settings() with *catalog* as the user's [catalog] and *system* as the organization's, in scratch files."""
+        import tomli_w
+
+        home = tmp_path / "home"
+        home.mkdir(exist_ok=True)
+        monkeypatch.setattr("chartbook.config.get_global_config_dir", lambda: home)
+        (home / "settings.toml").write_text(tomli_w.dumps({"catalog": catalog}), encoding="utf-8")
+        system_file = tmp_path / "system.toml"
+        system_file.write_text(tomli_w.dumps({"catalog": system or {}}), encoding="utf-8")
+        monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(system_file))
         return recent.settings()
 
-    def test_the_defaults(self, monkeypatch):
-        assert self._settings(monkeypatch, {}) == {"source": "local", "days": 7, "count": 10}
+    def test_the_organizations_are_read_where_the_user_is_silent(self, monkeypatch, tmp_path):
+        assert self._settings(monkeypatch, {"recent_days": 30}, {"recent": "snapshots", "recent_days": 9}, tmp_path) == {
+            "source": "snapshots", "days": 30, "count": 10,
+        }
 
-    def test_each_can_be_set(self, monkeypatch):
-        assert self._settings(monkeypatch, {"recent": "remote", "recent_days": 30, "recent_count": 5}) == {
+    def test_a_fault_of_the_organizations_file_is_said_and_passed_over(self, monkeypatch, tmp_path):
+        # It must not stop every catalog build on the machine, as no fault of that file does
+        with pytest.warns(UserWarning, match=r"system\.toml: \[catalog\] recent must be one of .* It is ignored"):
+            said = self._settings(monkeypatch, {"recent_count": 5}, {"recent": "github", "recent_days": 0}, tmp_path)
+        assert said == {"source": "local", "days": 7, "count": 5}
+
+    def test_a_fault_of_the_users_file_names_it(self, monkeypatch, tmp_path):
+        with pytest.raises(ValueError, match=r"settings\.toml: \[catalog\] recent_days must be"):
+            self._settings(monkeypatch, {"recent_days": 0}, {}, tmp_path)
+
+    def test_the_defaults(self, monkeypatch, tmp_path):
+        assert self._settings(monkeypatch, {}, tmp_path=tmp_path) == {"source": "local", "days": 7, "count": 10}
+
+    def test_each_can_be_set(self, monkeypatch, tmp_path):
+        assert self._settings(monkeypatch, {"recent": "remote", "recent_days": 30, "recent_count": 5}, tmp_path=tmp_path) == {
             "source": "remote", "days": 30, "count": 5,
         }
 
@@ -178,9 +202,9 @@ class TestTheSettings:
         "catalog",
         [{"recent": "github"}, {"recent_days": 0}, {"recent_days": 91}, {"recent_days": True}, {"recent_count": "10"}],
     )
-    def test_a_value_it_cannot_be_is_refused(self, monkeypatch, catalog):
+    def test_a_value_it_cannot_be_is_refused(self, monkeypatch, catalog, tmp_path):
         with pytest.raises(ValueError, match=r"\[catalog\] recent"):
-            self._settings(monkeypatch, catalog)
+            self._settings(monkeypatch, catalog, tmp_path=tmp_path)
 
 
 class TestTheSite:
@@ -291,3 +315,51 @@ class TestWhatTheReviewFound:
         monkeypatch.setattr("chartbook.gitcache.subprocess.run", slow)
         with pytest.raises(GitError, match="did not finish in 3 seconds"):
             GitCache(tmp_path / "c").fetch("https://example.org/acme/rates", timeout=3)
+
+
+class TestAPipelineWhoseIdChanged:
+    def test_a_catalog_of_thousands_stays_quick(self):
+        """Every pipeline was compared with every other one: 2000 took eleven seconds."""
+        import time
+        from types import SimpleNamespace
+
+        from chartbook.recent import _moved_on
+
+        made = [
+            SimpleNamespace(pipeline=f"org/p{n}", repository=f"https://github.com/org/p{n}", subdirectory="",
+                            first_commit=f"{n:040x}", made_at=f"2026-01-01T00:00:{n % 60:02d}Z")
+            for n in range(3000)
+        ]
+        renamed = SimpleNamespace(pipeline="org/p0-new", repository="https://github.com/org/p0", subdirectory="",
+                                  first_commit=f"{0:040x}", made_at="2026-02-01T00:00:00Z")
+        started = time.perf_counter()
+        assert _moved_on([*made, renamed]) == {"org/p0"}
+        assert time.perf_counter() - started < 2
+
+    """Found by a catalog hunt, 2026-12-05: a pipeline given a [project] id went on under it, and the old ID was shown as worked on too."""
+
+    def test_the_old_id_keeps_its_snapshots_and_the_new_one_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("rates", "a" * 40, "2026-11-20T10:00:00Z", "rates", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/rates"]["source"] == "local"
+        assert found["rates"]["source"] == "snapshots"
+        assert [c["commit"] for c in found["rates"]["commits"]] == ["a" * 40]
+
+    def test_another_pipeline_of_the_repository_still_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("acme/credit", head, "2026-11-20T10:00:00Z", "credit", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/credit"]["source"] == "local" and found["acme/rates"]["source"] == "local"

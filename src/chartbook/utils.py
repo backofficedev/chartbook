@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import math
 import os
@@ -6,8 +8,10 @@ import shutil
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import polars as pl
+if TYPE_CHECKING:
+    import polars as pl
 
 
 def is_glob_pattern(path_str) -> bool:
@@ -19,6 +23,112 @@ def is_glob_pattern(path_str) -> bool:
     :rtype: bool
     """
     return any(c in str(path_str) for c in ("*", "?", "["))
+
+def glob_files(base, pattern: str) -> list:
+    """The files under *base* that a relative glob *pattern* matches, as :func:`glob.glob` with ``recursive=True`` finds them, sorted.
+
+    ``*``, ``?`` and ``[...]`` match within one part of a path, ``**`` as a
+    whole part matches any number of folders, and a name that starts with a
+    dot is matched only by a part that does, as ``glob`` has it; letter case
+    counts as this system's paths count it. A folder that is a symbolic
+    link is walked into, as ``glob`` walks it, except where it leads back to
+    a folder the walk is already in: ``glob`` would go round such a loop
+    until the path grew too long, which is a hang. A link that leads to no
+    file is not a file, and is not matched.
+
+    :param base: The folder the pattern is relative to.
+    :param pattern: A relative pattern, with ``/`` between its parts.
+    :returns: The paths of the matching files, each *base* joined to it.
+    """
+    parts = [part for part in pattern.split("/") if part not in ("", ".")]
+    if not parts:
+        return []
+    literal = []
+    while len(parts) > 1 and not is_glob_pattern(parts[0]):
+        literal.append(parts.pop(0))
+    start = os.path.join(str(base), *literal)
+    if not any(is_glob_pattern(part) for part in parts):
+        whole = os.path.join(start, *parts)
+        return [whole] if os.path.isfile(whole) else []
+    found = []
+    # Each folder walked, with the real folders above it and its own: one it leads back into is a loop
+    above = {os.path.normpath(start): {os.path.realpath(start)}}
+    for folder, folders, files in os.walk(start, followlinks=True):
+        folder = os.path.normpath(folder)
+        names = list(Path(os.path.relpath(folder, start)).parts) if folder != os.path.normpath(start) else []
+        chain = above.pop(folder, {os.path.realpath(folder)})
+        kept = []
+        for name in folders:
+            path = os.path.join(folder, name)
+            real = os.path.realpath(path)
+            if real in chain or not _could_begin([*names, name], parts):
+                continue
+            above[os.path.normpath(path)] = chain | {real}
+            kept.append(name)
+        folders[:] = kept
+        for name in files:
+            path = os.path.join(folder, name)
+            if _matches([*names, name], parts) and os.path.isfile(path):
+                found.append(path)
+    return sorted(found)
+
+
+def _part_matches(name: str, wanted: str) -> bool:
+    """Whether one part of a path matches one part of a pattern, as :func:`glob.glob` has it."""
+    from fnmatch import fnmatch
+
+    if name.startswith(".") and not wanted.startswith("."):
+        return False
+    return fnmatch(name, wanted)  # in this system's letter case, as glob matches
+
+
+def _collapse(wanted) -> tuple:
+    """The pattern's parts with each run of ``**`` made one: ``**/**`` matches what ``**`` does, and a run costs time."""
+    out = []
+    for part in wanted:
+        if not (part == "**" and out and out[-1] == "**"):
+            out.append(part)
+    return tuple(out)
+
+
+def _matches(names: list, wanted: list) -> bool:
+    """Whether the parts of a path match the parts of a pattern, ``**`` among them.
+
+    Worked out from the ends, each (name, part) pair once, so repeated ``**`` costs no more than one each.
+    """
+    names, wanted = tuple(names), _collapse(wanted)
+    n, m = len(names), len(wanted)
+    # after[j]: whether names[i + 1:] matches wanted[j:]; row[j]: names[i:] against wanted[j:]
+    after = [False] * m + [True]
+    for j in range(m - 1, -1, -1):
+        after[j] = wanted[j] == "**" and after[j + 1]
+    for i in range(n - 1, -1, -1):
+        row = [False] * (m + 1)
+        for j in range(m - 1, -1, -1):
+            if wanted[j] == "**":
+                row[j] = row[j + 1] or (not names[i].startswith(".") and after[j])
+            else:
+                row[j] = after[j + 1] and _part_matches(names[i], wanted[j])
+        after = row
+    return after[0]
+
+
+def _could_begin(names: list, wanted: list) -> bool:
+    """Whether a folder's parts can begin a path that *wanted* matches: so that :func:`glob_files` walks no folder it need not."""
+    names, wanted = tuple(names), _collapse(wanted)
+    n, m = len(names), len(wanted)
+    # after[j]: whether names[i + 1:] can begin a path wanted[j:] matches; with no names left, any can
+    after = [True] * (m + 1)
+    for i in range(n - 1, -1, -1):
+        row = [False] * (m + 1)
+        for j in range(m - 1, -1, -1):
+            if wanted[j] == "**":
+                row[j] = (not names[i].startswith(".") and after[j]) or row[j + 1]
+            else:
+                row[j] = after[j + 1] and _part_matches(names[i], wanted[j])
+        after = row
+    return after[0]
+
 
 # Default file size threshold (in MB) above which to use memory-efficient loading
 DEFAULT_SIZE_THRESHOLD_MB = 50
@@ -224,6 +334,8 @@ def get_dataframe_glimpse(filepath, format=None, read_options=None):
     :returns: The glimpse output as a string, or error message if file cannot be read.
     :rtype: str
     """
+    import polars as pl
+
     from chartbook import formats
 
     try:
@@ -280,6 +392,8 @@ def source_glimpse(record: dict, base_dir) -> str:
     index records it (:mod:`chartbook.index`) so that a version rendered
     from the store shows it without opening the engine.
     """
+    import polars as pl
+
     from chartbook.backends import MEMORY_URL, duckdb_path, open_backend, source_url
     from chartbook.resolve import QueryLocation, TableLocation
 
@@ -331,6 +445,8 @@ def most_recent_valid_datapoints(
     the file, so a version rendered from the store shows it without the
     data (:mod:`chartbook.index`).
     """
+    import polars as pl
+
     from chartbook import formats, hashing
 
     if date_col in ("", "NA", "N/A"):
@@ -370,6 +486,7 @@ def glimpse_text(sample: pl.DataFrame) -> str:
     if sample.width == 0:
         # Polars' own glimpse has no widest name to measure, and stops on that: a table of no columns is said as one
         return f"Rows: {sample.height}\nColumns: 0\n"
+    import polars as pl
     broken = any("\n" in name or "\r" in name for name in sample.columns)
     narrow = set() if broken else {name for name, dtype in sample.schema.items() if dtype == pl.Float32}
     shown = sample.with_columns(
@@ -490,10 +607,14 @@ def extract_notebook_title(notebook_path):
     with open(notebook_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
 
-    for cell in nb.get("cells", []):
-        if cell.get("cell_type") != "markdown":
+    if not isinstance(nb, dict):
+        return None  # JSON, and no notebook (a list, a number): no title, and what reads it next says so
+    cells = nb.get("cells")
+    for cell in cells if isinstance(cells, list) else []:
+        if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
             continue
-        source = "".join(cell.get("source", []))
+        source = cell.get("source", [])
+        source = source if isinstance(source, str) else "".join(part for part in source if isinstance(part, str)) if isinstance(source, list) else ""
         for line in source.split("\n"):
             stripped = line.strip()
             if stripped.startswith("# ") and not stripped.startswith("##"):

@@ -64,9 +64,10 @@ class TestTheExamplesShowBothWays:
     """The maintainer, 2026-11-20, on building the examples with `chartbook run`: "Yes, but also show an
     'as is' example as well." """
 
-    BY_A_RUN = ("yield_curve", "rate_forecast")
+    # rates_paper too, 2026-12-12: the 0.7.0 example of a paper that cites the others' results
+    BY_A_RUN = ("yield_curve", "rate_forecast", "rates_paper")
 
-    def test_two_are_built_by_a_run_and_their_snapshots_take_no_option(self):
+    def test_those_built_by_a_run_have_snapshots_that_take_no_option(self):
         examples = _examples()
         for name in self.BY_A_RUN:
             folder = examples.BASE_DIR / name
@@ -218,7 +219,9 @@ class TestTheExamplesShowBothWays:
         for name in self.BY_A_RUN:
             for check in getattr(examples, f"task_build_{name}")()["uptodate"]:
                 check(SimpleNamespace(value_savers=[]), {})
-        assert asked == [(examples.BASE_DIR / name, f"backofficedev/{name}") for name in self.BY_A_RUN]
+        # The scope is the clone's own (its origin's owner, as the examples' IDs are derived), not always backofficedev
+        expected = [(examples.BASE_DIR / name, built.pipeline_of(examples.BASE_DIR / name)) for name in self.BY_A_RUN]
+        assert asked == expected and all(pipeline.endswith(f"/{name}") for (_, pipeline), name in zip(expected, self.BY_A_RUN))
         # And the one that no run builds asks for no note
         assert not examples.task_build_fred_charts().get("uptodate")
 
@@ -387,10 +390,12 @@ class TestWhatDiffers:
         built.note_path(demo).write_text(json.dumps(note), encoding="utf-8")
         _committed(demo)
         assert "these differ from what it was built from: params.py." in _snapshot().output
-        # Changed well before it was hashed, its size and time are taken, as git takes them for its index
+        # Changed well before it was hashed, with its size and time kept: its status time is new (a write, cp -p,
+        # rsync -a, unzip), and git's index takes that too, so it is hashed again (the overnight pass, 2026-12-05)
         note["hashed_at"] = int(before.st_mtime) + 5
         built.note_path(demo).write_text(json.dumps(note), encoding="utf-8")
-        assert _snapshot().exit_code == 0
+        assert "these differ from what it was built from: params.py." in _snapshot().output
+        assert _run().exit_code == 0 and _snapshot().exit_code == 0
         # Its size alone is enough to hash it again, whatever its time says
         _change(demo / "params.py", "RATE = 20\n")
         os.utime(demo / "params.py", ns=(before.st_atime_ns, before.st_mtime_ns))
@@ -769,13 +774,42 @@ class TestTheNotesThemselves:
         monkeypatch.setattr(built, "_write", refuse)
         result = _run()
         assert result.exit_code == 0 and _ran(demo) == 1
-        assert (
-            "acme/demo: the note of this build could not be kept, so `chartbook snapshot` will ask for it to be built again, "
-            "or for `--as-is`."
-        ) in result.output.splitlines()
+        # Said in the last lines, in place of the command, which would refuse this build (found by a bug hunt:
+        # the run said so, and then named `chartbook snapshot` all the same)
+        # Said as the run went, and the last lines name no command, which would refuse this build (found by a bug
+        # hunt: the run said so, and then named `chartbook snapshot` all the same)
+        assert result.output.count("the note of this build could not be kept") == 1
+        assert result.output.splitlines()[-1] == "acme/demo: built."
         # And the run that makes its own snapshot holds it against what it has in hand
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 0, strict.output
+
+    def test_a_build_another_run_overtook_names_no_snapshot(self, demo, store, monkeypatch):
+        """Found by a bug hunt, two runs of one folder at once: the slower said its note could not be kept, then `commit, then chartbook snapshot`."""
+        finished = built.finished
+
+        def another_run_began(building):
+            built.began(building.directory, "acme/demo")  # as a second `chartbook run` started meanwhile does
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", another_run_began)
+        result = _run()
+        assert result.exit_code == 0 and _ran(demo) == 1
+        assert result.output.count("the note of this build could not be kept") == 1
+        assert result.output.splitlines()[-1] == "acme/demo: built."
+        assert "then `chartbook snapshot`" not in result.output
+
+    def test_under_frozen_a_note_not_kept_is_still_said(self, demo, store, monkeypatch):
+        """--frozen prints no closing lines: the note that could not be kept is said as the run goes all the same."""
+        finished = built.finished
+
+        def another_run_began(building):
+            built.began(building.directory, "acme/demo")
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", another_run_began)
+        result = _run("--frozen", "--force")
+        assert result.output.count("the note of this build could not be kept") == 1, result.output
 
     def test_a_run_that_makes_its_own_snapshot_holds_it_against_its_own_build(self, demo, store, monkeypatch):
         """A file that changes between the end of the build and the snapshot is not the build's."""

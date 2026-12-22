@@ -595,6 +595,12 @@ class TestPinning:
         assert _statuses(report)["committed"] == "kept"
         assert lock.read_lock(downstream).dependencies[0]["location"]["commit"] == first
 
+    def test_a_rev_it_does_not_have_names_the_repository_once(self, downstream, upstream, cache):
+        """Found by a hunt: `could not fetch URL: URL has no revision 'nope'.; 2 already pinned`."""
+        _depend(downstream, {"git": str(upstream), "rev": "nope"})
+        (problem,) = lock.pin(downstream, git_cache=cache).problems
+        assert problem.detail == f"could not fetch {upstream}: it has no revision 'nope'"
+
     def test_a_changed_rev_is_followed_by_update_not_by_pin(self, downstream, upstream, cache):
         _depend(downstream, {"git": "../upstream", "rev": "v1"})
         lock.pin(downstream, git_cache=cache)
@@ -819,11 +825,11 @@ class TestPinning:
 
 
 class TestCheck:
-    def _add_model(self, directory: Path, trained_on: list) -> None:
+    def _add_model(self, directory: Path, depends_on: list) -> None:
         (directory / "_models").mkdir(exist_ok=True)
         (directory / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
         with open(directory / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
-            table = {"models": {"m": {"path": "./_models/m.json", "trained_on": trained_on}}}
+            table = {"models": {"m": {"path": "./_models/m.json", "depends_on": depends_on}}}
             f.write("\n" + tomli_w.dumps(table))
 
     def test_before_it_is_fetched_check_says_so_and_does_not_fetch(
@@ -848,11 +854,11 @@ class TestCheck:
         assert not [p for p in problems if p.table.startswith("dependencies")]
 
     def test_once_fetched_training_data_is_checked_against_it(self, downstream, recwarn):
-        self._add_model(downstream, ["upstream:committed", "upstream:no_such_table"])
+        self._add_model(downstream, ["upstream:dataframe/committed", "upstream:dataframe/no_such_table"])
         lock.pin(downstream)  # into this test's own cache and store
         problems = run_checks(load_manifest(downstream), downstream)
-        (problem,) = [p for p in problems if p.field == "trained_on"]
-        assert "'upstream:no_such_table' names a dataframe that the pipeline" in problem.message
+        (problem,) = [p for p in problems if p.field == "depends_on"]
+        assert "'upstream:dataframe/no_such_table' names a dataframe that the pipeline" in problem.message
         assert "Its dataframes are: committed, ignored" in problem.message
         assert not [w for w in recwarn if "has not been fetched" in str(w.message)]
 
@@ -966,7 +972,7 @@ class TestCommands:
     def test_path_prints_the_pinned_copy(self, downstream, monkeypatch):
         monkeypatch.chdir(downstream)
         self._run("pin")
-        result = self._run("path", "upstream:committed")
+        result = self._run("path", "upstream:dataframe/committed")
         assert result.exit_code == 0, result.output
         assert result.stdout.strip() == str(default_store().files(HELLO, name="committed.parquet").one.location)
 

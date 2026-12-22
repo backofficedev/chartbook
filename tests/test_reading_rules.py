@@ -136,6 +136,20 @@ class TestNoSnapshotButAWorkingFolder:
         assert str(work / "rates") in str(said.value)
         assert not (forecast / lock.LOCK_FILE).exists()  # nothing records the read, and no empty lockfile is made
 
+    def test_what_to_do_is_said_once(self, tmp_path, monkeypatch):
+        work = tmp_path.resolve()
+        _rates(work / "rates", 7.0)
+        forecast = _forecast(work / "forecast", {"acme/rates": {"path": "../rates"}})
+        _git(work, "init", "--quiet", "-b", "main")
+        _commit(work)
+        monkeypatch.chdir(forecast)
+        with pytest.raises(AssetNotPinnedError) as said:
+            _value("acme/rates:treasury")
+        said = str(said.value)
+        assert said.count("`chartbook snapshot`") == 1, said
+        assert said.count("has no snapshot") == 1, said
+        assert said.startswith("acme/rates:treasury has no snapshot at or before "), said
+
     def test_a_batch_run_refuses_it(self, tmp_path, monkeypatch):
         work = tmp_path.resolve()
         _rates(work / "rates", 7.0)
@@ -1156,6 +1170,18 @@ class TestANameInAnotherCase:
         message = str(raised.value)
         assert "Did you mean 'acme/rates'?" in message
         assert '"acme/rates" = { path = "../rates" }' in message  # the line to add names the ID as the store has it
+
+    def test_a_pipeline_the_store_has_by_this_very_name_is_not_taken_for_a_declared_one(self, elsewhere, monkeypatch):
+        """Found in a hunt: a batch read of acme/rates, which the store has, asked "Did you mean 'acme/rate'?"."""
+        work, first, second = elsewhere
+        forecast = _forecast(work / "forecast", {"acme/rate": {}})
+        monkeypatch.chdir(forecast)
+        monkeypatch.setenv("CHARTBOOK_BATCH", "1")
+        with pytest.raises(DependencyNotDeclaredError) as raised:
+            data.load("acme/rates:treasury")
+        message = str(raised.value)
+        assert "Did you mean" not in message
+        assert "Your store has snapshots of this one" in message and "$ chartbook add acme/rates" in message
 
     def test_a_part_or_a_revision_alone_names_no_asset(self, together, monkeypatch):
         work, forecast, taken = together

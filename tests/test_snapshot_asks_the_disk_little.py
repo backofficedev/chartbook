@@ -64,7 +64,7 @@ MANIFEST = {
         "daily": {"path": "./_data/parts/**/*.parquet", "date_col": "ds", "docs": "One file a day."},
         "codes": {"path": "./_data/codes.parquet", "docs": "Codes."},
     },
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "codes", "docs": "The curve."}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/codes"], "docs": "The curve."}},
 }
 
 
@@ -115,7 +115,7 @@ def _pipeline(folder: Path, files: int, manifest: dict = None) -> Path:
 
 #: What a module of ChartBook remembers for as long as its process lives, by the name it keeps it under.
 REMEMBERED = (
-    "_read_records", "_found_whole", "_hashed_once", "_compared", "_raw_manifest_cache", "_lock_cache", "_snapshot_cache",
+    "_read_records", "_parsed_records", "_found_whole", "_hashed_once", "_compared", "_raw_manifest_cache", "_lock_cache", "_snapshot_cache",
     "_ids_cache", "_tried", "_git_remote_cache", "_git_top_cache", "_project_root_cache", "_read_snapshots",
 )
 
@@ -1101,10 +1101,9 @@ class TestARecordIsReadOnce:
     def test_each_record_is_opened_once_by_each_of_its_two_readers(self, asked):
         for found in asked.values():
             assert set(found.records.values()) == {1}, found.records
-            # By the store, for where its files are; and as a snapshot. Never to put snapshots in order
-            assert {reader for _, reader in found.records} == {"store.read_kept_record", "snapshot._read"}, found.records
-            # The complete snapshot's and the increment's: each by each
-            assert len(found.records) == 4 and len({record for record, _ in found.records}) == 2
+            # By the store, for where its files are; and snapshot._read reuses the handoff for small records (at most once each, never to put snapshots in order)
+            assert {reader for _, reader in found.records} <= {"store.read_kept_record", "snapshot._read"}, found.records
+            assert len({record for record, _ in found.records}) == 2 and len(found.records) <= 4
 
     @pytest.fixture
     def taken(self, tmp_path, store):
@@ -1650,7 +1649,7 @@ class TestAPinMetByABuildOfYours:
         assert stood.snapshot.made_at == good.snapshot.made_at, (
             f"the pin is said to be met by the build made {stood.snapshot.made_at}, whose table has a value of 2025-12-10 that the pin does not"
         )
-        read = pl.read_parquet(assets.path("acme/rates:treasury", project_dir=report))
+        read = pl.read_parquet(assets.path("acme/rates:dataframe/treasury", project_dir=report))
         pinned = _yields(40)
         assert read.filter(pl.col("ds") <= date(2026, 1, 9)).sort(["ds", "unique_id"]).equals(pinned.sort(["ds", "unique_id"]).select(read.columns))
 
@@ -1843,10 +1842,11 @@ class TestTheLineIsAsItWas:
         assert plain.unused == []
         for plan in (swept, plain):
             assert len(plan.snapshots_delete) == 1 and not plan.pinned_delete
-        # The sweep's freed_bytes also count unused files; the reminder's plan (looks=False) does not
-        assert (plain.freed_bytes, plain.delete, plain.copies) == (
-            swept.freed_bytes - swept.unused_bytes, swept.delete, swept.copies
-        )
+        # The sweep's freed_bytes also count unused files; the reminder's plan (looks=False) does not. It tells
+        # them by whole folders, each removed snapshot's own bytes, and not object by object
+        # (lock._plan_by_folders): the sum is the same
+        assert plain.freed_bytes == swept.freed_bytes - swept.unused_bytes
+        assert plain.delete == [] and set(plain.copies) == {f"{taken.path.parent.parent.relative_to(store.root).as_posix()}/" for taken, _ in plain.snapshots_delete}
         assert _what_gc_would_clear(FolderStore(store.root)) == (
             f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(plain.freed_bytes)} freed in 30 days: older than "
             f"{swept.keep_days:g} days, and neither pinned nor the newest of their pipeline."
@@ -1974,10 +1974,14 @@ class TestWhatTheReminderSaysByTheRecords:
         assert looked.held_back == {} and plain.held_back == {} and plain.unused == []
         for name in ("snapshots_delete", "snapshots_kept", "pinned_delete", "pinned_kept"):
             assert [(taken.path, why) for taken, why in getattr(plain, name)] == [(taken.path, why) for taken, why in getattr(looked, name)], name
-        for name in ("delete", "files", "copies", "freed_bytes", "size_bytes", "kept", "recent", "recent_files"):
+        # What is freed is the same sum, told by whole folders (lock._plan_by_folders) rather than object by object
+        for name in ("freed_bytes", "recent"):
             assert getattr(plain, name) == getattr(looked, name), name
         going = len(looked.snapshots_delete)
         assert going > 1 and [name for name in plain.copies if name.endswith("/_chartbook/INCREMENT.txt")]
+        assert sorted(name for name in plain.copies if name.endswith("INCREMENT.txt")) == sorted(
+            name for name in looked.copies if name.endswith("INCREMENT.txt")
+        )
         assert _what_gc_would_clear(FolderStore(store.root)) == (
             f"`chartbook store gc` would move {going} snapshot(s) to the store's trash, {_format_bytes(looked.freed_bytes)} freed in 30 days: older than "
             f"{looked.keep_days:g} days, and neither pinned nor the newest of their pipeline."

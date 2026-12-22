@@ -70,7 +70,7 @@ OS_TYPE = get_os_type()
 # Where a declared dataframe or chart lives is stated once, in chartbook.toml.
 # data.path("name") reads a dataframe's path from there, and
 # assets.path("chart/name") a chart's (they are the Python forms of the
-# `chartbook path name` and `chartbook path chart/name` commands), so the
+# `chartbook path dataframe/name` and `chartbook path chart/name` commands), so the
 # targets below cannot drift from the manifest. Files the manifest does not
 # declare are still spelled out by hand.
 USER = get("USER", default="")
@@ -192,6 +192,17 @@ def task_build_duckdb():
         "file_dep": ["./src/build_duckdb.py", data.path("fed_yield_curve")],
         "targets": [DATA_DIR / "yield_curve.duckdb"],
         "clean": True,
+    }
+
+
+def task_claim_curve_at_end():
+    """Write the numbers of the claim curve_at_end, from the Fed yield curve"""
+    return {
+        "actions": ["ipython ./src/claim_curve_at_end.py"],
+        "file_dep": ["./src/claim_curve_at_end.py", data.path("fed_yield_curve")],
+        # A claim's numbers are committed: a new build that moves them shows in git
+        "targets": ["./claims/curve_at_end.toml"],
+        "task_dep": ["pull:fed_yield_curve"],
     }
 
 
@@ -361,7 +372,10 @@ def task_compile_sphinx_docs():
         "./README.md",
         "./chartbook.toml",
         DATA_DIR / "yield_curve.duckdb",  # the page of `yield_slopes` reads it
+        "./claims/curve_at_end.toml",
         *notebook_scripts,
+        # The write-ups the site shows
+        *sorted(path for path in Path("./docs_src").rglob("*") if path.is_file()),
     ]
 
     return {
@@ -374,6 +388,7 @@ def task_compile_sphinx_docs():
             "run_notebooks",
             "train_term_premium_ar1",
             "build_duckdb",
+            "claim_curve_at_end",
         ],
         "clean": True,
     }

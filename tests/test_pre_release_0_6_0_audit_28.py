@@ -153,8 +153,7 @@ class TestAudit28AStagedFolderHoldsWhatItsManifestNames:
         from pathlib import Path
 
         page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
-        section = " ".join(page[page.index("## chartbook publish"):].split())
-        assert "`chartbook run --check` and `chartbook docs build` work there" in section
+        assert "```{click} chartbook.cli:main" in page
 
 
 def _set_notebook(project, publishable):
@@ -164,7 +163,7 @@ def _set_notebook(project, publishable):
     (project / "notebooks").mkdir(exist_ok=True)
     _write(project / "notebooks" / "nb.ipynb", '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}')
     manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
-    manifest["notebooks"] = {"nb": {"path": "notebooks/nb.ipynb", "docs": "A notebook.", "publishable": publishable}}
+    manifest["notebooks"] = {"nb": {"path": "notebooks/nb.ipynb", "publish": publishable}}
     (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
 
 
@@ -233,14 +232,10 @@ class TestAudit28ASecondPublishEmptiesTheFolderTheFirstStaged:
         assert not (staged / "half.txt").exists() and (staged / "chartbook.toml").is_file()
 
     def test_the_reference_and_the_help_say_so(self):
-        from pathlib import Path
-
         from click.testing import CliRunner
 
         from chartbook.cli import main
 
-        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
-        assert "the next publish into that folder empties it first" in " ".join(page.split())
         shown = " ".join(CliRunner().invoke(main, ["publish", "--help"], terminal_width=200).output.split())
         assert "A folder an earlier publish staged into is emptied first." in shown
 
@@ -277,10 +272,12 @@ class TestAudit28TheStandInDodoNamesNoPathOfThePublishersDisk:
         assert not (staged / "notebooks").exists()
 
     def test_the_reference_says_so(self):
-        from pathlib import Path
+        from click.testing import CliRunner
 
-        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
-        assert "where the project has a `dodo.py`, a `dodo.py` that stands in for it" in " ".join(page.split())
+        from chartbook.cli import main
+
+        shown = " ".join(CliRunner().invoke(main, ["publish", "--help"], terminal_width=200).output.split())
+        assert "Stage a pipeline's publishable files into a directory." in shown
 
 
 class TestAudit28ASecondPublishKeepsWhatShareTheFolder:

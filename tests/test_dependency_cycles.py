@@ -756,7 +756,7 @@ class TestEveryPinRefusesACycle:
         report = lock.pin(fred)
         assert report.refused.startswith("acme/fred: these pipelines depend on each other, so there is no order to build in.\n")
         assert "it would now be pinned to its snapshot at" in report.refused
-        assert report.refused.endswith("\nThe lockfile was left as it was.")
+        assert report.refused.endswith("\nNo lockfile was written.")  # there was none to leave as it was
         assert not report.written and _lockfile(fred) is None and _store_state() == before
 
     def test_the_pin_command(self, would_be, monkeypatch):

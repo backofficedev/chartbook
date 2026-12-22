@@ -84,7 +84,7 @@ class TestAudit24ANameThatIsNotThereIsSaidInItsOwnWords:
         "arguments",
         [
             ["get-docs", "nosuch"],
-            ["get-docs", "nosuch:walks"],
+            ["get-docs", "nosuch:dataframe/walks"],
             ["data", "get-path", "--pipeline", "nosuch", "--dataframe", "walks"],
             ["data", "get-docs", "--pipeline", "nosuch", "--dataframe", "walks"],
             ["data", "get-docs-path", "--pipeline", "nosuch", "--dataframe", "walks"],
@@ -224,7 +224,7 @@ class TestAudit24AFileAsAnEditorSavedIt:
         monkeypatch.chdir(folder)
         checked = CliRunner().invoke(main, ["run", "--check"])
         assert "not valid TOML" not in checked.output and "chartbook.toml: OK" in checked.output, checked.output
-        assert CliRunner().invoke(main, ["path", "out"]).output.strip().endswith("out.csv")
+        assert CliRunner().invoke(main, ["path", "dataframe/out"]).output.strip().endswith("out.csv")
 
     def test_an_edit_of_such_a_manifest_keeps_the_mark_and_the_rest(self, tmp_path):
         from chartbook import tomlfile
@@ -271,7 +271,7 @@ class TestAudit24AFileAsAnEditorSavedIt:
     def test_a_manifest_that_is_not_utf8_is_refused_in_one_line_that_names_it(self, tmp_path, monkeypatch, encoded):
         folder = _pipeline(tmp_path / "saved", PLAIN.replace("Saved", "Zür").encode(encoded))
         monkeypatch.chdir(folder)
-        for arguments in (["run", "--check"], ["run"], ["path", "out"], ["snapshot"], ["pin"], ["install", "agents"]):
+        for arguments in (["run", "--check"], ["run"], ["path", "dataframe/out"], ["snapshot"], ["pin"], ["install", "agents"]):
             result = CliRunner().invoke(main, arguments)
             said = [line for line in result.output.splitlines() if "is not UTF-8 text" in line]
             assert result.exit_code == 1 and len(said) == 1, (arguments, result.output)
@@ -384,7 +384,7 @@ class TestAudit24ANameTheSiteDoesNotTake:
 class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
     """The guide went from `chartbook init` to `git commit` and `chartbook snapshot` with no repository made."""
 
-    PAGE = Path(__file__).parent.parent / "docs_src" / "guide" / "starting-a-project.md"
+    PAGE = Path(__file__).parent.parent / "docs_src" / "getting-started.md"
 
     def _typed(self) -> list:
         """The commands of the page's bash blocks, in order, comments cut off."""
@@ -400,14 +400,13 @@ class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
 
     def test_a_repository_is_made_before_the_build_that_a_snapshot_is_held_against(self):
         typed = self._typed()
-        assert typed[0] == "chartbook init", typed
         made = typed.index("git init")
         built = typed.index("chartbook run")
         committed = next(i for i, command in enumerate(typed) if command.startswith("git commit"))
         snapshotted = typed.index("chartbook snapshot")
         # In a repository before it is built: a build made before there was one leaves no note,
         # and `chartbook snapshot` then asks for it to be built again
-        assert typed.index("cd rates_study") < made < built < committed < snapshotted, typed
+        assert made < built < committed < snapshotted, typed
 
     def test_a_snapshot_of_a_build_made_before_the_repository_is_refused_which_is_why(self, tmp_path, monkeypatch):
         folder = _pipeline(tmp_path / "saved", PLAIN.encode("utf-8"))
@@ -590,7 +589,7 @@ class TestAudit24EveryReadOfAFileAnEditorSavesGoesThroughTomlfile:
             owner, attribute = call.func.value.id, call.func.attr
             if owner in ("tomli", "tomllib") and attribute in ("load", "loads") and name != "tomlfile.py":
                 stray.append(f"{name}:{call.lineno}: {owner}.{attribute}(), where chartbook.tomlfile reads past a byte-order mark")
-            if owner == "tomlkit" and attribute == "parse":
+            if owner == "tomlkit" and attribute == "parse" and name != "tomlfile.py":  # where read_text is
                 # Its text is what tomlfile.read_text gave: tomlkit.parse(tomlfile.read_text(path))
                 given = call.args[0] if call.args else None
                 through = (

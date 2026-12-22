@@ -53,6 +53,23 @@ class TestALocalRepositorysClone:
         monkeypatch.setattr(gitcache, "_paths_ignore_case", lambda: True)
         assert repository_slug("C:\\Repos\\X") == repository_slug("c:\\repos\\x")
 
+    @pytest.mark.parametrize("url", [
+        "https://github.com/acme/con", "https://github.com/acme/aux.js", "git@host:nul/rates",
+        "https://host/acme/rates.", "/repos/com1.d",
+    ])
+    def test_every_folder_of_a_clone_is_a_name_windows_takes(self, tmp_path, url):
+        from chartbook.gitcache import GitCache
+
+        devices = {"con", "prn", "aux", "nul", *(f"com{n}" for n in range(10)), *(f"lpt{n}" for n in range(10))}
+        commit = "a" * 40
+        cache = GitCache(tmp_path / "git")
+        for path in (cache.repo_path(url), cache.checkout_path(url, commit), cache.work_path(url, commit)):
+            for name in path.relative_to(cache.root).parts:
+                assert name.lower().partition(".")[0] not in devices and not name.endswith((".", " ")), (url, path)
+
+    def test_a_name_windows_takes_is_kept(self):
+        assert repository_slug("https://github.com/acme/console").as_posix() == "github.com/acme/console"
+
     def test_its_path_is_short(self):
         deep = "C:/Users/someone/AppData/Local/Temp/" + "/".join(["folder"] * 30) + "/rates"
         assert len(repository_slug(deep).as_posix()) < 40

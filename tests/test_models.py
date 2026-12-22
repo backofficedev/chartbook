@@ -5,6 +5,7 @@ The design is ``docs_src/design/models.md``; this is its first slice,
 "declared models". Versions, labels and parts are not built and not tested.
 """
 
+import warnings
 import json
 import os
 import re
@@ -65,7 +66,7 @@ def add_models(project_dir: Path) -> Path:
                 "name": "Rate Forecaster",
                 "description": "Forecasts the rate one month ahead.",
                 "path": "./_models/forecaster.json",
-                "trained_on": ["dataframe_0"],
+                "depends_on": ["dataframe/dataframe_0"],
                 "metrics_path": "./_output/forecaster_metrics.json",
                 "docs_path": "docs_src/models/forecaster.md",
                 "tags": ["forecast"],
@@ -104,13 +105,13 @@ class TestModelsTable:
     def test_only_a_path_is_required(self, pipeline_project):
         model = self._load_with(pipeline_project)
         assert model["_resolved_path"] == pipeline_project / "_models" / "m.json"
-        assert model["_trained_on"] == []
+        assert model["_depends_on"] == []
 
     def test_trained_on_names_this_pipelines_dataframes(self, pipeline_project):
-        model = self._load_with(pipeline_project, trained_on=["dataframe_0"])
-        assert model["_trained_on"] == [AssetRef(name="dataframe_0")]
-        explicit = self._load_with(pipeline_project, trained_on=["dataframe/dataframe_0"])
-        assert explicit["_trained_on"] == [AssetRef(name="dataframe_0")]
+        model = self._load_with(pipeline_project, depends_on=["dataframe/dataframe_0"])
+        assert model["_depends_on"] == [AssetRef(name="dataframe_0")]
+        explicit = self._load_with(pipeline_project, depends_on=["dataframe/dataframe_0"])
+        assert explicit["_depends_on"] == [AssetRef(name="dataframe_0")]
 
     def test_trained_on_another_pipelines_dataframe(self, pipeline_project):
         """Taken as written, when the other pipeline is a declared dependency."""
@@ -120,14 +121,14 @@ class TestModelsTable:
         )
         model = self._load_with(
             pipeline_project,
-            trained_on=["dataframe_0", "rates:treasury", "acme/rates:treasury"],
+            depends_on=["dataframe/dataframe_0", "rates:dataframe/treasury", "acme/rates:dataframe/treasury"],
         )
-        assert [str(ref) for ref in model["_trained_on"]] == [
+        assert [str(ref) for ref in model["_depends_on"]] == [
             "dataframe_0",
             "rates:treasury",
             "acme/rates:treasury",
         ]
-        assert [ref.is_local for ref in model["_trained_on"]] == [True, False, False]
+        assert [ref.is_local for ref in model["_depends_on"]] == [True, False, False]
 
     def test_tags_are_normalized_like_everything_else(self, pipeline_project):
         assert self._load_with(pipeline_project, tags=["yield curve"])["tags"] == [
@@ -154,34 +155,51 @@ class TestModelsTable:
             load_manifest(pipeline_project)
 
     def test_trained_on_must_be_a_list(self, pipeline_project):
-        with pytest.raises(ValueError, match="must be a list of dataframes"):
-            self._load_with(pipeline_project, trained_on="dataframe_0")
+        with pytest.raises(ValueError, match="depends_on is a list of strings"):
+            self._load_with(pipeline_project, depends_on="dataframe/dataframe_0")
+
+    def test_the_old_trained_on_key_is_refused(self, pipeline_project):
+        with pytest.raises(ValueError, match="'trained_on' was replaced by 'depends_on'"):
+            self._load_with(pipeline_project, trained_on=["dataframe_0"])
+
+    def test_a_bare_name_is_refused(self, pipeline_project):
+        with pytest.raises(ValueError, match=r"\[models.m\]: depends_on:"):
+            self._load_with(pipeline_project, depends_on=["dataframe_0"])
 
     def test_trained_on_an_undeclared_dataframe(self, pipeline_project):
         with pytest.raises(ValueError) as excinfo:
-            self._load_with(pipeline_project, trained_on=["nope"])
+            self._load_with(pipeline_project, depends_on=["dataframe/nope"])
         message = str(excinfo.value)
-        assert "[models.m]: trained_on names the dataframe 'nope'" in message
+        assert "[models.m]: depends_on names 'dataframe/nope'" in message
+        assert "not declared in [dataframes]" in message
         assert "dataframe_0" in message
-        assert "write '<pipeline>:nope'" in message
 
-    def test_trained_on_something_that_is_not_a_dataframe(self, pipeline_project):
-        with pytest.raises(ValueError, match="A model is trained on dataframes"):
-            self._load_with(pipeline_project, trained_on=["chart/chart_0_0"])
+    def test_a_model_may_depend_on_a_chart(self, pipeline_project):
+        """0.7.0: depends_on is a free DAG over all eight kinds."""
+        model = self._load_with(pipeline_project, depends_on=["chart/chart_0_0"])
+        assert model["_depends_on"] == [AssetRef(kind="chart", name="chart_0_0")]
 
-    @pytest.mark.parametrize("reference", ["dataframe_0#value", "rates:treasury#dgs10"])
+    @pytest.mark.parametrize(
+        "reference", ["dataframe/dataframe_0#value", "rates:dataframe/treasury#dgs10"]
+    )
     def test_trained_on_a_series_is_reserved(self, pipeline_project, reference):
         with pytest.raises(UnsupportedReferenceError, match="not yet supported") as e:
-            self._load_with(pipeline_project, trained_on=[reference])
-        assert str(e.value).startswith("[models.m]: trained_on:")
+            self._load_with(pipeline_project, depends_on=[reference])
+        assert "[models.m]: depends_on:" in str(e.value)
 
-    def test_trained_on_another_pipelines_chart_is_refused(self, pipeline_project):
-        with pytest.raises(ValueError, match="A model is trained on dataframes"):
-            self._load_with(pipeline_project, trained_on=["rates:chart/curve"])
+    def test_a_model_may_depend_on_another_pipelines_chart(self, pipeline_project):
+        _edit_toml(
+            pipeline_project,
+            lambda c: c.update(dependencies={"acme/rates": {"path": "../rates"}}),
+        )
+        model = self._load_with(pipeline_project, depends_on=["rates:chart/curve"])
+        assert [(ref.kind, ref.name, ref.is_local) for ref in model["_depends_on"]] == [
+            ("chart", "curve", False)
+        ]
 
     def test_trained_on_a_version_is_reserved(self, pipeline_project):
         with pytest.raises(UnsupportedRevisionError, match="not yet supported"):
-            self._load_with(pipeline_project, trained_on=["dataframe_0@v2"])
+            self._load_with(pipeline_project, depends_on=["dataframe/dataframe_0@v2"])
 
     def test_docs_and_docs_path_exclude_each_other(self, pipeline_project):
         with pytest.raises(ValueError, match="both docs_path and docs"):
@@ -345,7 +363,7 @@ class TestModelRecord:
 
     def test_what_the_record_restates_is_not_repeated(self, project):
         record = self._models(index.build_index(load_manifest(project)))["forecaster"]
-        for restated in ("trained_on", "path", "docs_path"):
+        for restated in ("depends_on", "trained_on", "path", "docs_path"):
             assert restated not in record
         # Where the scores come from stays as declared (a policy may require it);
         # `metrics` holds what the file said
@@ -378,7 +396,7 @@ class TestModelRecord:
             assert absent not in record
 
     def test_trained_on_nothing_is_present_and_empty(self, project):
-        _edit_toml(project, lambda c: c["models"]["encoder"].update(trained_on=[]))
+        _edit_toml(project, lambda c: c["models"]["encoder"].update(depends_on=[]))
         record = self._models(index.build_index(load_manifest(project)))["encoder"]
         assert record["inputs"] == []
 
@@ -566,16 +584,20 @@ class TestCheck:
         assert "'curve' must be a number" in problem[2]
 
     def test_default_policy_recommends_lineage(self, project):
+        with pytest.warns(UserWarning) as caught:
+            assert not [p for p in self._problems(project) if p[0].startswith("models.")]
         missing = sorted(
-            field for table, field, _ in self._problems(project) if table == "models.encoder"
+            str(w.message).split("] ")[1].split(":")[0] for w in caught if "[models.encoder]" in str(w.message)
         )
-        assert missing == ["description", "docs", "name", "trained_on"]
-        assert not [p for p in self._problems(project) if p[0] == "models.forecaster"]
+        assert missing == ["depends_on", "description", "docs", "name"]
+        assert not [w for w in caught if "[models.forecaster]" in str(w.message)]
 
     def test_a_write_up_counts_whichever_way_it_is_given(self, project):
         _edit_toml(project, lambda c: c["models"]["encoder"].update(docs="An encoder."))
-        missing = [f for t, f, _ in self._problems(project) if t == "models.encoder"]
-        assert "docs" not in missing
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self._problems(project)
+        assert not [w for w in caught if "[models.encoder] docs:" in str(w.message)]
 
 
     def test_summary_counts_models_only_where_there_are_some(
@@ -604,7 +626,7 @@ class TestCheck:
         _edit_toml(
             pipeline_project,
             lambda c: c["models"]["encoder"].update(
-                name="Encoder", description="d", trained_on=["dataframe_0"], docs="An encoder."
+                name="Encoder", description="d", depends_on=["dataframe/dataframe_0"], docs="An encoder."
             ),
         )
         with_models = CliRunner().invoke(main, ["run", "--check"])
@@ -623,7 +645,7 @@ class TestCheck:
         assert rows["forecaster"].metadata_complete
         assert rows["forecaster"].object_name == "Rate Forecaster"
         assert rows["forecaster"].page_link == "./models/test_pipeline/forecaster.html"
-        assert rows["encoder"].missing_fields == "name, description, trained_on, docs"
+        assert rows["encoder"].missing_fields == "name, description, depends_on, docs"
 
 
 class TestIncremental:
@@ -719,12 +741,12 @@ class TestTrainedOnAnotherPipeline:
     ``test_pinned_refs.py``.
     """
 
-    def _add_model(self, pipeline_dir, trained_on, **dependencies):
+    def _add_model(self, pipeline_dir, depends_on, **dependencies):
         (pipeline_dir / "_models").mkdir(exist_ok=True)
         (pipeline_dir / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
 
         def edit(config):
-            config["models"] = {"m": {"path": "./_models/m.json", "trained_on": trained_on}}
+            config["models"] = {"m": {"path": "./_models/m.json", "depends_on": depends_on}}
             if dependencies:
                 config["dependencies"] = dependencies
 
@@ -735,18 +757,18 @@ class TestTrainedOnAnotherPipeline:
         return record
 
     def test_a_pipeline_that_is_not_a_dependency_does_not_load(self, pipeline_project):
-        self._add_model(pipeline_project, ["rates:treasury"])
+        self._add_model(pipeline_project, ["rates:dataframe/treasury"])
         with pytest.raises(ValueError) as e:
             load_manifest(pipeline_project)
         message = str(e.value)
-        assert "[models.m]: trained_on names 'rates:treasury'" in message
-        assert "which [dependencies] does not declare" in message
+        assert "[models.m]: depends_on names 'rates:dataframe/treasury'" in message
+        assert "is not declared in [dependencies]" in message
         assert 'add "rates" = { path = "../rates" } under [dependencies]' in message
 
     def test_alone_the_input_is_recorded_by_the_dependencys_name(self, pipeline_project):
         self._add_model(
             pipeline_project,
-            ["dataframe_0", "rates:treasury"],
+            ["dataframe/dataframe_0", "rates:dataframe/treasury"],
             **{"acme/rates": {"path": "../rates"}},
         )
         record = self._model_record(index.build_index(load_manifest(pipeline_project)))
@@ -759,7 +781,7 @@ class TestTrainedOnAnotherPipeline:
         catalog = _scoped_catalog(tmp_path)
         self._add_model(
             catalog / "pipelines" / "pipeline_a",
-            ["pipeline_b:dataframe_0"],
+            ["pipeline_b:dataframe/dataframe_0"],
             pipeline_b={"path": "../pipeline_b"},
         )
         from tests.test_model_versions import _git
@@ -786,7 +808,7 @@ class TestTrainedOnAnotherPipeline:
         assert "pipeline_b:dataframe_0 - Dataframe 0" in text
 
     def test_alone_the_page_names_it_without_a_link(self, pipeline_project, monkeypatch):
-        self._add_model(pipeline_project, ["rates:treasury"], rates={"path": "../rates"})
+        self._add_model(pipeline_project, ["rates:dataframe/treasury"], rates={"path": "../rates"})
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
@@ -799,7 +821,7 @@ class TestTrainedOnAnotherPipeline:
         """A git dependency is not fetched, so there is no manifest to read."""
         self._add_model(
             pipeline_project,
-            ["rates:treasury"],
+            ["rates:dataframe/treasury"],
             rates={"git": "https://example.org/acme/rates.git"},
         )
         assert not [
@@ -832,10 +854,10 @@ class TestPolicy:
         """It applies when the pipeline is checked alone."""
         _edit_toml(project, lambda c: c.update(policy={"required": {"models": ["path"]}}))
         manifest = load_manifest(project)
-        assert manifest["policy"]["mode"] == "warn"
         assert manifest["policy"]["required"]["models"] == ["path"]
-        # Kinds it does not mention keep the default lists
-        assert "sources" in manifest["policy"]["required"]["dataframes"]
+        # Kinds it does not mention require nothing, and keep the recommended fields
+        assert manifest["policy"]["required"]["dataframes"] == []
+        assert "sources" in manifest["policy"]["recommended"]["dataframes"]
         assert self._model_problems(project) == []
 
 
@@ -845,20 +867,15 @@ class TestPolicy:
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
 
-    def test_a_strict_pipeline_policy_fails_its_own_build(self, project, monkeypatch):
-        _edit_toml(
-            project,
-            lambda c: c.update(
-                policy={"mode": "strict", "required": {"models": ["name"]}}
-            ),
-        )
+    def test_a_required_field_fails_the_check_and_not_the_docs_build(self, project, monkeypatch):
+        """A policy is checked by `chartbook run --check`; building the docs never stops on it."""
+        _edit_toml(project, lambda c: c.update(policy={"required": {"models": ["name"]}}))
+        assert self._model_problems(project) == [("models.encoder", "name")]
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
-        assert result.exit_code == 1
-        assert "The policy is 'strict'" in result.output
-        assert "model 'test_pipeline:encoder' missing: name" in result.output
+        assert result.exit_code == 0, result.output
 
     def test_an_invalid_pipeline_policy_is_refused(self, project):
-        _edit_toml(project, lambda c: c.update(policy={"mode": "loud"}))
-        with pytest.raises(ValueError, match="invalid policy.mode 'loud'"):
+        _edit_toml(project, lambda c: c.update(policy={"required": {"model": ["name"]}}))
+        with pytest.raises(ValueError, match="unknown policy.required key 'model'"):
             load_manifest(project)

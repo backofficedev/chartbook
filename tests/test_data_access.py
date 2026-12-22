@@ -193,7 +193,7 @@ class TestResolving:
             data.path("curve", project_dir=pipeline)
         assert "table-backed, so it has no file path" in str(e.value)
         assert "data.sql()" in str(e.value) and "data.ref()" in str(e.value)
-        result = CliRunner().invoke(main, ["path", "curve", "--project-dir", str(pipeline)])
+        result = CliRunner().invoke(main, ["path", "dataframe/curve", "--project-dir", str(pipeline)])
         assert result.exit_code == 1 and "table-backed" in result.output
 
 

@@ -258,17 +258,63 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
         except (OSError, ValueError):
             built = {}
     built_by_case = {k.casefold(): v for k, v in built.items()}
+    reviews = _review_files(directory)
     found = {}
     for name in dict.fromkeys([*listed, LOCK_FILE]):
         path = directory / name
+        if name in reviews:
+            continue  # a review is read by no build: recording one never asks for the build again
         if (
             name in built
             or (name.casefold() in built_by_case and _same_file(path, built_by_case[name.casefold()]))
-            or not path.is_file()
+            or not (path.is_file() or _is_submodule(path))
         ):
             continue  # built, or not there: a file that was removed and not committed, a folder of another repository
         found[name] = path
     return found
+
+
+def _review_files(directory: Path) -> set:
+    """The review files of a pipeline, by their paths in its folder; none where its manifest cannot be read.
+
+    Never the manifest or a lockfile, whatever ``[project] reviews`` matches.
+    """
+    from chartbook import tomlfile
+    from chartbook.lock import LOCK_FILE
+    from chartbook.reviews import discover_review_files
+
+    try:
+        raw = tomlfile.read(directory / "chartbook.toml")
+        files = discover_review_files(raw, directory)
+    except Exception:  # noqa: BLE001 - a manifest that cannot be read is said by what reads it
+        return set()
+    names = set()
+    for file in files:
+        try:
+            name = Path(file).resolve().relative_to(directory.resolve()).as_posix()
+        except ValueError:
+            continue
+        if name.endswith(".toml") and name not in ("chartbook.toml", "pyproject.toml", LOCK_FILE):
+            names.add(name)
+    return names
+
+
+def _is_submodule(path: Path) -> bool:
+    """Whether a path git lists is a submodule's folder: a source of the build, which its commit stands for."""
+    return path.is_dir() and (path / ".git").exists()
+
+
+def _submodule_commit(path: Path) -> str:
+    """The commit a submodule's folder has checked out. :raises OSError: Where git cannot say."""
+    import subprocess
+
+    try:
+        done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", check=False)
+    except FileNotFoundError as error:
+        raise OSError(str(error)) from None
+    if done.returncode != 0 or not done.stdout.strip():
+        raise OSError(f"git cannot say which commit {path} has checked out")
+    return done.stdout.strip()
 
 
 def _tracked(directory: Path) -> set:
@@ -283,13 +329,24 @@ def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = 
     (*since*, in whole seconds) is hashed again, since a change made in
     that second keeps its time, and may keep its size.
     """
+    if _is_submodule(path):
+        # A submodule is the commit it has checked out; what it has not committed, `chartbook snapshot` refuses as uncommitted
+        return {"hash": f"commit:{_submodule_commit(path)}", "size": 0, "time": 0}
     stat = path.stat()
+    # Its inode and its time of last change of status too, as git's index has them: a copy that keeps
+    # the time of last change and the size (cp -p, rsync -a, unzip, a sync) writes a new status time
+    # On Windows st_ctime is the time the file was made, and a rewrite in place keeps it and its file ID: nothing there
+    # tells such an edit from no change, so each source file is hashed again there
     same = (
-        before is not None and before.get("size") == stat.st_size and before.get("time") == stat.st_mtime_ns
+        os.name != "nt" and before is not None and before.get("size") == stat.st_size and before.get("time") == stat.st_mtime_ns
+        and before.get("ctime") == stat.st_ctime_ns and before.get("inode") == stat.st_ino
         and isinstance(before.get("hash"), str)
         and since is not None and stat.st_mtime_ns // 1_000_000_000 < since
     )
-    return {"hash": before["hash"] if same else _hash(path), "size": stat.st_size, "time": stat.st_mtime_ns}
+    return {
+        "hash": before["hash"] if same else _hash(path), "size": stat.st_size, "time": stat.st_mtime_ns,
+        "ctime": stat.st_ctime_ns, "inode": stat.st_ino,
+    }
 
 
 def _read(path: Path) -> Optional[dict]:
@@ -374,6 +431,28 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
         except OSError:
             continue
     return None
+
+
+def building_now(path: Union[str, Path]) -> bool:
+    """Whether a build of the pipeline that holds *path* is running: ChartBook is running a script, or the pipeline's note says a build began.
+
+    A command that would leave a file as it is because it holds the same
+    bytes writes it all the same then: a build that wrote nothing new would
+    leave a linked build's mark on that file (:func:`finished`).
+    """
+    from chartbook.run import RUN_DIR_ENV_VAR
+
+    if os.environ.get(RUN_DIR_ENV_VAR):
+        return True
+    try:
+        here = Path(path).resolve().parent
+    except OSError:
+        return False
+    for directory in (here, *here.parents):
+        if (directory / "chartbook.toml").is_file():
+            note = read(directory)
+            return isinstance(note, dict) and note.get("state") == "building"
+    return False
 
 
 def _linked_before(directory: Path, earlier: dict) -> dict:
@@ -559,6 +638,29 @@ def finished(building: Building) -> dict:
     return note
 
 
+def changed_by_the_build(building: Building) -> list:
+    """The source files a build changed, added or removed as it ran, by their paths in the folder: the snapshot after it would find each one differs."""
+    try:
+        source = source_files(building.directory)
+    except (OSError, ValueError):
+        return []
+    if source is None:
+        return []
+    changed = []
+    for name in sorted(source):
+        before = building.source.get(name)
+        if not isinstance(before, dict):
+            changed.append(f"{name} (new)")
+            continue
+        try:
+            if _as_it_is(source[name], before, building.hashed_at)["hash"] != before.get("hash"):
+                changed.append(name)
+        except OSError:
+            changed.append(f"{name} (gone)")
+    changed += [f"{name} (gone)" for name in sorted(building.source) if name not in source and not (building.directory / name).exists()]
+    return changed
+
+
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
     built = built_files(directory)
@@ -580,7 +682,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
             of_source.append(f"{name} (gone)")
     for name in sorted(was):
         # Only what is gone from disk: one that is ignored now, or declared as built now, is not source now
-        if name not in source and not (directory / name).is_file():
+        if name not in source and not ((directory / name).is_file() or _is_submodule(directory / name)):
             of_source.append(f"{name} (gone)")
     left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
     of_outputs = []

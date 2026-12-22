@@ -60,33 +60,17 @@ class TestFormatsAndRowhash:
         pipe = _write_pipeline(
             tmp_path / "p",
             """
-[config]
-type = "pipeline"
-
-[site]
-title = "P"
-author = "A"
-copyright = "2026"
-logo_path = ""
-favicon_path = ""
-
-[pipeline]
+[project]
 id = "p"
-pipeline_name = "P"
-pipeline_description = "P"
-lead_pipeline_developer = "A"
-contributors = ["A"]
-runs_on = "Windows/Linux/MacOS"
-git_repo_URL = ""
-README_file_path = "./README.md"
+title = "P"
 
 [dataframes.codes]
-dataframe_name = "codes"
 path = "./_data/codes/**/*.parquet"
+docs = "codes"
 
 [dataframes.mismatched]
-dataframe_name = "mismatched"
 path = "./_data/mis/**/*.parquet"
+docs = "mismatched"
 """,
         )
         (pipe / "README.md").write_text("# P\n", encoding="utf-8")

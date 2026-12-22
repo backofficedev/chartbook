@@ -1,6 +1,6 @@
 # Dataframes 📊
 
-{% for page in dataframe_pages %}- [{{ page.title }}]({{ page.link }}) · `{{ page.pipeline }}`
+{% for page in dataframe_pages %}- [{{ page.title | link_text }}]({{ page.link }}) · `{{ page.pipeline }}`
 {% endfor %}
 {% if stored_dataframes %}
 

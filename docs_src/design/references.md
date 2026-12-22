@@ -131,6 +131,8 @@ must match exactly. A bare name matches if exactly one entry has it, so with
 | `notebook` | `[notebooks.x]` | `Notebook` | Nothing yet | `chartbook.assets` |
 | `note` | `[notes.x]` | `Note` | Nothing yet | `chartbook.assets` |
 | `model` | `[models.x]` | `Model` | A file inside the model (not yet) | `chartbook.models` |
+| `file` | `[files.x]` | `File` | Nothing yet | `chartbook.files` |
+| `claim` *(planned 0.7.0, {doc}`claims`)* | `[claims.x]` | `Claim` | A data key (`#alpha`, `#alpha/se`, `#irf/2`, `#S1B1/alpha`) — never claim metadata | `chartbook.claims` |
 
 **Why dataframe is the default.** Data is what gets passed between pipelines, loaded in
 notebooks and written in dependency lists. Charts, notebooks and notes are mostly looked at, not
@@ -239,6 +241,11 @@ follows describes the address.)*
   {ref}`series-addressing` in the asset graph.
 - **In a model, a part is a file.** A model is often a directory (weights, a tokenizer, a config).
   `model/rate_forecaster#weights/best.pt` is one file in it. This is why a part may contain `/`.
+- **In a claim *(planned 0.7.0, {doc}`claims`)*, a part is always a data key.** `#alpha`,
+  `#alpha/se`, `#yield_curve/10y`, `#irf/2`, or `#S1B1/alpha` addresses a value inside the claim's
+  TOML/CSV payload—never built-in claim metadata (`body`, `name`, `description`). In Markdown prose,
+  `cb:<ref>[?<query>]` carries optional display/check query modifiers parsed outside `AssetRef`
+  ({doc}`cross-links`).
 - **Charts, notebooks and notes have no parts yet.** The syntax parses; nothing gives it meaning.
 
 `#` was chosen because it maps onto the URL fragment of the asset's page

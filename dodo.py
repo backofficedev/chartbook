@@ -216,14 +216,7 @@ def mv(from_path, to_path):
 
 
 # Notebook tasks configuration
-notebook_tasks = {
-    "plotting_gallery": {
-        "path": SCRIPTS_DIR / "plotting_gallery_ipynb.py",
-        "docs_path": DOCS_SRC / "guide" / "gallery.ipynb",
-        "file_dep": [],
-        "targets": [],
-    },
-}
+notebook_tasks = {}
 
 
 # fmt: off

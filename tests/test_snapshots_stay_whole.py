@@ -94,7 +94,7 @@ def rates(work, store):
         tomli_w.dumps({
             "project": {"id": "acme/rates"},
             "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )
@@ -128,7 +128,7 @@ def _parted(folder: Path, pipeline: str, years: tuple) -> Path:
         tomli_w.dumps({
             "project": {"id": pipeline},
             "dataframes": {"parts": {"path": "./_data/parts", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "parts", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/parts"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )
@@ -444,7 +444,7 @@ class TestWhatAnUnchangedRunAsksOfTheDisk:
             tomli_w.dumps({
                 "project": {"id": "acme/parts"},
                 "dataframes": {"parts": {"path": "./_data/parts", "docs": "d"}},
-                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "parts", "docs": "d"}},
+                "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/parts"], "docs": "d"}},
             }),
             encoding="utf-8", newline="\n",
         )

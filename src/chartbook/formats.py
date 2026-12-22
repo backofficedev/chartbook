@@ -30,12 +30,39 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Optional, Union
-
-import polars as pl
+from typing import Any, Mapping, Optional, Union
 
 from chartbook.errors import UnreadableTableError
 from chartbook.utils import is_glob_pattern
+
+
+class _LazyPolars:
+    """Defer importing polars until a read/scan function actually needs it."""
+
+    def __getattr__(self, name: str):
+        import polars
+
+        globals()["pl"] = polars
+        return getattr(polars, name)
+
+
+pl: Any = _LazyPolars()
+
+
+def _read_errors() -> tuple:
+    """What a read raises when the bytes are not what they are taken to be.
+
+    A panic in polars is a BaseException, which no caller's `except Exception` takes.
+    """
+    return (pl.exceptions.PolarsError, OSError, pl.exceptions.PanicException)
+
+
+def __getattr__(name: str):
+    if name == "READ_ERRORS":
+        value = _read_errors()
+        globals()["READ_ERRORS"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 #: The formats a dataframe's file is read in, as ``format`` names them.
 FORMATS = ("parquet", "csv", "jsonl", "ipc")
@@ -252,6 +279,14 @@ def _checked(read: Reading, path, options, where: str) -> dict:
                         f"{type_name!r}, which is not one ChartBook knows. The types are: "
                         f"{', '.join(TYPES)}."
                     )
+    if read.format == "csv" and "quote_char" in options:
+        separator = options.get("separator") or ("\t" if _tab_separated(str(path)) else ",")
+        if options["quote_char"] == separator:
+            raise ValueError(
+                f"{where}: read_options.quote_char is {separator!r}, the separator too, so no field "
+                f"could be told from the next: polars reads no rows and DuckDB refuses it. Give each its "
+                f'own character, e.g. quote_char = \'"\'.'
+            )
     return dict(options)
 
 
@@ -815,7 +850,7 @@ def _key_values(key: str, values: list[str], scratch: Path) -> tuple:
             raise
     try:
         read = pl.scan_parquet(scratch, hive_partitioning=True).collect()
-    except READ_ERRORS:
+    except _read_errors():
         read = None
     if read is not None and key in read.columns and read.height == len(values) and read.schema[key] != pl.Time:
         return read.schema[key], dict(zip(read[_FILE], read[key]))
@@ -905,7 +940,7 @@ def _hive(scan, files: list[str], folder: Path, by_file: Optional[dict] = None):
         try:
             if not _a_key_is_a_time(frame.collect_schema(), files, folder, by_file):
                 return frame
-        except READ_ERRORS:
+        except _read_errors():
             pass
     return _by_file(scan, files, folder, by_file)
 
@@ -1007,7 +1042,7 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
                 # A key of times of day is text, which polars' own read of the folder does not give (_hive)
                 if not _a_key_is_a_time(frame.collect_schema(), tables, folder):
                     return frame
-            except READ_ERRORS:
+            except _read_errors():
                 pass
             return _by_file(pl.scan_parquet, tables(), folder)
         # A file. Its path gives no Hive column: DuckDB's default would take a key=value above it.
@@ -1089,7 +1124,9 @@ def _csv(read: Reading, sources, named=None) -> tuple:
 
 #: What a read raises when the bytes are not what they are taken to be. A
 #: panic in polars is a BaseException, which no caller's `except Exception` takes.
-READ_ERRORS = (pl.exceptions.PolarsError, OSError, pl.exceptions.PanicException)
+#: Built lazily via :func:`_read_errors` (and exposed on ``formats.READ_ERRORS``
+#: via ``__getattr__``) so importing ``chartbook.formats`` for manifest validation
+#: does not import polars.
 
 
 def scan(
@@ -1149,6 +1186,11 @@ def scan(
     shown = f"{where}: {shown}" if where else shown
     if isinstance(sources, str) and is_glob_pattern(sources) and not _matches_any(sources):
         raise FileNotFoundError(f"{shown} matches no file yet.")
+    if isinstance(sources, str) and not is_glob_pattern(sources) and not os.path.exists(sources):
+        # Said as a glob's is, and not as the reader's "os error 2"
+        raise FileNotFoundError(f"{shown}: no file is there yet. If it is this pipeline's own, its build makes it.")
+    if read.format in ("csv", "jsonl"):
+        _refuse_other_encodings(path, read, files_of(path, read, files, listed, inside), shown)
     try:
         kept_apart = _kept_apart(sources, inside) if read.format in ("parquet", "ipc") else []
         if kept_apart:
@@ -1158,7 +1200,7 @@ def scan(
         schema = frame.collect_schema()
     except FileNotFoundError:
         raise
-    except READ_ERRORS as error:
+    except _read_errors() as error:
         said = _unreadable(shown, path, read, sources, _reason(error, path if public else None))
         raise UnreadableTableError(path, read.format, said) from error
     overrides = read.options.get("schema_overrides") or {}
@@ -1174,6 +1216,82 @@ def scan(
     if read.format == "jsonl" and overrides:
         frame = _cast(frame, schema, _overrides(read), shown, path)
     return frame
+
+
+#: How much of each CSV or JSON lines file is read to tell its encoding.
+_ENCODING_BYTES = 65536
+
+#: The marks a file in a wide encoding begins with: UTF-32's first, as UTF-32 LE's begins as UTF-16 LE's does.
+_WIDE_MARKS = (
+    (b"\xff\xfe\x00\x00", "UTF-32"),
+    (b"\x00\x00\xfe\xff", "UTF-32"),
+    (b"\xff\xfe", "UTF-16"),
+    (b"\xfe\xff", "UTF-16"),
+)
+
+
+def _encoding_said(file, skipped: int = 0) -> Optional[str]:
+    """What a text file is written in, when it is not UTF-8 by its first bytes; None when it is, or cannot be told here.
+
+    A gzipped file is told by its first bytes, as polars tells one, whatever
+    its name; one compressed otherwise (zstd) is left to the reader. The
+    lines ``skip_lines`` passes over are not read: a title above the header
+    in another encoding is no part of the table.
+    """
+    import codecs
+    import gzip
+    import zlib
+
+    try:
+        with open(file, "rb") as handle:
+            magic = handle.read(4)
+        if magic.startswith(b"\x28\xb5\x2f\xfd"):
+            return None
+        opener = gzip.open if magic.startswith(b"\x1f\x8b") else open
+        with opener(file, "rb") as handle:
+            first = handle.read(4)
+            if skipped and any(first.startswith(mark) for mark, _ in _WIDE_MARKS):
+                return None  # its lines are no bytes ending in a newline: the reader says
+            if skipped:
+                # Past the lines skipped, however long: no part of the table
+                handle.seek(0)
+                for _ in range(skipped):
+                    handle.readline()
+                first = b""
+            head = first + handle.read(_ENCODING_BYTES)
+    except (OSError, EOFError, zlib.error):
+        return None  # the reader says what is wrong with it
+    for mark, name in _WIDE_MARKS:
+        if head.startswith(mark):
+            return name
+    try:
+        # Not final: the bytes may end inside a character the next ones finish
+        codecs.getincrementaldecoder("utf-8")().decode(head, final=False)
+    except UnicodeDecodeError:
+        return "an encoding other than UTF-8 (Latin-1 or Windows-1252, say)"
+    return None
+
+
+def _refuse_other_encodings(path, read: Reading, files: list, shown: str) -> None:
+    """Refuse a CSV or JSON lines file that is not UTF-8, by name, before polars reads it.
+
+    Polars reads UTF-8 alone: a file in Latin-1 fails only when it is
+    collected, naming no file, and one in UTF-16 is read as columns of
+    garbage. DuckDB refuses both.
+
+    :raises UnreadableTableError: Naming the file and what to do.
+    """
+    skipped = read.options.get("skip_lines", 0) if read.format == "csv" else 0
+    for file in files:
+        said = _encoding_said(file, skipped)
+        if said:
+            named = shown if len(files) == 1 else f"{shown} ({Path(file).name})"
+            raise UnreadableTableError(
+                path,
+                read.format,
+                f"{named} is written in {said}, and a {NAMES[read.format]} file is read as UTF-8 alone. "
+                f"Save it again as UTF-8.",
+            )
 
 
 #: The words a cast of text to Boolean takes, whatever their capitals and the spaces around them.
@@ -1259,14 +1377,18 @@ def scan_location(location, where: Optional[str] = None):
     )
 
 
-def _pandas_of(frame):
+def _pandas_of(frame, where: Optional[str] = None):
     """A scan collected as pandas.
 
     A 128-bit integer, which a Hive key past 64 bits is, has no pandas type.
     It is text, so its digits survive: ``99999999999999999999`` is that, and
     not a number pandas cannot hold.
     """
-    collected = frame.collect()
+    try:
+        collected = frame.collect()
+    except pl.exceptions.PanicException as error:
+        # A BaseException: past every `except Exception`, as a crash
+        raise UnreadableTableError(None, None, f"{where or 'The file'} could not be read: polars said {error}") from error
     wide_kinds = tuple(kind for kind in (getattr(pl, "Int128", None), getattr(pl, "UInt128", None)) if kind is not None)
     wide = [name for name, kind in collected.schema.items() if kind in wide_kinds]
     if wide:
@@ -1291,14 +1413,19 @@ def to_pandas(location, where: Optional[str] = None):
     frame = scan_location(location, where)  # says now if it cannot be read
     read = reading_of(location, where)
     if read.format != "parquet":
-        return _pandas_of(frame)
+        return _pandas_of(frame, where)
     inside = getattr(location, "inside", None)
     sources, folder = _sources(Path(location.path), read, location.files, location.listed, inside)
     if isinstance(sources, str) and is_glob_pattern(sources):
-        return _pandas_of(frame)
+        return _pandas_of(frame, where)
     if isinstance(sources, list) and inside:
-        # Files the store keeps in several folders have no one base for pyarrow to read keys below
-        return _pandas_of(frame)
+        # Files the store keeps in several folders have no one base for pyarrow to read keys below:
+        # the scan's rows, its Hive keys categories as they are of a folder in one place
+        collected = _pandas_of(frame, where)
+        for key in _key_names(sources, folder, _by_location(inside)):
+            if key in collected.columns:
+                collected[key] = collected[key].astype("category")
+        return collected
     if folder is not None:
         if isinstance(sources, list):
             files = sources
@@ -1311,7 +1438,7 @@ def to_pandas(location, where: Optional[str] = None):
         # folder of files and nothing else, with no key, stays pandas' own
         # read, which keeps an index the scan would leave as a column.
         if keys or isinstance(sources, list):
-            collected = _pandas_of(frame)
+            collected = _pandas_of(frame, where)
             for key in keys:
                 if key in collected.columns:
                     collected[key] = collected[key].astype("category")
@@ -1336,6 +1463,12 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
     """What to say of a file that cannot be read as its format."""
     text = f"{shown} could not be read as {NAMES[read.format]}, {_said(read, path)}. The reader said: {reason}."
     begins = _begins_as(sources) if isinstance(sources, str) and not is_glob_pattern(sources) else None
+    if "schema" in reason and ("differ" in reason or "mismatch" in reason):
+        # Files of one glob or folder with other columns: no format would read them as one
+        return text + (
+            " The files of a glob or a folder are read as one table, so each has the same columns, "
+            "in the same order: read them apart, or make them alike."
+        )
     if begins and begins != read.format:
         article = "an" if NAMES[begins][0] in "AEIOU" else "a"
         text += (
@@ -1436,7 +1569,7 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
                     hive = pl.scan_parquet(tables, hive_partitioning=True, glob=False).collect_schema()
                     # A key of times of day is text (_key_values): DuckDB told polars' type of it would read times
                     explicit = _a_key_is_a_time(hive, tables, folder, by_file)
-                except READ_ERRORS:
+                except _read_errors():
                     explicit = True
             if not explicit and not hive:
                 # Polars cannot read these files with their keys (a key that
@@ -1522,12 +1655,8 @@ def sql(location) -> str:
 
     read = reading_of(location)
     path = Path(location.path)
-    if read.format == "ipc" or (read.format == "jsonl" and read.options.get("schema_overrides")):
-        what = (
-            "an Arrow IPC file, which DuckDB reads with no function of its own"
-            if read.format == "ipc"
-            else "a JSON lines file with schema_overrides, which polars applies and DuckDB is handed"
-        )
+    what = _handed_as(read, location, text=True)
+    if what:
         raise ValueError(
             f"{path.name} is {what}, so there is no text to stand for it in SQL. data.sql() hands "
             f"DuckDB what data.load() reads."
@@ -1578,7 +1707,7 @@ def sql(location) -> str:
         return f"read_json({text}, {', '.join(given)})"
     # As polars reads it, which says now what it cannot read: a glob whose
     # files have other columns, say, which DuckDB would read as the first's
-    scan(path, read.format, read.options, files=location.files, listed=location.listed, inside=inside)
+    scan(path, getattr(location, "format", None), read.options, files=location.files, listed=location.listed, inside=inside)
     named = _named(sources, _by_location(inside))
     _, (polars_names, names) = _csv(read, sources, named)
     quote = options.get("quote_char", '"')
@@ -1631,9 +1760,52 @@ def handed(location):
     read = reading_of(location)
     if read.format == "ipc":
         return arrow_dataset(location)
-    if read.format == "jsonl" and read.options.get("schema_overrides"):
+    if _handed_as(read, location):
         return scan_location(location)
     return None
+
+
+def _handed_as(read: Reading, location, text: bool = False) -> Optional[str]:
+    """Why DuckDB is handed what polars reads of a file, rather than given a reader of it; None when it is given one.
+
+    Where DuckDB has no reader of it, or its reader would read other values
+    than polars': an Arrow IPC file; a JSON lines file with
+    ``schema_overrides``; and, in ``data.sql()``, a JSON lines glob or
+    folder, whose files DuckDB joins as JSON where one has text and another
+    a number (a ``"x"`` with its quotes), a CSV file with ``null_values``
+    besides the empty one, which polars takes quoted too and DuckDB does
+    not, and a CSV file with a Datetime override, whose offsets polars makes
+    UTC and DuckDB drops.
+
+    :param text: For the text that stands for a file in SQL you run
+        yourself (``data.ref()``): the last three keep their reader there,
+        which reads those values as DuckDB does, rather than having none.
+    """
+    options = read.options
+    if read.format == "ipc":
+        return "an Arrow IPC file, which DuckDB reads with no function of its own"
+    if read.format == "jsonl" and options.get("schema_overrides"):
+        return "a JSON lines file with schema_overrides, which polars applies and DuckDB is handed"
+    if text:
+        return None
+    if read.format == "jsonl":
+        sources, folder = _sources(Path(location.path), read, location.files, location.listed, getattr(location, "inside", None))
+        if folder is not None or isinstance(sources, list) or is_glob_pattern(sources):
+            return "a JSON lines glob or folder, whose files polars joins and DuckDB is handed"
+        return None
+    if read.format != "csv":
+        return None
+    nulls = options.get("null_values") or []
+    if any(value != "" for value in ([nulls] if isinstance(nulls, str) else nulls)):
+        return "a CSV file with null_values, which polars reads quoted too and DuckDB is handed"
+    if any(_type(name) == "Datetime" for name in (options.get("schema_overrides") or {}).values()):
+        return "a CSV file with a Datetime override, which polars makes UTC and DuckDB is handed"
+    return None
+
+
+def has_text(location) -> bool:
+    """Whether a file has text to stand for it in SQL (:func:`sql`), though ``data.sql()`` may hand DuckDB what polars reads."""
+    return _handed_as(reading_of(location), location, text=True) is None
 
 
 def handed_name(location) -> str:

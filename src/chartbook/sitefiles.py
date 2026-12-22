@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -75,10 +76,24 @@ def copy_plan(
     """
     root = Path(docs_build_dir)
     skipped, kept = set(skip), set(reused)
+    folders = _pipeline_folders(index)
     plan: list[tuple[Path, Path]] = []
+    notebooks: dict = {}
     for record in index.get("records", []):
         kind = record.get("kind")
-        if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File") or record.get("pipeline") in skipped:
+        if kind == "Notebook" and record.get("pipeline") not in skipped:
+            # Copied and linked by its file name: two of one pipeline named alike would be one page, the second over the first
+            written = (record.get("location") or {}).get("path") or ""
+            key = (record.get("pipeline"), Path(written).stem.casefold())
+            other = notebooks.setdefault(key, record["ref"]["name"])
+            if written and other != record["ref"]["name"]:
+                raise ValueError(
+                    f"Notebooks {other!r} and {record['ref']['name']!r} of {record.get('pipeline')} have one file name, "
+                    f"{Path(written).stem!r} (letter case aside, as on macOS and Windows), and the site gives each a page by its file name: "
+                    f"one would replace the other. "
+                    f"Rename one of the files."
+                )
+        if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File", "Table") or record.get("pipeline") in skipped:
             continue
         if kind == "Note" and not with_notes:
             continue
@@ -91,6 +106,11 @@ def copy_plan(
         if not_built(record):
             continue  # write_not_built stands in for it
         slug, name = _slug(record["pipeline"]), record["ref"]["name"]
+        if kind == "Table":
+            shown = table_display_file(record, folders.get(record["pipeline"]))
+            if shown is not None:
+                plan.append((shown[0], root / shown[1]))
+            continue
         if kind == "Chart":
             plan.append((Path(source), root / "cb" / "download_chart" / slug / f"{name}.html"))
             plan.append((Path(source), root / "_static" / slug / f"{name}.html"))
@@ -113,6 +133,51 @@ def copy_plan(
         elif enable_data_download and downloadable(record):
             plan.append((Path(source), root / "cb" / "download_dataframe" / slug / download_link(record)["download_file"]))
     return plan
+
+
+#: A table's display file a site shows, by its ending: in a sandboxed frame, as a picture, or as a PDF in a frame
+TABLE_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",
+               ".gif": "image", ".webp": "image", ".svg": "image", ".pdf": "pdf"}
+
+#: The largest display file a table's embed copies into a site
+MAX_TABLE_FILE_BYTES = 40 * 1024 * 1024
+
+
+def table_display_file(record: dict, folder: Optional[Path] = None) -> Optional[tuple[Path, str, str]]:
+    """A table's own file a Sphinx or MkDocs page draws it from: ``(source, where in the site, how it is shown)``.
+
+    Its file (``path``), or its ``preview_path`` in the pipeline's *folder*,
+    when it is one of :data:`TABLE_FILES` and is there: copied to
+    ``_static/<slug>/tables/<name><ending>``, and shown as ``html``, ``image``
+    or ``pdf``, as the React site's ``ExhibitFile`` does. A ``.tex`` table is
+    drawn from its IR instead, and a structured one from its values. In a site
+    laid out from a store, an ``.svg`` file is never copied (a picture's file
+    can hold a script that runs in the site's origin when opened by its
+    address), nor a preview outside the pipeline's folder; an ``.html`` one
+    is copied with the frame policy first in it (:func:`copy_files`).
+    """
+    from chartbook.hashing import escapes
+
+    location = record.get("location") or {}
+    if location.get("kind") != "file":
+        return None
+    candidates = [location.get("resolved_path")]
+    if folder is not None and isinstance(record.get("preview_path"), str):
+        candidates.append(str(Path(folder) / record["preview_path"]))
+    untrusted = untrusted_source()
+    for found in candidates:
+        if not isinstance(found, str) or not found:
+            continue
+        path = Path(found)
+        shown = TABLE_FILES.get(path.suffix.lower())
+        if shown is None or not path.is_file():
+            continue
+        if untrusted and (path.suffix.lower() == ".svg" or (folder is not None and found != candidates[0] and escapes(path, Path(folder)) is not None)):
+            continue
+        if path.stat().st_size > MAX_TABLE_FILE_BYTES:
+            return None
+        return path, f"_static/{_slug(record['pipeline'])}/tables/{record['ref']['name']}{path.suffix.lower()}", shown
+    return None
 
 
 def thumbnail_path(record: dict, preview: dict) -> str:
@@ -162,10 +227,19 @@ def download_link(record: dict) -> dict:
 
 
 def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
-    """Copy each file to where the plan says, making the folders on the way."""
+    """Copy each file to where the plan says, making the folders on the way.
+
+    An ``.html`` chart or table in a site laid out from a store is copied with
+    the frame policy first in it (:mod:`chartbook.framepolicy`).
+    """
+    from chartbook import framepolicy
+
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, destination)
+        if framepolicy.needs_policy(destination):
+            framepolicy.copy_with_policy(source, destination)
+        else:
+            shutil.copyfile(source, destination)
 
 
 #: What a chart, notebook or dataframe that is not built yet shows in its
@@ -263,6 +337,34 @@ def write_not_built(index: dict, docs_build_dir: Path, skip: Iterable[str] = ())
                 file.write("\n")
 
 
+def _read_notebook(copied: Path, record: dict) -> dict:
+    """A copied notebook's JSON, refused in one line that names the notebook where it is no Jupyter notebook.
+
+    A file that is not notebook JSON (a jupytext ``.ipynb.py``, a JSON list) ended the build with
+    ``Expecting value: line 1 column 1`` or a traceback, naming no file.
+    """
+    def refused(why: str) -> ValueError:
+        named = (record.get("location") or {}).get("path") or copied.name
+        return ValueError(
+            f"{named} ([notebooks.{record.get('ref', {}).get('name', copied.stem)}] of {record.get('pipeline')}) is not a "
+            f"Jupyter notebook ({why}). A notebook's path names its .ipynb file, as Jupyter saves it; a jupytext "
+            f"script is converted first (jupytext --to ipynb)."
+        )
+
+    try:
+        with open(copied, "r", encoding="utf-8") as file:
+            notebook = json.load(file)
+    except UnicodeDecodeError:
+        raise refused("not UTF-8 text") from None
+    except ValueError as error:
+        raise refused(f"not JSON: {error}") from None
+    if not isinstance(notebook, dict) or not isinstance(notebook.get("cells", []), list) or not all(
+        isinstance(cell, dict) for cell in notebook.get("cells", [])
+    ):
+        raise refused("JSON, with no list of cells")
+    return notebook
+
+
 def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
     """Give each copied notebook a title cell if its first cell is not a heading.
 
@@ -280,8 +382,9 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
         copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
         if not copied.exists():
             continue
-        with open(copied, "r", encoding="utf-8") as file:
-            notebook = json.load(file)
+        notebook = _read_notebook(copied, record)
+        if "cells" not in notebook and isinstance(notebook.get("nbformat"), int) and notebook["nbformat"] < 4:
+            continue  # nbformat 3 keeps its cells under worksheets, where a title cell added here would not be read
         cells = notebook.get("cells", [])
         if cells and cells[0].get("cell_type") == "markdown":
             if "".join(cells[0].get("source", [])).lstrip().startswith("#"):
@@ -375,25 +478,384 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
     return given
 
 
-def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
-    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`).
+#: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.
+_RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+#: A line that opens or closes a fenced code block.
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def _edge_rules(lines: list) -> list:
+    """The rules of a Markdown text at its start and its end: the runs of rules and blank lines there.
+
+    A ``---`` under a line of text is that line's heading underline, and a
+    rule inside a code block left open is code: neither is one.
+    """
+    plain = [line.rstrip("\r") for line in lines]
+    rules = []
+    for i, line in enumerate(plain):  # from the start
+        if not line.strip():
+            continue
+        if not _RULE.match(line):
+            break
+        rules.append(i)
+    fences = 0
+    for line in plain:
+        fences += bool(_FENCE.match(line))
+    if fences % 2:
+        return rules  # its end is inside a code block
+    for i in range(len(plain) - 1, -1, -1):  # from the end
+        line = plain[i]
+        if not line.strip():
+            continue
+        underline = line.strip().startswith("-") and i > 0 and plain[i - 1].strip() and not _RULE.match(plain[i - 1])
+        if not _RULE.match(line) or underline:
+            break
+        rules.append(i)
+    return sorted(set(rules))
+
+
+def edge_rules_as_html(notebook: dict) -> int:
+    """Write the horizontal rules at the start and the end of a Markdown output as ``<hr>``; how many were written so.
+
+    docutils keeps no rule (a *transition*) at the start or the end of what
+    holds it. With myst-nb 1.2 and docutils 0.20, one at the end of a
+    Markdown output stopped the whole Sphinx build (``KeyError:
+    'mime_type'``), and one at its start too (an ``AssertionError`` in
+    docutils): a notebook that displayed ``Markdown("...\n\n---")`` had no
+    page. As HTML, the rule is drawn the same and moved by nobody. Each
+    ``<hr>`` is followed by a blank line: a line starting ``<hr`` begins an
+    HTML block, which would hold the text after it as HTML up to the next
+    blank line.
+    """
+    written = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for cell in cells if isinstance(cells, list) else []:
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        for output in outputs if isinstance(outputs, list) else []:
+            data = output.get("data") if isinstance(output, dict) else None
+            text = data.get("text/markdown") if isinstance(data, dict) else None
+            if isinstance(text, list) and all(isinstance(t, str) for t in text):
+                text = "".join(text)
+            if not isinstance(text, str):
+                continue
+            lines = text.split("\n")
+            rules = _edge_rules(lines)
+            if not rules:
+                continue
+            for i in rules:
+                lines[i] = "<hr>\n"
+            data["text/markdown"] = "\n".join(lines)
+            written += len(rules)
+    return written
+
+
+#: What a notebook's markdown may show as a picture from the pipeline's folder; an SVG, which can
+#: hold a script, not in a site laid out from a store
+PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
+
+#: The most of a notebook read for the pictures its markdown names
+_NOTEBOOK_READ_LIMIT = 64 * 1024 * 1024
+
+
+def markdown_cells(notebook: dict) -> list:
+    """The text of each markdown cell of a notebook, with its index among the cells."""
+    found = []
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for number, cell in enumerate(cells if isinstance(cells, list) else []):
+        if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
+            continue
+        source = cell.get("source", "")
+        text = "".join(part for part in source if isinstance(part, str)) if isinstance(source, list) else source
+        if isinstance(text, str) and text:
+            found.append((number, text))
+    return found
+
+
+def notebook_pictures(notebook: dict, notebook_path: Path, root: Path, untrusted: bool = False) -> dict:
+    """The pictures a notebook's markdown names by a path relative to it, inside the pipeline's folder.
+
+    ``![Figure 4](../assets/figure_4.png)`` in ``_output/summary.ipynb``
+    names ``assets/figure_4.png``. Each is given by the link as written,
+    with its path in *root* (``/``-separated). Left out: a web link or an
+    absolute path, a file outside *root* (through a link too), a hidden one,
+    one that is not there, and anything that is not a picture
+    (:data:`PICTURES`; no SVG when *untrusted*).
+    """
+    return markdown_pictures([text for _, text in markdown_cells(notebook)], notebook_path, root, untrusted)
+
+
+def markdown_pictures(texts: Iterable[str], path: Path, root: Path, untrusted: bool = False) -> dict:
+    """The pictures markdown read from *path* names by a path relative to it, inside *root*: :func:`notebook_pictures`, for any markdown."""
+    import os
+
+    from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
+
+    allowed = PICTURES - {".svg"} if untrusted else PICTURES
+    try:
+        real_root = Path(os.path.realpath(root))
+        folder = Path(os.path.relpath(Path(path).parent, root))
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for text in texts:
+        for written in link_targets(text):
+            split = relative_target(as_the_page_reads(written))
+            if split is None:
+                continue
+            relative = Path(os.path.normpath(folder / split[0]))
+            if relative.is_absolute() or relative.parts[:1] == ("..",) or not relative.parts or relative.parts == (".",):
+                continue
+            if relative.suffix.lower() not in allowed or any(part.startswith(".") for part in relative.parts):
+                continue
+            source = Path(root) / relative
+            try:
+                if not source.is_file() or not Path(os.path.realpath(source)).is_relative_to(real_root):
+                    continue
+            except OSError:
+                continue
+            found[written] = relative.as_posix()
+    return found
+
+
+def read_notebook(path: Path) -> Optional[dict]:
+    """A notebook's markdown cells, as a notebook, or None for a file that is not one, or is too large to read for its pictures.
+
+    Only the markdown is kept, and the last one read is remembered by its
+    size and time, so that a snapshot, which asks twice, reads it once.
+    """
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return None
+    if stat.st_size > _NOTEBOOK_READ_LIMIT:
+        return None
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    if _last_read.get("key") == key:
+        return _last_read["notebook"]
+    try:
+        notebook = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(notebook, dict):
+        return None
+    cells = notebook.get("cells") if isinstance(notebook.get("cells"), list) else []
+    kept = {"cells": [c if isinstance(c, dict) and c.get("cell_type") == "markdown" else {} for c in cells]}
+    _last_read.update(key=key, notebook=kept)
+    return kept
+
+
+_last_read: dict = {}
+
+
+def _rewritten(text: str, moved: dict) -> str:
+    """Markdown with each link as written that *moved* names put where it went: at the very places the links were found (:func:`~chartbook.writers.react.link_spans`), never in code."""
+    from chartbook.writers.react import link_spans
+
+    for start, end, written in sorted(link_spans(text), reverse=True):
+        if written in moved:
+            text = text[:start] + moved[written] + text[end:]
+    return text
+
+
+#: Where a notebook's pictures are copied, beside the notebook in the site
+NOTEBOOK_FILES_DIR = "_files"
+
+
+def _plain_path(relative: str) -> str:
+    """*relative* with each part a plain name: a space, ``%`` or a letter past ASCII made ``_``, and a
+    short hash of the part as written so two names never meet. Sphinx reads a link's ``%20`` or ``ü``
+    percent-encoded and finds no file by that name; a plain name it finds."""
+    import hashlib
+    import re
+
+    parts = []
+    for part in relative.split("/"):
+        plain = re.sub(r"[^A-Za-z0-9._-]", "_", part)
+        if plain != part:
+            stem, dot, suffix = plain.rpartition(".") if "." in plain.lstrip(".") else (plain, "", "")
+            digest = hashlib.sha1(part.encode("utf-8")).hexdigest()[:8]
+            plain = f"{stem}-{digest}{dot}{suffix}" if dot else f"{plain}-{digest}"
+        parts.append(plain)
+    return "/".join(parts)
+
+
+def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: float, under: str = NOTEBOOK_FILES_DIR) -> dict:
+    """Copy each picture to ``_files/<its path in root>`` beside *copied* (*under* names the folder), each part a plain name; the links as written, to what they are now."""
+    moved = {}
+    for written, relative in pictures.items():
+        plain = _plain_path(relative)
+        target = copied.parent / under / plain
+        try:
+            if (Path(root) / relative).stat().st_size > size_threshold * 1024 * 1024:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(root) / relative, target)
+        except OSError:
+            continue
+        moved[written] = f"{under}/{plain}"
+    return moved
+
+
+def _pipeline_folders(index: dict) -> dict:
+    """Each pipeline's folder, by its ID: of a pipeline on disk, not one shown from a store."""
+    return {
+        record["id"]: Path(record["location"]["value"])
+        for record in index.get("records", [])
+        if record.get("kind") == "Pipeline"
+        and (record.get("location") or {}).get("kind") != "store"
+        and (record.get("location") or {}).get("value")
+    }
+
+
+def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
+    """Copy the pictures each copied note names from the pipeline's folder beside it, and point its links there.
+
+    A note is copied to ``cb/<name>.md``, away from the folder its links were
+    written from: ``![](../_output/plot.png)`` in ``docs_src/method.md``
+    would name nothing there. As for a notebook (:func:`copy_notebook_pictures`),
+    each picture inside the pipeline's folder goes to ``cb/_files/<its path
+    there>``, and the copy, never the note, links it there.
+    """
+    from chartbook.writers.sphinx import SphinxWriter
+
+    root = Path(docs_build_dir)
+    skipped = set(skip)
+    folders = _pipeline_folders(index)
+    cb_writer = SphinxWriter(index)
+    for record in index.get("records", []):
+        if record.get("kind") != "Note" or record.get("pipeline") in skipped or record.get("pipeline") not in folders:
+            continue
+        source = (record.get("location") or {}).get("resolved_path")
+        copied = root / "cb" / f"{record['ref']['name']}.md"
+        if not source or not copied.is_file():
+            continue
+        text = copied.read_text(encoding="utf-8", errors="replace")
+        pictures = markdown_pictures([text], Path(source), folders[record["pipeline"]], untrusted=untrusted_source())
+        again = _rewritten(text, _copy_pictures(pictures, copied, folders[record["pipeline"]], size_threshold)) if pictures else text
+        again = cb_writer.rewrite_cb(again, f"cb/{record['ref']['name']}.md", record["pipeline"])
+        # What links to the note, as every other page of an asset says it
+        again += cb_writer.cited_by_section(record, f"cb/{record['ref']['name']}.md")
+        if again != text:
+            copied.write_text(again, encoding="utf-8", newline="\n")
+
+
+def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshold: float = 50) -> None:
+    """Copy the pictures an asset's write-up names from the pipeline's folder beside its page, and point the page's links there.
+
+    The write-up (``docs_path``) is read into the asset's page, at
+    ``cb/charts/<id>.md`` say, away from the folder its links were written
+    from; one written inline (``docs``) is read from the pipeline's folder.
+    As for a note (:func:`copy_note_pictures`), each picture goes to
+    ``_files/<its path in the pipeline's folder>`` beside the page.
+    """
+    from chartbook.snapshot import safe_relative
+
+    docs = record.get("docs") or {}
+    if "write_up" in record or not page.is_file():
+        return  # a write-up from the store, whose files are not here
+    if isinstance(docs.get("text"), str) and docs["text"]:
+        write_up, written_in = docs["text"], Path(folder) / "chartbook.toml"  # inline: read from the pipeline's folder
+    else:
+        plain = safe_relative(docs.get("path")) if isinstance(docs.get("path"), str) and docs.get("path") else None
+        if plain is None:
+            return
+        written_in = Path(folder) / plain
+        try:
+            write_up = written_in.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+    pictures = markdown_pictures([write_up], written_in, folder, untrusted=untrusted_source())
+    if not pictures:
+        return
+    text = page.read_text(encoding="utf-8")
+    # The chart pages of every pipeline share a folder: each pipeline's pictures have one of their own
+    under = f"{NOTEBOOK_FILES_DIR}/{_slug(record['pipeline'])}" if record.get("kind") == "Chart" else NOTEBOOK_FILES_DIR
+    again = _rewritten(text, _copy_pictures(pictures, page, folder, size_threshold, under))
+    if again != text:
+        page.write_text(again, encoding="utf-8", newline="\n")
+
+
+def copy_readme_pictures(pictures: dict, page: Path, folder: Path, size_threshold: float = 50) -> None:
+    """Copy the pictures a pipeline's README shows beside its page, where the writer linked them.
+
+    *pictures* is the writer's ``readme_pictures`` of the pipeline: each link
+    the page has (``_files/<pipeline>/...``) to the picture's path in *folder*.
+    One over *size_threshold* MB, or gone, is not copied.
+    """
+    for linked, relative in pictures.items():
+        source, target = Path(folder) / relative, page.parent / linked
+        try:
+            if source.stat().st_size > size_threshold * 1024 * 1024:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        except OSError:
+            continue
+
+
+def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Path, size_threshold: float = 50) -> int:
+    """Copy the pictures a notebook's markdown names (:func:`notebook_pictures`) beside its copy in the site, and point its links there.
+
+    Each goes to ``_files/<its path in the pipeline's folder>`` beside the
+    copy, and the markdown of the copy (*notebook*, changed in place) links
+    it there; one over *size_threshold* MB is left as it was. A link
+    written with escapes (``my%20figure.png``) keeps them.
+
+    :returns: How many links were changed.
+    """
+    pictures = notebook_pictures(notebook, source, root, untrusted=untrusted_source())
+    if not pictures:
+        return 0
+    moved = _copy_pictures(pictures, copied, root, size_threshold)
+    changed = 0
+    for number, text in markdown_cells(notebook):
+        again = _rewritten(text, moved)
+        if again != text:
+            notebook["cells"][number]["source"] = again
+            changed += 1
+    return changed
+
+
+def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
+    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
+    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), and the pictures its
+    markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
     """
+    from chartbook.writers.sphinx import SphinxWriter
+
     root = Path(docs_build_dir)
     skipped = set(skip)
+    folders = _pipeline_folders(index)
+    cb_writer = SphinxWriter(index)
     for record in index.get("records", []):
         if record.get("kind") != "Notebook" or record.get("pipeline") in skipped:
             continue
         location = record.get("location") or {}
         if not location.get("path"):
             continue
-        copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
+        nb_rel = f"cb/notebooks/{_slug(record['pipeline'])}/{Path(location['path']).name}"
+        copied = root / nb_rel
         if not copied.exists():
             continue
-        with open(copied, "r", encoding="utf-8") as file:
-            notebook = json.load(file)
-        if draw_plotly_outputs(notebook, record["id"]):
+        notebook = _read_notebook(copied, record)
+        # Both, every time: `or` would skip the second once the first changed something
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        source = location.get("resolved_path")
+        if source and record.get("pipeline") in folders:
+            changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
+        cb_changed = 0
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the cells are one page: it draws so many embeds in all
+        for number, cell_text in markdown_cells(notebook):
+            rewritten = cb_writer.rewrite_cb(cell_text, nb_rel, record["pipeline"], budget=budget)
+            if rewritten != cell_text:
+                notebook["cells"][number]["source"] = rewritten
+                cb_changed += 1
+        changed.append(cb_changed)
+        if any(changed):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
                 file.write("\n")
@@ -449,7 +911,23 @@ def _a_site_page(relative: Path) -> bool:
     return True
 
 
-def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
+#: The pages Sphinx writes at a site's root itself; a site page by one of these names would be replaced.
+SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
+
+
+def built_sites(folder: Path) -> list:
+    """The sites ChartBook built inside a pipeline's site folder (`docs build ./docs_src/site/out`), each by its folder.
+
+    Their files are not the pipeline's pages: listed (a Sphinx site's ``_sources/*.md``) or
+    copied as pages, MkDocs, which publishes every file of its pages' folder, nested the
+    site in each build again.
+    """
+    from chartbook.incremental import OWN_FILE
+
+    return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
+
+
+def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
     Every file under the folder, but ``index_toc.md`` at its root, which the
@@ -458,6 +936,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
     them, so a catalog copies none.
     """
     root = Path(docs_build_dir)
+    cb_writer = None
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline":
             continue
@@ -465,8 +944,23 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
         if not folder:
             continue
         folder = Path(folder)
+        if root.resolve() == folder.resolve() or root.resolve().is_relative_to(folder.resolve()):
+            # Every file in it is copied into the build, which is in it: a copy into itself until the path was too
+            # long, .git and _data on the way. The React site reads only its pages, and is not stopped
+            raise ValueError(
+                f"[project] site_dir of {record.get('id')} is {folder}, which holds the site's build folder ({root}): "
+                f"every file in a site folder is copied into the site, the build folder with them. Put the site's "
+                f'pages in a folder of their own, e.g. site_dir = "./docs_src/site/".'
+            )
+        built = built_sites(folder)
+        for site in built:
+            warnings.warn(
+                f"Leaving out '{site}': it is a site ChartBook built, inside the site folder {folder}. "
+                f"Build the site elsewhere, e.g. `chartbook docs build ./docs`.",
+                stacklevel=2,
+            )
         for source in folder.rglob("*"):
-            if not source.is_file():
+            if not source.is_file() or any(source.is_relative_to(site) for site in built):
                 continue
             if untrusted_source():
                 from chartbook.hashing import escapes
@@ -492,9 +986,104 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
                     stacklevel=2,
                 )
                 continue
+            if relative.parent == Path(".") and relative.stem.lower() in reserved:
+                warnings.warn(
+                    f"Ignoring '{source}': {relative.stem}.html is Sphinx's own page, which would replace "
+                    f"it without a word. Give the page another name.",
+                    stacklevel=2,
+                )
+                continue
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+            if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
+                _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
+            if source.suffix.lower() == ".md":
+                try:
+                    raw_md = destination.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    raw_md = ""
+                # Only a page with a cb: link needs the writer, which needs the full index
+                if "cb:" in raw_md:
+                    if cb_writer is None:
+                        from chartbook.writers.sphinx import SphinxWriter
+
+                        cb_writer = SphinxWriter(index)
+                    rewritten = cb_writer.rewrite_cb(raw_md, relative.as_posix(), record["id"])
+                    if rewritten != raw_md:
+                        destination.write_text(rewritten, encoding="utf-8", newline="\n")
+
+
+def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline_folder: Path) -> None:
+    """Point a copied site page's pictures that Sphinx would not find at plain-named copies beside it.
+
+    A picture whose name has a space, ``%`` or a letter past ASCII is read by
+    Sphinx percent-encoded, and found by no name (:func:`_plain_path`); one
+    outside the site folder, in the pipeline's folder, is not copied with
+    the pages. Each goes to ``_files/+site/<its path in the pipeline's folder>``
+    beside the copy (the front page has ``_files/<pipeline>/``); the rest are left as written.
+    """
+    import os
+
+    try:
+        text = copied.read_text(encoding="utf-8")
+        site = Path(os.path.relpath(site_folder, pipeline_folder)).as_posix()
+    except (OSError, UnicodeDecodeError, ValueError):
+        return
+    pictures = {
+        written: relative
+        for written, relative in markdown_pictures([text], source, pipeline_folder, untrusted=untrusted_source()).items()
+        if _plain_path(relative) != relative or not (site == "." or relative.startswith(site.rstrip("/") + "/"))
+    }
+    if pictures:
+        # In a folder of their own: the front page's README pictures are under _files/<pipeline>/
+        again = _rewritten(text, _copy_pictures(pictures, copied, pipeline_folder, float("inf"), f"{NOTEBOOK_FILES_DIR}/+site"))  # "+": in no pipeline ID
+        if again != text:
+            copied.write_text(again, encoding="utf-8", newline="\n")
+
+
+def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None:
+    """Stop a site two pipelines, or two charts, would share a page of.
+
+    A page's path writes a pipeline's ID with ``--`` for ``/``, and a chart's page is
+    ``<pipeline>.<chart>``: so pipelines ``a/b`` and ``a--b`` have one set of pages, and
+    pipeline ``x``'s chart ``y.z`` and pipeline ``x.y``'s chart ``z`` one chart page. The
+    second would overwrite the first without a word. Names are compared without letter case:
+    ``Acme/Upper`` and ``acme/upper`` are one file on macOS and Windows.
+
+    :param check_charts: Whether chart pages are checked too: not for the React site, whose chart
+        routes are separate path segments and never meet.
+    :raises ValueError: Naming both, and what to change.
+    """
+    pipelines: dict = {}
+    charts: dict = {}
+    for record in index.get("records", []):
+        if record.get("kind") == "Pipeline":
+            # Without case: a page named `Acme--Upper` is `acme--upper`'s too on macOS and Windows, and a link
+            # to the one 404s on a host that tells them apart
+            pipelines.setdefault(record["id"].replace("/", "--").casefold(), []).append(record["id"])
+        elif check_charts and record.get("kind") == "Chart" and record.get("pipeline") and (record.get("ref") or {}).get("name"):
+            page = f"{record['pipeline'].replace('/', '--')}.{record['ref']['name']}"
+            charts.setdefault(page.casefold(), []).append((record["pipeline"], f"{record['pipeline']}:chart/{record['ref']['name']}"))
+    for page, ids in sorted(pipelines.items()):
+        if len(set(ids)) > 1:
+            first, second = sorted(set(ids))[:2]
+            raise ValueError(
+                f"Pipelines {first!r} and {second!r} would share one set of pages ({page}): the site writes a "
+                f"'/' in an ID as '--', and a page's name is the same file in other letter case on macOS and Windows. Give one of them another ID with [project] id, or leave one out of the "
+                f"catalog (`chartbook catalog disable`)."
+            )
+    for page, found in sorted(charts.items()):
+        ids = [chart for _, chart in found]
+        # Two of one pipeline that letter case alone tells apart: refused as its manifest is read, and built
+        # with a warning from a snapshot nobody can change (manifest._as_a_stored_version_has_it)
+        if len(set(ids)) > 1 and len({pipeline for pipeline, _ in found}) > 1:
+            first, second = sorted(set(ids))[:2]
+            raise ValueError(
+                f"{first} and {second} would share one chart page (cb/charts/{page}): a chart's page is its "
+                f"pipeline's ID, a dot, and its key, the same file in other letter case on macOS and Windows. Rename one of the charts (a key without a dot), or give one "
+                f"pipeline another ID."
+            )
 
 
 def write_site(
@@ -548,18 +1137,24 @@ def write_site(
             size_threshold=size_threshold,
         )
         cache.save()
+    from chartbook.config import site_look_of
+
+    # The React site's chart routes are path segments of their own, which never meet
+    refuse_pages_that_would_collide(built_index, check_charts=site_look_of(manifest)["writer"] != "react")
     enable_data_download = bool(manifest["project"].get("enable_data_download", False))
 
-    writer = writer_class(manifest["project"].get("writer", "sphinx"))(
+
+    writer = writer_class(site_look_of(manifest)["writer"])(
         built_index,
         theme=pipeline_theme,
         docs_src_dir=docs_src_dir,
         size_threshold=size_threshold,
         enable_data_download=enable_data_download,
     )
+    folders = _pipeline_folders(built_index)
     for record in built_index["records"]:
         kind = record.get("kind")
-        if kind not in ("Dataframe", "Chart", "Model", "File", "Pipeline"):
+        if kind not in ("Dataframe", "Chart", "Model", "File", "Claim", "Table", "Pipeline"):
             continue
         owner = record["id"] if kind == "Pipeline" else record.get("pipeline")
         # A pipeline site's front page is the site's, written whatever is reused
@@ -571,6 +1166,10 @@ def write_site(
         page.write_text(writer.page(record), encoding="utf-8", newline="\n")
         if kind == "Chart" and (record.get("location") or {}).get("kind") != "store":
             check_front_matter(page, owner, record["ref"]["name"])
+        if kind == "Pipeline" and owner in folders:
+            copy_readme_pictures(getattr(writer, "readme_pictures", {}).get(owner) or {}, page, folders[owner], size_threshold)
+        elif owner in folders:
+            copy_write_up_pictures(record, page, folders[owner], size_threshold)
 
     copy_files(
         copy_plan(
@@ -582,13 +1181,16 @@ def write_site(
             with_notes=pipeline_theme == "pipeline",
         )
     )
+    if pipeline_theme == "pipeline":
+        # Notes are copied again on every build, so their pictures are too
+        copy_note_pictures(built_index, docs_build_dir, skip=set(skip_pipelines or ()), size_threshold=size_threshold)
     write_not_built(built_index, docs_build_dir, skip=not_generated)
     ensure_notebook_titles(built_index, docs_build_dir, skip=not_generated)
-    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated)
+    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated, size_threshold=size_threshold)
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
-        copy_site_pages(built_index, docs_build_dir)
+        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES))
     # The site's own pages last: the theme's static copy of a page the writer renders would overwrite it
     for page_path in own_pages:
         page = docs_build_dir / page_path

@@ -53,8 +53,8 @@ def _git(directory: Path, *arguments: str) -> str:
 UPSTREAM = {
     "project": {"id": "acme/rates"},
     "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
-    "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
+    "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis"}},
     "notes": {"method": {"path": "./docs_src/method.md"}},
     "models": {"ar1": {"path": "./_models/ar1.joblib"}},
     "files": {
@@ -178,7 +178,7 @@ class TestWhatAPinHolds:
 
     def test_dataframes_and_models_and_what_its_owner_locks(self, pinned):
         document = _document(pinned)
-        assert document["schema"] == "chartbook/lock/v2" == lock.SCHEMA
+        assert document["schema"] == "chartbook/lock/v3" == lock.SCHEMA
         assert {record["id"] for record in document["records"][1:]} == IN
         by_id = {record["id"]: record for record in document["records"][1:]}
         assert by_id["acme/rates:file/parameters"]["lock"] is True
@@ -315,7 +315,7 @@ class TestReadingWhatIsNotInIt:
         assert raised.value.reason == "not_in_store"
         assert "'acme/rates:chart/curve' is not in " in said and "chartbook.lock: a chart is drawn anew by every build. " in said
         assert f"It is read from a snapshot of acme/rates at {entry['location']['commit'][:7]}, the commit the lockfile names, and the store at " in said
-        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, ../rates, at {entry['location']['commit'][:7]}, `chartbook run --snapshot`." in said
+        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, ../rates, at {entry['location']['commit'][:7]}, `chartbook snapshot --as-is`." in said
 
     def test_a_plain_file_is_said_for_what_it_is(self, pinned, work, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))
@@ -365,7 +365,7 @@ class TestReadingWhatIsNotInIt:
         }
         lock.write_lock(document, report / lock.LOCK_FILE)
         assert snapshot.made_in_the_future(taken)
-        assert assets.path("acme/rates:treasury", project_dir=report).read_bytes() == b"rows"
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=report).read_bytes() == b"rows"
         assert assets.path("acme/rates:chart/curve", project_dir=report).read_bytes() == b"<html>curve</html>"
 
     def test_an_older_build_that_holds_it_is_read_when_the_newest_does_not(self, pinned, rates, work, monkeypatch):
@@ -435,7 +435,7 @@ class TestReadingWhatIsNotInIt:
 
     def test_a_dataframe_that_is_not_in_it_is_still_an_error(self, pinned):
         with pytest.raises(AssetNotPinnedError, match="had no dataframe named 'gdp' when it was pinned"):
-            assets.path("acme/rates:gdp", project_dir=pinned)
+            assets.path("acme/rates:dataframe/gdp", project_dir=pinned)
 
 
 class TestADependencyOfChartsOnly:
@@ -540,7 +540,7 @@ class TestALockfileOfVersion1:
     def test_reading_writes_nothing(self, pinned, store):
         _as_version_1(pinned, store)
         before = (pinned / lock.LOCK_FILE).read_bytes()
-        assert assets.path("acme/rates:treasury", project_dir=pinned).read_bytes() == b"rows"
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=pinned).read_bytes() == b"rows"
         assert assets.path("acme/rates:chart/curve", project_dir=pinned).read_bytes() == b"<html>curve</html>"
         assert lock.verify(pinned, store).problems == []
         assert (pinned / lock.LOCK_FILE).read_bytes() == before
@@ -589,7 +589,7 @@ class TestALockfileOfVersion1:
         (entry,) = lock.read_lock(pinned).dependencies
         (was,) = old["records"][0]["dependencies"]
         assert (entry["location"]["commit"], entry["snapshot"]) == (was["location"]["commit"], was["snapshot"])
-        assert assets.path("acme/rates:treasury", project_dir=pinned).read_bytes() == b"rows"
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=pinned).read_bytes() == b"rows"
 
     def test_update_takes_what_its_owner_locks(self, pinned, store):
         _as_version_1(pinned, store)
@@ -598,9 +598,9 @@ class TestALockfileOfVersion1:
 
     def test_a_later_version_is_refused(self, pinned):
         document = _document(pinned)
-        document["schema"] = "chartbook/lock/v3"
+        document["schema"] = "chartbook/lock/v4"
         (pinned / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v2'"):
+        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v3'"):
             lock.read_lock(pinned)
 
     def test_lineage_still_matches_a_snapshot_made_from_one(self, pinned, store, work):
@@ -671,7 +671,7 @@ class TestAGitDependency:
         checked = lock.verify(reader, store)
         assert checked.problems == [] and checked.pins == 7
         assert assets.path("acme/rates:chart/curve", project_dir=reader).read_bytes() == b"<html>curve</html>"
-        assert assets.path("acme/rates:treasury", project_dir=reader).read_bytes() == b"rows"
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=reader).read_bytes() == b"rows"
 
     def test_pinning_again_changes_nothing(self, reader, store):
         before = (reader / lock.LOCK_FILE).read_bytes()
@@ -834,7 +834,7 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
             migrated,
             {"project": {"id": "acme/report"}, "dependencies": {"acme/rates": {"path": "../rates"}, "acme/other": {"path": "../other"}}},
         )
-        assert assets.path("acme/other:gdp", project_dir=migrated).read_bytes() == b"gdp"
+        assert assets.path("acme/other:dataframe/gdp", project_dir=migrated).read_bytes() == b"gdp"
         locked = lock.read_lock(migrated)
         assert locked.read_as == lock.SCHEMA and len(locked.assets_of("acme/rates")) == 7
         assert assets.path("acme/rates:chart/curve", project_dir=migrated).read_bytes() == b"<html>curve</html>"
@@ -848,7 +848,7 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
         commit_pipeline(other)
         snapshot.make(other, store=store)
         _write_manifest(migrated, {"project": {"id": "acme/report"}, "dependencies": {"acme/other": {"path": "../other"}}})
-        assert assets.path("acme/other:gdp", project_dir=migrated).read_bytes() == b"gdp"
+        assert assets.path("acme/other:dataframe/gdp", project_dir=migrated).read_bytes() == b"gdp"
         assert len(lock.read_lock(migrated).assets_of("acme/rates")) == 7
 
     def test_on_another_machine_what_was_kept_is_no_pin(self, migrated, rates, store, work, monkeypatch):
@@ -1022,7 +1022,7 @@ class TestAFirstReadThroughAnOldLockfile:
             pinned,
             {"project": {"id": "acme/report"}, "dependencies": {"acme/rates": {"path": "../rates"}, "acme/other": {"path": "../other"}}},
         )
-        assert assets.path("acme/other:gdp", project_dir=pinned).read_bytes() == b"gdp"
+        assert assets.path("acme/other:dataframe/gdp", project_dir=pinned).read_bytes() == b"gdp"
         said = capsys.readouterr().err
         assert "acme/other: pinned to its newest snapshot" in said
         assert (
@@ -1094,7 +1094,8 @@ class TestTheCheckOfADependencyOfChartsOnly:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))
         (problem,) = lock.verify(reader, FolderStore(work / "empty")).problems
         assert "with none of its assets in the lockfile" in problem.message and "has no snapshot of it at that commit" in problem.message
-        assert "`chartbook run --snapshot`" in problem.message
+        # It has no build script: a snapshot is all there is to make
+        assert "(`chartbook snapshot --as-is` there)" in problem.message
 
     def test_chartbook_check_does_not_say_it_builds_without_its_folder(self, reader, work, monkeypatch):
         from chartbook import check

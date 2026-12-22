@@ -44,7 +44,7 @@ import re
 import stat
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Iterable, Optional, Union
 
 from chartbook.replacing import replace_when_let
@@ -77,6 +77,11 @@ _ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<proces
 
 _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
+
+
+def _is_file(path: Union[str, Path]) -> bool:
+    """Whether a path a manifest names is a file: one the system cannot even look up (a name too long) is not."""
+    return os.path.isfile(path)  # False on OSError and ValueError, where Path.is_file raises some
 
 
 def is_ignored(name: Union[str, Path]) -> bool:
@@ -122,13 +127,70 @@ def is_arriving(name: Union[str, Path]) -> bool:
     return arriving_parts(name) is not None
 
 
+def parts_below(path: Union[str, PurePath], folder: Union[str, PurePath]) -> Optional[tuple[str, ...]]:
+    """The parts of *path* below *folder*, as ``path.relative_to(folder).parts`` gives them; None where it is not below it.
+
+    Asked once a file, for every file of a snapshot: ``relative_to`` makes
+    a path for each of a path's parents to find the folder among them, and
+    this compares two strings where the folder is a plain prefix, which is
+    where it is below it as written. Anything else (another case on
+    Windows, a folder of ``.``) is left to ``relative_to``, which is exact.
+    """
+    path = path if isinstance(path, PurePath) else Path(path)
+    folder = folder if isinstance(folder, PurePath) else type(path)(folder)  # written as a path writes it
+    text, base = str(path), str(folder)
+    if text == base:
+        return ()
+    windows = isinstance(path, PureWindowsPath)
+    if windows and not (path.root and folder.root):
+        # A drive and no root (``C:`` or ``C:foo``) is a place of its own on Windows: relative_to says
+        try:
+            return path.relative_to(folder).parts
+        except ValueError:
+            return None
+    sep = "\\" if windows else "/"
+    prefix = base if base.endswith(sep) else base + sep
+    if len(text) > len(prefix) and text.startswith(prefix):
+        parts = tuple(text[len(prefix):].split(sep))
+        if "" not in parts:
+            return parts
+        # A part that is empty is another anchor (``//`` on POSIX is not ``/``): relative_to says
+    elif base != "." and not windows:
+        return None  # parts are compared as written, and the folder's are not the first of the path's
+    if base != "." and windows and not text.lower().startswith(prefix.lower()) and text.lower() != base.lower():
+        return None  # nor in another case, which is how Windows compares them
+    try:
+        return path.relative_to(folder).parts
+    except ValueError:
+        return None
+
+
+def real_path(path: Union[str, Path], folders: dict) -> str:
+    """``os.path.realpath(path)``, asking the disk about each folder once for many files in a few folders.
+
+    A path whose last part is not a link is where its folder really is,
+    under the same name: the folder's real path is kept in *folders* (a
+    dictionary the caller hands to each call) and only the file is asked
+    about. A link, ``.`` or ``..`` is followed by ``realpath`` itself, as is
+    every path on Windows, whose real path also says each name's case.
+    """
+    text = os.fspath(path)
+    if os.name == "nt":
+        return os.path.realpath(text)
+    head, tail = os.path.split(text)
+    if not head or tail in ("", ".", "..") or os.path.islink(text):
+        return os.path.realpath(text)
+    real_head = folders.get(head)
+    if real_head is None:
+        real_head = folders[head] = os.path.realpath(head)
+    return os.path.join(real_head, tail)
+
+
 def under_arriving(path: Union[str, Path], root: Union[str, Path, None] = None) -> bool:
     """Whether a path is such a file or folder, or is inside such a folder: any of its parts, below *root* where one is given."""
     path = Path(path)
-    if root is not None:
-        with contextlib.suppress(ValueError):
-            path = path.relative_to(root)
-    return any(is_arriving(part) for part in path.parts)
+    parts = parts_below(path, root) if root is not None else None
+    return any(is_arriving(part) for part in (path.parts if parts is None else parts))
 
 
 def format_hash(hex_digest: str) -> str:
@@ -546,11 +608,19 @@ def escapes(path: Union[str, Path], root: Union[str, Path]) -> Optional[Path]:
     :returns: The real path of the first file outside *root*, or None if
         every file is inside it or there are no files.
     """
-    inside = Path(os.path.realpath(root))
+    def _plain(p: str) -> Path:
+        if p.startswith("\\\\?\\UNC\\"):
+            return Path("\\\\" + p[len("\\\\?\\UNC\\"):])
+        if p.startswith("\\\\?\\"):
+            return Path(p[len("\\\\?\\"):])
+        return Path(p)
+
+    inside = _plain(os.path.realpath(root))
+    folders: dict = {}
 
     def outside(candidate) -> Optional[Path]:
-        real = Path(os.path.realpath(candidate))
-        if real.is_relative_to(inside):
+        real = _plain(real_path(candidate, folders))
+        if parts_below(real, inside) is not None:
             return None
         return real
 
@@ -585,3 +655,616 @@ def hash_path(
     if found.single:
         return hash_file(found.files[0], cache)
     return hash_files(found.files, found.root, cache)
+
+
+def _normalize_text(text: str) -> str:
+    """Normalize line endings to LF, and drop a leading byte-order mark, so hashes match across macOS, Linux, and Windows.
+
+    A file an editor began with a byte-order mark is the same text read from
+    the working tree (a snapshot, the index) as read from git (a pin, which
+    decodes it with :func:`chartbook.tomlfile.text_of`).
+    """
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _json_canonical(value: object) -> object:
+    """Convert TOML/Python scalar types (dates, datetimes, Paths) into canonical JSON values."""
+    from datetime import date, datetime, time
+
+    if isinstance(value, dict):
+        return {str(k): _json_canonical(value[k]) for k in sorted(value)}
+    if isinstance(value, (list, tuple)):
+        return [_json_canonical(item) for item in value]
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    if isinstance(value, Path):
+        return value.as_posix()
+    return value
+
+
+def _normalize_depends_on(
+    entry: dict,
+    *,
+    kind: Optional[str] = None,
+    inputs: Optional[Iterable[str]] = None,
+) -> list[str]:
+    """Normalize lineage references identically across claims, tables, and all other assets.
+
+    Returns a sorted, deduplicated list of explicit ``[pipeline:]kind/name`` strings.
+    """
+    from chartbook.refs import parse_asset_ref
+
+    def _fmt(raw: str, default_kind: Optional[str]) -> str:
+        text = str(raw).strip()
+        if not text:
+            return ""
+        try:
+            return parse_asset_ref(text, kind=default_kind, require_kind=False).explicit_str()
+        except ValueError:
+            return text
+
+    collected: set[str] = set()
+    if inputs is not None:
+        for item in inputs:
+            norm = _fmt(str(item), None)
+            if norm:
+                collected.add(norm)
+        return sorted(collected)
+
+    if isinstance(entry.get("depends_on"), (list, tuple)):
+        for item in entry["depends_on"]:
+            norm = _fmt(str(item), None)
+            if norm:
+                collected.add(norm)
+    # Legacy fallbacks for historical stored_version / untranslated dicts
+    if isinstance(entry.get("derived_from"), (list, tuple)):
+        for item in entry["derived_from"]:
+            norm = _fmt(str(item), None)
+            if norm:
+                collected.add(norm)
+    if isinstance(entry.get("inputs"), (list, tuple)):
+        for item in entry["inputs"]:
+            norm = _fmt(str(item), "dataframe")
+            if norm:
+                collected.add(norm)
+    if isinstance(entry.get("trained_on"), (list, tuple)):
+        for item in entry["trained_on"]:
+            norm = _fmt(str(item), "dataframe")
+            if norm:
+                collected.add(norm)
+    if isinstance(entry.get("dataframe"), str) and entry["dataframe"].strip():
+        norm = _fmt(entry["dataframe"], "dataframe")
+        if norm:
+            collected.add(norm)
+    return sorted(collected)
+
+
+def claim_data_format(entry: dict) -> str:
+    """Return the canonical payload format for a claim manifest entry: ``toml``, ``csv``, ``inline``, or ``prose``."""
+    if entry.get("data_path"):
+        if str(entry["data_path"]).lower().endswith(".csv"):
+            return "csv"
+        return "toml"
+    if entry.get("table_path"):
+        return "csv"
+    if ("data" in entry and entry["data"] is not None) or (
+        "values" in entry and entry["values"] is not None
+    ):
+        return "inline"
+    return "prose"
+
+
+def claim_definition_dict(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+) -> dict:
+    """Build the canonical ``definition.json`` payload for a claim specification.
+
+    Excludes data payload bytes, ``publish``/``keep``/``lock``, and machine-local
+    paths so routine data refreshes do not invalidate ``scope = "definition"`` reviews.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    if body_text is not None:
+        resolved_body = _normalize_text(body_text)
+    elif isinstance(entry.get("body"), str):
+        resolved_body = _normalize_text(entry["body"])
+    elif isinstance(entry.get("body_path"), str) and base is not None:
+        resolved_body = _normalize_text((base / entry["body_path"]).read_text(encoding="utf-8"))
+    else:
+        resolved_body = ""
+
+    resolved_docs: Optional[str] = None
+    if docs_text is not None:
+        resolved_docs = _normalize_text(docs_text)
+    elif isinstance(entry.get("docs"), str) and entry["docs"]:
+        resolved_docs = _normalize_text(entry["docs"])
+    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
+        dp = base / entry["docs_path"]
+        if _is_file(dp):
+            resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
+
+    depends = _normalize_depends_on(entry, kind="claim")
+    defn: dict = {
+        "body": resolved_body,
+        "data_format": claim_data_format(entry),
+        "depends_on": depends,
+    }
+    if entry.get("key_col"):
+        defn["key_col"] = str(entry["key_col"])
+    if entry.get("units"):
+        defn["units"] = _json_canonical(entry["units"])
+    if entry.get("bounds"):
+        defn["bounds"] = _json_canonical(entry["bounds"])
+    if entry.get("verified_by"):
+        defn["verified_by"] = _json_canonical(entry["verified_by"])
+    if resolved_docs is not None:
+        defn["docs"] = resolved_docs
+    return defn
+
+
+def claim_definition_bytes(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+) -> bytes:
+    """Canonical UTF-8 bytes of a claim's ``definition.json``."""
+    defn = claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
+    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def claim_bundle_files(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> list[tuple[str, bytes]]:
+    """Return sorted ``(relative_name, bytes)`` pairs for a claim's canonical staged bundle.
+
+    Reviews are NEVER included in a claim bundle so appending reviews never
+    mutates ``content_hash``.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    files: dict[str, bytes] = {
+        "definition.json": claim_definition_bytes(
+            entry, base, body_text=body_text, docs_text=docs_text
+        ),
+    }
+    fmt = claim_data_format(entry)
+    if fmt == "toml":
+        if payload_bytes is not None:
+            files["data.toml"] = payload_bytes
+        elif base is not None and entry.get("data_path"):
+            p = base / entry["data_path"]
+            if _is_file(p):
+                files["data.toml"] = p.read_bytes()
+    elif fmt == "csv":
+        if payload_bytes is not None:
+            files["table.csv"] = payload_bytes
+        elif base is not None and (entry.get("table_path") or entry.get("data_path")):
+            p = base / (entry.get("table_path") or entry["data_path"])
+            if _is_file(p):
+                files["table.csv"] = p.read_bytes()
+    elif fmt == "inline":
+        if payload_bytes is not None:
+            files["data.json"] = payload_bytes
+        else:
+            raw_source = entry.get("data") if "data" in entry and entry["data"] is not None else entry.get("values")
+            raw_vals = _json_canonical(raw_source or {})
+            files["data.json"] = (
+                json.dumps(raw_vals, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+            ).encode("utf-8")
+
+    # A claim's files are text git keeps: with LF line endings, whatever a checkout wrote
+    # (CRLF in a Windows clone with autocrlf), so a review of the claim, or a pin of it, holds
+    # in every clone of the commit
+    files = {name: data.replace(b"\r\n", b"\n") for name, data in files.items()}
+    return sorted(files.items(), key=lambda pair: pair[0])
+
+
+#: Where a ``[tables.*]`` entry's structured data is staged in its bundle, by format.
+TABLE_BUNDLE_DATA_FILES = {"csv": "data.csv", "toml": "data.toml", "inline": "data.json"}
+
+
+def table_data_format(entry: dict) -> str:
+    """The structured format of a ``[tables.*]`` entry: ``csv``, ``toml``, ``inline``, or ``display`` (Tier 1).
+
+    Tier 2 says it by its ``path``'s ending, Tier 3 by its ``data_path``'s, or
+    inline ``data``. A Tier 1 table is a display file alone (``.tex``,
+    ``.html``, ``.png``...) and has no structured data.
+    """
+    path = entry.get("path")
+    if isinstance(path, str):
+        ending = Path(path).suffix.lower()
+        if ending in (".csv", ".toml"):
+            return ending[1:]
+    data_path = entry.get("data_path")
+    if isinstance(data_path, str) and data_path.strip():
+        return "csv" if Path(data_path).suffix.lower() == ".csv" else "toml"
+    if "data" in entry and entry["data"] is not None:
+        return "inline"
+    return "display"
+
+
+def table_is_structured(entry: dict) -> bool:
+    """Whether a ``[tables.*]`` entry is Tier 2 or Tier 3: kept as a ``table_bundle``, not as a display file."""
+    return table_data_format(entry) != "display"
+
+
+def table_data_file(entry: dict) -> Optional[str]:
+    """The declared (relative) file holding a structured table's data: Tier 2 ``path``, Tier 3 ``data_path``; else None."""
+    fmt = table_data_format(entry)
+    if fmt in ("csv", "toml"):
+        path = entry.get("path")
+        if isinstance(path, str) and Path(path).suffix.lower() == f".{fmt}":
+            return path
+        data_path = entry.get("data_path")
+        return data_path if isinstance(data_path, str) and data_path.strip() else None
+    return None
+
+
+def table_definition_dict(entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> dict:
+    """The canonical ``definition.json`` of a structured table (spec §3.2).
+
+    What its data means, not the data, and only that, as a claim's
+    definition is: normalized ``key_cols`` (a ``key_col`` is a list of one),
+    ``data_format``, sorted explicit ``depends_on``, ``units``, ``bounds``,
+    ``verified_by`` and its resolved write-up. Never ``publish``/``keep``/
+    ``lock``, inline ``data``, any path (display, preview, data), or what
+    only presents it (``name``, ``description``, ``tags``...): a redrawn
+    display, a moved file or a retitled table leaves it, and a
+    ``scope = "definition"`` review of it, unchanged. Being made of fields
+    no manifest check rewrites, it is the same read from a checked
+    manifest (the index) as from the raw TOML (a snapshot, a pin).
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    defn: dict = {"data_format": table_data_format(entry), "depends_on": _normalize_depends_on(entry, kind="table")}
+    key_cols = entry.get("key_cols")
+    if key_cols is None and isinstance(entry.get("key_col"), str):
+        key_cols = [entry["key_col"]]
+    if isinstance(key_cols, (list, tuple)) and key_cols:
+        defn["key_cols"] = [str(column) for column in key_cols]
+    for key in ("units", "bounds", "verified_by"):
+        if entry.get(key):
+            defn[key] = _canonical_spec_value(entry[key])
+    resolved_docs: Optional[str] = None
+    if docs_text is not None:
+        resolved_docs = _normalize_text(docs_text)
+    elif isinstance(entry.get("docs"), str) and entry["docs"]:
+        resolved_docs = _normalize_text(entry["docs"])
+    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
+        docs_file = base / entry["docs_path"]
+        if _is_file(docs_file):
+            resolved_docs = _normalize_text(docs_file.read_text(encoding="utf-8"))
+    if resolved_docs is not None:
+        defn["docs"] = resolved_docs
+    return defn
+
+
+def table_bundle_files(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> list[tuple[str, bytes]]:
+    """Sorted ``(relative_name, bytes)`` of a structured table's bundle: ``definition.json`` and its ``data.*``.
+
+    Only deterministic, git-tracked structured bytes: never the display file
+    or the preview, whose renders may differ from build to build (spec §3.2).
+    Line endings are LF, whatever a checkout wrote.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    definition = table_definition_dict(entry, base, docs_text=docs_text)
+    files: dict[str, bytes] = {
+        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"),
+    }
+    fmt = definition["data_format"]
+    name = TABLE_BUNDLE_DATA_FILES.get(fmt)
+    if name is not None:
+        if payload_bytes is not None:
+            files[name] = payload_bytes
+        elif fmt == "inline":
+            files[name] = (
+                json.dumps(_json_canonical(entry.get("data") or {}), sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+            ).encode("utf-8")
+        elif base is not None:
+            declared = table_data_file(entry)
+            if declared is not None and _is_file(base / declared):
+                files[name] = (base / declared).read_bytes()
+    files = {name: data.replace(b"\r\n", b"\n") for name, data in files.items()}
+    return sorted(files.items(), key=lambda pair: pair[0])
+
+
+def _bundle_hashes(bundle: list[tuple[str, bytes]]) -> tuple[str, ContentHash, list["FileEntry"]]:
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries), entries
+
+
+def hash_table(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it."""
+    spec_hash, content, _ = _bundle_hashes(table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes))
+    return spec_hash, content
+
+
+def stage_table_bundle(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]],
+    dest_dir: Union[str, Path],
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Write a structured table's bundle into *dest_dir*; return ``(spec_hash, content_hash)``.
+
+    ``content_hash`` equals :func:`hash_directory` of *dest_dir*, the same in
+    a snapshot, a full pin and a bare-git ``mode = "results"`` pin.
+    """
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes)
+    for rel_name, raw_bytes in bundle:
+        (dest / rel_name).write_bytes(raw_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle)
+    return spec_hash, content
+
+
+def hash_claim(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Compute ``(spec_hash, content_hash)`` for a claim.
+
+    ``spec_hash`` is SHA-256 of ``definition.json``.
+    ``content_hash`` is the exact directory listing hash (:func:`hash_listing`)
+    of the canonical staged bundle, matching ``hash_directory(staged_dir)``.
+    """
+    bundle = claim_bundle_files(
+        entry,
+        base_dir,
+        body_text=body_text,
+        docs_text=docs_text,
+        payload_bytes=payload_bytes,
+    )
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries)
+
+
+def stage_claim_bundle(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]],
+    dest_dir: Union[str, Path],
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Write a claim's canonical staged bundle files into *dest_dir* and return ``(spec_hash, content_hash)``."""
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = claim_bundle_files(
+        entry,
+        base_dir,
+        body_text=body_text,
+        docs_text=docs_text,
+        payload_bytes=payload_bytes,
+    )
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        target = dest / rel_name
+        target.write_bytes(raw_bytes)
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries)
+
+
+#: Runtime, computed, operational, or machine-local keys excluded from canonical asset ``spec_hash``.
+_SPEC_EXCLUDED_KEYS = frozenset({
+    "kind",
+    "version",
+    "id",
+    "ref",
+    "pipeline",
+    "location",
+    "content_hash",
+    "definition_hash",
+    "spec_hash",
+    "size_bytes",
+    "row_count",
+    "rows",
+    "not_hashed",
+    "columns",
+    "glimpse",
+    "date_range",
+    "last_dates",
+    "file_count",
+    "extensions",
+    "versions",
+    "metrics",
+    "pinned_inputs",
+    "trained_with",
+    "trained_from",
+    "inputs_now",
+    "stale_inputs",
+    "links_out",
+    "cited_by",
+    "files",
+    "linked_charts",
+    "resolved_path",
+    "modified_at",
+    "docs",
+    "docs_path",
+    "inputs",
+    "depends_on",
+    "derived_from",
+    "trained_on",
+    "dataframe",
+    "series",
+    "publish",
+    "publishable",
+    "keep",
+    "lock",
+    "data",
+    "values",
+    "path",
+    "data_path",
+    "preview_path",
+    "excel_path",
+    "metrics_path",
+    "body",
+    "body_path",
+    "table_path",
+    "provenance_path",
+})
+
+
+def _canonical_spec_value(value):
+    """Canonical JSON-safe value for ``spec_hash`` with normalized line endings."""
+    if isinstance(value, str):
+        return _normalize_text(value)
+    if isinstance(value, dict):
+        return {
+            str(k): _canonical_spec_value(v)
+            for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
+            if not str(k).startswith("_") and v is not None
+        }
+    if isinstance(value, (list, tuple)):
+        return [_canonical_spec_value(item) for item in value]
+    return _json_canonical(value)
+
+
+def asset_spec_dict(
+    kind: str,
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    inputs: Optional[Iterable[str]] = None,
+) -> dict:
+    """Build the canonical specification dict for any of ChartBook's 8 asset kinds.
+
+    - For ``claim``: identical to :func:`claim_definition_dict`.
+    - For ``dataframe``, ``chart``, ``table``, ``model``, ``notebook``, ``note``, ``file``:
+      captures declared manifest metadata, declared ``series`` specs, sorted
+      canonical ``depends_on``, and normalized ``docs`` text while excluding
+      operational keys (``publish``, ``keep``, ``lock``), inline ``data``,
+      runtime bytes, row counts, glimpses, dates, and file paths.
+    """
+    kind_lower = str(kind).lower()
+    if kind_lower == "claim":
+        return claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
+
+    base = Path(base_dir) if base_dir is not None else None
+    spec: dict = {"kind": kind_lower}
+
+    for key, value in sorted(entry.items(), key=lambda kv: str(kv[0])):
+        if not isinstance(key, str) or key.startswith("_") or key in _SPEC_EXCLUDED_KEYS or value is None:
+            continue
+        if key == "tags" and isinstance(value, (list, tuple)):
+            # In Title Case, as the manifest check writes them (manifest.normalize_tags): the same
+            # whether the entry was checked (the index) or read raw (a snapshot, a pin)
+            spec[key] = sorted(str(t).title() for t in value)
+        else:
+            spec[key] = _canonical_spec_value(value)
+
+    resolved_depends = _normalize_depends_on(entry, kind=kind_lower, inputs=inputs)
+    if resolved_depends:
+        spec["depends_on"] = resolved_depends
+
+    # Canonical series specifications on Dataframes (units, bounds, range, descriptions)
+    if kind_lower == "dataframe" and isinstance(entry.get("series"), dict) and entry["series"]:
+        series_spec: dict = {}
+        for col_name, col_entry in sorted(entry["series"].items(), key=lambda kv: str(kv[0])):
+            if not isinstance(col_entry, dict):
+                continue
+            col_clean = {
+                str(k): _canonical_spec_value(v)
+                for k, v in sorted(col_entry.items(), key=lambda kv: str(kv[0]))
+                if not str(k).startswith("_") and v is not None
+            }
+            if col_clean:
+                series_spec[str(col_name)] = col_clean
+        if series_spec:
+            spec["series"] = series_spec
+
+    # Normalized docs text (from inline docs or docs_path file)
+    resolved_docs: Optional[str] = None
+    if docs_text is not None:
+        resolved_docs = _normalize_text(docs_text)
+    elif isinstance(entry.get("docs"), str) and entry["docs"]:
+        resolved_docs = _normalize_text(entry["docs"])
+    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
+        dp = base / entry["docs_path"]
+        if _is_file(dp):
+            try:
+                resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
+            except OSError:
+                resolved_docs = None
+    if resolved_docs is not None:
+        spec["docs"] = resolved_docs
+
+    return spec
+
+
+def hash_asset_spec(
+    kind: str,
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    inputs: Optional[Iterable[str]] = None,
+) -> str:
+    """Compute canonical ``spec_hash`` (``sha256:<hex>``) for any asset kind.
+
+    Distinct from v1's table/query ``definition_hash``. Routine data refreshes
+    do not change ``spec_hash`` unless the asset's declaration, units/bounds,
+    inputs, or write-up text change.
+    """
+    if str(kind).lower() == "claim":
+        raw = claim_definition_bytes(entry, base_dir, body_text=body_text, docs_text=docs_text)
+        return format_hash(hashlib.sha256(raw).hexdigest())
+    spec = asset_spec_dict(
+        kind,
+        entry,
+        base_dir,
+        body_text=body_text,
+        docs_text=docs_text,
+        inputs=inputs,
+    )
+    raw = (json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    return format_hash(hashlib.sha256(raw).hexdigest())

@@ -30,7 +30,10 @@ version: :class:`chartbook.store.StoreNotAvailableError`).
 ``CHARTBOOK_GIT_CACHE`` do the same for the git cache, ``[cache] path`` and
 ``CHARTBOOK_CACHE`` for the cache of a remote store; ``[catalog] path``
 names the default catalog. Which store a machine uses is never a fact
-about a pipeline, so none of this is in a ``chartbook.toml``.
+about a pipeline, so none of this is in a ``chartbook.toml``. Nor is how a
+site looks: ``[site] writer``, ``theme`` and ``accent_color``, the same for
+every pipeline and catalog one user or one organization builds
+(:func:`get_site_look`).
 """
 
 import functools
@@ -60,6 +63,14 @@ CACHE_ENV_VAR = "CHARTBOOK_CACHE"
 #: Set by a catalog build for the build of a version laid out from the store, whose files
 #: anyone who can write the store may have written: see :func:`untrusted_source`.
 UNTRUSTED_ENV_VAR = "CHARTBOOK_UNTRUSTED_SOURCE"
+#: Set by a catalog build, beside :data:`UNTRUSTED_ENV_VAR`, for the build of a version laid out from
+#: the store, and only there: a version is history no one can edit, so its manifest's old lines of a
+#: look are passed over (:func:`chartbook.manifest._site_keys_said`). A folder the user has not
+#: trusted is untrusted too, but it is theirs to edit, and is not passed over.
+STORED_VERSION_ENV_VAR = "CHARTBOOK_STORED_VERSION"
+#: Set by a catalog version build (:mod:`chartbook.versions`) so ``publish = false`` assets,
+#: their Series, Reviews, and cross-link references are hard-excluded from version sites.
+PUBLISHED_ONLY_ENV_VAR = "CHARTBOOK_PUBLISHED_ONLY"
 
 
 def untrusted_source() -> bool:
@@ -70,6 +81,16 @@ def untrusted_source() -> bool:
     from outside the site (``docs_src/design/versioned-catalog.md``).
     """
     return os.environ.get(UNTRUSTED_ENV_VAR, "").strip() == "1"
+
+
+def stored_version_build() -> bool:
+    """Whether this build is of a version laid out from the store by a catalog build (:data:`STORED_VERSION_ENV_VAR`)."""
+    return untrusted_source() and os.environ.get(STORED_VERSION_ENV_VAR, "").strip() == "1"
+
+
+def published_only_build() -> bool:
+    """Whether this build excludes ``publish = false`` assets (catalog version sub-sites)."""
+    return os.environ.get(PUBLISHED_ONLY_ENV_VAR, "").strip() == "1"
 
 
 def get_global_config_dir() -> Path:
@@ -175,13 +196,16 @@ def read_settings() -> dict:
     :raises ValueError: If the user's file cannot be read or parsed, or a
         table in it is malformed; the message names the file.
     """
-    try:
-        merged = _normalized(read_system_settings(), get_system_settings_path())
-    except ValueError as error:
-        # The organization's file is one file for every user on the machine:
-        # a fault in it is said, and must not stop every command
-        warnings.warn(f"{error} It is ignored.", stacklevel=2)
-        merged = {}
+    merged = {}
+    origin = get_system_settings_path()
+    # The organization's file is one file for every user on the machine: a fault in it is said, and must not
+    # stop every command. Table by table, so that a fault in its [cache] does not drop its [store] too, and
+    # move every machine's snapshots to the default store without a word
+    for key, value in read_system_settings().items():
+        try:
+            merged.update(_normalized({key: value}, origin))
+        except ValueError as error:
+            warnings.warn(f"{error} That table is ignored; the rest of the file is read.", stacklevel=2)
     for key, value in _normalized(read_global_settings(), get_global_settings_path()).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
@@ -204,15 +228,20 @@ def _normalized(settings: dict, origin: Path) -> dict:
     result: dict = {}
     for key, value in settings.items():
         result[key] = dict(value) if isinstance(value, dict) else value
-    for table in ("store", "git", "cache", "catalog", "resolve"):
+    for table in ("store", "git", "cache", "catalog", "resolve", "auditors"):
         if table in result and not isinstance(result[table], dict):
             raise ValueError(
                 f"{origin}: [{table}] must be a table, e.g. [{table}] with "
-                f"{'url' if table == 'store' else 'path'} = \"...\"."
+                f"{ {'store': 'url', 'resolve': 'default_host', 'auditors': 'enabled'}.get(table, 'path') } = \"...\"."
             )
     store = result.get("store")
     if store is not None:
         url = store.get("url")
+        if url is not None and not isinstance(url, str):
+            raise ValueError(
+                f"{origin}: [store] url must be a string, the store's folder or URL, e.g. "
+                f"url = \"/a/bigger/disk/chartbook-store\"; it is {url!r}."
+            )
         if not (isinstance(url, str) and url.strip()):
             path = store.get("path")
             if isinstance(path, str) and path.strip():
@@ -232,20 +261,22 @@ def _normalized(settings: dict, origin: Path) -> dict:
     if git is not None:
         path = git.get("path")
         if not (isinstance(path, str) and path.strip()):
-            raise ValueError(f"{origin}: [git] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-git\".")
+            said = f" It is {path!r}, not a folder's name." if path is not None else ""
+            raise ValueError(f"{origin}: [git] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-git\".{said}")
         git["path"] = str(_absolute_if_folder(path.strip(), origin))
     cache = result.get("cache")
     if cache is not None:
         path = cache.get("path")
         if not (isinstance(path, str) and path.strip()):
-            raise ValueError(f"{origin}: [cache] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-cache\".")
+            said = f" It is {path!r}, not a folder's name." if path is not None else ""
+            raise ValueError(f"{origin}: [cache] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-cache\".{said}")
         cache["path"] = str(_absolute_if_folder(path.strip(), origin))
     catalog = result.get("catalog")
     if catalog is not None and "path" in catalog:
         path = catalog["path"]
         if not isinstance(path, str):
             raise ValueError(
-                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/chartbook.toml\"."
+                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/catalog.toml\"."
             )
         if path.strip():
             # As the store, the git cache and the cache are: relative to the
@@ -268,7 +299,47 @@ def _normalized(settings: dict, origin: Path) -> dict:
         if _is_folder(host):
             host = str(_absolute_if_folder(os.path.expanduser(host), origin))  # a folder of repositories
         resolve["default_host"] = host
+    auditors = result.get("auditors")
+    if auditors is not None:
+        unknown_a = sorted(set(auditors) - {"enabled", "options"})
+        if unknown_a:
+            raise ValueError(
+                f"{origin}: [auditors] has unknown key(s) {', '.join(unknown_a)}. "
+                f"Allowed: enabled, options."
+            )
+        enabled = auditors.get("enabled", [])
+        if not isinstance(enabled, list) or not all(isinstance(x, str) and x.strip() for x in enabled):
+            raise ValueError(
+                f"{origin}: [auditors] enabled must be a list of non-empty auditor names, "
+                f'e.g. enabled = ["my_auditor"].'
+            )
+        auditors["enabled"] = [x.strip() for x in enabled]
+        opts = auditors.get("options", {})
+        if not isinstance(opts, dict):
+            raise ValueError(f"{origin}: [auditors.options] must be a table of per-auditor option tables.")
+        clean_opts: dict[str, dict[str, str]] = {}
+        for aname, aval in opts.items():
+            if not isinstance(aval, dict):
+                raise ValueError(f"{origin}: [auditors.options.{aname}] must be a table of key = value options.")
+            clean_opts[str(aname)] = {str(k): str(v) for k, v in aval.items()}
+        auditors["options"] = clean_opts
     return result
+
+
+def configured_auditors() -> tuple[list[str], dict[str, dict[str, str]]]:
+    """Return ``(enabled_names, options_by_name)`` configured under ``[auditors]`` in settings.toml."""
+    settings = read_settings()
+    aud = settings.get("auditors")
+    if not isinstance(aud, dict):
+        return [], {}
+    enabled = [str(x) for x in (aud.get("enabled") or []) if isinstance(x, str) and x.strip()]
+    opts_raw = aud.get("options") if isinstance(aud.get("options"), dict) else {}
+    opts = {
+        str(name): {str(k): str(v) for k, v in table.items()}
+        for name, table in opts_raw.items()
+        if isinstance(table, dict)
+    }
+    return enabled, opts
 
 
 def _absolute_if_folder(url: str, origin: Path) -> str:
@@ -299,6 +370,8 @@ def _folder_text(url: str) -> str:
     text = unquote(text[len("file://"):])
     if os.name == "nt" and re.match(r"^/[A-Za-z]:", text):
         text = text[1:]  # file:///C:/x names the drive, not a root folder
+    if os.name == "nt" and re.match(r"^/{3,}[^/]", text):
+        text = "//" + text.lstrip("/")  # file://///server/share, as Explorer writes a network folder: //server/share
     # On Windows a drive may follow at once (file://C:/x). Anything else is
     # a host: user:password@host would otherwise be read as drive U:
     on_a_drive = os.name == "nt" and re.match(r"^[A-Za-z]:([\\/]|$)", text)
@@ -396,7 +469,7 @@ def get_store_url() -> str:
     return get_store_setting()[0]
 
 
-def get_store_setting() -> tuple[str, str]:
+def get_store_setting(ignore_env: bool = False) -> tuple[str, str]:
     """Where the store is (:func:`get_store_url`), and which layer said so.
 
     :returns: The URL, and where it came from: ``"environment"``
@@ -405,7 +478,7 @@ def get_store_setting() -> tuple[str, str]:
         ``"default"``.
     :raises ValueError: If the user's settings file is faulty.
     """
-    from_environment = os.environ.get(STORE_ENV_VAR, "").strip()
+    from_environment = "" if ignore_env else os.environ.get(STORE_ENV_VAR, "").strip()
     if from_environment:
         return from_environment, "environment"
     configured = read_settings().get("store")
@@ -438,7 +511,13 @@ def shown_store_url(url: str) -> str:
         text = unquote(text)
         match = re.match(_ADDRESS, text)
         if match:
-            return match.group(0).strip() + text[match.end():].rpartition("@")[2]
+            rest = text[match.end():]
+            if not re.match(r"^\s*[A-Za-z]", match.group(0)) and not _USER_OF_A_HOST_PATH.match(rest):
+                # A path to another host (no scheme): `\\nas\share\me@corp.com\store` and WebDAV's
+                # `\\host@SSL\DavWWWRoot` are folders, not a user name. Only a password, after a `:`,
+                # which no folder's name on Windows has, is taken out
+                return text
+            return match.group(0).strip() + rest.rpartition("@")[2]
         return text.rpartition("@")[2]
 
     main, *rest = re.split(r"\?(?=[A-Za-z_][A-Za-z0-9_]*=)", url, maxsplit=1)
@@ -457,9 +536,11 @@ def without_credentials(text: str) -> str:
     it was given: an ``OSError`` names its file, and a store at
     ``//user:pass@host/share`` is one, as is the path Windows makes of it,
     which begins with two backslashes (four, in a message that quotes it). All up to the last ``@`` of a line that has an address
-    goes, since a password may hold a space or a quote.
+    goes, since a password may hold a space or a quote. A path with no scheme
+    loses it only where a ``:`` comes before the ``@``: ``\\\\nas\\share\\me@corp.com``
+    is a folder.
     """
-    return re.sub(_ADDRESS_IN_TEXT, r"\1", text)
+    return re.sub(_ADDRESS_IN_TEXT, lambda m: m.group(1) or m.group(2), text)
 
 
 #: Where a URL, or a path to another host, begins: ``scheme://``, ``//``, or Windows' two backslashes.
@@ -469,7 +550,19 @@ _ADDRESS = r"^\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//|\\\\)"
 #: it, so that a message quoting an address and then an ``'@'`` keeps its
 #: words. Two backslashes (four, quoted) only where a path begins: those after
 #: ``C:`` begin none
-_ADDRESS_IN_TEXT = r"((?:[A-Za-z][A-Za-z0-9+.-]*:)?//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*@"
+_ADDRESS_IN_TEXT = (
+    r"([A-Za-z][A-Za-z0-9+.-]*://)[^\s'\"<>]*@"
+    # A path to another host with no scheme: only a user name and password, which a `:` tells, before its `@`
+    r"|((?<!/)//|(?<![^\s'\"(=])\\\\(?:\\\\)?)"
+    r"(?:[^\s'\"<>]*(?::|%3[Aa])[^\s'\"<>]*@|[^\s'\"<>/\\]*@(?!(?:SSL(?:@\d+)?|\d+)(?=[\\/\s'\"]|$)))"
+)
+
+#: What follows ``//`` or ``\\\\`` in a path to another host that is a user name: one with a password (a
+#: ``:``, which no folder's name on Windows has), or an ``@`` in the host's own part that is not WebDAV's
+#: ``host@SSL`` or ``host@port``. ``\\\\nas\\share\\me@corp.com`` is a folder
+_USER_OF_A_HOST_PATH = re.compile(
+    r"^(?:[^@]*(?::|%3[Aa])[^@]*@|[^/\\@]*@(?!(?:SSL(?:@\d+)?|\d+)(?:[\\/]|$)))"
+)
 
 
 def store_kind(url: str) -> str:
@@ -722,6 +815,9 @@ def get_trust_path() -> Path:
     return get_global_config_dir() / TRUST_FILE
 
 
+_trust_cache: dict[str, tuple[tuple, list]] = {}
+
+
 def read_trust() -> list:
     """The entries of the trust record (``docs_src/design/trust.md``), each a dict.
 
@@ -742,33 +838,53 @@ def read_trust() -> list:
     from chartbook.identity import repository_key
 
     path = get_trust_path()
+    key = str(path)
+    stamp = None
+    try:
+        st = os.stat(path)
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        cached = _trust_cache.get(key)
+        if cached is not None and cached[0] == stamp:
+            return [dict(e) for e in cached[1]]
+    except FileNotFoundError:
+        if not path.is_symlink():
+            _trust_cache.pop(key, None)
+            return []
+    except OSError:
+        pass
     raw = _read_toml(path, "the trust record")
     entries: list = []
-    for kind, key in (("pipeline", "path"), ("repository", "url")):
+    warned = False
+    for kind, field_key in (("pipeline", "path"), ("repository", "url")):
         if kind not in raw:
             continue
         listed = raw[kind]
         if not isinstance(listed, list):
+            warned = True
             warnings.warn(
                 f"{path}: [[{kind}]] is not an array of tables, and is passed over. Each entry is written "
-                f'as [[{kind}]] on a line of its own, then {key} = "…" and level = "run" or "render".',
+                f'as [[{kind}]] on a line of its own, then {field_key} = "…" and level = "run" or "render".',
                 stacklevel=2,
             )
             continue
         for position, entry in enumerate(listed, 1):
-            value = entry.get(key) if isinstance(entry, dict) else None
+            value = entry.get(field_key) if isinstance(entry, dict) else None
             level = entry.get("level") if isinstance(entry, dict) else None
             if not (isinstance(value, str) and value.strip()) or level not in TRUST_LEVELS:
+                warned = True
                 warnings.warn(
                     f"{path}: [[{kind}]] entry {position} ({_shown_entry(entry)}) is passed over: an entry has "
-                    f'{key} = "…" and level = "run" or "render".',
+                    f'{field_key} = "…" and level = "run" or "render".',
                     stacklevel=2,
                 )
                 continue
             if kind == "pipeline":
                 try:
+                    if "\x00" in value:
+                        raise ValueError("a NUL character")
                     expanded = Path(value.strip()).expanduser()
-                except (RuntimeError, OSError):
+                except (RuntimeError, OSError, ValueError):
+                    warned = True
                     warnings.warn(
                         f"{path}: [[pipeline]] entry {position} ({_shown_entry(entry)}) names a folder this "
                         f"machine cannot resolve, and is passed over.",
@@ -778,6 +894,7 @@ def read_trust() -> list:
                 if not expanded.is_absolute():
                     # Resolved against the working directory, it would name a
                     # different folder from each folder a command is run in
+                    warned = True
                     warnings.warn(
                         f"{path}: [[pipeline]] entry {position} ({_shown_entry(entry)}) has a relative path, "
                         f"which would name another folder from each folder a command is run in, and is passed "
@@ -785,7 +902,7 @@ def read_trust() -> list:
                         stacklevel=2,
                     )
                     continue
-                resolved = str(expanded.resolve())
+                resolved = _trusted_path(expanded)
                 entries.append(
                     {
                         "kind": "pipeline",
@@ -799,6 +916,7 @@ def read_trust() -> list:
             else:
                 url = repository_key(value)
                 if not url:
+                    warned = True
                     warnings.warn(
                         f"{path}: [[repository]] entry {position} ({_shown_entry(entry)}) names no repository "
                         f"(a url is https://host/owner/name or git@host:owner/name), and is passed over.",
@@ -806,6 +924,8 @@ def read_trust() -> list:
                     )
                     continue
                 entries.append({"kind": "repository", "url": url, "level": level, "since": _since_text(entry.get("since"))})
+    if stamp is not None and not warned:
+        _trust_cache[key] = (stamp, [dict(e) for e in entries])
     return entries
 
 
@@ -849,7 +969,8 @@ def trust_of(folder) -> Optional[str]:
     - ``CHARTBOOK_TRUST=all`` trusts every folder at ``run``; the variable
       takes no other value, and another is warned about once and ignored,
       so what follows applies under it as under no value at all;
-    - under ``CI`` (the environment variable, set to anything), the
+    - under ``CI`` (the environment variable, set to anything but a no:
+      :func:`in_ci`), the
       checkout is trusted at ``run``: a folder in the git repository the
       working directory is in, or in the working directory itself when it
       is in none.
@@ -871,7 +992,7 @@ def trust_of(folder) -> Optional[str]:
             stacklevel=2,
         )
     here = Path(folder).resolve()
-    if os.environ.get("CI", "").strip() and _covers(_ci_checkout(), here):
+    if in_ci() and _covers(_ci_checkout(), here):
         return "run"
     return recorded_trust(here)
 
@@ -906,9 +1027,55 @@ def recorded_trust(folder) -> Optional[str]:
     return max(levels, key=TRUST_LEVELS.index)
 
 
+def _trusted_path(written: Path) -> str:
+    """A trust entry's folder: the folders above it resolved (``/tmp`` is ``/private/tmp``, ``~`` a link),
+    the folder itself as written. A trusted folder that has since become a symlink (a pull can
+    make one) does not carry the trust to wherever it now points, such as ``/``."""
+    plain = Path(os.path.normpath(str(written)))
+    return str(plain.parent.resolve() / plain.name) if plain.name else str(plain.resolve())
+
+
 def _covers(root: Path, folder: Path) -> bool:
-    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it."""
-    return folder == root or root in folder.parents
+    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it.
+
+    By the path, or, where both are on disk, by the folder itself: on a disk
+    that does not tell case apart (macOS's, Windows'), ``~/repos/Rates``
+    typed to `chartbook trust` is the folder ``~/repos/rates``, which a
+    build resolves under the case it has on disk.
+    """
+    if folder == root or root in folder.parents:
+        return True
+    try:
+        trusted = root.stat()
+    except OSError:  # a folder trusted and since moved or removed: its path alone says
+        return False
+    for candidate in (folder, *folder.parents):
+        # only a name the same but for case is asked of the disk: the disk never
+        # matches two different names (a share that numbers every folder 0 would)
+        if not _same_but_case(candidate, root):
+            continue
+        try:
+            if _same_folder(candidate.stat(), trusted):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _same_but_case(one, other) -> bool:
+    """Whether two paths are written the same but for letter case or Unicode form (the only differences a disk is asked about)."""
+    import unicodedata
+
+    def plain(path) -> str:
+        # macOS keeps a name as typed (é one character) or decomposed (e and an accent), and matches either
+        return unicodedata.normalize("NFC", os.path.normcase(str(path))).casefold()
+
+    return plain(one) == plain(other)
+
+
+def _same_folder(one: os.stat_result, other: os.stat_result) -> bool:
+    """Whether two stats are of one folder: by device and inode, never by an inode of 0 (a disk that numbers none)."""
+    return bool(one.st_ino) and bool(other.st_ino) and os.path.samestat(one, other)
 
 
 def _ci_checkout() -> Path:
@@ -991,9 +1158,15 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     raw = _raw_for_write(trust_path)
     removed = 0
     if path is not None:
+        # The folder resolved, and as named: an entry whose folder has since become a link
+        # (which then trusts nothing) is still forgotten by the path it lists
         resolved = str(Path(path).resolve())
+        named = {resolved}
+        as_named = _trusted_path(Path(path).expanduser().absolute())
+        if os.path.realpath(as_named) == resolved:  # never a `..` that, by its text, names another folder
+            named.add(as_named)
         before = _raw_entries(raw, "pipeline")
-        raw["pipeline"] = [entry for entry in before if not _records_folder(entry, resolved)]
+        raw["pipeline"] = [entry for entry in before if not any(_records_folder(entry, one) for one in named)]
         removed += len(before) - len(raw["pipeline"])
     if url is not None:
         key = repository_key(url)
@@ -1003,6 +1176,15 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     if removed:
         _write_trust(raw)
     return removed
+
+
+def in_ci() -> bool:
+    """Whether this runs in CI, as CI services say: ``CI`` set to a value that is not one of saying no.
+
+    ``CI=false`` (``CI=false npm run build``), ``0``, ``no``, ``off`` and an empty value say this is not CI,
+    and grant nothing: in CI the checkout is trusted to run.
+    """
+    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
 
 
 def _raw_for_write(path: Path) -> dict:
@@ -1016,7 +1198,7 @@ def _raw_for_write(path: Path) -> dict:
     for kind in ("pipeline", "repository"):
         if kind in raw and not isinstance(raw[kind], list):
             raise ValueError(
-                f"{path}: [{kind}] is a table, not an array of tables, and writing the file would drop it. "
+                f"{path}: [{kind}] is {'a table' if isinstance(raw[kind], dict) else type(raw[kind]).__name__.replace('str', 'a string').replace('int', 'a number')}, not an array of tables, and writing the file would drop it. "
                 f'Each entry is written as [[{kind}]] on a line of its own, then {"path" if kind == "pipeline" else "url"} = "…" '
                 f'and level = "run" or "render"; fix it or remove it, and run this again.'
             )
@@ -1030,13 +1212,22 @@ def _raw_entries(raw: dict, kind: str) -> list:
 
 
 def _records_folder(entry: object, resolved: str) -> bool:
-    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names; a relative path is of none."""
+    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names (by its path, or as the same folder on disk); a relative path is of none."""
     if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
         return False
     try:
         written = Path(entry["path"].strip()).expanduser()
-        return written.is_absolute() and str(written.resolve()) == resolved
-    except (RuntimeError, OSError):
+        if not written.is_absolute():
+            return False
+        if _trusted_path(written) == resolved:
+            return True
+        # The same folder in another case, on a disk that does not tell case apart
+        return (
+            _same_but_case(written, resolved)
+            and written.is_dir()
+            and _same_folder(written.stat(), Path(resolved).stat())
+        )
+    except (RuntimeError, OSError, ValueError):  # ValueError: a NUL in a hand-edited path, which is of no folder
         return False
 
 
@@ -1083,6 +1274,261 @@ def get_default_host() -> str:
     :raises ValueError: If the user's settings file is faulty.
     """
     return ((read_settings().get("resolve") or {}).get("default_host") or "").strip()
+
+
+#: The environment variables that set the site's look for one shell or one CI job, above every settings file.
+SITE_ENV_VARS = {
+    "writer": "CHARTBOOK_SITE_WRITER",
+    "theme": "CHARTBOOK_SITE_THEME",
+    "accent_color": "CHARTBOOK_SITE_ACCENT_COLOR",
+    "catalog_url": "CHARTBOOK_SITE_CATALOG_URL",
+}
+
+#: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.
+WRITERS = ("sphinx", "mkdocs", "react")
+
+#: The writer a site is built with when no layer names one.
+DEFAULT_WRITER = "react"
+
+#: Each writer's looks, its default first. A Sphinx look other than "classic" is a folder of
+#: ``docs_src_pipeline/themes`` laid over the classic one; a React look is a block of colours in
+#: the shell (``web/src/index.css``); MkDocs has one.
+WRITER_THEMES = {
+    "sphinx": ("classic", "report"),
+    "react": ("mono", "navy", "slate", "warm"),
+    "mkdocs": ("material",),
+}
+
+#: What ``[site] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
+ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
+
+
+def _site_table(settings: dict, origin: Path) -> dict:
+    """One settings file's ``[site]``: each key it sets, as a string, and the file it is in.
+
+    A key set to ``""`` is set, to the default (the writer's first theme, no accent colour), as
+    an environment variable set empty is: a user's ``accent_color = ""`` is the look's own, not
+    the organization's accent showing through.
+
+    :raises ValueError: Naming *origin*, if ``[site]`` is not a table, names a key ChartBook does
+        not read, or gives a value that is not a string.
+    """
+    site = settings.get("site")
+    if site is None:
+        return {}
+    if not isinstance(site, dict):
+        raise ValueError(f'{origin}: [site] must be a table, e.g. [site] with writer = "react".')
+    found = {}
+    for key, value in site.items():
+        if key not in SITE_ENV_VARS:
+            raise ValueError(
+                f"{origin}: [site] has no key {key!r}; its keys are: {', '.join(SITE_ENV_VARS)}."
+            )
+        if not isinstance(value, str):
+            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
+        found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
+    return found
+
+
+_SITE_EXAMPLES = {
+    "writer": "react",
+    "theme": "navy",
+    "accent_color": "#1f6feb",
+    "catalog_url": "https://catalog.example.com",
+}
+
+
+def _site_value_fault(key: str, value: str) -> str:
+    """What is wrong with one ``[site]`` value on its own, or "" if nothing is: a writer or a theme ChartBook does not have, or an accent that is not a colour."""
+    if key == "writer" and value not in WRITERS:
+        return f"names a site tool ChartBook does not write for; the writers are: {', '.join(WRITERS)}."
+    if key == "theme" and not any(value in looks for looks in WRITER_THEMES.values()):
+        return "is not a look ChartBook has."
+    if key == "accent_color" and not ACCENT_COLOR.fullmatch(value):
+        return 'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+    if key == "catalog_url":
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(value)
+        if any(ch.isspace() for ch in value) or parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return 'is not a web address ChartBook reads. Write an http:// or https:// URL, e.g. "https://catalog.example.com".'
+    return ""
+
+
+def get_site_look(where: Optional[dict] = None) -> dict:
+    """How every site this user builds looks: ``{"writer", "theme", "accent_color"}``.
+
+    The look is a setting of the user or the organization, never of a project, so that all of
+    one's pipelines and catalogs look alike. It is read in layers, key by key, each only where
+    the one above it is silent:
+
+    1. ``CHARTBOOK_SITE_WRITER``, ``CHARTBOOK_SITE_THEME``, ``CHARTBOOK_SITE_ACCENT_COLOR``: one that
+       is set decides, even when empty, which says the default (a file's key set to ``""`` too);
+    2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;
+    3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
+    4. the writer ``"react"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
+
+    A value of the organization's file that ChartBook cannot use is warned about and passed
+    over, as every fault of that file is (:func:`read_system_settings`).
+
+    :raises ValueError: If the environment or the user's file names a writer ChartBook does not
+        have, a theme the writer does not have, or an accent colour that is not one; the message
+        names the layer.
+
+    :param where: If given, filled with what said each key: the variable's name, the settings file,
+        or ``"the default"`` (``"the writer's first"`` for a theme that gave way to the writer).
+    """
+    user = _site_table(read_global_settings(), get_global_settings_path())
+    try:
+        system = _site_table(read_system_settings(), get_system_settings_path())
+    except ValueError as error:
+        warnings.warn(f"{error} It is ignored.", stacklevel=2)
+        system = {}
+    # A fault in the organization's file must not stop every build on the machine
+    # (read_system_settings): a value it gives that ChartBook cannot use is warned about and passed over
+    for key, (value, said) in list(system.items()):
+        fault = _site_value_fault(key, value) if value else ""
+        if fault:
+            warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
+            del system[key]
+    chosen = {}
+    layer = {}  # which layer said each key: 0 the environment, 1 the user, 2 the organization, 3 none
+    for key, variable in SITE_ENV_VARS.items():
+        layer[key] = 3
+        if variable in os.environ:
+            # Set, it decides, even empty: "" is the default (no accent colour, the writer's first theme)
+            layer[key] = 0
+            from_environment = os.environ[variable].strip()
+            if from_environment:
+                chosen[key] = (from_environment, f"{variable}={from_environment}")
+        else:
+            # A file's key set to "" is set too, to the default, as a variable set empty is
+            for number, table in ((1, user), (2, system)):
+                if key in table:
+                    layer[key] = number
+                    if table[key][0]:
+                        chosen[key] = table[key]
+                    break
+
+    writer, writer_from = chosen.get("writer", (DEFAULT_WRITER, f'the default writer, "{DEFAULT_WRITER}"'))
+    if writer not in WRITERS:
+        raise ValueError(
+            f"{writer_from} names a site tool ChartBook does not write for; the writers are: {', '.join(WRITERS)}."
+        )
+    themes = WRITER_THEMES[writer]
+    theme, theme_from = chosen.get("theme", (themes[0], ""))
+    labels = {0: None, 1: str(get_global_settings_path()), 2: str(get_system_settings_path()), 3: "the default"}
+    said_by = {key: labels[layer[key]] or SITE_ENV_VARS[key] for key in SITE_ENV_VARS}
+    if theme not in themes and layer["theme"] > layer["writer"] and any(theme in looks for looks in WRITER_THEMES.values()):
+        # A theme said below the writer is of the look the writer below chose: the organization's
+        # "react" and "navy", say, under CHARTBOOK_SITE_WRITER=sphinx for one build. It gives way
+        theme, said_by["theme"] = themes[0], f"the writer's first ({theme_from} is a look of another writer)"
+    elif theme not in themes and layer["theme"] == 2:
+        # The organization's theme does not go with the writer in force (its own, or the default):
+        # warned about and passed over, as any fault of its file is
+        warnings.warn(
+            f"{theme_from} is not a look of the {writer} site ({writer_from}); its themes are: "
+            f"{', '.join(themes)}. It is ignored.",
+            stacklevel=2,
+        )
+        theme, said_by["theme"] = themes[0], "the writer's first"
+    if theme not in themes:
+        owner = next((w for w, looks in WRITER_THEMES.items() if theme in looks), None)
+        said = (
+            f"is a look of the {owner} site, and the writer is {writer!r} ({writer_from})"
+            if owner
+            else "is not a look ChartBook has"
+        )
+        hint = ""
+        if owner == "sphinx":
+            hint = ' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'
+        elif owner:
+            hint = f' Set writer = "{owner}" to use it.'
+        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.{hint}")
+    accent, accent_from = chosen.get("accent_color", ("", ""))
+    if accent and not ACCENT_COLOR.fullmatch(accent):
+        raise ValueError(
+            f'{accent_from} is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+        )
+    if where is not None:
+        where.update(said_by)
+    return {"writer": writer, "theme": theme, "accent_color": accent}
+
+
+def get_site_catalog_url() -> str:
+    """Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""
+    var = SITE_ENV_VARS["catalog_url"]
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            raise ValueError(f"{var}={raw} {fault}")
+        return raw.rstrip("/")
+    user = _site_table(read_global_settings(), get_global_settings_path())
+    if "catalog_url" in user:
+        raw, said = user["catalog_url"]
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            raise ValueError(f"{said} {fault}")
+        return raw.rstrip("/")
+    try:
+        system = _site_table(read_system_settings(), get_system_settings_path())
+    except ValueError as error:
+        warnings.warn(f"{error} It is ignored.", stacklevel=2)
+        system = {}
+    if "catalog_url" in system:
+        raw, said = system["catalog_url"]
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
+            return ""
+        return raw.rstrip("/")
+    return ""
+
+
+def describe_site_look() -> str:
+    """One line for a build to say which look it uses and where that was set, or "" if the settings are faulty (the build says so)."""
+    where: dict = {}
+    try:
+        look = get_site_look(where)
+    except ValueError:
+        return ""
+    parts = [f"writer {look['writer']} ({where['writer']})", f"theme {look['theme']} ({where['theme']})"]
+    if look["accent_color"]:
+        parts.append(f"accent colour {look['accent_color']} ({where['accent_color']})")
+    return "Site look: " + ", ".join(parts)
+
+
+def site_look_of(manifest: dict) -> dict:
+    """The look (:func:`get_site_look`) a build of *manifest* uses: read once, then kept with it.
+
+    One build reads the settings once, so that every page, the fingerprint of an incremental
+    build and the shell agree, whatever changes in the settings while it runs. Every build asks
+    this first, so a manifest that still sets its own look stops it here
+    (:func:`chartbook.manifest._site_keys_said`), before anything is written.
+
+    :raises ValueError: If the manifest sets ``[project] writer``, ``theme`` or ``accent_color``,
+        or the settings are faulty (:func:`get_site_look`).
+    """
+    said = manifest.get("_site_keys_said")
+    if said:
+        raise ValueError(said)
+    look = manifest.get("_site_look")
+    if look is None:
+        look = manifest["_site_look"] = get_site_look()
+    return look
+
+
+def site_look_environment(look: Optional[dict] = None) -> dict:
+    """The environment variables that give a ``chartbook`` this one starts the same look (:func:`get_site_look`)."""
+    look = look if look is not None else get_site_look()
+    return {SITE_ENV_VARS[key]: look[key] for key in ("writer", "theme", "accent_color")}
 
 
 def _is_folder(host: str) -> bool:
@@ -1175,27 +1621,59 @@ def write_global_settings(settings: dict) -> None:
     :param settings: The settings dictionary to write.
     :type settings: dict
     """
+    import tomlkit
+
+    from chartbook import tomlfile
+
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
-    with open(get_global_settings_path(), "wb") as f:
-        tomli_w.dump(settings, f)
+    import shutil
+
+    from chartbook.replacing import replace_when_let
+
+    # Through a link (a dotfiles repository's copy), to the file itself
+    path = Path(os.path.realpath(get_global_settings_path()))
+    if path.exists() and not path.is_file():
+        raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
+    # Edited in place, so the comments and the order a person wrote are kept
+    document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
+    _keep_in_step(document, settings)
+    staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        if path.is_file():
+            shutil.copymode(path, staged)  # a file kept private stays so
+        replace_when_let(staged, path)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def _keep_in_step(document, settings: dict) -> None:
+    """Make the tomlkit *document* hold what *settings* holds, changing only what differs."""
+    for key in [key for key in document if key not in settings]:
+        del document[key]
+    for key, value in settings.items():
+        if isinstance(value, dict) and isinstance(document.get(key), dict):
+            _keep_in_step(document[key], value)
+        elif key not in document or document[key] != value:
+            document[key] = value
 
 
 def set_default_catalog_path(catalog_path: Path) -> None:
     """Set the default catalog path in global settings.
 
-    Validates that *catalog_path* points to an existing catalog-type
-    ``chartbook.toml``.  If a directory is given, ``chartbook.toml`` is
-    appended automatically.
+    Validates that *catalog_path* points to an existing ``catalog.toml``.
+    If a directory is given, ``catalog.toml`` is appended automatically.
 
-    :param catalog_path: Path to the catalog's ``chartbook.toml`` or its parent directory.
+    :param catalog_path: Path to the catalog's ``catalog.toml`` or its parent directory.
     :type catalog_path: Path
     :raises FileNotFoundError: If the resolved path does not exist.
-    :raises ValueError: If the file is not a catalog-type ``chartbook.toml``.
+    :raises ValueError: If the file is not a catalog's ``catalog.toml``.
     """
     catalog_path = Path(catalog_path).resolve()
 
-    # If a directory is given, append chartbook.toml
+    # If a directory is given, append catalog.toml
     if catalog_path.is_dir():
         catalog_path = catalog_path / "catalog.toml"
 
@@ -1265,6 +1743,10 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
         raise FileExistsError(f"Global catalog already exists: {catalog_path}")
 
     url = get_store_url()
+    if store_kind(url) == "folder" and not url.strip().startswith(("~", "file:")) and not Path(url.strip()).is_absolute():
+        # A relative CHARTBOOK_STORE is the folder it names from where the command ran: the catalog, read from
+        # its own folder, records that folder and not the words
+        url = str(folder_of_store_url(url))
     if store_kind(url) == "s3":
         # Refused before a catalog is written that every later command would refuse
         from chartbook.store import store_for_url

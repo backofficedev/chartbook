@@ -61,12 +61,16 @@ export function SectionTitle({ children, aside, id }: { children: ReactNode; asi
   );
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function Stat({ label, value, sub, subTitle }: { label: string; value: ReactNode; sub?: ReactNode; subTitle?: string }) {
   return (
     <div className="min-w-0">
       <div className="text-[12px] font-medium text-ink-3">{label}</div>
       <div className="tnum mt-1 truncate text-[22px] font-semibold tracking-tight text-ink">{value}</div>
-      {sub && <div className="tnum mt-0.5 truncate text-[12px] text-ink-3">{sub}</div>}
+      {sub && (
+        <div className="tnum mt-0.5 truncate text-[12px] text-ink-3" title={subTitle ?? (typeof sub === "string" ? sub : undefined)}>
+          {sub}
+        </div>
+      )}
     </div>
   );
 }
@@ -174,6 +178,20 @@ export function highlight(code: string, lang = "python"): ReactNode[] {
           [/\b\d+(?:\.\d+)?\b|\btrue\b|\bfalse\b/, "n"],
           [/^[\w."-]+(?=\s*=)/m, "f"],
         ]
+      : lang === "markdown" || lang === "md"
+        ? [
+            [/```[\s\S]*?```/, "c"],
+            [/^#{1,6}[ \t]+[^\n]*/m, "k"],
+            [/^(?:---|\*\*\*|___)[ \t]*$/m, "c"],
+            [/^>[ \t]?[^\n]*/m, "c"],
+            [/`[^`\n]+`/, "f"],
+            [/!?\[[^\]\n]*\](?=\()/, "f"],
+            [/(?<=\])\(cb:[^)\n]+\)/, "s"],
+            [/(?<=\])\([^)\n]+\)/, "n"],
+            [/\*\*[^*\n]+\*\*/, "k"],
+            [/(?<!\*)\*[^*\n]+\*(?!\*)/, "s"],
+            [/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/m, "n"],
+          ]
       : lang === "bash" || lang === "shell" || lang === "sh"
         ? [
             [/#[^\n]*/, "c"],
@@ -188,31 +206,35 @@ export function highlight(code: string, lang = "python"): ReactNode[] {
             [/\b\d+(?:\.\d+)?(?:e-?\d+)?\b/, "n"],
             [/\b[A-Za-z_]\w*(?=\()/, "f"],
           ];
+  const compiled = rules.map(
+    ([re, cls]) => [new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), cls] as const,
+  );
   const out: ReactNode[] = [];
-  let rest = code;
+  let pos = 0;
   let n = 0;
-  while (rest) {
+  while (pos < code.length) {
     let best: { i: number; len: number; cls: string } | null = null;
-    for (const [re, cls] of rules) {
-      const m = re.exec(rest);
+    for (const [re, cls] of compiled) {
+      re.lastIndex = pos;
+      const m = re.exec(code);
       if (m && m[0].length && (!best || m.index < best.i)) best = { i: m.index, len: m[0].length, cls };
     }
     if (!best) {
-      out.push(rest);
+      out.push(code.slice(pos));
       break;
     }
-    if (best.i) out.push(rest.slice(0, best.i));
+    if (best.i > pos) out.push(code.slice(pos, best.i));
     out.push(
       <span key={n++} className={`tok-${best.cls}`}>
-        {rest.slice(best.i, best.i + best.len)}
+        {code.slice(best.i, best.i + best.len)}
       </span>,
     );
-    rest = rest.slice(best.i + best.len);
+    pos = best.i + best.len;
   }
   return out;
 }
 
-export function CodeBlock({ code, lang = "python", title, className }: { code: string; lang?: string; title?: string; className?: string }) {
+export function CodeBlock({ code, lang = "python", title, wrap = false, className }: { code: string; lang?: string; title?: string; wrap?: boolean; className?: string }) {
   return (
     <div className={cx("group relative overflow-hidden rounded-lg border border-line bg-surface-2", className)}>
       {title && (
@@ -222,7 +244,7 @@ export function CodeBlock({ code, lang = "python", title, className }: { code: s
         </div>
       )}
       {!title && <CopyButton text={code} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />}
-      <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65] text-ink scrollbar-thin">
+      <pre className={cx("overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65] text-ink scrollbar-thin", wrap && "whitespace-pre-wrap break-words")}>
         <code>{highlight(code.replace(/\n$/, ""), lang)}</code>
       </pre>
     </div>
@@ -231,4 +253,56 @@ export function CodeBlock({ code, lang = "python", title, className }: { code: s
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-[14px] text-ink-3">{children}</div>;
+}
+
+/**
+ * A long list a page at a time: the page's items, and the pager under them (10 / 25 / 50 / All, Prev and Next).
+ * A new *resetKey* (what the list is of: its filter, search, or the pipeline it belongs to) goes back to the first page.
+ */
+export function usePaged<T>(items: T[], first: number, resetKey?: string) {
+  const [size, setSize] = useState(first);
+  const [page, setPage] = useState(0);
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) {
+    // React's way of resetting state when a prop changes: during render, before anything is drawn from it
+    setKey(resetKey);
+    setPage(0);
+  }
+  const per = size > 0 ? size : items.length || 1;
+  const pages = Math.max(1, Math.ceil(items.length / per));
+  const at = Math.min(page, pages - 1);
+  const shown = items.slice(at * per, at * per + per);
+  const pager =
+    items.length > Math.min(first, 10) ? (
+      <div className="mt-3 flex flex-wrap items-center gap-3 px-1 text-[12.5px] text-ink-3">
+        <span className="tnum">
+          {at * per + 1}–{Math.min(items.length, at * per + per)} of {items.length}
+        </span>
+        <span className="flex gap-1">
+          {[10, 25, 50, 0].map((n) => (
+            <button
+              key={n}
+              onClick={() => {
+                setSize(n);
+                setPage(0);
+              }}
+              className={cx("rounded-md px-2 py-0.5", size === n ? "bg-surface-2 font-medium text-ink" : "hover:bg-surface-2")}
+            >
+              {n || "All"}
+            </button>
+          ))}
+        </span>
+        {pages > 1 && (
+          <span className="ml-auto flex gap-1">
+            <button disabled={at === 0} onClick={() => setPage(at - 1)} className="rounded-md px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+              Prev
+            </button>
+            <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)} className="rounded-md px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+              Next
+            </button>
+          </span>
+        )}
+      </div>
+    ) : null;
+  return { shown, pager, reset: () => setPage(0) };
 }

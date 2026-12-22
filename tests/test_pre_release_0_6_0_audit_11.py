@@ -130,23 +130,22 @@ class TestStoreLongPathAndRowhashFdAudit11:
         assert age >= 0
         assert seen_age
 
-        # Also verify _is_whole uses _any_length for os.path.islink as well as os.stat
-        seen_islink = []
-        real_islink = os.path.islink
+        # Also verify _is_whole uses _any_length for its os.lstat check
+        seen_lstat = []
+        src_lstat = src.lstat()
 
-        def spy_islink(p):
-            seen_islink.append(p)
-            return real_islink(p)
+        def spy_lstat(p, *a, **kw):
+            seen_lstat.append(p)
+            return src_lstat
 
         kf = KeptFile(path="data.txt", relative="data.txt", size_bytes=5, content_hash=digest, location=src)
         with (
             patch.object(store_mod, "_any_length", side_effect=lambda p: f"LONG::{p}") as mock_al,
-            patch("os.path.islink", side_effect=spy_islink),
-            patch("os.stat", return_value=src.stat()),
+            patch("os.lstat", side_effect=spy_lstat),
         ):
             assert store_mod._is_whole(kf, tmp_path) is True
             assert mock_al.called
-            assert seen_islink and str(seen_islink[0]).startswith("LONG::")
+            assert seen_lstat and str(seen_lstat[0]).startswith("LONG::")
 
     def test_parquet_batches_closes_parquet_file_on_exception(self, tmp_path):
         pq_path = tmp_path / "sample.parquet"

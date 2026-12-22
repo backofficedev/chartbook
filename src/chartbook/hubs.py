@@ -17,6 +17,8 @@ and an asset's page is then made of the newest snapshot whose index
 describes it (``shown_from``).
 """
 from __future__ import annotations
+
+import re
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
@@ -24,7 +26,7 @@ from chartbook.refs import parse_asset_ref
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
 STORED_ITEMS = 2_000
-STORED_DEPTH = 6
+STORED_DEPTH = 10
 #: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
 BIGGEST = 2**63
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there
@@ -61,14 +63,24 @@ def _write_up(record: dict, taken, stores) -> str:
     docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
     text = docs.get("text")
     if not isinstance(text, str) or not text.strip():
-        text = snapshot.stored_document(taken, stores, docs.get("path"), WRITE_UP_LIMIT * 4) if isinstance(docs.get("path"), str) else None
-    return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
+        doc_path = docs.get("path")
+        text = snapshot.stored_document(taken, stores, doc_path, WRITE_UP_LIMIT * 4) if isinstance(doc_path, str) else None
+    if (not isinstance(text, str) or not text.strip()) and record.get("kind") == "Note":
+        loc = record.get("location") if isinstance(record.get("location"), dict) else {}
+        note_path = loc.get("path") if isinstance(loc.get("path"), str) else None
+        if record.get("format") == "notebook" or (isinstance(note_path, str) and note_path.lower().endswith(".ipynb")):
+            return ""
+        if isinstance(note_path, str):
+            text = snapshot.stored_document(taken, stores, note_path, WRITE_UP_LIMIT * 4)
+        if not isinstance(text, str) or not text.strip():
+            text = snapshot.stored_asset_text(taken, stores, record.get("content_hash"), WRITE_UP_LIMIT * 4)
+    return text.replace("\r\n", "\n")[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
 
 
 def _facts(record: dict) -> dict:
     """What a line of an asset's history gives of one snapshot's record: its hash, size, rows and last date, where they read as such."""
     facts = {}
-    for key in ("content_hash", "definition_hash"):
+    for key in ("content_hash", "definition_hash", "spec_hash"):
         if isinstance(record.get(key), str):
             facts[key] = record[key][:200]
     for key in ("size_bytes", "row_count", "file_count"):
@@ -80,11 +92,24 @@ def _facts(record: dict) -> dict:
     return facts
 
 
-def enrich(records, stores, notes=None):
-    found, _ = snapshot.readable_snapshots(stores)
+_HUB_KINDS = {
+    "Dataframe": "dataframe",
+    "Chart": "chart",
+    "Table": "table",
+    "Model": "model",
+    "File": "file",
+    "Claim": "claim",
+    "Note": "note",
+    "Notebook": "notebook",
+}
+
+
+def enrich(records, stores, notes=None, *, unpublished_out=None):
+    found, unreadable = snapshot.readable_snapshots(stores)
+    whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     for pipeline in pipelines:
-        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"]))), key=lambda t: t.made_at, reverse=True)
+        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
@@ -109,7 +134,7 @@ def enrich(records, stores, notes=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or record.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
+                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in _HUB_KINDS:
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -117,7 +142,7 @@ def enrich(records, stores, notes=None):
                     continue
                 if ref.pipeline_id != pipeline["id"] or ref.rev or ref.part or ref.registry:
                     continue
-                expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file"}[record["kind"]]
+                expected = _HUB_KINDS[record["kind"]]
                 if ref.kind != expected:
                     continue
                 assets.setdefault(record["id"], []).append((taken, record, listed))
@@ -137,11 +162,17 @@ def enrich(records, stores, notes=None):
                 listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
+        unpublished_here: set[str] = set()
         for asset_id, history in assets.items():
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
+            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in _HUB_KINDS:
+                continue
+            if latest.get("publish") is False:
+                unpublished_here.add(asset_id)
+                if unpublished_out is not None:
+                    unpublished_out.add(asset_id)
                 continue
             ref = parse_asset_ref(asset_id)
             hub = {"kind": latest["kind"], "version": "chartbook/v1", "id": asset_id, "pipeline": pipeline["id"],
@@ -181,6 +212,15 @@ def enrich(records, stores, notes=None):
                 hub["snapshots"].append(entry)
             # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
             hub["stored"] = kept_for_a_page(latest)
+            # A .tex table's IR, drawn as it is: only of the closed shape chartbook.texir makes, or not at all
+            from chartbook import texir
+
+            if isinstance(hub["stored"], dict):
+                hub["stored"].pop("tex", None)
+            if texir.well_formed(latest.get("tex")):
+                hub["tex"] = latest["tex"]
+                if isinstance(hub["stored"], dict):
+                    hub["stored"]["tex"] = latest["tex"]
             if isinstance(latest.get("columns"), list):
                 hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
             write_up = _write_up(latest, history[0][0], stores)
@@ -191,8 +231,8 @@ def enrich(records, stores, notes=None):
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
             hub["series"] = sum(
                 1 for r in history[0][2]
-                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id
-            )
+                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True
+            )  # documented ones: every column that can be addressed has a Series record
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
                 current_records = indexes[0][1]
@@ -206,18 +246,38 @@ def enrich(records, stores, notes=None):
             modified = stored_modified_at(latest)
             if modified:
                 hub["location"]["modified_at"] = modified
-            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "size_bytes",
+            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
-                        "frequency", "units", "category", "provider", "license_expiration", "maintainer"):
+                        "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
+                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
-                    hub[key] = latest[key]
+                    hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
+            loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
+            if isinstance(loc_path, str):
+                safe_path = snapshot.safe_relative(loc_path)
+                if safe_path is not None:
+                    hub["location"]["path"] = safe_path
+            is_nb = latest["kind"] == "Notebook" or (
+                latest["kind"] == "Note"
+                and (latest.get("format") == "notebook" or (isinstance(loc_path, str) and loc_path.lower().endswith(".ipynb")))
+            )
+            if is_nb:
+                if latest["kind"] == "Note":
+                    hub["format"] = "notebook"
+                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), 8_000_000)
+                if not nb_text and isinstance(loc_path, str):
+                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, 8_000_000)
+                if nb_text:
+                    hub["_notebook_text"] = nb_text
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
             for field in ("row_count", "size_bytes"):
                 if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
-            for field in ("inputs", "stale_inputs"):
+            if "spec_hash" in hub and not isinstance(hub["spec_hash"], str):
+                del hub["spec_hash"]
+            for field in ("inputs", "stale_inputs", "links_out", "cited_by"):
                 value = hub.get(field)
                 if value is not None:
                     hub[field] = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
@@ -233,6 +293,59 @@ def enrich(records, stores, notes=None):
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
+
+        # Propagate sanitized Review records from this pipeline's newest indexed snapshot
+        newest_indexed = next((listed for _, listed in indexes if listed), [])
+        seen_review_ids = {r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Review"}
+        # A pipeline's index names a dependency's asset by its key in [dependencies], as its lock
+        # does; the catalog names it by the dependency's ID, as its page is named
+        named_as = {d.get("key", d["id"]): d["id"] for d in pipeline.get("dependencies", [])}
+
+        def in_the_catalog(value: str) -> str:
+            owner, separator, local = value.rpartition(":")
+            return named_as.get(owner, owner) + separator + local if separator else named_as.get(value, value)
+
+        for raw_rec in newest_indexed:
+            if not isinstance(raw_rec, dict) or raw_rec.get("kind") != "Review":
+                continue
+            rid = raw_rec.get("id")
+            asset = raw_rec.get("asset")
+            target_hash = raw_rec.get("target_hash")
+            scope = raw_rec.get("scope", "value")
+            if (
+                not isinstance(rid, str)
+                or rid in seen_review_ids
+                or not rid.startswith(f"{pipeline['id']}:review/")
+                or rid.count(":") != 1
+                or not isinstance(asset, str)
+                or not isinstance(target_hash, str)
+                or scope not in ("value", "definition")
+            ):
+                continue
+            resolved_asset = plain_line(in_the_catalog(asset), 300)
+            if resolved_asset.split("#", 1)[0] in unpublished_here:
+                continue
+            seen_review_ids.add(rid)
+            fields_clean = kept_for_a_page(raw_rec.get("fields") if isinstance(raw_rec.get("fields"), dict) else {})
+            if not isinstance(fields_clean, dict):
+                fields_clean = {}
+            review = {
+                "kind": "Review",
+                "version": "chartbook/v1",
+                "id": rid[:200],
+                "pipeline": pipeline["id"],
+                "asset": resolved_asset,
+                "target_hash": plain_line(target_hash, 200),
+                "scope": scope,
+                "current": bool(raw_rec.get("current", False)),
+                "status": raw_rec.get("status") if raw_rec.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else "unmatched",
+                "source_path": plain_line(raw_rec.get("source_path") or "", 500),
+                "fields": fields_clean,
+            }
+            seen_definition = raw_rec.get("spec_hash") or raw_rec.get("definition_hash")
+            if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
+                review["spec_hash"] = seen_definition
+            records.append(review)
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError
@@ -262,13 +375,21 @@ def _records_of(listed) -> list:
     return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
 
 
+def read_whole(stores, unreadable=()) -> bool:
+    """Whether the snapshots read from *stores* are all there are: no store away, and no record that could not be read."""
+    if unreadable:
+        return False
+    away = getattr(stores, "not_reached", None)
+    return not (away() if callable(away) else [])
+
+
 def said_which(note) -> dict:
     """What a catalog's ``[pipelines."<id>"]`` table says of which repository an ID means, as :func:`selected_snapshots` takes it."""
     note = note if isinstance(note, dict) else {}
     return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
 
 
-def selected_snapshots(found, pipeline, repository=None, first_commit=None):
+def selected_snapshots(found, pipeline, repository=None, first_commit=None, complete=True):
     """Keep a catalog's versions within its selected repository identity.
 
     One ID is one pipeline, so where snapshots from several repositories
@@ -278,16 +399,37 @@ def selected_snapshots(found, pipeline, repository=None, first_commit=None):
     commit (*first_commit*), which is all that tells such a repository
     from another. The error prints the line to write for each of them.
 
-    :raises ValueError: If several repositories claim the ID and neither says which.
+    :param complete: Whether every store was read, and every record in
+        them: where one is away (a drive not mounted), a note naming none
+        of the repositories found may name one whose snapshots are there,
+        and is not said to be wrong (:func:`read_whole`).
+    :raises ValueError: If several repositories claim the ID and neither
+        says which, or, of what was read whole, the note names none of them.
     """
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
-    if repository:
-        key = repository_key(repository)
-        return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
-    if first_commit:
-        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+    if repository or first_commit:
+        if repository:
+            key = repository_key(repository)
+            kept = [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+            line = f"repository = {repository!r}"
+        else:
+            kept = [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+            line = f"first_commit = {first_commit!r}"
+        if chosen and not kept and complete:
+            # A note naming none of the repositories whose snapshots claim the ID (one renamed or moved, a hash
+            # from another) would show the pipeline with no snapshot, and say nothing
+            lines = [
+                f"catalog.toml's [pipelines.\"{pipeline}\"] says {line}, and no snapshot of {pipeline!r} in the "
+                f"stores is of that repository.",
+                "The repositories whose snapshots claim it:",
+                "",
+            ]
+            lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+            lines += ["", "Write one of these lines in its place, or take the note out if one repository claims it."]
+            raise ValueError("\n".join(lines))
+        return kept
     if len(groups) > 1:
         lines = [
             f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
@@ -370,5 +512,5 @@ def metadata_present(record):
         if docs.get("path"):
             present.add("readme")
     if record.get("inputs"):
-        present.update(("dataframe", "trained_on"))
+        present.update(("depends_on", "dataframe", "trained_on"))
     return sorted(present)

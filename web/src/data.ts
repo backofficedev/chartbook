@@ -2,8 +2,55 @@
 // the per-chart and per-notebook files it loads when a page opens. The shapes
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
+import { localDate } from "./text";
 
-export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "File";
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
+
+export interface CbLink {
+  to?: string;
+  params?: Record<string, string>;
+  href?: string;
+  search?: Record<string, string>;
+  part?: string;
+  tooltip?: string;
+}
+
+/** An embed's route (a CbLink) with the record it draws, and whether it stands alone in its paragraph. */
+export interface CbEmbed extends CbLink {
+  id: string;
+  kind: Kind;
+  /** Whether its record has anything to draw (a note has not: its picture is a link); missing means it has */
+  drawable?: boolean;
+  /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
+  block?: boolean;
+}
+
+/** chartbook.texir's table: rows of cells, each cell runs of text, math or a superscript. */
+export interface TexRun {
+  /** b and i: bold and italic words (\textbf, \textit), drawn as <strong> and <em> */
+  t: "text" | "math" | "sup" | "b" | "i";
+  v: string;
+}
+export interface TexCell {
+  runs: TexRun[];
+  colspan?: number;
+  rowspan?: number;
+  align?: "l" | "c" | "r";
+  check?: string;
+  tip?: string;
+}
+export interface TexRow {
+  section: "head" | "body" | "foot";
+  rule?: "top" | "mid" | "bottom" | "line" | "partial";
+  cells: TexCell[];
+}
+export interface TexTable {
+  caption?: TexRun[];
+  columns: ("l" | "c" | "r")[];
+  rows: TexRow[];
+  bottom_rule?: boolean;
+  notes?: TexRun[][];
+}
 
 export interface Snapshot {
   commit: string;
@@ -17,8 +64,23 @@ export interface Snapshot {
   size_bytes?: number;
   last?: string;
   content_hash?: string;
+  /** For an asset: whether this snapshot holds it */
+  present?: boolean;
+  /** Why this snapshot's index is not read: it was not recorded, or cannot be read here */
+  no_index?: string;
   /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
   href?: string;
+}
+
+export interface ReviewRecord {
+  id: string;
+  asset: string;
+  target_hash: string;
+  scope: "value" | "definition";
+  current: boolean;
+  status: "fresh" | "stale" | "unbuilt" | "unmatched";
+  source_path?: string;
+  fields: Record<string, any>;
 }
 
 export interface Rec {
@@ -29,9 +91,64 @@ export interface Rec {
   description?: string;
   pipeline?: string;
   tags?: string[];
-  location?: { kind: string; path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
+  location?: { kind: string; data_format?: string; path?: string; body_path?: string; provenance_path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
   snapshots?: Snapshot[];
+  body?: string;
+  body_cb_links?: Record<string, CbLink>;
+  /** A .md table's cb: links, resolved as a write-up's are */
+  md_cb_links?: Record<string, CbLink>;
+  spec_hash?: string;
+  values?: Record<string, any>;
+  table?: {
+    key_col: string;
+    /** The key columns, in order: a row's part is their values joined by "/" */
+    key_cols?: string[];
+    columns: string[];
+    units?: Record<string, string>;
+    bounds?: Record<string, string>;
+    rows: Record<string, any>[];
+    row_count?: number;
+    /** How many columns the table has: more than `columns` names when `columns_truncated` (the index keeps so many) */
+    column_count?: number;
+    columns_truncated?: boolean;
+    truncated?: boolean;
+  };
+  verified_by?: { tool: string; target?: string; file?: string; theorem?: string; run?: string; note?: string; timeout?: number }[];
+  reviews?: ReviewRecord[];
+  provenance?: Record<string, any>;
   docs_text?: string | null;
+  /** What the write-up's relative links and pictures became in this site, by the link as written */
+  docs_links?: Record<string, string>;
+  /** Resolved internal cb: cross-links for this write-up */
+  cb_links?: Record<string, CbLink>;
+  /** Each `![caption](cb:...)` of the write-up the site has a record of: drawn in place when `block` */
+  cb_embeds?: Record<string, CbEmbed>;
+  /** The same, of a claim's body */
+  body_cb_embeds?: Record<string, CbEmbed>;
+  /** The same, per pipeline site page */
+  page_cb_embeds?: Record<string, Record<string, CbEmbed>>;
+  /** A table's .tex file, read by chartbook.texir: drawn here, never as TeX */
+  tex?: TexTable;
+  /** What a chart's or table's display file is: shown from `file` (html, image, pdf), its IR (tex), its text (md, `md_text`), or its data */
+  file_kind?: "html" | "image" | "pdf" | "tex" | "md" | "csv" | "toml" | "json";
+  /** A .md table's text, rendered as Markdown by the safe renderer */
+  md_text?: string;
+  /** A table's preview (its preview_path), copied into the site: shown when nothing else draws it */
+  preview_file?: string;
+  preview_kind?: "html" | "image" | "pdf";
+  /** Resolved internal cb: cross-links per pipeline site page */
+  page_cb_links?: Record<string, Record<string, CbLink>>;
+  /** Assets or site pages linking to this record via cb: links */
+  cited_by?: string[];
+  links_out?: string[];
+  /** Per-column series metadata (description, unit, bounds, range) */
+  series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
+  /** Whether a Plotly HTML chart references an external script (e.g. CDN) blocked under store CSP */
+  external_script?: boolean;
+  /** A dataframe's file, copied into the site (enable_data_download) */
+  download?: { href: string; format: string; size_bytes: number };
+  /** A notebook's markdown, for the search */
+  search_text?: string;
   content_hash?: string;
   size_bytes?: number;
   inputs?: string[];
@@ -41,6 +158,8 @@ export interface Rec {
 export interface Site {
   mode: "catalog" | "pipeline";
   name: string;
+  /** Optional URL to the full catalog, configured via [site] catalog_url */
+  catalog_url?: string | null;
   /** A site laid out from a store (someone else's files): raw HTML is never inserted, only shown in a sandbox. */
   untrusted?: boolean;
   generated_at: string;
@@ -49,7 +168,23 @@ export interface Site {
   stores: any[];
   /** In a catalog: each pipeline's recent commits, read where this machine's settings said (chartbook.recent). */
   recent?: Recent | null;
+  /** In a catalog: each pipeline's and asset's fields the policy requires and it lacks. */
+  diagnostics?: { required: Record<string, string[]>; rows: DiagnosticRow[] } | null;
+  /** From the manifest the site is built from ([project] logo, favicon, accent_color); never from a store. */
+  brand?: { logo?: string; favicon?: string; accent?: string } | null;
+  /** Which of the shell's looks: the settings' [site] theme (index.css); mono when the writer gives none. */
+  look?: string;
   records: Rec[];
+}
+
+export interface DiagnosticRow {
+  type: string;
+  pipeline: string;
+  /** The pipeline's ID, or the asset's name in its pipeline */
+  identifier: string;
+  missing: string[];
+  /** The record's key, when the site has it */
+  key?: string;
 }
 
 export interface Commit {
@@ -87,7 +222,14 @@ export const charts = ofKind("Chart");
 export const dataframes = ofKind("Dataframe");
 export const models = ofKind("Model");
 export const notebooks = ofKind("Notebook");
+export const notes = ofKind("Note");
 export const fileAssets = ofKind("File");
+export const claims = ofKind("Claim");
+export const tables = ofKind("Table");
+
+export function useNativePlot(r: Rec): boolean {
+  return Boolean(r.figure && r.external_script && (site.untrusted || r.from_store));
+}
 
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
@@ -103,10 +245,11 @@ export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
 /** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
 export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");
 
-const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", File: "file" };
+const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file", Claim: "claim", Table: "table" };
 
 /** The route of a record's page. */
 export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
+  if (r.kind === "NoteCollection" && r.lead) return linkOf(r.lead);
   if (r.kind === "Pipeline") return { to: "/p/$pipe", params: { pipe: r.key } };
   return {
     to: `/p/$pipe/${SEGMENT[r.kind]}/$name`,
@@ -127,18 +270,35 @@ for (const r of records) {
     usedBy.get(i)!.push(r);
   }
 }
-export const assetsOf = (p: Rec) => records.filter((r) => r.pipeline === p.id);
+// each pipeline's assets, grouped once: the records do not change while the page is open
+const assetsByPipeline = new Map<string, Rec[]>();
+for (const r of records) {
+  if (typeof r.pipeline !== "string") continue;
+  const list = assetsByPipeline.get(r.pipeline);
+  if (list) list.push(r);
+  else assetsByPipeline.set(r.pipeline, [r]);
+}
+export const assetsOf = (p: Rec): Rec[] => assetsByPipeline.get(p.id) ?? [];
 
-/** Every snapshot of every pipeline, newest first: the catalog's activity. */
+let feed: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] | undefined;
+
+/** Every snapshot of every pipeline, newest first: the catalog's activity. Made once, by one pass over each pipeline's assets. */
 export function activity() {
+  if (feed) return feed;
   const out: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] = [];
   for (const p of pipelines) {
-    for (const s of p.snapshots ?? []) {
-      const changed = assetsOf(p).filter((a) => a.snapshots?.some((x) => x.name === s.name && x.changed));
-      out.push({ pipeline: p, snap: s, changed });
-    }
+    const changedIn = new Map<string, Rec[]>();
+    for (const a of assetsOf(p))
+      for (const x of a.snapshots ?? [])
+        if (x.changed) {
+          const list = changedIn.get(x.name) ?? [];
+          if (list[list.length - 1] !== a) list.push(a); // an asset once per snapshot, however often it is listed
+          changedIn.set(x.name, list);
+        }
+    for (const s of p.snapshots ?? []) out.push({ pipeline: p, snap: s, changed: changedIn.get(s.name) ?? [] });
   }
-  return out.sort((a, b) => b.snap.made_at.localeCompare(a.snap.made_at));
+  feed = out.sort((a, b) => b.snap.made_at.localeCompare(a.snap.made_at));
+  return feed;
 }
 
 export const allSnapshots = pipelines.flatMap((p) => p.snapshots ?? []);
@@ -194,7 +354,7 @@ export function ago(iso?: string) {
   return "just now";
 }
 export const fmtDate = (iso?: string, opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" }) =>
-  iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("en-US", opts) : "";
+  iso ? localDate(iso).toLocaleDateString("en-US", opts) : "";
 export const fmtDateTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 export function fmtBytes(n?: number) {
@@ -205,5 +365,15 @@ export function fmtBytes(n?: number) {
   return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
 }
 export const fmtInt = (n?: number) => (n == null ? "" : n.toLocaleString("en-US"));
+
+/** What a table is drawn from, in a word: its .tex, its file, its values or its rows. */
+export function tableMeta(t: Rec): string {
+  if (t.tex) return `${t.tex.rows.length} rows · .tex`;
+  if (t.table) return `${fmtInt(t.table.row_count ?? t.table.rows.length)} rows`;
+  if (t.values && Object.keys(t.values).length) return `${Object.keys(t.values).length} values`;
+  const ext = (t.location?.path ?? "").split(".").pop();
+  return ext ? `.${ext}` : "";
+}
+
 export const shortHash = (h?: string) => (h ? h.replace("sha256:", "").slice(0, 10) : "");
 export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

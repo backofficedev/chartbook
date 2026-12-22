@@ -608,7 +608,7 @@ MANIFEST = {
     "project": {"id": "acme/rates"},
     "scripts": {"build": "echo built"},
     "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
 }
 
 
@@ -1068,7 +1068,7 @@ class TestAFileThatFitsUnderSnapshotsByOneCharacter:
     def test_chartbook_snapshot_of_a_pipeline_whose_chart_fits_by_one_character(self, rates, store, monkeypatch):
         """As a person meets it: `chartbook snapshot` worked yesterday, the chart was drawn again, and today it works too."""
         long_name = "_output/" + "c" * 44 + ".html"
-        manifest = {**MANIFEST, "charts": {"curve": {"path": f"./{long_name}", "dataframe": "treasury", "docs": "d"}}}
+        manifest = {**MANIFEST, "charts": {"curve": {"path": f"./{long_name}", "depends_on": ["dataframe/treasury"], "docs": "d"}}}
         (rates / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         (rates / "_output" / "curve.html").unlink()
         _table(rates, 5000)  # the table is most of it
@@ -1359,7 +1359,7 @@ def _history() -> pl.DataFrame:
 STEADY = {
     "project": {"id": "acme/rates"},
     "dataframes": {"history": {"path": "./_data/history.parquet", "docs": "d"}},
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "history", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/history"], "docs": "d"}},
     "files": {"raw": {"path": "./_data/raw"}},
 }
 
@@ -1613,14 +1613,8 @@ class TestWhatThePagesSay:
         assert said.index("if an increment that stays builds on it") < said.index("Otherwise it may be removed")
 
     def test_the_references_table_of_reasons_lists_it(self):
-        reference = _page("docs_src", "reference", "cli.md")
-        section = reference[reference.index("### store gc"):]
-        table = section[section.index("**Which snapshots are kept.**"):section.index("Everything else may be removed.")]
-        assert "| A lockfile pins it |" in table  # the table of reasons
-        assert "| An increment that stays builds on it |" in table
-        # And what a nightly snapshot leaves says so too
-        closing = section[section.index("Everything else may be removed."):].splitlines()[0]
-        assert "the complete snapshots that increments among them build on" in closing
+        said = _help("store", "gc")
+        assert "if an increment that stays builds on it" in said
 
     def test_the_words_are_met_where_the_vocabulary_says_and_never_in_a_pin_or_a_read(self, steady, work, store):
         """Complete and increment are words of the store: the vocabulary and the design's "Words" say where they are met, and what is promised of the rest: a lockfile never says how a snapshot is kept, and nothing that `pin`, a read or the catalog prints says it of a snapshot. (The pages of a read do say where its files may sit, and name a snapshot kept as an increment there.)"""
@@ -1634,7 +1628,7 @@ class TestWhatThePagesSay:
             "A lockfile never says how a snapshot is kept, and nothing that `chartbook pin`, a read or the catalog prints says it "
             "of a snapshot; the pages of a read say only where its files may sit"
         )
-        for page in (_page("docs_src", "guide", "vocabulary.md"), " ".join(_page("docs_src", "design", "snapshots-and-increments.md").split())):
+        for page in (_page("docs_src", "reference", "vocabulary.md"), " ".join(_page("docs_src", "design", "snapshots-and-increments.md").split())):
             assert met in page and never in page and "nowhere else" not in page
             assert "never in a lockfile, a pin, a read or the catalog" not in page  # the reference of a read names an increment, rightly
         # Each command named there says the word, in its help or in what it prints
@@ -2003,12 +1997,6 @@ class TestGcAndVerifyWhereWhatTheIncrementsBuildOnHasGone:
     """The reference, and the help of `store gc`: gc names the snapshot whose folder the file is missing from, as `store verify` names it; and where that snapshot has itself gone from the store, gc names the newest increment that kept the file there, and verify the folder that has gone."""
 
     def test_the_pages_say_both_cases(self):
-        reference = " ".join(_page("docs_src", "reference", "cli.md").split())
-        assert "The snapshot it names is the one whose folder the file is missing from, as `store verify` names it" in reference
-        assert (
-            "Where that snapshot has itself gone from the store, `gc` names the newest increment that kept the file there, a "
-            "snapshot the store still has, and `store verify` names the folder that has gone"
-        ) in reference
         said = _help("store", "gc")
         assert "the snapshot whose folder the file is missing from, as `chartbook store verify` names it, or, where that snapshot has itself gone from the store" in said
         assert "the newest of those that kept the file there, which verify names by the folder that has gone" in said

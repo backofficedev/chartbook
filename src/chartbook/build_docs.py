@@ -1,4 +1,5 @@
 import importlib.resources
+import os
 import re
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ from typing import Optional
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chartbook import hashing, index, sitefiles
+from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
 from chartbook.manifest import (
@@ -28,6 +30,53 @@ from chartbook.conf_validation import (
 )
 
 
+#: The stylesheet a site's ``[site] accent_color`` is written to, after every other, so that it wins
+ACCENT_CSS = "chartbook-accent.css"
+
+
+def _accent_css(manifest: dict, sources_dir: Path) -> str:
+    """Write the settings' accent colour as the Sphinx site's theme colours; the lines conf.py adds to load it, or "".
+
+    The build said "accent colour #ff0000" of a Sphinx site, which used it nowhere. The colour is a
+    hex colour, checked when the settings are read (:func:`chartbook.config.get_site_look`).
+    """
+    accent = site_look_of(manifest).get("accent_color") or ""
+    if not accent:
+        return ""
+    static = Path(sources_dir) / "_static"
+    static.mkdir(parents=True, exist_ok=True)
+    (static / ACCENT_CSS).write_text(
+        ':root, html[data-theme="light"], html[data-theme="dark"] {\n'
+        f"    --pst-color-primary: {accent};\n    --pst-color-secondary: {accent};\n"
+        f"    --pst-color-link: {accent};\n    --rp-accent: {accent};\n}}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return f"\n# [site] accent_color, after every other stylesheet\nhtml_css_files = html_css_files + [{ACCENT_CSS!r}]\n"
+
+
+def python_module(module: str) -> list:
+    """The command that runs *module* as ``python -m`` would, without the folder it is run in on ``sys.path``.
+
+    ``python -m`` puts its working folder first on ``sys.path``, ahead of what is installed: a
+    ``sphinx_copybutton.py`` or ``chartbook/__init__.py`` in a folder nobody trusted (the project
+    `docs build` is run in, a snapshot laid out from a store) would be imported in place of the
+    real one, and run before any setting of the build is read. Python 3.11's ``-P`` does this,
+    and 3.10 has no ``-P``: the entries are taken out here, and the module run as ``-m`` runs it.
+    """
+    # Before any import but sys and os (both loaded before -c's code runs, so read from no folder): on
+    # 3.10 a runpy.py in the folder was imported first. Every entry that is the folder goes, not only
+    # the first: a PYTHONPATH with an empty part ("src:") adds the folder again, made absolute by site.
+    code = (
+        "import sys, os\n"
+        "here = os.path.realpath(os.getcwd())\n"
+        "sys.path[:] = [p for p in sys.path if p not in ('', '.') and os.path.realpath(p) != here]\n"
+        "import runpy\n"
+        f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-c", code]
+
+
 def get_docs_src_path(pipeline_theme: str = "pipeline", writer: str = "sphinx"):
     """Get the path to the docs_src directory included in the package.
 
@@ -44,6 +93,28 @@ def get_docs_src_path(pipeline_theme: str = "pipeline", writer: str = "sphinx"):
     if writer == "mkdocs":
         return Path(str(package_path)) / "docs_src_mkdocs" / pipeline_theme
     return Path(str(package_path)) / f"docs_src_{pipeline_theme}"
+
+
+#: What a theme folder holds that is not a file of the site: the other themes, and the
+#: configuration a theme adds to conf.py, rendered from the package itself.
+THEME_SOURCE_ONLY = ("themes", "conf_theme.py.j2")
+
+
+def site_theme_dirs(manifest: dict, pipeline_theme: str = "pipeline", writer: str = "sphinx") -> list[Path]:
+    """The folders a site's theme files come from, the one that wins first.
+
+    The classic look is the theme folder alone. Another Sphinx look
+    (``[site] theme`` in the settings) is a folder of
+    ``docs_src_pipeline/themes`` laid over it: its files replace the classic
+    ones of the same name, and its ``conf_theme.py.j2``, when it has one, is
+    rendered at the end of ``conf.py``. A catalog's Sphinx site has one look.
+    """
+
+    base = get_docs_src_path(pipeline_theme, writer)
+    name = site_look_of(manifest)["theme"]
+    if pipeline_theme != "pipeline" or writer != "sphinx" or name == "classic":
+        return [base]
+    return [base / "themes" / name, base]
 
 
 def run_build_markdown(
@@ -116,9 +187,7 @@ def run_sphinx_build(_docs_dir: Path):
     # The Sphinx installed alongside this interpreter, not whichever
     # sphinx-build happens to be first on PATH
     build_cmd = [
-        sys.executable,
-        "-m",
-        "sphinx",
+        *python_module("sphinx"),
         "-M",
         "html",
         str(_docs_dir),
@@ -128,7 +197,7 @@ def run_sphinx_build(_docs_dir: Path):
     result = subprocess.run(build_cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise RuntimeError(f"Sphinx build failed:\n{result.stderr}")
-    _echo_site_tool_warnings(result.stderr, "WARNING:")
+    _echo_sphinx_warnings(result.stderr, _docs_dir)
     return result.stdout
 
 
@@ -187,13 +256,10 @@ def _write_sphinx_project(
         raise ValueError(f"Invalid pipeline theme: {pipeline_theme}")
 
     # Generate diagnostics CSV first so it's available during markdown build
-    diagnostic_rows = generate_metadata_diagnostics(
-        manifest=manifest, docs_build_dir=sources_dir, skip_pipelines=skip_pipelines
+    generate_metadata_diagnostics(
+        manifest=manifest, docs_build_dir=sources_dir, skip_pipelines=skip_pipelines, built=built_index
     )
 
-    # policy.mode = "strict" fails the build on any missing required
-    # field. The policy is the catalog's, or a lone pipeline's own.
-    _check_policy(manifest, diagnostic_rows)
     rendered = _render_versions(manifest, built_index, versions_into) if render_versions and built_index is not None else None
 
     # Run pipeline publish
@@ -228,10 +294,11 @@ def _write_sphinx_project(
 
     conf_output_path = sources_dir / "conf.py"
     env = Environment(
-        loader=FileSystemLoader(get_docs_src_path(pipeline_theme)),
+        loader=FileSystemLoader(site_theme_dirs(manifest, pipeline_theme)),  # the theme's own templates first
         undefined=StrictUndefined,
     )
     conf_content = env.get_template("conf.py.j2").render(site_config=site_config)
+    conf_content += _accent_css(manifest, sources_dir)
     if untrusted_source():
         conf_content += _UNTRUSTED_CONF
         # No page takes in a file (include, literalinclude, csv-table)
@@ -494,6 +561,8 @@ def generate_docs(
 
     # Load configuration
     manifest = load_manifest(project_dir)
+    # The look, read once: a manifest that sets its own stops the build here, before anything else
+    site_look_of(manifest)
     pipeline_theme = manifest["project"]["type"]
     if all_versions and pipeline_theme != "catalog":
         raise ValueError(
@@ -557,13 +626,13 @@ def generate_docs(
                 )
                 raise SystemExit(1)
 
-    writer = manifest["project"].get("writer", "sphinx")
-    if writer != "sphinx" and incremental:
+    writer = site_look_of(manifest)["writer"]
+    if writer == "mkdocs" and incremental:
         import click
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + "--incremental and --watch build with Sphinx; a site with [project] writer = "
+            + "--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "
             f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
             err=True,
         )
@@ -578,6 +647,7 @@ def generate_docs(
             should_remove_existing=should_remove_existing,
             size_threshold=size_threshold,
             skip_pipelines=skip_pipelines,
+            incremental=incremental,
         )
     if writer == "mkdocs":
         return _generate_docs_mkdocs(
@@ -593,6 +663,19 @@ def generate_docs(
             strip_mathjax2=strip_mathjax2,
             skip_pipelines=skip_pipelines,
         )
+
+    from chartbook.writers import sphinx as sphinx_writer
+
+    if not sphinx_writer.is_installed():
+        import click
+
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + 'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
+            f"pip install {sphinx_writer.EXTRA}",
+            err=True,
+        )
+        raise SystemExit(1)
 
     if incremental:
         return _generate_docs_incremental(
@@ -613,6 +696,7 @@ def generate_docs(
 
     remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
+    _start_from_nothing(_docs_dir)
 
     try:
         # The index first, once: the pages' provenance panels read it, and
@@ -659,6 +743,22 @@ def generate_docs(
             remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _start_from_nothing(_docs_dir: Path) -> None:
+    """Empty the build directory before a whole build, as the build is said to start: from nothing.
+
+    A tree that ``--incremental`` or ``--keep-build-dirs`` left there held the
+    pages of the last build, and a page of an asset since taken out of the
+    manifest stayed in the site the next whole build made. The cache of file
+    hashes stays: it only saves reading files again
+    (:class:`chartbook.hashing.HashCache`). The folder is ChartBook's own by now
+    (:func:`chartbook.incremental.refuse_files_not_chartbooks`).
+    """
+    from chartbook.incremental import KEPT_IN_A_TREE, remove_own
+
+    # as the end of a build has it: a file held open (Windows) stays, and the build goes on
+    remove_own(_docs_dir, keep=KEPT_IN_A_TREE + (hashing.CACHE_FILE,), ignore_errors=True)
 
 
 def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[dict]:
@@ -715,6 +815,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         store=manifest.get("stores"),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         rendered_by_moment=rendered,
+        react=site_look_of(manifest)["writer"] == "react",
     )
 
 
@@ -786,7 +887,7 @@ def _generate_docs_mkdocs(
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"this site is built with MkDocs ([project] writer = \"mkdocs\"), which is not installed: "
+            + f"this site is built with MkDocs ([site] writer = \"mkdocs\"), which is not installed: "
             f"pip install {mkdocs_writer.EXTRA}",
             err=True,
         )
@@ -796,6 +897,7 @@ def _generate_docs_mkdocs(
 
     remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
+    _start_from_nothing(_docs_dir)
     try:
         code_times = apply_code_change_times(manifest)
         mark_own(_docs_dir)
@@ -805,7 +907,7 @@ def _generate_docs_mkdocs(
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         _retrieve_correct_docs_src_dir(temp_docs_src_dir, manifest, project_dir, pipeline_theme)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines))
+        generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built)
         rendered = _render_versions(manifest, built, (_docs_dir / "_build" / "html", output_dir))
         run_build_markdown(
             project_dir=project_dir,
@@ -854,6 +956,17 @@ def _generate_docs_mkdocs(
             site_url=manifest["project"].get("site_url", ""),
             copyright=str(getattr(site_config, "copyright", "") or ""),
         )
+        accent = site_look_of(manifest).get("accent_color") or ""
+        if accent:
+            # The settings' accent colour, said by the build as in use: Material's primary and accent colours
+            (pages_dir / "_static").mkdir(parents=True, exist_ok=True)
+            (pages_dir / "_static" / ACCENT_CSS).write_text(
+                f":root, [data-md-color-scheme] {{\n    --md-primary-fg-color: {accent};\n"
+                f"    --md-accent-fg-color: {accent};\n    --md-typeset-a-color: {accent};\n}}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            configuration["extra_css"] = [*configuration.get("extra_css", []), f"_static/{ACCENT_CSS}"]
         (_docs_dir / "mkdocs.yml").write_text(yaml.safe_dump(configuration, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         run_mkdocs_build(_docs_dir)
         _add_versions(manifest, built, _docs_dir / "_build" / "html", rendered)
@@ -869,6 +982,11 @@ def _generate_docs_mkdocs(
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 
 
+#: In a React build's kept tree: what the tree was built by, and what the writer read from files
+REACT_STATE_FILE = "react-build.json"
+REACT_MEMORY_FILE = "react-memory.json"
+
+
 def _generate_docs_react(
     manifest: dict,
     output_dir: Path,
@@ -878,6 +996,7 @@ def _generate_docs_react(
     should_remove_existing: bool,
     size_threshold: float,
     skip_pipelines: set[str],
+    incremental: bool = False,
 ) -> None:
     """Build a site for the React shell: the shell copied from the package, and the data the writer reads from the index.
 
@@ -885,9 +1004,20 @@ def _generate_docs_react(
     the Sphinx build (:func:`_write_sphinx_project`). No site tool runs: the
     shell was built when ChartBook was released, and the pages are drawn in
     the reader's browser from ``site.js`` (``docs_src/design/react-writer.md``).
+
+    An *incremental* build keeps its tree in ``_docs_dir`` and does again only
+    what changed: a snapshot's site copied in before is left (versions'
+    ``.cb-copied``), a chart, a dataframe or a notebook whose file is as it
+    was is not read again (the writer's memory), a file the site holds
+    already is not written again, and the site is brought to the output
+    directory by copying what differs and removing what is gone. A tree of
+    another ChartBook, or of another site tool, is emptied first.
     """
+    import json
+
     import click
 
+    from chartbook import incremental as kept_tree
     from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
     from chartbook.manifest import apply_code_change_times
     from chartbook.writers import react
@@ -896,17 +1026,30 @@ def _generate_docs_react(
         click.echo(click.style("Error: ", fg="red", bold=True) + react.NOT_INSTALLED, err=True)
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
+    html_dir = _docs_dir / "_build" / "html"
+    from chartbook.versions import fingerprint
+
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "shell": _shell_mark(react.shell_path())}
+    fresh = True
+    if incremental:
+        kept_tree.check_build_tree(_docs_dir)
+        try:
+            before = json.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = None
+        fresh = before != built_by
+        kept_tree.prepare_build_tree(_docs_dir, fresh=fresh)
     try:
         apply_code_change_times(manifest)  # into the manifest, for the index; the pages read the index
         mark_own(_docs_dir)
-        html_dir = _docs_dir / "_build" / "html"
-        # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
-        shutil.rmtree(html_dir, ignore_errors=True)
+        if not incremental:
+            # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
+            shutil.rmtree(html_dir, ignore_errors=True)
         html_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines))
+        generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built)
         try:
             validate_conf_py_values(manifest, pipeline_theme)
         except ValidationError as e:
@@ -914,17 +1057,108 @@ def _generate_docs_react(
         rendered = _render_versions(manifest, built, (html_dir, output_dir))
         # In a catalog, each snapshot's own site first: a chart from the store is read from there
         _add_versions(manifest, built, html_dir, rendered)
-        writer = react.ReactWriter(built, theme=pipeline_theme, size_threshold=size_threshold)
+        writer = react.ReactWriter(
+            built,
+            theme=pipeline_theme,
+            size_threshold=size_threshold,
+            enable_data_download=bool(manifest["project"].get("enable_data_download", False)),
+        )
+        if incremental:
+            writer.memory_file = _docs_dir / REACT_MEMORY_FILE
+        writer.manifest = manifest  # its [project] sets the logo, favicon and accent colour
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
-        _install_site(html_dir, output_dir, should_remove_existing)
+        if incremental:
+            _sweep(html_dir, writer.produced)
+            (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
+            _sync_site(html_dir, output_dir, by_content=fresh)
+        else:
+            _install_site(html_dir, output_dir, should_remove_existing)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
-        if not keep_build_dirs:
+        if not keep_build_dirs and not incremental:
             remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
-        else:
+        elif keep_build_dirs:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _shell_mark(shell: Path) -> str:
+    """What tells one build of the shell from another: its index.html, which names its scripts by their hash."""
+    import hashlib
+
+    try:
+        return hashlib.sha256((shell / "index.html").read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def _sweep(html_dir: Path, produced: set) -> None:
+    """Remove from a kept React site what this build did not lay out: an asset gone, a shell's old scripts, a page of
+    another site tool. The snapshots' sites under ``versions/`` are pruned by :func:`chartbook.versions.add_to_site`."""
+    from chartbook.versions import VERSIONS_DIR
+
+    # Compared without case: on a disk that ignores it, a file spelled otherwise (a.png, linked now as A.png) is the
+    # one the pages read, and ReactWriter._copy gives it the new spelling
+    kept = {path.casefold() for path in produced}
+    for file in [f for f in html_dir.rglob("*") if f.is_file() or f.is_symlink()]:
+        relative = file.relative_to(html_dir)
+        if relative.parts[0] == VERSIONS_DIR or relative.as_posix().casefold() in kept:
+            continue
+        file.unlink()
+    for folder in sorted((d for d in html_dir.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+        if folder.relative_to(html_dir).parts[0] != VERSIONS_DIR and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def _same_bytes_and_now_current(source: Path, copy: Path) -> bool:
+    """Whether *copy* holds *source*'s bytes; one that does is given the time of now.
+
+    A fresh tree's files are newer than the site's copies of them, and the
+    next build compares by size and time: a copy left as it was would be
+    taken as out of date and written again, every file of the site once.
+    """
+    import filecmp
+    import os
+
+    if not filecmp.cmp(source, copy, shallow=False):
+        return False
+    try:
+        os.utime(copy)
+    except OSError:
+        pass  # written again by the next build: no harm
+    return True
+
+
+def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> None:
+    """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
+
+    A file is compared by its size and time, as Sphinx's incremental build
+    does; *by_content*, after a fresh tree, by its bytes: the shell's files
+    keep the times of the release, and another release's ``index.html`` has
+    the same size (its scripts are named by a hash of one length).
+    """
+    import click
+
+    from chartbook import incremental
+
+    # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
+    incremental.mark_own(output_dir)
+    result = incremental.sync_tree(
+        html_dir,
+        output_dir,
+        # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+        preserve=[
+            Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+            *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+        ],
+        same=_same_bytes_and_now_current if by_content else incremental.same_size_and_not_newer,
+    )
+    (output_dir / ".nojekyll").touch()
+    click.echo(
+        f"Site: {len(result.written)} file(s) written, {len(result.deleted)} removed, {result.unchanged} unchanged.",
+        err=True,
+    )
 
 
 def _recent_work(manifest: dict, built: dict) -> dict:
@@ -962,7 +1196,7 @@ def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> Non
                 click.echo(
                     click.style("warning: ", fg="yellow")
                     + f"{page} uses Sphinx syntax (a ```{{...}} block), which MkDocs shows as code; "
-                    f"this site is built with MkDocs ([project] writer = \"mkdocs\").",
+                    f"this site is built with MkDocs ([site] writer = \"mkdocs\").",
                     err=True,
                 )
 
@@ -976,7 +1210,7 @@ def run_mkdocs_build(_docs_dir: Path) -> str:
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
+        [*python_module("mkdocs"), "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
         capture_output=True,
         # In the build directory: mkdocs-jupyter keeps a .cache/ where it is run, which was the project's folder
         cwd=str(Path(_docs_dir).resolve()),
@@ -1002,25 +1236,66 @@ def _echo_site_tool_warnings(output: str, prefix: str) -> None:
             click.echo(click.style("warning: ", fg="yellow") + line.removeprefix(prefix).lstrip(" -"), err=True)
 
 
-def _check_policy(manifest: dict, diagnostic_rows) -> None:
-    """``policy.mode = "strict"`` fails the build on any missing required field."""
-    policy = manifest.get("policy")
-    if policy and policy["mode"] == "strict":
-        incomplete = [r for r in diagnostic_rows if not r.metadata_complete]
-        if incomplete:
-            import click
+#: What myst-nb says of every Plotly figure in a notebook, beside the HTML form it draws instead
+#: (one saved as JSON alone is given that form first: sitefiles.draw_plotly_outputs)
+_PLOTLY_FIGURE_SKIPPED = "skipping unknown output mime type: application/vnd.plotly.v1+json"
 
-            lines = ["The policy is 'strict' and required metadata is missing:"]
-            for row in incomplete:
-                lines.append(
-                    f"  - {row.object_type} '{row.pipeline_id}:{row.identifier}' missing: {row.missing_fields}"
-                )
-            lines.append(
-                "Fill in the fields above, relax [policy.required], or set "
-                "policy.mode = 'warn' in the chartbook.toml that sets the policy."
-            )
-            click.echo(click.style("\n".join(lines), fg="red"), err=True)
-            raise SystemExit(1)
+
+#: Sphinx's warning for a page no toctree lists (older Sphinx gives it no type to suppress)
+_NOT_IN_A_TOCTREE = "document isn't included in any toctree"
+
+
+def _in_site(where: str, roots: list[str]) -> str:
+    """*where* (a page's place as Sphinx says it, maybe with ``:line``) said from the site's folder.
+
+    Windows may write the same folder with another letter case or as its short
+    (8.3) name, so the place is also resolved and compared with case folded.
+    """
+    for root in roots:
+        if where.startswith(root):
+            return where[len(root):].lstrip("/\\").replace("\\", "/")
+    path, colon, line = where.rpartition(":") if re.search(r":\d+$", where) else (where, "", "")
+    try:
+        written = str(Path(path).resolve())
+    except (OSError, ValueError):
+        return where
+    resolved = os.path.normcase(written)
+    for root in roots:
+        try:
+            base = os.path.normcase(str(Path(root).resolve()))
+        except (OSError, ValueError):
+            continue
+        if resolved == base or resolved.startswith(base.rstrip("/\\") + os.sep):
+            return written[len(base):].lstrip("/\\").replace("\\", "/") + colon + line
+    return where
+
+
+def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
+    """Print Sphinx's warnings and errors as the build's own ``warning:`` lines.
+
+    Sphinx starts a warning about a page with where it is
+    (``/abs/_docs/cb/note.md:3: WARNING: image file not readable: ...``),
+    so a line is one of its warnings wherever ``WARNING:`` comes. The place
+    is said as the page's path in the site, since the build's working
+    folder is gone once the build is done.
+    """
+    import re
+
+    import click
+
+    roots = sorted({str(Path(_docs_dir).resolve()), str(Path(_docs_dir))}, key=len, reverse=True)
+    # Sphinx colours its lines on Windows (with colorama) even when they are captured
+    stderr = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
+    for line in stderr.splitlines():
+        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
+        if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
+            continue
+        # a site page index_toc.md does not list is built by design; Sphinx before 7.3
+        # cannot suppress this by its type (toc.not_included), so it is left out here
+        if match.group("what").startswith(_NOT_IN_A_TOCTREE):
+            continue
+        where = _in_site(match.group("where") or "", roots)
+        click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
 
 
 def _write_index(
@@ -1066,7 +1341,7 @@ def _write_assistant_file(manifest: dict, built: dict, output_dir: Path) -> None
     """
     from chartbook.writers import writer_class
 
-    writer = writer_class(manifest["project"].get("writer", "sphinx"))(built, theme=manifest["project"]["type"])
+    writer = writer_class(site_look_of(manifest)["writer"])(built, theme=manifest["project"]["type"])
     target = output_dir / writer.ASSISTANT_FILE
     text = writer.assistant_file()
     try:
@@ -1330,10 +1605,12 @@ def _retrieve_correct_docs_src_dir(
     :param pipeline_theme: Theme to use for pipeline documentation.
     :type pipeline_theme: str
     """
-    docs_src_path = get_docs_src_path(pipeline_theme, manifest["project"].get("writer", "sphinx"))
-    for item in docs_src_path.glob("*"):
+    # The classic theme folder first, then the chosen theme's files over it
+    base, *over = reversed(site_theme_dirs(manifest, pipeline_theme, site_look_of(manifest)["writer"]))
+    for item in base.glob("*"):
         dest = temp_docs_src_dir / item.name
-
+        if item.name in THEME_SOURCE_ONLY:
+            continue
         if item.is_file():
             copy_file(item, temp_docs_src_dir / item.name)
         elif item.is_dir():
@@ -1342,6 +1619,14 @@ def _retrieve_correct_docs_src_dir(
                     dest, ignore_errors=True
                 )  # manually delete first to avoid permission errors
             copy_tree(item, dest)
+    for theme_dir in over:
+        for item in theme_dir.glob("*"):
+            if item.name in THEME_SOURCE_ONLY:
+                continue
+            if item.is_file():
+                copy_file(item, temp_docs_src_dir / item.name)
+            elif item.is_dir():
+                copy_tree(item, temp_docs_src_dir / item.name)
 
     (temp_docs_src_dir / "_static").mkdir(exist_ok=True)
     (temp_docs_src_dir / "assets").mkdir(exist_ok=True)

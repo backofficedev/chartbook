@@ -82,7 +82,12 @@ def loads(text: str) -> dict[str, Any]:
 
     :raises TOMLDecodeError: If it is not TOML.
     """
-    return tomli.loads(text[1:] if text.startswith(BOM) else text)
+    text = text[1:] if text.startswith(BOM) else text
+    try:
+        return tomli.loads(text)
+    except RecursionError as error:
+        # Arrays or tables nested past what the parser follows: said as TOML it cannot read, as any other fault is
+        raise TOMLDecodeError(str(error), text, 0) from None
 
 
 def load(stream: BinaryIO, path: Optional[Union[str, Path]] = None) -> dict[str, Any]:
@@ -104,3 +109,18 @@ def read(path: Union[str, Path]) -> dict[str, Any]:
     """
     with open(path, "rb") as f:
         return load(f, path)
+
+
+def parse_for_edit(path: Union[str, Path]):
+    """The TOML file at *path* as a :mod:`tomlkit` document, for an edit that keeps its comments.
+
+    :raises OSError: If it cannot be opened.
+    :raises ValueError: If it is not TOML (or not UTF-8 text); the message names the file.
+    """
+    import tomlkit
+
+    text = read_text(path)
+    try:
+        return tomlkit.parse(text)
+    except ValueError as error:  # tomlkit's ParseError is a ValueError, and names no file
+        raise ValueError(f"{path} is not valid TOML: {error}") from None

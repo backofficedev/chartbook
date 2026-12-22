@@ -133,7 +133,9 @@ def _with_notebook(project: Path, writer: str = "sphinx") -> Path:
     manifest_path = project / "chartbook.toml"
     manifest = tomli.loads(manifest_path.read_text(encoding="utf-8"))
     manifest.setdefault("notebooks", {})["figures"] = {"path": "./_output/figures.ipynb", "description": "Figures."}
-    manifest["project"]["writer"] = writer
+    from tests.fixtures import use_site
+
+    use_site(writer=writer)  # the user's setting, not the manifest's
     manifest_path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
     return path
 

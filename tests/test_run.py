@@ -230,6 +230,32 @@ class TestPlan:
         with pytest.raises(RunError, match="No chartbook.toml in"):
             plan(work)
 
+    def test_no_manifest_says_where_one_is(self, work):
+        """Found by a bug hunt: a command typed in src/, or given the manifest or a folder that is not there, said only `No chartbook.toml in …`."""
+        directory = _pipeline(work / "a", {"build": "doit"})
+        (directory / "src").mkdir()
+        with pytest.raises(RunError) as e:
+            plan(directory / "src")
+        assert str(e.value) == (
+            f"No chartbook.toml in {(directory / 'src').resolve()}. It is inside the pipeline whose chartbook.toml "
+            f"is in {directory.resolve()}: run the command there."
+        )
+        with pytest.raises(RunError) as e:
+            plan(directory / "chartbook.toml")
+        assert str(e.value).endswith(f"That is the manifest itself: give its folder, {directory.resolve()}.")
+        with pytest.raises(RunError) as e:
+            plan(work / "nowhere")
+        assert str(e.value) == f"No chartbook.toml in {(work / 'nowhere').resolve()}. There is no such folder."
+        _pipeline(work / "b", {"build": "doit"})
+        with pytest.raises(RunError) as e:
+            plan(work)  # the top of a repository of pipelines
+        assert str(e.value) == f"No chartbook.toml in {work.resolve()}. The folders in it that hold a pipeline: a, b. Run the command in one of them."
+        # And the same from the command line, for a snapshot and a pin too
+        for command in (["run"], ["run", "--check"], ["snapshot"], ["pin"]):
+            result = CliRunner().invoke(main, [*command, "--project-dir", str(directory / "src")])
+            assert result.exit_code == 1
+            assert f"It is inside the pipeline whose chartbook.toml is in {directory.resolve()}" in result.output
+
     def test_a_malformed_table_names_the_file(self, work):
         directory = _pipeline(work / "a", {"build": "doit"}, {"x": "../x"})
         with pytest.raises(ValueError) as e:
@@ -380,7 +406,7 @@ def reader(work):
     reader = _pipeline(
         work / "reader",
         # Stops if the path cannot be had, which `cat $(…)` would not
-        {"build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:x)\ncat "$from" > _output/read.txt'},
+        {"build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:dataframe/x)\ncat "$from" > _output/read.txt'},
         {"upstream": {"path": "../upstream"}},
     )
     _commit(work)
@@ -628,7 +654,9 @@ class TestRunThenSnapshot:
         report = run.run(directory, echo=said.append, snapshot=True)
         assert report.failed.id == "upstream" and report.exit_code == 1
         assert report.reason == (
-            "its build left changes that are not committed, so no snapshot was made"
+            "its build left changes that are not committed, so no snapshot was made. Have the build leave them alone, "
+            "or, where it writes them each time (a log, a cache), take them out of git's view: `git rm --cached` the "
+            "tracked ones, and add them to .gitignore; then `chartbook run --snapshot` again"
         )
         assert "upstream: its build left files that are not committed:" in said
         assert "   M upstream/x.parquet" in said
@@ -717,7 +745,7 @@ class TestGitDependencies:
         return _pipeline(
             work / "downstream",
             {
-                "build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:built)\n'
+                "build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:dataframe/built)\n'
                 'cat "$from" > _output/read.txt',
                 "test": LOG,
             },
@@ -839,7 +867,7 @@ class TestGitDependencies:
         locked = lock.read_lock(downstream)
         assert locked.assets["acme/upstream:built"]["content_hash"].startswith("sha256:")
         path = subprocess.run(
-            [str(Path(sys.executable).with_name("chartbook")), "path", "upstream:built"],
+            [str(Path(sys.executable).with_name("chartbook")), "path", "upstream:dataframe/built"],
             cwd=downstream,
             capture_output=True,
             text=True, encoding="utf-8", errors="replace"
@@ -1182,3 +1210,59 @@ class TestCommand:
     def test_it_is_in_help(self):
         result = CliRunner().invoke(main, ["--help"])
         assert "run " in result.output
+
+
+class TestTheChecksWarnings:
+    """After a build, the checks' own warnings are said as the run's lines; nothing else is caught, and the filters hold."""
+
+    def _ours(self, message: str) -> None:
+        import warnings
+
+        import chartbook.check
+
+        # As chartbook.check gives one: from its file and module
+        warnings.warn_explicit(message, UserWarning, chartbook.check.__file__, 1, module="chartbook.check")
+
+    def test_a_libraries_warning_is_given_again_and_not_said(self):
+        import warnings
+
+        said: list = []
+        with pytest.warns(DeprecationWarning, match="old api"):
+            with run._checks_warnings(said):
+                self._ours("an \\input the export has yet to write")
+                warnings.warn_explicit("old api", DeprecationWarning, "/elsewhere/lib.py", 3, module="lib")
+            assert run._said_of_checks(said) == ["an \\input the export has yet to write"]
+
+    def test_said_when_a_check_raises_after_it(self):
+        said: list = []
+        with pytest.raises(ValueError):
+            with run._checks_warnings(said):
+                self._ours("stars past p = 0.10")
+                raise ValueError("a check broke")
+        assert run._said_of_checks(said) == ["stars past p = 0.10"]
+
+    def test_an_error_filter_still_raises(self):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning, match="stars"):
+                with run._checks_warnings([]):
+                    self._ours("stars past p = 0.10")
+
+    @posix
+    def test_a_run_says_them_though_a_check_raises(self, work, monkeypatch):
+        import chartbook.check
+
+        directory = _pipeline(work / "p", {"build": "mkdir -p _output && echo x > _output/x.txt"})
+        _commit(work)
+
+        def broken(*args, **kwargs):
+            self._ours("an \\input the export has yet to write")
+            raise RuntimeError("could not read the claims")
+
+        monkeypatch.setattr(chartbook.check, "check_claims", broken)
+        said: list = []
+        report = run.run(directory, echo=said.append)
+        assert report.failed is not None and "could not read the claims" in report.reason
+        assert "p: warning: an \\input the export has yet to write" in said

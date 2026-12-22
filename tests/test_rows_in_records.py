@@ -44,7 +44,7 @@ MANIFEST = {
         "treasury": {"path": "./_data/treasury.parquet", "date_col": "ds", "docs": "d"},
         "codes": {"path": "./_data/codes.parquet", "docs": "d"},
     },
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
     "models": {"ar1": {"path": "./_models/ar1.joblib"}},
 }
 

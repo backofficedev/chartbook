@@ -153,7 +153,7 @@ def task_pull():
             "ipython ./src/pull_fred.py",
         ],
         # data.path() asks chartbook.toml where [dataframes.fred] lives; it is
-        # the Python form of `chartbook path fred`. Charts are asked for with
+        # the Python form of `chartbook path dataframe/fred`. Charts are asked for with
         # assets.path("chart/..."), below. The scripts in src/ still hardcode
         # the same locations, which works just as well.
         "targets": [data.path("fred")],
@@ -259,6 +259,8 @@ def task_compile_sphinx_docs():
         "./README.md",
         "./chartbook.toml",
         *notebook_scripts,
+        # The write-ups the site shows
+        *sorted(path for path in Path("./docs_src").rglob("*") if path.is_file()),
     ]
 
     return {

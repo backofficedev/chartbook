@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p . && vite build && vite build -c vite.myst.config.ts",
+    "build": "tsc --noEmit -p . && vite build && vite build -c vite.myst.config.ts && vite build -c vite.widgets.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test test/*.test.ts"
@@ -14,6 +14,13 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
+    "@jupyter-widgets/base": "6.0.12",
+    "@jupyter-widgets/base-manager": "1.0.13",
+    "@jupyter-widgets/controls": "5.0.13",
+    "@jupyter-widgets/html-manager": "1.0.15",
+    "@jupyter-widgets/output": "6.0.12",
+    "@jupyterlab/rendermime": "4.6.6",
+    "@lumino/widgets": "2.10.0",
     "@tanstack/react-router": "^1.170.46",
     "dompurify": "^3.5.0",
     "katex": "^0.19.1",
@@ -39,8 +46,16 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },
+  "overrides": {
+    "@lumino/widgets": "$@lumino/widgets",
+    "ws": "8.23.0",
+    "@types/lodash": "4.17.27",
+    "@jupyterlab/apputils": {
+      "@types/react": "18.3.31"
+    }
+  },
   "engines": {
     "node": ">=24"
   },
-  "//": "@emnapi/* and tslib: optional packages of rolldown's wasm binding, named here so that package-lock.json lists them on every platform (npm ci on Linux refused a lockfile written on macOS without them)"
+  "//": "@emnapi/* and tslib: optional packages of rolldown's wasm binding, named here so that package-lock.json lists them on every platform (npm ci on Linux refused a lockfile written on macOS without them). overrides: the widget packages' own dependencies held to versions out for at least two weeks when they were added (2026-12-02)"
 }

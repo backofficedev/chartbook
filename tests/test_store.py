@@ -718,11 +718,19 @@ class TestWhereTheStoreIs:
         monkeypatch.setenv(config.STORE_ENV_VAR, "~/elsewhere")
         assert config.get_store_path() == work / "elsewhere"
 
-    @pytest.mark.parametrize("table", [{}, {"url": ""}, {"url": 3}, {"path": ""}, {"dir": "/x"}])
+    @pytest.mark.parametrize("table", [{}, {"url": ""}, {"path": ""}, {"dir": "/x"}])
     def test_a_store_table_without_a_url_is_an_error(self, fake_config_dir, table):
         fake_config_dir.mkdir()
         (fake_config_dir / "settings.toml").write_text(tomli_w.dumps({"store": table}), encoding="utf-8", newline="\n")
         with pytest.raises(ValueError, match=r"\[store\] needs a 'url'"):
+            config.get_store_path()
+
+    @pytest.mark.parametrize("url", [3, {"unix": "/x"}])
+    def test_a_url_that_is_not_a_string_is_said_to_be_one(self, fake_config_dir, url):
+        """Found by a bug hunt: `url = 5` was told "[store] needs a 'url'", which it has."""
+        fake_config_dir.mkdir()
+        (fake_config_dir / "settings.toml").write_text(tomli_w.dumps({"store": {"url": url}}), encoding="utf-8", newline="\n")
+        with pytest.raises(ValueError, match=r"\[store\] url must be a string"):
             config.get_store_path()
 
 

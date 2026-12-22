@@ -286,6 +286,11 @@ def check_toml_path(
     :param file_path: The TOML file path for context in messages.
     :returns: List of diagnostics with TOML context.
     """
+    if env.os_name == "Windows":
+        # Read by Windows' own Python, which Git Bash runs too: `C:\\work\\rates` in a file is read as
+        # written, and the shell's `/c/work/rates`, which only the shell rewrites on a command line, is not
+        # (in a catalog in D:\\team it is D:\\c\\work\\rates). The checks are for words of a command line
+        return []
     base_diags = diagnose_path(raw_path, env)
     if not base_diags:
         return []

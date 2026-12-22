@@ -87,7 +87,7 @@ class TestTheStoreIsAUrl:
         user, system = files
         _write(system, {"store": {"url": ""}})
         # The organization's fault is said, and its file ignored
-        with pytest.warns(UserWarning, match=r"etc[/\\]settings.toml: \[store\] needs a 'url'.*It is ignored"):
+        with pytest.warns(UserWarning, match=r"etc[/\\]settings.toml: \[store\] needs a 'url'.*That table is ignored"):
             assert config.get_store_path() == (user.parent / "store").resolve()
         _write(user, {"store": "nope"})
         # The user's fault is theirs to fix
@@ -177,7 +177,7 @@ class TestWhatTheReviewFound:
         """Found by a reviewer: `~nosuchuser/store` raised a RuntimeError that nothing caught."""
         user, system = files
         _write(system, {"store": {"url": "~nosuchuser_chartbook/store"}})
-        with pytest.warns(UserWarning, match="names a user this machine does not know.*It is ignored"):
+        with pytest.warns(UserWarning, match="names a user this machine does not know.*That table is ignored"):
             assert config.get_store_path() == (user.parent / "store").resolve()
         _write(user, {"store": {"url": "~nosuchuser_chartbook/store"}})
         with pytest.raises(ValueError, match=r"\.chartbook[/\\]settings\.toml: .*names a user this machine does not know"):

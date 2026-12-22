@@ -76,7 +76,7 @@ def test_the_sites_llms_files_link_its_pages(tmp_path, name):
     assert "](docs_src/" not in text  # a link; a manifest example may still name a docs_src path
     for link in re.findall(r"\]\(([^)#:]+\.html)(?:#[^)]*)?\)", text):
         source = ROOT / "docs_src" / link.removesuffix(".html")
-        assert source.with_suffix(".md").is_file() or source.with_suffix(".ipynb").is_file(), link
+        assert Path(f"{source}.md").is_file() or Path(f"{source}.ipynb").is_file(), link
 
 
 def test_a_link_to_a_section_keeps_its_anchor(tmp_path):

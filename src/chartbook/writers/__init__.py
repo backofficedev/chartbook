@@ -21,14 +21,19 @@ ASSISTANT_FILE = "llms.txt"
 #: written over; the manifest's check refuses one (:func:`note_names_taken`).
 PIPELINE_SITE_PAGES = ("cb/charts.md",)
 
+#: Page names under ``cb/`` held back for the site's own hubs even before a
+#: writer renders one (the tables hub), so a note never takes the name.
+RESERVED_PAGE_NAMES = ("tables",)
+
 
 def note_names_taken() -> tuple:
-    """The names a note cannot have, since its page would be one of the site's own (:data:`PIPELINE_SITE_PAGES`)."""
-    return tuple(sorted(page.removeprefix("cb/").removesuffix(".md") for page in PIPELINE_SITE_PAGES))
+    """The names a note cannot have, since its page would be one of the site's own (:data:`PIPELINE_SITE_PAGES`, :data:`RESERVED_PAGE_NAMES`)."""
+    own = {page.removeprefix("cb/").removesuffix(".md") for page in PIPELINE_SITE_PAGES}
+    return tuple(sorted(own | set(RESERVED_PAGE_NAMES)))
 
 
 def writer_class(name: str):
-    """The writer class for a site tool named in ``[project] writer``.
+    """The writer class for a site tool named in ``[site] writer`` (:func:`chartbook.config.get_site_look`).
 
     :raises ValueError: If no writer has that name.
     """

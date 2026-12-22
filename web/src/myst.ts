@@ -13,6 +13,7 @@ import {
   ReferenceState,
   resolveReferencesPlugin,
 } from "myst-transforms";
+import katex from "katex";
 import { unified } from "unified";
 import { VFile } from "vfile";
 
@@ -36,9 +37,57 @@ const ONE_NUMBER: [RegExp, string][] = [
   [/\\(begin|end)\{equation\*?\}/g, ""],
   [/\\(begin|end)\{multline\*?\}/g, "\\$1{gathered}"],
 ];
-const oneNumberPlugin = () => (tree: MystNode) =>
+/** A formula that numbers its own rows with \tag: KaTeX allows one \tag in an `aligned`, so it keeps its environment and takes no page number. */
+const OWN_TAGS = /\\tag\*?\s*\{/;
+export const oneNumberPlugin = () => (tree: MystNode) =>
   visitMath(tree, (m) => {
-    if (m.value) for (const [re, to] of ONE_NUMBER) m.value = m.value.replace(re, to);
+    if (!m.value) return;
+    if (OWN_TAGS.test(m.value)) {
+      m.enumerated = false;
+      return;
+    }
+    for (const [re, to] of ONE_NUMBER) m.value = m.value.replace(re, to);
+  });
+
+/**
+ * A toctree, as the parser reads it, keeps its entries and options only on the directive, which
+ * basicTransformationsPlugin lifts away: they are put on its `toc` node first, which
+ * components/Myst.tsx draws as a list of links to the pages it names.
+ */
+export function tocEntries(body: string): { title?: string; target: string }[] {
+  const entries: { title?: string; target: string }[] = [];
+  for (const line of (body ?? "").split(/\r?\n/)) {
+    const entry = line.trim();
+    if (!entry || entry.startsWith(":")) continue;
+    const titled = /^(.*\S)\s*<([^<>]+)>$/.exec(entry);
+    entries.push(titled ? { title: titled[1], target: titled[2].trim() } : { target: entry });
+  }
+  return entries;
+}
+
+export const keepTocEntriesPlugin = () => (tree: MystNode) =>
+  visitParents(tree, (parent) => {
+    // a {cite} role's citations are marked as the role's: a bare @word is a cite node too, and is drawn as written
+    if (parent.type === "mystRole" && /^cite(:|$)/.test(String(parent.name))) {
+      const mark = (n: MystNode) => {
+        if (n.type === "cite") n.role = parent.name;
+        for (const c of n.children ?? []) mark(c);
+      };
+      for (const c of parent.children!) mark(c);
+      return;
+    }
+    if (parent.type !== "mystDirective" || parent.name !== "toctree") return;
+    const options = parent.options ?? {};
+    for (const toc of parent.children!) {
+      if (toc.type !== "toc") continue;
+      toc.toctree = {
+        entries: tocEntries(parent.value ?? ""),
+        caption: typeof options.caption === "string" ? options.caption : undefined,
+        hidden: options.hidden != null && options.hidden !== false,
+        glob: options.glob != null && options.glob !== false,
+        maxdepth: Number.parseInt(String(options.maxdepth ?? ""), 10) || undefined,
+      };
+    }
   });
 
 /*
@@ -151,15 +200,246 @@ export const joinHtmlPairsPlugin = () => (tree: MystNode) => {
   walk(tree);
 };
 
+const AMS_ENV = "(?:equation|align|gather|multline|flalign|alignat)\\*?";
+const AMS_BEGIN = new RegExp(`^\\s*\\\\begin\\{(${AMS_ENV})\\}`);
+
+function findCodeSpanEnd(s: string, start: number): number {
+  let ticks = 0;
+  while (start + ticks < s.length && s[start + ticks] === "`") ticks++;
+  let i = start + ticks;
+  while (i < s.length) {
+    if (s[i] === "`") {
+      let run = 0;
+      while (i + run < s.length && s[i + run] === "`") run++;
+      if (run === ticks) return i + run;
+      i += run;
+    } else {
+      i++;
+    }
+  }
+  return -1;
+}
+
+function findInlineDoubleDollarEnd(s: string, start: number): number {
+  let i = start;
+  while (i < s.length) {
+    if (s[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (s[i] === "`") {
+      const end = findCodeSpanEnd(s, i);
+      i = end >= 0 ? end : i + 1;
+      continue;
+    }
+    if (s[i] === "$" && s[i + 1] === "$") return i + 2;
+    i++;
+  }
+  return -1;
+}
+
+function findClosingSingleDollar(s: string, start: number): number {
+  let i = start;
+  while (i < s.length) {
+    if (s[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (s[i] === "`") {
+      const end = findCodeSpanEnd(s, i);
+      i = end >= 0 ? end : i + 1;
+      continue;
+    }
+    if (s[i] === "$") {
+      if (s[i + 1] === "$") {
+        i += 2;
+        continue;
+      }
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function escapeParagraphDollars(para: string): string {
+  let out = "";
+  let i = 0;
+  while (i < para.length) {
+    const ch = para[i];
+    if (ch === "\\") {
+      out += para.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === "`") {
+      const end = findCodeSpanEnd(para, i);
+      if (end >= 0) {
+        out += para.slice(i, end);
+        i = end;
+      } else {
+        let run = 0;
+        while (i + run < para.length && para[i + run] === "`") run++;
+        out += para.slice(i, i + run);
+        i += run;
+      }
+      continue;
+    }
+    if (ch === "$") {
+      if (para[i + 1] === "$") {
+        const end = findInlineDoubleDollarEnd(para, i + 2);
+        if (end >= 0) {
+          out += para.slice(i, end);
+          i = end;
+          continue;
+        }
+      }
+      const prev = i > 0 ? para[i - 1] : "";
+      const next = i + 1 < para.length ? para[i + 1] : "";
+      if (/[0-9]/.test(prev) || !next || /\s/.test(next)) {
+        out += "\\$";
+        i++;
+        continue;
+      }
+      const end = findClosingSingleDollar(para, i + 1);
+      if (end < 0) {
+        out += "\\$";
+        i++;
+        continue;
+      }
+      const beforeEnd = para[end - 1];
+      const afterEnd = end + 1 < para.length ? para[end + 1] : "";
+      const body = para.slice(i + 1, end);
+      const validMath =
+        body.length > 0 &&
+        !/\s/.test(beforeEnd) &&
+        !/[0-9]/.test(afterEnd) &&
+        !/(?<!\\)\]\(/.test(body);
+      if (validMath) {
+        out += para.slice(i, end + 1);
+        i = end + 1;
+      } else {
+        out += "\\$";
+        i++;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/**
+ * Escapes currency/literal `$` signs outside code fences, display math, inline
+ * code, and genuine `$...$` inline math so `markdown-it-dollarmath` does not
+ * swallow financial prose or `cb:` links between two dollar amounts.
+ */
+export function escapeCurrencyDollars(text: string): string {
+  const parts = text.split(/(\r?\n)/);
+  const lines: string[] = [];
+  const eols: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    lines.push(parts[i]);
+    eols.push(parts[i + 1] ?? "");
+  }
+
+  let out = "";
+  let fenceChar = "";
+  let fenceLen = 0;
+  let inDisplayMath = false;
+  const amsStack: string[] = [];
+  let paraIndices: number[] = [];
+
+  const flushParagraph = () => {
+    if (!paraIndices.length) return;
+    let para = "";
+    for (const idx of paraIndices) para += lines[idx] + eols[idx];
+    out += escapeParagraphDollars(para);
+    paraIndices = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const eol = eols[i];
+
+    if (fenceChar) {
+      out += line + eol;
+      const closeMatch = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    if (inDisplayMath) {
+      out += line + eol;
+      if (/^\s*\$\$\s*$/.test(line)) inDisplayMath = false;
+      continue;
+    }
+
+    if (amsStack.length) {
+      out += line + eol;
+      const beginMatch = AMS_BEGIN.exec(line);
+      if (beginMatch) amsStack.push(beginMatch[1]);
+      const expected = amsStack[amsStack.length - 1];
+      const escapedEnv = expected.replace("*", "\\*");
+      if (new RegExp(`\\\\end\\{${escapedEnv}\\}`).test(line)) amsStack.pop();
+      continue;
+    }
+
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch && (fenceMatch[1][0] === "~" || !line.slice(fenceMatch[0].length).includes("`"))) {
+      flushParagraph();
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      out += line + eol;
+      continue;
+    }
+
+    if (/^\s*\$\$\s*$/.test(line)) {
+      flushParagraph();
+      inDisplayMath = true;
+      out += line + eol;
+      continue;
+    }
+
+    const beginMatch = AMS_BEGIN.exec(line);
+    if (beginMatch) {
+      flushParagraph();
+      const env = beginMatch[1];
+      const escapedEnv = env.replace("*", "\\*");
+      if (!new RegExp(`\\\\end\\{${escapedEnv}\\}`).test(line)) amsStack.push(env);
+      out += line + eol;
+      continue;
+    }
+
+    if (/^\s*$/.test(line)) {
+      flushParagraph();
+      out += line + eol;
+      continue;
+    }
+
+    paraIndices.push(i);
+  }
+  flushParagraph();
+  return out;
+}
+
 function transform(text: string, numbered: boolean): MystNode {
   const file = new VFile();
-  const tree = mystParse(text, {
+  const tree = mystParse(escapeCurrencyDollars(text), {
     markdownit: { linkify: true, typographer: true },
     extensions: { strikethrough: true },
   } as any) as MystNode;
   // numbering is read from the page's frontmatter, as mystmd reads a page's own
   const state = new ReferenceState("page", { frontmatter: { numbering: { equation: { enabled: numbered } } } as any, vfile: file });
+  // Its targets by name in a table with no prototype: a link to `constructor` or `__proto__` found
+  // Object.prototype's, and the whole page stopped on it
+  (state as any).targets = Object.create(null);
   unified()
+    .use(keepTocEntriesPlugin as any)
     .use(basicTransformationsPlugin as any, { parser: mystParse })
     .use(markHtmlPairsPlugin as any)
     .use(htmlPlugin as any, {})
@@ -212,4 +492,13 @@ export function latexOutputAsMyst(src: string) {
   return s
     .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `\n$$\n${m}\n$$\n`)
     .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m}$`);
+}
+
+/**
+ * One formula of a table's cell (chartbook.texir's math run), as KaTeX's HTML. KaTeX is held to
+ * what a table needs: no \\href or \\url (trust), a bounded expansion and size, and an error
+ * shown as the formula's own text rather than thrown.
+ */
+export function renderMath(tex: string, displayMode = false): string {
+  return katex.renderToString(String(tex).slice(0, 2000), { displayMode, trust: false, maxExpand: 100, maxSize: 10, throwOnError: false, strict: "ignore" });
 }

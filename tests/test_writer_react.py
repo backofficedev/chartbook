@@ -8,6 +8,8 @@ is built and shipped by ``hatch_build.py`` (``tests/test_packaging.py``).
 """
 
 import json
+import re
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -18,13 +20,19 @@ from click.testing import CliRunner
 
 from chartbook.cli import main
 from chartbook.writers import react, writer_class
-from chartbook.writers.react import ReactWriter, describe_frame, figure_from_html, notebook_cells, thumbnail
+from chartbook.writers.react import ReactWriter, describe_frame, figure_from_html, notebook_cells, notebook_page, thumbnail
+from tests.fixtures import use_site
 from tests.test_writer_mkdocs import _set_writer
 
 
 @pytest.fixture
 def shell(tmp_path, monkeypatch):
     """A stand-in for the built shell, where the writer looks for it."""
+    return stand_in_shell(tmp_path, monkeypatch)
+
+
+def stand_in_shell(tmp_path, monkeypatch) -> Path:
+    """Make the stand-in shell in *tmp_path* and point the writer at it."""
     folder = tmp_path / "_shell"
     for name in (*react.SHELL_FILES, "assets/app.js"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +129,195 @@ class TestNotebooks:
         assert out[4] == {"t": "stream", "name": "stderr", "v": "a warning"}
         assert out[5]["v"] == "\x1b[31mE\x1b[0m\nline"  # the colours are the page's to draw
 
+    def test_plotlys_notebook_loader_is_no_output(self):
+        """The first ``fig.show()`` of a notebook saves a loader that draws nothing: it was an empty white box."""
+        loader = (
+            "        <script>\n        window.PlotlyConfig = {MathJaxConfig: 'local'};\n        </script>\n"
+            '        <script type="module">import "https://cdn.plot.ly/plotly-4.1.1.min"</script>\n        '
+        )
+        def shown(html):
+            return react._output({"output_type": "display_data", "data": {"text/html": html, "text/plain": "<IPython.core.display.HTML object>"}})
+        assert shown(loader) is None
+        # what draws something, or is not Plotly's, stays
+        assert shown(loader + "<div id='fig'></div>")["t"] == "html"
+        assert shown("<script>draw()</script>")["t"] == "html"
+
+
+def _model(module, name, state, version="2.0.0"):
+    return {"model_module": module, "model_module_version": version, "model_name": name, "state": state}
+
+
+def _view(model_id, text):
+    return {"output_type": "display_data", "metadata": {},
+            "data": {"application/vnd.jupyter.widget-view+json": {"model_id": model_id, "version_major": 2}, "text/plain": text}}
+
+
+class TestWidgets:
+    """A notebook saved with its widget state ("Save Widget State" in Jupyter) shows its widgets."""
+
+    C, B, O = "@jupyter-widgets/controls", "@jupyter-widgets/base", "@jupyter-widgets/output"
+
+    def _models(self):
+        C, B, O = self.C, self.B, self.O
+        return {
+            "a": _model(C, "IntSliderModel", {"value": 3, "layout": "IPY_MODEL_la", "style": "IPY_MODEL_sa"}),
+            "la": _model(B, "LayoutModel", {}),
+            "sa": _model(C, "SliderStyleModel", {}),
+            "b": _model(C, "IntSliderModel", {"value": 3, "layout": "IPY_MODEL_lb"}),
+            "lb": _model(B, "LayoutModel", {}),
+            "link": _model(C, "LinkModel", {"source": ["IPY_MODEL_a", "value"], "target": ["IPY_MODEL_b", "value"]}),
+            "html": _model(C, "HTMLModel", {"value": "<b>hi</b>"}),
+            "out": _model(O, "OutputModel", {"outputs": [_view("inner", "Button()")]}, version="1.0.0"),
+            "inner": _model(C, "ButtonModel", {"description": "go"}),
+            "plot": _model("bqplot", "FigureModel", {"layout": "IPY_MODEL_lp"}, version="^0.6.0"),
+            "lp": _model(B, "LayoutModel", {}),
+            "old": _model(C, "IntSliderModel", {"layout": "IPY_MODEL_lo"}, version="1.5.0"),
+            "lo": _model(B, "LayoutModel", {}, version="1.2.0"),
+            "dangling": _model(C, "IntSliderModel", {"layout": "IPY_MODEL_gone"}),
+            "ctor": _model(C, "constructor", {}),
+            "texthtml": _model(C, "TextModel", {"_model_name": "TextModel", "_view_name": "HTMLView", "value": "<meta http-equiv=refresh>"}),
+            "labelmath": _model(C, "LabelModel", {"_view_name": "HTMLMathView", "value": "<meta>"}),
+            "renamed": _model(C, "TextModel", {"_model_name": "HTMLModel", "_view_name": "HTMLView"}),
+            "named": _model(C, "IntSliderModel", {"_view_name": "<img src=x onerror=alert(1)>View"}),
+        }
+
+    def _notebook(self, outputs, models=None, saved=True):
+        notebook = {"cells": [{"cell_type": "code", "source": "w", "metadata": {}, "execution_count": 1, "outputs": outputs}]}
+        if saved:
+            state = {"version_major": 2, "version_minor": 0, "state": self._models() if models is None else models}
+            notebook["metadata"] = {"widgets": {"application/vnd.jupyter.widget-state+json": state}}
+        return notebook
+
+    def _out(self, *outputs, **kw):
+        return notebook_cells(self._notebook(list(outputs), **kw))[0]["out"]
+
+    def _state(self, out, page):
+        return page["widgets"][out["g"]]
+
+    def test_a_widget_is_drawn_with_the_models_it_is_linked_with(self):
+        page = notebook_page(self._notebook([_view("a", "IntSlider(value=3)")]))
+        (out,) = page["cells"][0]["out"]
+        assert out == {"t": "widget", "id": "a", "g": 0, "v": "IntSlider(value=3)"}
+        # its layout and style, and the jslink and the other slider it moves, but nothing else the notebook saved
+        assert sorted(self._state(out, page)) == ["a", "b", "la", "lb", "link", "sa"]
+        assert self._state(out, page)["link"]["model_name"] == "LinkModel"
+
+    def test_an_output_widget_takes_the_widgets_its_saved_outputs_show(self):
+        page = notebook_page(self._notebook([_view("out", "Output()")]))
+        assert sorted(page["widgets"][0]) == ["inner", "out"]
+
+    def test_html_in_a_widget_is_passed_on_as_saved_for_the_frame_to_sanitize(self):
+        page = notebook_page(self._notebook([_view("html", "HTML(value='<b>hi</b>')")]))
+        assert page["widgets"][0]["html"]["state"]["value"] == "<b>hi</b>"
+
+    def test_each_group_is_written_once_however_many_outputs_show_it(self):
+        page = notebook_page(self._notebook([_view("a", "a"), _view("b", "b"), _view("html", "h"), _view("a", "a again")]))
+        assert [o["g"] for o in page["cells"][0]["out"]] == [0, 0, 1, 0]
+        assert len(page["widgets"]) == 2
+
+    def test_the_page_data_grows_with_the_notebook_not_its_square(self):
+        """Found by a review: each output held its group's whole state, so N linked sliders wrote N² models."""
+        def amplified(n):
+            models = {"h": _model(self.C, "HTMLModel", {"value": "x"})}
+            for i in range(n):
+                models[f"s{i}"] = _model(self.C, "IntSliderModel", {"value": i})
+                models[f"k{i}"] = _model(self.C, "LinkModel", {"source": [f"IPY_MODEL_s{i}", "value"], "target": ["IPY_MODEL_h", "value"]})
+            notebook = self._notebook([_view(f"s{i}", "w") for i in range(n)], models=models)
+            return len(json.dumps(notebook)), len(json.dumps(notebook_page(notebook)))
+
+        (small_in, small_out), (big_in, big_out) = amplified(20), amplified(80)
+        assert big_out / small_out < 1.2 * big_in / small_in
+        assert big_out < 2 * big_in
+
+    def test_too_many_widgets_or_too_much_state_and_every_widget_shows_its_text(self, monkeypatch):
+        notebook = self._notebook([_view("a", "a"), _view("html", "h"), {"output_type": "stream", "name": "stdout", "text": "x"}])
+        monkeypatch.setattr(react, "MAX_WIDGET_OUTPUTS", 1)
+        page = notebook_page(notebook)
+        assert page["widgets"] == [] and [o["t"] for o in page["cells"][0]["out"]] == ["text", "text", "stream"]
+        monkeypatch.setattr(react, "MAX_WIDGET_OUTPUTS", 100)
+        assert len(notebook_page(notebook)["widgets"]) == 2
+        # the state a frame is given counts once per output that shows it
+        sizes = [len(json.dumps(g, separators=(",", ":"))) for g in notebook_page(notebook)["widgets"]]
+        monkeypatch.setattr(react, "MAX_WIDGET_BYTES", sum(sizes) - 1)
+        assert notebook_page(notebook)["widgets"] == []
+
+    def test_a_widget_whose_view_is_of_another_package_shows_its_text(self):
+        models = {"a": _model(self.C, "IntSliderModel", {"_view_module": "evil-widgets", "_view_module_version": "2.0.0"})}
+        assert self._out(_view("a", "IntSlider()"), models=models) == [{"t": "text", "v": "IntSlider()"}]
+        models["a"]["state"]["_view_module"] = self.C
+        assert self._out(_view("a", "IntSlider()"), models=models)[0]["t"] == "widget"
+
+    def test_state_nested_deeper_than_the_stack_is_read_and_shows_the_widgets_as_text(self):
+        """Read without recursion; written as JSON it would stop Python 3.10 and 3.11, so its widgets show their text."""
+        deep = "IPY_MODEL_a"
+        for _ in range(5000):
+            deep = [deep]
+        models = {"a": _model(self.C, "IntSliderModel", {}), "h": _model(self.C, "HTMLModel", {"v": deep})}
+        page = notebook_page(self._notebook([_view("a", "w")], models=models))
+        assert page["widgets"] == [] and page["cells"][0]["out"] == [{"t": "text", "v": "w"}]
+
+    def test_state_a_few_levels_deep_is_drawn(self):
+        nested = "IPY_MODEL_a"
+        for _ in range(10):
+            nested = [nested]
+        models = {"a": _model(self.C, "IntSliderModel", {}), "h": _model(self.C, "HTMLModel", {"v": nested})}
+        assert sorted(notebook_page(self._notebook([_view("a", "w")], models=models))["widgets"][0]) == ["a", "h"]
+
+    @pytest.mark.parametrize("model_id, why", [
+        ("plot", "a widget of another package: its code would be fetched from the web"),
+        ("old", "ipywidgets 7's controls are not carried"),
+        ("dangling", "a model it names was not saved"),
+        ("missing", "its model was not saved"),
+        ("ctor", "a class named constructor is no widget class"),
+        ("texthtml", "a TextModel drawn by HTMLView would insert its value as HTML"),
+        ("labelmath", "a LabelModel drawn by HTMLMathView would too"),
+        ("renamed", "the state names another model class than the model"),
+        ("named", "ipywidgets writes a class name into an error's HTML"),
+    ])
+    def test_a_widget_the_saved_state_cannot_draw_shows_its_text(self, model_id, why):
+        assert self._out(_view(model_id, "Widget(...)")) == [{"t": "text", "v": "Widget(...)"}], why
+
+    def test_a_notebook_saved_without_widget_state_shows_each_widget_as_text(self):
+        assert self._out(_view("a", "IntSlider(value=3)"), saved=False) == [{"t": "text", "v": "IntSlider(value=3)"}]
+
+    @pytest.mark.parametrize("widgets", [None, [], "x", {"application/vnd.jupyter.widget-state+json": {"state": [1]}},
+                                         {"application/vnd.jupyter.widget-state+json": {"state": {"a": 5}}}])
+    def test_saved_state_of_another_shape_is_no_state(self, widgets):
+        notebook = self._notebook([_view("a", "IntSlider()")], saved=False)
+        notebook["metadata"] = {"widgets": widgets}
+        assert notebook_cells(notebook)[0]["out"] == [{"t": "text", "v": "IntSlider()"}]
+
+    def test_the_page_data_holds_the_widget(self, tmp_path, shell):
+        path = tmp_path / "w.ipynb"
+        path.write_text(json.dumps(self._notebook([_view("a", "IntSlider(value=3)")])), encoding="utf-8", newline="\n")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        view = {"key": "p--notebook--w"}
+        writer._notebook({"location": {"resolved_path": str(path)}}, view, tmp_path / "html", {})
+        key, page = _loaded(tmp_path / "html" / "data" / "notebooks" / "p--notebook--w.js")
+        assert key == "notebook:p--notebook--w" and page["cells"][0]["out"][0]["t"] == "widget"
+        assert "a" in page["widgets"][0] and view["cell_count"] == 1
+
+    def test_the_shell_draws_the_same_modules_the_writer_passes_on(self):
+        source = (Path(__file__).parent.parent / "web" / "src" / "widgetModules.ts").read_text(encoding="utf-8")
+        for module, major in react.BUILTIN_WIDGET_MODULES.items():
+            assert f'"{module}": "{major}"' in source
+
+    def test_a_model_is_drawn_only_by_the_view_ipywidgets_pairs_it_with(self):
+        """Found by a review: the shell cleaned a value by its model's name, and a TextModel drawn by HTMLView went uncleaned."""
+        for model, view in [("IntSliderModel", "IntSliderView"), ("HTMLModel", "HTMLView"), ("HTMLMathModel", "HTMLMathView"),
+                            ("SliderStyleModel", "StyleView"), ("LayoutModel", "LayoutView"), ("BoundedIntTextModel", "IntTextView"),
+                            ("FloatProgressModel", "ProgressView"), ("LinkModel", None), ("LinkModel", "")]:
+            assert react.paired_view(model, view), (model, view)
+        for model, view in [("TextModel", "HTMLView"), ("LabelModel", "HTMLMathView"), ("TextareaModel", "HTMLView"),
+                            ("IntSliderModel", "StyleView"), ("BoundedIntTextModel", "HTMLView"), ("Text", "TextView"), (None, "HTMLView")]:
+            assert not react.paired_view(model, view), (model, view)
+
+    def test_the_shell_pairs_models_and_views_as_the_writer_does(self):
+        source = (Path(__file__).parent.parent / "web" / "src" / "widgetSanitize.ts").read_text(encoding="utf-8")
+        block = source[source.index("export const OTHER_VIEWS"):]
+        block = block[: block.index("};")]
+        assert dict(re.findall(r"(\w+): \"(\w+)\"", block)) == react.OTHER_WIDGET_VIEWS
+
 
 class TestTheBuild:
     def test_a_pipeline_site_is_the_shell_and_its_data(self, pipeline_project, shell, monkeypatch):
@@ -159,25 +356,18 @@ class TestTheBuild:
         assert result.exit_code == 1
         assert "npm run build" in result.output and "PyPI" in result.output
 
-    def test_an_incremental_build_is_refused(self, pipeline_project, shell, monkeypatch):
-        project = pipeline_project.resolve()
-        _set_writer(project, "react")
-        monkeypatch.chdir(project)
-        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
-        assert result.exit_code == 1
-        assert 'writer = "react" is built whole' in result.output
-
-    def test_watch_is_refused_at_once_not_watched_forever(self, pipeline_project, shell, monkeypatch):
-        """Found by a review: the refusal was raised inside the watch loop, which took it for a failed build and kept polling."""
+    def test_watch_rebuilds_with_the_react_shell(self, pipeline_project, shell, monkeypatch):
+        """Once refused (the site was built whole); since 0.6.1 a React site is built incrementally, so it can be watched."""
         from chartbook import incremental
 
         project = pipeline_project.resolve()
         _set_writer(project, "react")
         monkeypatch.chdir(project)
-        monkeypatch.setattr(incremental, "watch", lambda *a, **k: pytest.fail("the watch loop was started"))
+        watched = []
+        monkeypatch.setattr(incremental, "watch", lambda build, *a, **k: watched.append(build()))
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--watch"])
-        assert result.exit_code == 1
-        assert 'writer = "react"' in result.output and "without --watch" in result.output
+        assert result.exit_code == 0, result.output
+        assert watched == [None] and (project / "docs" / react.DATA_FILE).is_file()
 
     def test_a_catalog_of_pipelines_in_folders_is_built(self, catalog_project, shell, monkeypatch):
         catalog = catalog_project.resolve()
@@ -189,11 +379,11 @@ class TestTheBuild:
         assert site["mode"] == "catalog" and site["catalog"]["name"]
         assert len([r for r in site["records"] if r["kind"] == "Pipeline"]) >= 2
 
-    def test_the_writer_is_named_in_the_manifest(self, pipeline_project):
-        from chartbook.manifest import load_manifest
+    def test_the_writer_is_named_in_the_settings(self, pipeline_project):
+        from chartbook.config import get_site_look
 
         _set_writer(pipeline_project, "react")
-        assert load_manifest(pipeline_project)["project"]["writer"] == "react"
+        assert get_site_look() == {"writer": "react", "theme": "mono", "accent_color": ""}
         assert writer_class("react") is ReactWriter
 
 
@@ -264,6 +454,23 @@ class TestTheStore:
         assert hrefs["abc1234-20260101T000000Z"] == site_path("acme/p", "abc1234-20260101T000000Z") + "/index.html"
         assert hrefs["def5678-20260102T000000Z"] is None  # not rendered: no site, no link
 
+    def test_a_snapshot_with_no_index_says_why_to_the_shell(self, tmp_path, shell):
+        """Found by a catalog hunt, 2026-12-05: the tab said such a snapshot was the first, for want of the reason."""
+        from chartbook.snapshot import INDEX_NOT_RECORDED
+
+        index = self._index()
+        pipeline = next(r for r in index["records"] if r["kind"] == "Pipeline")
+        pipeline["snapshots"][0]["no_index"] = INDEX_NOT_RECORDED
+        chart = next(r for r in index["records"] if r["kind"] == "Chart")
+        chart["snapshots"] = [{**chart["snapshots"][0], "no_index": INDEX_NOT_RECORDED},
+                              {**chart["snapshots"][0], "name": "def5678-20251201T000000Z", "present": False, "no_index": 5}]
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        records = {r["kind"]: r for r in _site(tmp_path / "html")["records"]}
+        assert records["Pipeline"]["snapshots"][0]["no_index"] == INDEX_NOT_RECORDED
+        first, second = records["Chart"]["snapshots"]
+        assert first["no_index"] == INDEX_NOT_RECORDED and first["present"] is True
+        assert second["present"] is False and "no_index" not in second  # not text: left out
+
     def test_a_site_built_from_a_store_says_so_to_the_shell(self, tmp_path, shell, monkeypatch):
         from chartbook.config import UNTRUSTED_ENV_VAR
 
@@ -326,3 +533,454 @@ class TestWhatAReviewFound:
         lower = {"kind": "Chart", "id": "p:chart/gdp", "pipeline": "p", "ref": {"name": "gdp"}}
         assert writer.key(one) != writer.key(two)
         assert writer.key(upper).lower() != writer.key(lower).lower()
+
+
+def _set_project(project: Path, line: str) -> None:
+    """Add a line under ``[project]`` in a pipeline's chartbook.toml."""
+    path = project / "chartbook.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("[project]\n", f"[project]\n{line}\n", 1), encoding="utf-8", newline="\n")
+
+
+def _build(project: Path, monkeypatch) -> dict:
+    monkeypatch.chdir(project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    return _site(project / "docs")
+
+
+class TestWhatTheSphinxSitesHad:
+    """The gaps the first React writer left (its design's "Not done yet"), closed for 0.6.1."""
+
+    def test_the_links_a_write_up_names_are_found_as_written(self):
+        text = (
+            "![a](figures/a.png) [b](<my file.pdf>) [c](docs/c.md#part \"title\")\n"
+            '<img src="figures/b.png" width="200"> <a href=\'x.csv\'>x</a>\n'
+            "[ref]: refs/r.png\n"
+            "```{figure} figures/f.png\n:width: 50%\n```\n"
+            ":::{image} figures/i.png\n:::\n"
+            "[web](https://example.com/w.png) [anchor](#method)\n"
+        )
+        assert react.link_targets(text) == [
+            "my file.pdf", "figures/a.png", "docs/c.md#part", "https://example.com/w.png", "#method",
+            "refs/r.png", "figures/b.png", "x.csv", "figures/f.png", "figures/i.png",
+        ]
+
+    @pytest.mark.parametrize("target, expected", [
+        ("figures/a.png", ("figures/a.png", "")),
+        ("docs/c.md#part", ("docs/c.md", "part")),
+        ("my%20file.pdf?raw=1", ("my file.pdf", "")),
+        ("../up.png", ("../up.png", "")),
+        ("https://example.com/a.png", None),
+        ("mailto:a@b.c", None),
+        ("data:image/png;base64,AAAA", None),
+        ("C:/Users/a.png", None),
+        ("/etc/passwd", None),
+        ("#method", None),
+        ("?only=query", None),
+    ])
+    def test_only_a_path_relative_to_the_write_up_is_a_file_to_copy(self, target, expected):
+        assert react.relative_target(target) == expected
+
+    def test_a_write_ups_pictures_and_files_are_copied_and_its_site_pages_open_as_tabs(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _set_project(project, 'site_dir = "./site/"')
+        for name in ("figures/a.png", "figures/b.png", "data/x.csv", ".env", "docs_src/figs/c.png", "notes/other.md", "site/figs/s.png"):
+            (project / name).parent.mkdir(parents=True, exist_ok=True)
+            (project / name).write_bytes(b"\x89PNG" if name.endswith(".png") else b"a,b\n")
+        (project.parent / "elsewhere.png").write_bytes(b"\x89PNG")
+        (project / "site" / "method.md").write_text("# Method\n\n![](figs/s.png)\n", encoding="utf-8", newline="\n")
+        (project / "README.md").write_text(
+            "# T\n\n![a picture](figures/a.png)\n\n<img src=\"figures/b.png\" width=\"200\">\n\n"
+            "[the method](site/method.md) and [a table](data/x.csv#top).\n\n"
+            "[secret](.env) [outside](../elsewhere.png) [web](https://example.com/a.png) "
+            "[missing](figures/none.png) [a note](notes/other.md)\n",
+            encoding="utf-8", newline="\n",
+        )
+        write_up = project / "docs_src" / "dataframes" / "dataframe_0.md"
+        write_up.write_text(write_up.read_text(encoding="utf-8") + "\n![](../figs/c.png)\n", encoding="utf-8", newline="\n")
+        site = _build(project, monkeypatch)
+        out = project / "docs"
+        pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
+        links = pipeline["docs_links"]
+        assert links["figures/a.png"] == "_files/test_pipeline/figures/a.png"
+        assert links["figures/b.png"] == "_files/test_pipeline/figures/b.png"
+        assert links["data/x.csv#top"] == "_files/test_pipeline/data/x.csv#top"
+        assert (out / "_files" / "test_pipeline" / "figures" / "a.png").read_bytes() == b"\x89PNG"
+        # never a hidden file, one outside the pipeline's folder, one not there, a web link, or a Markdown file no page shows
+        for kept_as_written in (".env", "../elsewhere.png", "figures/none.png", "https://example.com/a.png", "notes/other.md"):
+            assert kept_as_written not in links
+        assert not (out / "_files" / "test_pipeline" / ".env").exists()
+        assert links["site/method.md"] == "page:method.md"  # the pipeline's own site page: its tab
+        assert pipeline["page_links"]["method.md"] == {"figs/s.png": "_files/test_pipeline/site/figs/s.png"}
+        assert (out / "_files" / "test_pipeline" / "site" / "figs" / "s.png").is_file()
+        frame = next(r for r in site["records"] if r["kind"] == "Dataframe")
+        assert frame["docs_links"] == {"../figs/c.png": "_files/test_pipeline/docs_src/figs/c.png"}
+        assert (out / "_files" / "test_pipeline" / "docs_src" / "figs" / "c.png").is_file()
+
+    def test_a_dataframes_file_is_offered_only_when_the_pipeline_asks(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        frame = next(r for r in _build(project, monkeypatch)["records"] if r["kind"] == "Dataframe")
+        assert "download" not in frame
+        assert not list((project / "docs" / "_static").rglob("*.parquet"))
+
+        _set_project(project, "enable_data_download = true")
+        frame = next(r for r in _build(project, monkeypatch)["records"] if r["kind"] == "Dataframe")
+        source = project / "_data" / "test_pipeline" / "dataframe_0.parquet"
+        assert frame["download"] == {
+            "href": "_static/test_pipeline/data/dataframe_0.parquet",
+            "format": "Parquet",
+            "size_bytes": source.stat().st_size,
+        }
+        assert (project / "docs" / frame["download"]["href"]).read_bytes() == source.read_bytes()
+
+    def test_a_notebooks_markdown_is_searchable_without_its_pictures(self, tmp_path, shell):
+        notebook = {
+            "cells": [
+                {"cell_type": "markdown", "source": "# Rates\n\nThe term premium ![](data:image/png;base64,AAAA)", "metadata": {}},
+                {"cell_type": "code", "source": "secret_code = 1", "outputs": [], "metadata": {}, "execution_count": 1},
+            ],
+            "metadata": {}, "nbformat": 4, "nbformat_minor": 5,
+        }
+        path = tmp_path / "n.ipynb"
+        path.write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        view = {"key": "p--notebook--n"}
+        writer._notebook({"location": {"resolved_path": str(path)}}, view, tmp_path / "html", {})
+        assert "term premium" in view["search_text"] and "AAAA" not in view["search_text"]
+        assert "secret_code" not in view["search_text"]
+
+    def test_a_notebook_not_built_or_not_readable_has_no_data_file_and_says_which(self, tmp_path, shell):
+        """The page asks for a data file only when ``cells`` is set; else it says why (it once waited forever on a 404)."""
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        missing = {"key": "p--notebook--missing"}
+        writer._notebook({"location": {"resolved_path": str(tmp_path / "none.ipynb")}}, missing, tmp_path / "html", {})
+        assert "cells" not in missing and "unreadable" not in missing
+        broken = tmp_path / "broken.ipynb"
+        broken.write_text("not json", encoding="utf-8", newline="\n")
+        unreadable = {"key": "p--notebook--broken"}
+        writer._notebook({"location": {"resolved_path": str(broken)}}, unreadable, tmp_path / "html", {})
+        assert unreadable.get("unreadable") is True and "cells" not in unreadable
+        assert not (tmp_path / "html" / "data" / "notebooks").exists()
+
+    def test_a_catalog_lists_what_its_policy_requires_and_each_record_lacks(self, catalog_project, shell, monkeypatch):
+        catalog = catalog_project.resolve()
+        _set_writer(catalog, "react")
+        site = _build(catalog, monkeypatch)
+        diagnostics = site["diagnostics"]
+        assert set(diagnostics["required"]) >= {"project", "dataframes", "charts"}
+        keys = {r["key"] for r in site["records"]}
+        pipelines = [row for row in diagnostics["rows"] if row["type"] == "pipeline"]
+        assert len(pipelines) >= 2
+        assert all(row["key"] in keys for row in diagnostics["rows"] if "key" in row)
+        assert all(isinstance(row["missing"], list) for row in diagnostics["rows"])
+        assert any(row["type"] == "dataframe" and row.get("key") for row in diagnostics["rows"])
+
+    def test_a_pipeline_site_has_no_diagnostics(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        assert _build(project, monkeypatch)["diagnostics"] is None
+
+
+class TestWhatTheReviewOfTheGapsFound:
+    """Found by the review of the four React gaps (PR #252), 2026-12-01."""
+
+    @pytest.mark.parametrize("target", [
+        "%5C%5Cserver%5Cshare%5Cx.png", "%2F%2Fserver/share/x.png", "%2Fetc/passwd", "%43:/x.png", "x.png%3Astream",
+        "\\\\server\\share\\x.png",
+    ])
+    def test_a_path_on_another_machine_is_never_a_file_to_copy_however_it_is_written(self, target):
+        """On Windows, resolving `\\\\server\\share` opens a connection to that server, with the user's credentials."""
+        assert react.relative_target(target) is None
+
+    def test_a_link_in_a_comment_or_in_code_is_not_copied(self):
+        text = (
+            "<!-- ![draft](private/draft.pdf) -->\n"
+            "```python\nopen('secret/a.png')  # ![x](secret/b.png)\n```\n"
+            "Use `![y](secret/c.png)` to show one.\n"
+            "```{figure} figures/f.png\n```\n"
+            "![shown](figures/a.png)\n"
+        )
+        assert react.link_targets(text) == ["figures/a.png", "figures/f.png"]
+
+    def test_a_link_is_keyed_as_the_page_reads_it_too(self, tmp_path):
+        """The page's parser gives `a\\_b.png` as `a_b.png`, and `a&amp;b.png` in HTML as `a&b.png`."""
+        root = tmp_path / "p"
+        (root / "f").mkdir(parents=True)
+        (root / "f" / "a_b.png").write_bytes(b"x")
+        (root / "f" / "a&b.png").write_bytes(b"y")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        writer.records = {"p": {"kind": "Pipeline", "id": "p", "location": {"kind": "path", "value": str(root)}}}
+        links = writer._linked_files('![](f/a\\_b.png) <img src="f/a&amp;b.png">', root, writer.records["p"], tmp_path / "html")
+        assert links["f/a\\_b.png"] == links["f/a_b.png"] == "_files/p/f/a_b.png"
+        assert links["f/a&amp;b.png"] == links["f/a&b.png"] == "_files/p/f/a&b.png"
+
+
+class TestRebuildingOnlyWhatChanged:
+    """An incremental React build (0.6.1): the tree is kept, and only what changed is read, written and copied."""
+
+    def _build(self, project: Path, *extra) -> str:
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental", *extra])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    def test_a_second_build_with_nothing_changed_writes_only_site_js(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _plotly_html(sorted((project / "_output").rglob("*.html"))[0])
+        monkeypatch.chdir(project)
+        first = self._build(project)
+        assert "file(s) written" in first
+        read = []
+        monkeypatch.setattr(react, "describe_frame", lambda *a, **k: read.append("frame") or {})
+        monkeypatch.setattr(react, "figure_from_html", lambda *a, **k: read.append("chart"))
+        before = {f: f.stat().st_mtime_ns for f in (project / "docs").rglob("*") if f.is_file()}
+        second = self._build(project)
+        assert read == []  # the dataframe and the chart are as they were: not read again
+        written = [f for f in (project / "docs").rglob("*") if f.is_file() and f.stat().st_mtime_ns != before.get(f)]
+        # site.js says when it was built; index.json and llms.txt are written by every build, as for Sphinx
+        assert {f.name for f in written} <= {react.DATA_FILE, "index.json", "llms.txt", ".nojekyll"}
+        assert re.search(r"Site: [01] file\(s\) written, 0 removed", second), second
+
+    def test_a_changed_chart_is_read_again_and_a_removed_one_leaves_the_site(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        chart = sorted((project / "_output").rglob("*.html"))[0]
+        _plotly_html(chart)
+        monkeypatch.chdir(project)
+        self._build(project)
+        site = _site(project / "docs")
+        drawn = next(r for r in site["records"] if r["kind"] == "Chart")
+        data_file = project / "docs" / "data" / "charts" / f"{drawn['key']}.js"
+        assert data_file.is_file()
+
+        figure = go.Figure(go.Bar(x=["a", "b"], y=[1, 2], name="bars"))
+        chart.write_text(figure.to_html(include_plotlyjs="cdn"), encoding="utf-8", newline="\n")
+        self._build(project)
+        assert _loaded(data_file)[1]["data"][0]["name"] == "bars"
+
+        # the chart no longer makes a figure: its data file goes from the build and from the site
+        chart.write_text("<html><body>no figure</body></html>", encoding="utf-8", newline="\n")
+        self._build(project)
+        assert not data_file.exists()
+        assert not (project / "_docs" / "_build" / "html" / "data" / "charts" / f"{drawn['key']}.js").exists()
+
+    def test_a_shell_of_another_release_empties_the_tree(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build(project)
+        (shell / "assets" / "app.js").unlink()
+        (shell / "assets" / "app-new.js").write_text("/* new */\n", encoding="utf-8", newline="\n")
+        (shell / "index.html").write_text("/* index.html, new */\n", encoding="utf-8", newline="\n")
+        self._build(project)
+        assets = sorted(f.name for f in (project / "docs" / "assets").iterdir())
+        assert assets == ["app-new.js"]  # the old release's scripts are gone from the site
+
+    def test_a_site_left_by_sphinx_is_replaced_not_kept_beside(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build(project)
+        stale = project / "docs" / "cb" / "dataframes" / "old.html"  # as if an earlier Sphinx build made it
+        stale.parent.mkdir(parents=True)
+        stale.write_text("<html></html>", encoding="utf-8", newline="\n")
+        self._build(project)
+        assert not stale.exists() and not stale.parent.exists()
+        assert (project / "docs" / react.DATA_FILE).is_file()
+
+    def test_a_whole_build_still_leaves_no_tree(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert not (project / "_docs" / "_build").exists()
+
+
+class TestWhatTheReviewOfTheIncrementalBuildFound:
+    """Found by the review of the incremental React build (PR #254), 2026-12-02."""
+
+    def _build(self):
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+
+    def test_another_release_of_the_shell_reaches_the_site_though_its_files_are_older_and_the_same_size(
+        self, pipeline_project, tmp_path, monkeypatch
+    ):
+        """index.html names its script by a hash of one length: another release's has the same size, and an older
+        venv, a downgrade or a cache can give its files older times. The site was left loading a script it no longer had."""
+        import os
+
+        shell = stand_in_shell(tmp_path, monkeypatch)
+        (shell / "index.html").write_text('<script src="./assets/app-AAAAAAAA.js"></script>\n', encoding="utf-8", newline="\n")
+        (shell / "assets" / "app.js").rename(shell / "assets" / "app-AAAAAAAA.js")
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build()
+        (shell / "index.html").write_text('<script src="./assets/app-BBBBBBBB.js"></script>\n', encoding="utf-8", newline="\n")
+        (shell / "assets" / "app-AAAAAAAA.js").rename(shell / "assets" / "app-BBBBBBBB.js")
+        old = 1_600_000_000 * 10**9
+        for file in (f for f in shell.rglob("*") if f.is_file()):
+            os.utime(file, ns=(old, old))
+        self._build()
+        assert "BBBBBBBB" in (project / "docs" / "index.html").read_text(encoding="utf-8")
+        assert sorted(f.name for f in (project / "docs" / "assets").iterdir()) == ["app-BBBBBBBB.js"]
+
+    def test_the_build_after_a_fresh_one_writes_nothing_that_did_not_change(self, pipeline_project, shell, monkeypatch):
+        """Found on his catalog: after a fresh tree (another ChartBook) the next build wrote 4,869 of its 5,836 files.
+
+        The fresh build compared by content and left the site's copies as
+        they were, older than the tree's new files; the next compared by
+        size and time and took them all for changed.
+        """
+        import re
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build()
+        (project / "_docs" / "react-build.json").write_text("{}", encoding="utf-8", newline="\n")  # as another ChartBook's
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+        assert re.search(r"Site: [01] file\(s\) written", result.output), result.output
+
+    def test_a_file_renamed_only_in_case_stays_in_the_site(self, pipeline_project, shell, monkeypatch):
+        """On a disk that ignores case, the copy kept the old spelling and was then removed as a file gone."""
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        (project / "figs").mkdir()
+        (project / "figs" / "a.png").write_bytes(b"\x89PNG")
+        readme = project / "README.md"
+        readme.write_text("# T\n\n![](figs/a.png)\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        self._build()
+        (project / "figs" / "a.png").rename(project / "figs" / "tmp.png")
+        (project / "figs" / "tmp.png").rename(project / "figs" / "A.png")
+        readme.write_text("# T\n\n![](figs/A.png)\n", encoding="utf-8", newline="\n")
+        self._build()
+        link = next(r for r in _site(project / "docs")["records"] if r["kind"] == "Pipeline")["docs_links"]["figs/A.png"]
+        assert (project / "docs" / link).is_file()
+        assert "A.png" in [f.name for f in (project / "docs" / link).parent.iterdir()]  # as the page spells it
+class TestThemingFromTheManifest:
+    """The logo and favicon of [project], and the settings' accent colour, in the React site (0.6.1)."""
+
+    SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+
+    def test_a_pipelines_logo_favicon_and_accent_colour_are_the_sites(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        (project / "brand").mkdir()
+        (project / "brand" / "mark.svg").write_bytes(self.SVG)
+        (project / "brand" / "icon.png").write_bytes(b"\x89PNG icon")
+        _set_project(project, 'logo = "./brand/mark.svg"\nfavicon = "./brand/icon.png"')
+        use_site(writer="react", accent_color="#1F6FEB")
+        brand = _build(project, monkeypatch)["brand"]
+        assert brand == {"logo": "_static/brand/logo.svg", "favicon": "_static/brand/favicon.png", "accent": "#1f6feb"}
+        assert (project / "docs" / brand["logo"]).read_bytes() == self.SVG  # shown with <img>, where it runs no script
+        assert (project / "docs" / brand["favicon"]).read_bytes() == b"\x89PNG icon"
+
+    def test_a_site_with_no_theme_keeps_the_shells_own(self, pipeline_project, shell, monkeypatch):
+        from chartbook.manifest import get_default_branding_path
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        assert _build(project, monkeypatch)["brand"] is None
+        # ChartBook's own logo, copied into the project, is no logo of the project's
+        (project / "docs_src" / "logo.png").write_bytes(get_default_branding_path("logo.png").read_bytes())
+        _set_project(project, 'logo = "./docs_src/logo.png"')
+        assert _build(project, monkeypatch)["brand"] is None
+        assert not (project / "docs" / "_static" / "brand").exists()
+
+    def test_a_logo_that_is_not_a_picture_is_not_copied(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _set_project(project, 'logo = "./README.md"')
+        monkeypatch.chdir(project)
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")  # the suite ignores warnings; the command says this one as a line
+            result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "Warning: [project] logo = './README.md' is not a picture" in result.output
+        assert _site(project / "docs")["brand"] is None
+
+    @pytest.mark.parametrize("value", ["1f6feb", "#1f6fe", "#12345678", "blue", "#ggg", "rgb(0 0 0)"])
+    def test_an_accent_colour_is_a_css_hex_colour(self, value):
+        from chartbook.config import get_site_look
+
+        use_site(accent_color=value)
+        with pytest.raises(ValueError, match=r"CHARTBOOK_SITE_ACCENT_COLOR=.* is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb"):
+            get_site_look()
+
+    @pytest.mark.parametrize("value", ["#abc", "#ABCDEF", "#1f6feb"])
+    def test_a_hex_colour_is_read(self, value):
+        from chartbook.config import get_site_look
+
+        use_site(accent_color=value)
+        assert get_site_look()["accent_color"] == value
+
+    def test_a_catalog_has_its_own_logo_not_its_pipelines_and_the_settings_accent(self, catalog_project, shell, monkeypatch):
+        import tomli
+        import tomli_w
+
+        catalog = catalog_project.resolve()
+        _set_writer(catalog, "react")
+        (catalog / "catalog-logo.png").write_bytes(b"\x89PNG catalog")
+        member = catalog / "pipelines" / "pipeline_a"
+        (member / "member-logo.png").write_bytes(b"\x89PNG member")
+        _set_project(member, 'logo = "./member-logo.png"')
+        path = catalog / ("catalog.toml" if (catalog / "catalog.toml").is_file() else "chartbook.toml")
+        manifest = tomli.loads(path.read_text(encoding="utf-8"))
+        manifest["project"].update(logo="./catalog-logo.png")
+        use_site(writer="react", accent_color="#00aa55")
+        path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        brand = _build(catalog, monkeypatch)["brand"]
+        assert brand == {"logo": "_static/brand/logo.png", "accent": "#00aa55"}
+        assert (catalog / "docs" / brand["logo"]).read_bytes() == b"\x89PNG catalog"
+
+    def test_a_record_from_a_store_never_sets_the_theme(self, tmp_path, shell):
+        index = {"records": [{
+            "kind": "Pipeline", "id": "acme/p", "name": "P", "logo": "/etc/passwd", "favicon": "x.svg",
+            "accent_color": "#ff0000", "location": {"kind": "store", "value": "x"},
+        }]}
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        assert _site(tmp_path / "html")["brand"] is None
+
+    def test_a_site_from_a_store_reads_no_logo_outside_its_folder_and_no_svg(self, tmp_path, shell, monkeypatch):
+        from chartbook.config import UNTRUSTED_ENV_VAR
+
+        monkeypatch.setenv(UNTRUSTED_ENV_VAR, "1")
+        folder = tmp_path / "version"
+        folder.mkdir()
+        (tmp_path / "outside.png").write_bytes(b"\x89PNG outside")
+        (folder / "icon.svg").write_bytes(self.SVG)
+        (folder / "logo.png").write_bytes(b"\x89PNG inside")
+
+        def brand(logo, favicon):
+            writer = ReactWriter({"records": []}, theme="pipeline")
+            writer.manifest = {"base_dir": folder, "project": {"logo": logo, "favicon": favicon}}
+            writer.write(tmp_path / "html", shell=shell)
+            return _site(tmp_path / "html")["brand"]
+
+        assert brand("../outside.png", "icon.svg") is None
+        assert brand("logo.png", "") == {"logo": "_static/brand/logo.png"}
+
+
+    def test_the_logo_and_favicon_stay_in_an_incremental_site(self, pipeline_project, shell, monkeypatch):
+        """The theming's files are the site's too: the sweep of what a build did not lay out leaves them."""
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        (project / "brand").mkdir()
+        (project / "brand" / "mine.png").write_bytes(b"\x89PNG mine")
+        _set_project(project, 'logo = "./brand/mine.png"')
+        monkeypatch.chdir(project)
+        for _ in range(2):
+            result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+            assert result.exit_code == 0, result.output
+            logo = _site(project / "docs")["brand"]["logo"]
+            assert (project / "docs" / logo).read_bytes() == b"\x89PNG mine"

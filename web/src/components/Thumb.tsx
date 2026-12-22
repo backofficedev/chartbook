@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Rec } from "../data";
+import { useNativePlot, type Rec } from "../data";
 
 /** How small a card draws a chart: its file is laid out at 1/SCALE the card's size, then shrunk to fit. */
 const SCALE = 0.3;
@@ -14,7 +14,7 @@ const SCALE = 0.3;
 export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const framed = Boolean(r.file) && !r.too_large;
+  const framed = Boolean(r.file) && !r.too_large && !useNativePlot(r);
   useEffect(() => {
     if (!framed || !box.current) return;
     const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "300px 0px" });
@@ -23,7 +23,7 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   }, [framed]);
   if (!framed) return <Thumb r={r} height={height} />;
   return (
-    <div ref={box} className="relative overflow-hidden rounded-t-md bg-white" style={{ height }} aria-hidden inert>
+    <div ref={box} className="cb-chart-frame relative overflow-hidden rounded-t-md" style={{ height }} aria-hidden inert>
       {near && (
         <iframe
           src={r.file}
@@ -73,12 +73,17 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
           );
         }
         const d = l.pts.map(([a, b], j) => `${j ? "L" : "M"}${x(a).toFixed(1)},${y(b).toFixed(1)}`).join("");
-        const area = `${d}L${x(l.pts[l.pts.length - 1][0]).toFixed(1)},${H}L${x(l.pts[0][0]).toFixed(1)},${H}Z`;
         return (
-          <g key={i}>
-            {i === 0 && <path d={area} fill={color} opacity={0.07} />}
-            <path d={d} fill="none" stroke={color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          </g>
+          <path
+            key={i}
+            d={d}
+            fill="none"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
         );
       })}
     </svg>

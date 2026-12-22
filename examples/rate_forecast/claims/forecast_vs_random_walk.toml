@@ -1,0 +1,6 @@
+rmse_1d = { value = 5.47, unit = "bps" }
+rmse_20d = { value = 23.8, unit = "bps" }
+rmse_rw_1d = { value = 5.47, unit = "bps" }
+rmse_rw_20d = { value = 23.88, unit = "bps" }
+test_end = 2025-12-31
+test_start = 2015-02-26

@@ -1,0 +1,8 @@
+[[review]]
+asset = "claim/medium_horizon_accuracy"
+target_hash = "sha256:ee5cac69e37b7e93abbecc676a959957f23975686ada7bfd169688b8f90d5e06"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-14T05:34:16Z"

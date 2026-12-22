@@ -149,6 +149,9 @@ reference is lowercase (`chart`). For the six asset kinds one is the other, capi
 `dataframe`/`Dataframe`, `chart`/`Chart`, `notebook`/`Notebook`, `note`/`Note`, `model`/`Model`,
 `file`/`File`.
 `Catalog`, `Pipeline`, `Series` and `Build` are records that are not assets.
+*(Planned for 0.7.0: `claim`/`Claim` asset records in {doc}`claims`, `Review` records in
+{doc}`reviews-and-audit`, `links_out`/`cited_by` backlinks in {doc}`cross-links`, and normalized
+`Series` unit metadata in {doc}`units-and-types`.)*
 
 **Hashes** are `"<algorithm>:<hex>"`, e.g. `"sha256:7f3a9c…"`. Never a bare hex string, so the
 algorithm can change without ambiguity.
@@ -351,13 +354,14 @@ The root. Exactly one per index.
   "name": "FTSFR Catalog",
   "pipelines": ["ftsfr/fed_yield_curve", "ftsfr/crsp_treasury"],
   "policy": {
-    "mode": "warn",
-    "required": { "dataframes": ["name", "description", "sources"] }
+    "required": { "dataframes": ["name", "description", "sources"] },
+    "recommended": { "dataframes": ["providers", "tags"] },
+    "dependencies": { "reviews": "own" }
   }
 }
 ```
 
-`policy` is the catalog's resolved `[policy]`, so the keys of `required` are the manifest's:
+`policy` is the catalog's resolved `[policy]`, so the keys of `required` and `recommended` are the manifest's:
 `project`, `dataframes`, `charts`, `notebooks`. *(An earlier version of this example wrote
 `dataframe`.)*
 

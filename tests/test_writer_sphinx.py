@@ -107,7 +107,7 @@ class TestTheCatalogsOwnPages:
         index = _built(catalog_project, monkeypatch)
         (catalog,) = [r for r in index["records"] if r["kind"] == "Catalog"]
         assert catalog["location"] == {"kind": "path", "value": catalog_project.resolve().as_posix()}
-        assert catalog["policy"]["required"]["dataframes"]  # the resolved policy, defaults filled
+        assert catalog["policy"]["recommended"]["dataframes"]  # the resolved policy, defaults filled
         writer = SphinxWriter(index, theme="catalog", docs_src_dir=catalog_project / "_docs_src")
         _same_catalog_pages(writer, catalog_project / "_docs")
         assert "cb/models.md" not in writer.catalog_page_paths()  # no pipeline declares a model
@@ -124,7 +124,7 @@ class TestTheCatalogsOwnPages:
 
         catalog = catalog_project.resolve()
         config = tomli.loads((catalog / "catalog.toml").read_text(encoding="utf-8"))
-        config["policy"] = {"mode": "warn", "required": {"charts": ["name", "units"], "models": ["name", "docs"]}}
+        config["policy"] = {"required": {"charts": ["name", "units"], "models": ["name", "docs"]}, "recommended": {"charts": [], "models": []}}
         (catalog / "catalog.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         add_models(catalog / "pipelines" / "pipeline_b")
         pipeline_a = tomli.loads((catalog / "pipelines" / "pipeline_a" / "chartbook.toml").read_text(encoding="utf-8"))
@@ -139,7 +139,7 @@ class TestTheCatalogsOwnPages:
         _same_pages(writer, index, catalog / "_docs")
         assert "cb/models.md" in writer.catalog_page_paths()
         page = writer.catalog_page("cb/diagnostics.md")
-        assert "### Chart Fields (2 required)" in page and "### Model Fields" not in page
+        assert "### Chart Fields (2 fields)" in page and "### Model Fields" not in page
         rows = {
             (row["Object Type"], row["Pipeline"], row["Identifier"]): row
             for row in writer._diagnostics(next(r for r in index["records"] if r["kind"] == "Catalog"))
@@ -169,7 +169,8 @@ class TestTheCatalogsOwnPages:
                 "dataframes": ["docs_path", "linked_charts", "series", "source", "path"],
                 "charts": ["dataframe", "docs_path", "docs"],
                 "models": ["metrics_path", "trained_on", "docs"],
-            }
+            },
+            "recommended": {kind: [] for kind in ("project", "dataframes", "charts", "models")},
         }
         (catalog / "catalog.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         add_models(catalog / "pipelines" / "pipeline_b")
@@ -471,7 +472,7 @@ class TestTheChartPage:
                     "project": {"id": "acme/rates", "name": "Rates"},
                     "sources": {"local": {"backend": "duckdb", "url": "duckdb:///./_data/local.duckdb"}},
                     "dataframes": {"curve": {"source": "local", "table": "curve", "docs": "A table.", "date_col": "d"}},
-                    "charts": {"curve": {"dataframe": "curve", "path": "./_data/curve.html", "docs": "Its chart: {{ not_a_template }}.", "tags": ["rates"], "series": ["y02", "y10"]}},
+                    "charts": {"curve": {"depends_on": ["dataframe/curve"], "path": "./_data/curve.html", "docs": "Its chart: {{ not_a_template }}.", "tags": ["rates"], "series": ["y02", "y10"]}},
                 }
             ), encoding="utf-8", newline="\n"
         )
@@ -543,7 +544,7 @@ def first_pipeline(tmp_path):
             {
                 "project": {"id": "first_pipeline", "name": "First"},
                 "dataframes": {"rates": {"name": "Rates", "path": "./_data/rates.parquet", "docs": "Rates.", "date_col": "date"}},
-                "charts": {"rates_chart": {"name": "Rates chart", "dataframe": "rates", "path": "./_output/rates_chart.html", "docs": "A chart."}},
+                "charts": {"rates_chart": {"name": "Rates chart", "depends_on": ["dataframe/rates"], "path": "./_output/rates_chart.html", "docs": "A chart."}},
             }
         ), encoding="utf-8", newline="\n"
     )
@@ -615,7 +616,7 @@ class TestWhatANewUserFound:
         # What may be overridden still is, and the build guide's table names each one
         (catalog / "pipeline_manifest.md").write_text("OUR OWN PIPELINE TABLE\\n", encoding="utf-8", newline="\n")
         assert "OUR OWN PIPELINE TABLE" in writer.catalog_page("cb/pipelines.md")
-        guide = (P(__file__).parent.parent / "docs_src" / "guide" / "how-the-build-works.md").read_text(encoding="utf-8")
+        guide = (P(__file__).parent.parent / "docs_src" / "reference" / "sites.md").read_text(encoding="utf-8")
         assert all(f"`{name}`" in guide for name in OVERRIDABLE_TEMPLATES)
 
     def test_a_chart_with_a_category_still_has_one(self, pipeline_project, monkeypatch):
@@ -647,6 +648,7 @@ class TestWhatANewUserFound:
 
         manifest = tomli.loads((first_pipeline / "chartbook.toml").read_text(encoding="utf-8"))
         manifest["project"]["enable_data_download"] = True
+        manifest["project"]["site_url"] = "https://acme.github.io/rates"  # with none, the builder's own folder is no web page
         (first_pipeline / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         _built(first_pipeline, monkeypatch)
         page = (first_pipeline / "_docs" / "cb" / "dataframes" / "first_pipeline" / "rates.md").read_text(encoding="utf-8")
@@ -805,7 +807,7 @@ class TestWhatANewUserFound:
     def test_a_linked_chart_is_named_by_its_address(self, first_pipeline, monkeypatch):
         _built(first_pipeline, monkeypatch)
         page = (first_pipeline / "_docs" / "cb" / "dataframes" / "first_pipeline" / "rates.md").read_text(encoding="utf-8")
-        assert "- [first_pipeline:chart/rates_chart](../../charts/first_pipeline.rates_chart.md)" in page
+        assert "- [`first_pipeline:chart/rates_chart`](../../charts/first_pipeline.rates_chart.md)" in page
         html = (first_pipeline / "docs" / "cb" / "dataframes" / "first_pipeline" / "rates.html").read_text(encoding="utf-8")
         assert "first_pipeline:chart/rates_chart" in html
 

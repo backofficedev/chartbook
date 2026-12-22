@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 from chartbook import snapshot
-from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length
+from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, snapshot_parts
 
 
 class NotWholeThere(StoreError):
@@ -91,9 +91,8 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
         if (held.pipeline, held.commit, held.made_at) == (taken.pipeline, taken.commit, taken.made_at):
             def logical(value):
                 raw = value.to_document()
-                for part in [*raw.get("records", []), raw.get("index"), raw.get("documents")]:
-                    if isinstance(part, dict):
-                        part.pop("stored", None)
+                for part in snapshot_parts(raw):
+                    part.pop("stored", None)
                 return raw
             if logical(held) != logical(taken):
                 raise StoreError(f"Conflicting snapshot in target: {taken.pipeline} at {taken.commit}")
@@ -121,9 +120,8 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
         **({"builds_on": on} if on is not None else {}), **({"undecided": True} if by_rule else {}),
     )
     try:
-        parts = list(document.get("records", [])) + [document.get("documents"), document.get("index")]
-        for part in parts:
-            if not isinstance(part, dict) or not part.get("content_hash"):
+        for part in snapshot_parts(document):
+            if not part.get("content_hash"):
                 continue
             stored = part.get("stored")
             if not isinstance(stored, dict):
@@ -190,6 +188,11 @@ def _check_writable(store):
     check = getattr(store, "check_writable", None)
     if check is not None:
         check()
+
+
+def sends_to(stores, pipeline):
+    """The names of the stores a pipeline's next snapshots are written to, as the catalog routes them."""
+    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or [stores.entries[0].name]
 
 
 def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
@@ -265,6 +268,10 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
             raise StoreError(f"No reachable store has a snapshot of {pipeline!r}")
+        # Every snapshot is in the target already. The catalog is rewritten only where it sends the pipeline's
+        # next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing
+        if sends_to(stores, pipeline) == [to]:
+            return 0, 0
     if dry_run:
         return count, total
     # Copy and verify every snapshot and note before removing anything.

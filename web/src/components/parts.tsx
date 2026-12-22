@@ -1,7 +1,11 @@
+import { yearOf } from "../text";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
+import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, site, type Rec, type Snapshot } from "../data";
+import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, type Rec, type Snapshot } from "../data";
+import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../lineageScale";
+import { drawnEdges } from "../lineageEdges";
+import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
@@ -39,13 +43,6 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
 
 // ---- snapshots ------------------------------------------------------------------
 
-function changeWords(s: Snapshot) {
-  if (s.words) return s.words;
-  if (typeof s.changes === "string") return s.changes.split("\n")[0];
-  if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : "Nothing changed.";
-  return "First snapshot in this store";
-}
-
 export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
   if (!snaps?.length) return <p className="text-[13.5px] text-ink-3">No snapshot of this yet.</p>;
   return (
@@ -70,7 +67,7 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
                 </a>
               )}
             </div>
-            <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s)}</div>
+            <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
                 {s.row_count != null && <>{fmtInt(s.row_count)} rows</>}
@@ -91,8 +88,8 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
   const [all, setAll] = useState(false);
   const LIMIT = 14;
   const shown = all ? cov.columns : cov.columns.slice(0, LIMIT);
-  const y0 = new Date(cov.from).getFullYear();
-  const y1 = new Date(cov.to).getFullYear();
+  const y0 = yearOf(cov.from);
+  const y1 = yearOf(cov.to);
   const ticks = useMemo(() => {
     const span = y1 - y0;
     const step = span > 40 ? 10 : span > 15 ? 5 : span > 6 ? 2 : 1;
@@ -149,72 +146,313 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
 
 // ---- lineage --------------------------------------------------------------------
 
-type Node = { id: string; label: string; sub: string; col: number; rec?: Rec; color: string };
+type Node = {
+  id: string;
+  label: string;
+  sub: string;
+  layer: number;
+  rec?: Rec;
+  color: string;
+  hiddenUpIds: string[];
+  hiddenDownIds: string[];
+};
 
-/** A catalog's lineage starts at its pipelines; a pipeline's own site, at the sources its data name. */
+/** A catalog's lineage shows assets by dependency depth; a pipeline's own site starts at its declared sources. */
 const BY_PIPELINE = site.mode === "catalog";
+const ASSET_KINDS = new Set(["Dataframe", "Table", "Claim", "Chart", "Model"]);
 
-function graph(focus?: Rec, only?: string) {
-  const assets = records.filter((r) => r.kind === "Dataframe" || r.kind === "Chart" || r.kind === "Model");
-  const edges: [string, string][] = [];
-  const nodes = new Map<string, Node>();
-  for (const r of assets) {
-    const col = r.kind === "Dataframe" ? 1 : 2;
-    nodes.set(r.id, { id: r.id, label: r.name, sub: r.kind === "Dataframe" ? "Data" : r.kind, col, rec: r, color: pipelineColor(r.pipeline) });
-    for (const i of r.inputs ?? []) if (byId.has(i)) edges.push([i, r.id]);
-    if (r.kind === "Dataframe" && BY_PIPELINE) {
-      // in a catalog the first column is the pipelines: each one a box that opens its page
-      const p = pipelineOf(r);
-      if (p) {
-        if (!nodes.has(p.id)) {
-          const count = assetsOf(p).filter((a) => a.kind === "Dataframe").length;
-          nodes.set(p.id, { id: p.id, label: p.name, sub: `Pipeline · ${count} dataset${count === 1 ? "" : "s"}`, col: 0, rec: p, color: pipelineColor(p.id) });
+function parseExternalRef(id: string): { label: string; sub: string } {
+  const colon = id.indexOf(":");
+  if (colon < 0) return { label: id, sub: "Upstream" };
+  const pipe = id.slice(0, colon);
+  const rest = id.slice(colon + 1);
+  const slash = rest.indexOf("/");
+  const kind = slash >= 0 ? rest.slice(0, slash) : "asset";
+  const name = slash >= 0 ? rest.slice(slash + 1) : rest;
+  return { label: name, sub: `${kind} · ${pipe}` };
+}
+
+function fuzzyScore(query: string, target: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const t = target.toLowerCase();
+  const idx = t.indexOf(q);
+  if (idx >= 0) return 200 - idx - (t.length - q.length) * 0.01;
+  let qi = 0;
+  let first = -1;
+  let last = -1;
+  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+    if (t[ti] === q[qi]) {
+      if (first < 0) first = ti;
+      last = ti;
+      qi++;
+    }
+  }
+  if (qi < q.length) return 0;
+  return Math.max(1, 80 - (last - first));
+}
+
+function assignLayers(nodeIds: Iterable<string>, edges: [string, string][]): Map<string, number> {
+  const ids = new Set(nodeIds);
+  const incoming = new Map<string, string[]>();
+  for (const id of ids) incoming.set(id, []);
+  for (const [a, b] of edges) {
+    if (ids.has(a) && ids.has(b) && a !== b) incoming.get(b)!.push(a);
+  }
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+  const depth = (id: string): number => {
+    if (memo.has(id)) return memo.get(id)!;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    let best = 0;
+    for (const prev of incoming.get(id) ?? []) {
+      best = Math.max(best, depth(prev) + 1);
+    }
+    visiting.delete(id);
+    memo.set(id, best);
+    return best;
+  };
+  for (const id of ids) depth(id);
+  if (memo.size > 0) {
+    const minL = Math.min(...memo.values());
+    if (minL > 0) for (const [k, v] of memo) memo.set(k, v - minL);
+  }
+  return memo;
+}
+
+type LineageOpts = { showClaims: boolean; showTables: boolean; showOutputs: boolean };
+
+function sortLayersBarycenter(layers: Node[][], visibleEdges: [string, string][]) {
+  const posInPrev = new Map<string, number>();
+  layers[0]?.sort((a, b) => (a.rec?.pipeline ?? "").localeCompare(b.rec?.pipeline ?? "") || a.label.localeCompare(b.label));
+  layers[0]?.forEach((n, i) => posInPrev.set(n.id, i));
+  for (let l = 1; l < layers.length; l++) {
+    const bary = (n: Node) => {
+      const ups = visibleEdges.filter(([, b]) => b === n.id).map(([a]) => posInPrev.get(a)).filter((v): v is number => v != null);
+      return ups.length ? ups.reduce((x, y) => x + y, 0) / ups.length : 0;
+    };
+    layers[l].sort((a, b) => bary(a) - bary(b) || a.label.localeCompare(b.label));
+    layers[l].forEach((n, i) => posInPrev.set(n.id, i));
+  }
+}
+
+function buildPipelineLineageGraph(): { layers: Node[][]; edges: [string, string][] } {
+  const { nodes, edges } = buildPipelineGraph(pipelines, records);
+  const layerMap = assignLayers(nodes.map((n) => n.id), edges);
+  const maxLayer = Math.max(0, ...layerMap.values());
+  const layers: Node[][] = Array.from({ length: maxLayer + 1 }, () => []);
+  for (const n of nodes) {
+    const layer = layerMap.get(n.id) ?? 0;
+    layers[layer].push({
+      id: n.id,
+      label: n.label,
+      sub: n.sub,
+      layer,
+      rec: byId.get(n.id),
+      color: pipelineColor(n.id),
+      hiddenUpIds: [],
+      hiddenDownIds: [],
+    });
+  }
+  sortLayersBarycenter(layers, edges);
+  return { layers, edges };
+}
+
+function buildLineageGraph(
+  activeFocusId: string | null,
+  only: string | undefined,
+  opts: LineageOpts,
+  expandedIds: Set<string>,
+  expandAllTrace: boolean,
+) {
+  // 1. Build the complete asset graph across all pipelines (for cone tracing & boundary +N counts)
+  const allNodes = new Map<string, Omit<Node, "layer" | "hiddenUpIds" | "hiddenDownIds">>();
+  const rawEdges: [string, string][] = [];
+  const edgeSet = new Set<string>();
+  const pushEdge = (a: string, b: string) => {
+    if (a === b) return;
+    const k = `${a}\0${b}`;
+    if (!edgeSet.has(k)) {
+      edgeSet.add(k);
+      rawEdges.push([a, b]);
+    }
+  };
+
+  for (const r of records) {
+    if (!ASSET_KINDS.has(r.kind)) continue;
+    const sub = r.kind === "Dataframe" ? "Data" : r.kind;
+    allNodes.set(r.id, { id: r.id, label: r.name, sub, rec: r, color: pipelineColor(r.pipeline) });
+    for (const i of r.inputs ?? []) {
+      if (byId.has(i)) {
+        pushEdge(i, r.id);
+      } else if (!BY_PIPELINE) {
+        if (!allNodes.has(i)) {
+          const ext = parseExternalRef(i);
+          allNodes.set(i, { id: i, label: ext.label, sub: ext.sub, color: "var(--ink-3)" });
         }
-        edges.push([p.id, r.id]);
+        pushEdge(i, r.id);
       }
-    } else if (r.kind === "Dataframe") {
+    }
+    if (r.kind === "Dataframe" && !BY_PIPELINE) {
       for (const s of r.providers ?? r.sources ?? []) {
         const sid = `source:${s}`;
-        if (!nodes.has(sid)) nodes.set(sid, { id: sid, label: s, sub: "Source", col: 0, color: "var(--ink-3)" });
-        edges.push([sid, r.id]);
+        if (!allNodes.has(sid)) allNodes.set(sid, { id: sid, label: s, sub: "Source", color: "var(--ink-3)" });
+        pushEdge(sid, r.id);
       }
     }
   }
-  let keep = new Set(nodes.keys());
-  if (focus) {
-    keep = new Set([focus.id]);
-    const walk = (id: string, dir: 0 | 1) => {
-      for (const e of edges)
-        if (e[dir] === id && !keep.has(e[1 - dir])) {
-          keep.add(e[1 - dir]);
-          walk(e[1 - dir], dir);
+
+  // Full adjacency for +N hidden neighbor indicators & cone tracing
+  const fullUp = new Map<string, string[]>();
+  const fullDown = new Map<string, string[]>();
+  for (const [a, b] of rawEdges) {
+    if (!allNodes.has(a) || !allNodes.has(b)) continue;
+    (fullUp.get(b) ?? (fullUp.set(b, []), fullUp.get(b)!)).push(a);
+    (fullDown.get(a) ?? (fullDown.set(a, []), fullDown.get(a)!)).push(b);
+  }
+
+  let keep: Set<string>;
+  let visibleEdges: [string, string][];
+  let traceTruncated = false;
+
+  if (activeFocusId && allNodes.has(activeFocusId)) {
+    if (expandAllTrace) {
+      keep = new Set([activeFocusId]);
+      const walk = (id: string, dir: "up" | "down") => {
+        for (const nxt of (dir === "up" ? fullUp.get(id) : fullDown.get(id)) ?? []) {
+          if (!keep.has(nxt)) {
+            keep.add(nxt);
+            walk(nxt, dir);
+          }
         }
+      };
+      walk(activeFocusId, "up");
+      walk(activeFocusId, "down");
+      for (const eid of expandedIds) if (allNodes.has(eid)) keep.add(eid);
+    } else {
+      const cone = boundedTraceCone(activeFocusId, fullUp, fullDown, expandedIds);
+      keep = cone.keep;
+      traceTruncated = cone.truncated;
+    }
+    visibleEdges = rawEdges.filter(([a, b]) => keep.has(a) && keep.has(b));
+  } else {
+    const show = (id: string) => {
+      if (expandedIds.has(id)) return true;
+      const r = allNodes.get(id)?.rec;
+      if (!r) return true;
+      if (r.kind === "Dataframe") return true;
+      if (r.kind === "Table") return opts.showTables;
+      if (r.kind === "Claim") return opts.showClaims;
+      if (r.kind === "Chart" || r.kind === "Model") return opts.showOutputs;
+      return false;
     };
-    walk(focus.id, 0);
-    walk(focus.id, 1);
+    const filteredIds = new Set([...allNodes.keys()].filter(show));
+    const bridged = drawnEdges(rawEdges, (id) => filteredIds.has(id), (id) => byId.get(id)?.inputs ?? []);
+    if (only) {
+      keep = new Set([...filteredIds].filter((id) => allNodes.get(id)?.rec?.pipeline === only || expandedIds.has(id)));
+      const seed = new Set(keep);
+      for (const [a, b] of bridged) {
+        if (seed.has(a) || seed.has(b)) (keep.add(a), keep.add(b));
+      }
+      // Also include 1-hop raw neighbors of expandedIds if they are visible
+      for (const eid of expandedIds) {
+        if (filteredIds.has(eid)) keep.add(eid);
+      }
+    } else {
+      keep = filteredIds;
+    }
+    visibleEdges = bridged.filter(([a, b]) => keep.has(a) && keep.has(b));
+    // Drop orphan source nodes that no longer connect to any shown node
+    const touched = new Set(visibleEdges.flatMap(([a, b]) => [a, b]));
+    for (const id of [...keep]) {
+      if (!allNodes.get(id)?.rec && !touched.has(id) && visibleEdges.length > 0) keep.delete(id);
+    }
+    visibleEdges = visibleEdges.filter(([a, b]) => keep.has(a) && keep.has(b));
   }
-  if (only) {
-    keep = new Set([...nodes.values()].filter((n) => n.rec?.pipeline === only).map((n) => n.id));
-    // one step out from the pipeline's own boxes, not on from what that step added (record order must not matter)
-    const own = new Set(keep);
-    for (const [a, b] of edges) if (own.has(a) || own.has(b)) (keep.add(a), keep.add(b));
+
+  const layerMap = assignLayers(keep, visibleEdges);
+  const maxLayer = Math.max(0, ...layerMap.values());
+  const layers: Node[][] = Array.from({ length: maxLayer + 1 }, () => []);
+  for (const id of keep) {
+    const base = allNodes.get(id);
+    if (!base) continue;
+    const layer = layerMap.get(id) ?? 0;
+    const hiddenUpIds = (fullUp.get(id) ?? []).filter((u) => !keep.has(u));
+    const hiddenDownIds = (fullDown.get(id) ?? []).filter((d) => !keep.has(d));
+    layers[layer].push({ ...base, layer, hiddenUpIds, hiddenDownIds });
   }
-  const cols: Node[][] = [[], [], []];
-  for (const n of nodes.values()) if (keep.has(n.id)) cols[n.col].push(n);
-  // data in pipeline order; outputs and sources beside what they touch (fewer crossings)
-  const idx = new Map<string, number>();
-  cols[1].forEach((n, i) => idx.set(n.id, i));
-  const bary = (n: Node, side: 0 | 1) => {
-    const ns = edges.filter((e) => e[side] === n.id).map((e) => idx.get(e[1 - side]) ?? 0);
-    return ns.length ? ns.reduce((a, b) => a + b, 0) / ns.length : 0;
-  };
-  cols[2].sort((a, b) => bary(a, 1) - bary(b, 1));
-  cols[0].sort((a, b) => bary(a, 0) - bary(b, 0));
-  return { cols, edges: edges.filter(([a, b]) => keep.has(a) && keep.has(b)) };
+
+  sortLayersBarycenter(layers, visibleEdges);
+
+  return { layers, edges: visibleEdges, allNodes, traceTruncated };
 }
 
 export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
-  const { cols, edges } = useMemo(() => graph(focus, only), [focus, only]);
+  const [pipelineFilter, setPipelineFilter] = useState<string | null>(null);
+  const effectiveOnly = only ?? pipelineFilter ?? undefined;
+  const scoped = useMemo(() => (effectiveOnly ? records.filter((r) => r.pipeline === effectiveOnly) : records), [effectiveOnly]);
+  const claimCount = useMemo(() => scoped.filter((r) => r.kind === "Claim").length, [scoped]);
+  const tableCount = useMemo(() => scoped.filter((r) => r.kind === "Table").length, [scoped]);
+  const outputCount = useMemo(() => scoped.filter((r) => r.kind === "Chart" || r.kind === "Model").length, [scoped]);
+
+  const initial = useMemo(
+    () =>
+      computeInitialLineageState({
+        dataCount: records.filter((r) => (!only || r.pipeline === only) && r.kind === "Dataframe").length,
+        tableCount: records.filter((r) => (!only || r.pipeline === only) && r.kind === "Table").length,
+        outputCount: records.filter((r) => (!only || r.pipeline === only) && (r.kind === "Chart" || r.kind === "Model")).length,
+        claimCount: records.filter((r) => (!only || r.pipeline === only) && r.kind === "Claim").length,
+        pipelineCount: pipelines.length,
+        isCatalog: BY_PIPELINE,
+        scopedToPipeline: Boolean(only),
+      }),
+    [only],
+  );
+
+  const [viewMode, setViewMode] = useState<"pipelines" | "assets">(() => initial.viewMode);
+  const [showClaims, setShowClaims] = useState(() => initial.showClaims);
+  const [showTables, setShowTables] = useState(() => initial.showTables);
+  const [showOutputs, setShowOutputs] = useState(() => initial.showOutputs);
+  const [userAdjustedFilters, setUserAdjustedFilters] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [expandAllTrace, setExpandAllTrace] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const activeFocusId = focus?.id ?? selectedId;
+  const canTogglePipelineView = BY_PIPELINE && !focus && !only && pipelines.length > 1;
+  const inPipelineView = canTogglePipelineView && viewMode === "pipelines" && !selectedId;
+
+  const assetGraph = useMemo(
+    () => buildLineageGraph(activeFocusId, effectiveOnly, { showClaims, showTables, showOutputs }, expandedIds, expandAllTrace),
+    [activeFocusId, effectiveOnly, showClaims, showTables, showOutputs, expandedIds, expandAllTrace],
+  );
+  const pipelineGraph = useMemo(() => (inPipelineView ? buildPipelineLineageGraph() : null), [inPipelineView]);
+  const layers = pipelineGraph ? pipelineGraph.layers : assetGraph.layers;
+  const edges = pipelineGraph ? pipelineGraph.edges : assetGraph.edges;
+  const allNodes = assetGraph.allNodes;
+  const traceTruncated = assetGraph.traceTruncated;
+
+  const searchResults = useMemo(() => {
+    if (!query.trim()) return [];
+    const candidates = [...allNodes.values()].filter((n) => n.rec);
+    return candidates
+      .map((n) => ({
+        node: n,
+        score: Math.max(
+          fuzzyScore(query, n.label),
+          fuzzyScore(query, n.id) * 0.9,
+          fuzzyScore(query, `${n.sub} ${pipelineOf(n.rec!)?.name ?? ""}`) * 0.7,
+        ),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8)
+      .map((x) => x.node);
+  }, [query, allNodes]);
+
   const wrap = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(900);
   const [hover, setHover] = useState<string | null>(null);
@@ -226,36 +464,44 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     return () => ro.disconnect();
   }, []);
 
-  const NODE_H = 46;
-  const GAP = 12;
-  const NODE_W = Math.min(250, (w - 160) / 3);
-  const STEP = NODE_H + GAP;
-  const colX = [0, (w - NODE_W) / 2, w - NODE_W];
+  const NODE_H = 50;
+  const ROW_GAP = 14;
+  const COL_GAP = 68;
+  const PAD_X = 24;
+  const numLayers = Math.max(1, layers.length);
+  const NODE_W = numLayers <= 3 ? Math.min(250, (w - PAD_X * 2 - COL_GAP * (numLayers - 1)) / numLayers) : 228;
+  const STEP = NODE_H + ROW_GAP;
+  const canvasW = Math.max(w, PAD_X * 2 + numLayers * NODE_W + Math.max(0, numLayers - 1) * COL_GAP);
+  const colX = (l: number) =>
+    numLayers === 1
+      ? PAD_X
+      : PAD_X + l * ((canvasW - PAD_X * 2 - NODE_W) / (numLayers - 1));
+
   const at = new Map<string, { x: number; y: number }>();
-  // the data in a column from the top; each box beside it level with the data it touches, never overlapping
-  cols[1].forEach((n, i) => at.set(n.id, { x: colX[1], y: i * STEP + 4 }));
-  const data = new Set(cols[1].map((n) => n.id));
-  for (const ci of [0, 2]) {
+  if (layers[0]) {
+    layers[0].forEach((n, i) => at.set(n.id, { x: colX(0), y: i * STEP + 6 }));
+  }
+  for (let l = 1; l < layers.length; l++) {
     const ideal = (n: Node) => {
       const ys = edges
-        .filter((e) => e[0] === n.id || e[1] === n.id)
-        .map((e) => (e[0] === n.id ? e[1] : e[0]))
-        .filter((id) => data.has(id))
-        .map((id) => at.get(id)!.y);
-      return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
+        .filter(([, b]) => b === n.id)
+        .map(([a]) => at.get(a)?.y)
+        .filter((y): y is number => y != null);
+      return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 6;
     };
-    let next = 4;
-    for (const [n, y] of cols[ci].map((n) => [n, ideal(n)] as const).sort((a, b) => a[1] - b[1])) {
+    let next = 6;
+    for (const [n, y] of layers[l].map((n) => [n, ideal(n)] as const).sort((a, b) => a[1] - b[1])) {
       const top = Math.max(y, next);
-      at.set(n.id, { x: colX[ci], y: top });
+      at.set(n.id, { x: colX(l), y: top });
       next = top + STEP;
     }
   }
-  const H = Math.max(8, ...[...at.values()].map((p) => p.y + NODE_H + 4));
+  const H = Math.max(64, ...[...at.values()].map((p) => p.y + NODE_H + 8));
 
   const lit = useMemo(() => {
-    if (!hover) return null;
-    const s = new Set([hover]);
+    const seed = hover ?? selectedId;
+    if (!seed) return null;
+    const s = new Set([seed]);
     const walk = (id: string, dir: 0 | 1) => {
       for (const e of edges)
         if (e[dir] === id && !s.has(e[1 - dir])) {
@@ -263,78 +509,468 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
           walk(e[1 - dir], dir);
         }
     };
-    walk(hover, 0);
-    walk(hover, 1);
+    walk(seed, 0);
+    walk(seed, 1);
     return s;
-  }, [hover, edges]);
+  }, [hover, selectedId, edges]);
 
-  const headers = [BY_PIPELINE ? "Pipelines" : "Sources", "Data", "Charts & models"];
+  const expand = (ids: string[]) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+  };
+
+  const applyPipelineScope = (pid: string | null) => {
+    setPipelineFilter(pid);
+    setExpandedIds(new Set());
+    setHover(null);
+    if (!userAdjustedFilters) {
+      const scopeId = only ?? pid ?? undefined;
+      const nextInit = computeInitialLineageState({
+        dataCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Dataframe").length,
+        tableCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Table").length,
+        outputCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && (r.kind === "Chart" || r.kind === "Model")).length,
+        claimCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Claim").length,
+        pipelineCount: pipelines.length,
+        isCatalog: BY_PIPELINE,
+        scopedToPipeline: Boolean(scopeId),
+      });
+      setShowClaims(nextInit.showClaims);
+      setShowTables(nextInit.showTables);
+      setShowOutputs(nextInit.showOutputs);
+    }
+  };
+
+  const focusedNode = activeFocusId ? allNodes.get(activeFocusId) : undefined;
+  const showFilters = !inPipelineView && !focus && !selectedId && (claimCount > 0 || tableCount > 0 || outputCount > 0);
+  const legendPipelines = useMemo(() => {
+    if (inPipelineView) return [];
+    const seen = new Map<string, { id: string; name: string; color: string }>();
+    for (const layer of layers) {
+      for (const n of layer) {
+        const pid = n.rec?.pipeline;
+        if (n.rec && pid && !seen.has(pid)) {
+          seen.set(pid, { id: pid, name: pipelineOf(n.rec)?.name ?? pid, color: n.color });
+        }
+      }
+    }
+    return [...seen.values()];
+  }, [layers, inPipelineView]);
+
   return (
-    <div className="overflow-x-auto scrollbar-thin">
-      <div ref={wrap} className="min-w-[760px]">
-        <div className="relative mb-3 h-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-          {headers.map((h, i) => (
-            <span key={h} className="absolute" style={{ left: colX[i], width: NODE_W }}>
-              {h}
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line pb-3 text-[12.5px] text-ink-2">
+        {!focus && (
+          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+            <input
+              type="text"
+              value={query}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              placeholder="Trace claim, chart, or dataset…"
+              className="w-full rounded-lg border border-line bg-surface-2 py-1.5 pl-8 pr-7 text-[12.5px] text-ink placeholder:text-ink-3 focus:border-line-strong focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+            {searchOpen && searchResults.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-pop">
+                {searchResults.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setSelectedId(n.id);
+                      setExpandedIds(new Set());
+                      setExpandAllTrace(false);
+                      setHover(null);
+                      setQuery("");
+                      setSearchOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2"
+                  >
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: n.color }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-ink">{n.label}</span>
+                      <span className="block truncate text-[11px] text-ink-3">
+                        {n.sub} · {n.rec ? pipelineOf(n.rec)?.name ?? n.rec.pipeline : ""}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {canTogglePipelineView && !selectedId && (
+          <div className="inline-flex items-center rounded-lg border border-line bg-surface-2 p-0.5 text-[12px]" role="group" aria-label="Lineage view mode">
+            {(["pipelines", "assets"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setViewMode(m);
+                  setHover(null);
+                }}
+                className={cx(
+                  "rounded-md px-2.5 py-0.5 font-medium capitalize transition",
+                  viewMode === m ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink",
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!inPipelineView && !focus && !selectedId && !only && BY_PIPELINE && pipelines.length > 1 && (
+          <select
+            aria-label="Filter by pipeline"
+            value={pipelineFilter ?? ""}
+            onChange={(e) => applyPipelineScope(e.target.value || null)}
+            className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink focus:border-line-strong focus:outline-none"
+          >
+            <option value="">All pipelines</option>
+            {pipelines.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-3">
+            {claimCount > 0 && (
+              <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={showClaims}
+                  onChange={(e) => {
+                    setShowClaims(e.target.checked);
+                    setUserAdjustedFilters(true);
+                  }}
+                  className="size-3.5 accent-accent"
+                />
+                <span>Claims ({claimCount})</span>
+              </label>
+            )}
+            {tableCount > 0 && (
+              <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={showTables}
+                  onChange={(e) => {
+                    setShowTables(e.target.checked);
+                    setUserAdjustedFilters(true);
+                  }}
+                  className="size-3.5 accent-accent"
+                />
+                <span>Tables ({tableCount})</span>
+              </label>
+            )}
+            {outputCount > 0 && (
+              <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={showOutputs}
+                  onChange={(e) => {
+                    setShowOutputs(e.target.checked);
+                    setUserAdjustedFilters(true);
+                  }}
+                  className="size-3.5 accent-accent"
+                />
+                <span>Charts &amp; models ({outputCount})</span>
+              </label>
+            )}
+            {!userAdjustedFilters && initial.autoHidden.length > 0 && !pipelineFilter && (
+              <span className="text-[11.5px] text-ink-3">Auto-hidden: {initial.autoHidden.join(", ")}</span>
+            )}
+          </div>
+        )}
+
+        {selectedId && focusedNode && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] text-ink">
+              <span className="size-2 rounded-full" style={{ background: focusedNode.color }} />
+              <span className="max-w-[240px] truncate font-medium">Tracing: {focusedNode.label}</span>
             </span>
-          ))}
-        </div>
-        <div className="relative" style={{ height: H }}>
-          <svg className="absolute inset-0" width={w} height={H} aria-hidden>
+            {focusedNode.rec && (
+              <button
+                type="button"
+                onClick={() => {
+                  const l = linkOf(focusedNode.rec!);
+                  navigate({ to: l.to as any, params: l.params as any });
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
+              >
+                Open <ArrowUpRight className="size-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedId(null);
+                setExpandedIds(new Set());
+                setExpandAllTrace(false);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
+            >
+              <X className="size-3" /> Clear
+            </button>
+          </div>
+        )}
+
+        {activeFocusId && traceTruncated && !expandAllTrace && (
+          <button
+            type="button"
+            onClick={() => setExpandAllTrace(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
+          >
+            Expand all
+          </button>
+        )}
+
+        {expandedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpandedIds(new Set())}
+            className="ml-auto rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
+          >
+            Reset view
+          </button>
+        )}
+      </div>
+
+      <div ref={wrap} className="overflow-x-auto scrollbar-thin">
+        <div className="relative" style={{ width: canvasW, height: H + 72 }}>
+          <svg className="absolute inset-0" width={canvasW} height={H} aria-hidden>
             {edges.map(([a, b]) => {
-              const p = at.get(a)!;
-              const q = at.get(b)!;
+              const p = at.get(a);
+              const q = at.get(b);
+              if (!p || !q) return null;
               const x1 = p.x + NODE_W;
               const y1 = p.y + NODE_H / 2;
               const x2 = q.x;
               const y2 = q.y + NODE_H / 2;
               const mx = (x1 + x2) / 2;
+              const d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
               const on = lit ? lit.has(a) && lit.has(b) : true;
-              const cross = byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline;
+              const cross =
+                inPipelineView ||
+                (byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline) ||
+                (!byId.has(a) && !a.startsWith("source:"));
               return (
                 <path
-                  key={a + b}
-                  d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
+                  key={`${a}->${b}`}
+                  d={d}
                   fill="none"
                   stroke={on && lit ? "var(--ink-2)" : "var(--line-strong)"}
-                  strokeWidth={on && lit ? 1.6 : 1.2}
+                  strokeWidth={on && lit ? 1.7 : 1.2}
                   strokeDasharray={cross ? "4 3" : undefined}
-                  opacity={on ? 1 : 0.25}
+                  opacity={on ? 1 : 0.22}
                   style={{ transition: "opacity .15s, stroke .15s" }}
                 />
               );
             })}
           </svg>
-          {cols.flat().map((n) => {
-            const p = at.get(n.id)!;
+          {layers.flat().map((n) => {
+            const p = at.get(n.id);
+            if (!p) return null;
             const dim = lit && !lit.has(n.id);
-            const isFocus = focus?.id === n.id;
+            const isFocus = activeFocusId === n.id;
+            const isHovered = hover === n.id;
+            const hoveredW = Math.max(NODE_W, 310);
+            const desc = n.rec?.description;
             return (
-              <button
+              <div
                 key={n.id}
                 onMouseEnter={() => setHover(n.id)}
                 onMouseLeave={() => setHover(null)}
-                onClick={() => {
-                  if (!n.rec) return;
-                  const l = linkOf(n.rec);
-                  navigate({ to: l.to as any, params: l.params as any });
-                }}
-                className={cx(
-                  "absolute flex items-center gap-2.5 rounded-lg border bg-surface px-3 text-left shadow-card transition",
-                  isFocus ? "border-ink ring-1 ring-ink" : "border-line",
-                  n.rec ? "cursor-pointer hover:border-line-strong" : "cursor-default",
-                )}
-                style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, opacity: dim ? 0.35 : 1 }}
+                className={cx("absolute", isHovered ? "z-30" : "z-0")}
+                style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, opacity: dim ? 0.32 : 1, transition: "opacity .15s" }}
               >
-                <span className="h-6 w-[3px] shrink-0 rounded-full" style={{ background: n.color }} />
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-medium text-ink">{n.label}</span>
-                  <span className="block truncate text-[11.5px] text-ink-3">{n.rec && n.rec.kind !== "Pipeline" ? `${n.sub} · ${pipelineOf(n.rec)?.name ?? ""}` : n.sub}</span>
-                </span>
-              </button>
+                {n.hiddenUpIds.length > 0 && !isHovered && (
+                  <button
+                    type="button"
+                    title={`Show ${n.hiddenUpIds.length} more upstream assets feeding ${n.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      expand(n.hiddenUpIds);
+                    }}
+                    className="absolute -left-3 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
+                  >
+                    ←+{n.hiddenUpIds.length}
+                  </button>
+                )}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      if (n.rec) {
+                        const l = linkOf(n.rec);
+                        navigate({ to: l.to as any, params: l.params as any });
+                      } else if (!focus) {
+                        setSelectedId(n.id);
+                      }
+                    }
+                  }}
+                  onClick={() => {
+                    if (n.rec) {
+                      const l = linkOf(n.rec);
+                      navigate({ to: l.to as any, params: l.params as any });
+                    } else if (!focus) {
+                      setSelectedId(n.id);
+                    }
+                  }}
+                  style={{
+                    width: isHovered ? hoveredW : NODE_W,
+                    minHeight: NODE_H,
+                    height: isHovered ? "auto" : NODE_H,
+                    marginLeft: isHovered && p.x + hoveredW > canvasW - PAD_X ? NODE_W - hoveredW : 0,
+                  }}
+                  className={cx(
+                    "group flex cursor-pointer items-start gap-2.5 rounded-lg border bg-surface px-3 text-left transition-all",
+                    isHovered ? "border-line-strong py-2.5 shadow-pop" : "items-center shadow-card",
+                    isFocus ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong",
+                  )}
+                >
+                  <span className={cx("w-[3px] shrink-0 rounded-full", isHovered ? "mt-0.5 h-8" : "h-6")} style={{ background: n.color }} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cx("block text-[13px] font-medium text-ink", isHovered ? "whitespace-normal leading-snug" : "truncate")}>
+                      {n.label}
+                    </span>
+                    <span className={cx("block text-[11.5px] text-ink-3", isHovered ? "whitespace-normal mt-0.5" : "truncate")}>
+                      {n.rec && n.rec.kind !== "Pipeline" ? `${n.sub} · ${pipelineOf(n.rec)?.name ?? ""}` : n.sub}
+                    </span>
+                    {isHovered && desc && desc !== n.label && (
+                      <span className="mt-1 line-clamp-3 block text-[11.5px] leading-snug text-ink-2">
+                        {desc}
+                      </span>
+                    )}
+                  </span>
+                  {(n.rec || (isHovered && !focus && !isFocus)) && (
+                    <span className="flex shrink-0 items-center gap-1">
+                      {isHovered && inPipelineView && (
+                        <button
+                          type="button"
+                          title={`Inspect assets in ${n.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            applyPipelineScope(n.id);
+                            setViewMode("assets");
+                          }}
+                          className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2 transition hover:border-line-strong hover:text-ink"
+                        >
+                          Inspect assets
+                        </button>
+                      )}
+                      {isHovered && !inPipelineView && !focus && !isFocus && (
+                        <button
+                          type="button"
+                          title={`Trace ${n.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedId(n.id);
+                            setExpandedIds(new Set());
+                            setExpandAllTrace(false);
+                            setHover(null);
+                          }}
+                          className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2 transition hover:border-line-strong hover:text-ink"
+                        >
+                          Trace
+                        </button>
+                      )}
+                      {n.rec && (
+                        <ArrowUpRight
+                          className={cx(
+                            "size-3.5 text-ink-3 transition",
+                            isHovered ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                          )}
+                        />
+                      )}
+                    </span>
+                  )}
+                </div>
+                {n.hiddenDownIds.length > 0 && !isHovered && (
+                  <button
+                    type="button"
+                    title={`Show ${n.hiddenDownIds.length} more downstream assets derived from ${n.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      expand(n.hiddenDownIds);
+                    }}
+                    className="absolute -right-3 top-1/2 z-10 -translate-y-1/2 translate-x-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
+                  >
+                    +{n.hiddenDownIds.length}→
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5 text-[11px] text-ink-3">
+        {legendPipelines.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {legendPipelines.map((p) => (
+              <span key={p.id} className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-[3px] rounded-full" style={{ background: p.color }} />
+                <span>{p.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {!inPipelineView && (
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="16" height="6" aria-hidden>
+                <line x1="0" y1="3" x2="16" y2="3" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+              Same pipeline
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5">
+            <svg width="16" height="6" aria-hidden>
+              <line x1="0" y1="3" x2="16" y2="3" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 2" />
+            </svg>
+            Cross-pipeline
+          </span>
+          {!inPipelineView && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="rounded-full border border-line bg-surface px-1 py-px font-mono text-[9.5px] text-ink-2">
+                +N→
+              </span>
+              Hidden links (click to expand)
+            </span>
+          )}
+        </div>
+        <span className="ml-auto text-[10.5px] text-ink-3/80">
+          {inPipelineView
+            ? "Hover to preview · Click to open · Inspect assets to drill down"
+            : focus
+              ? "Hover to preview · Click to open"
+              : "Hover to preview · Click to open · Trace to isolate"}
+        </span>
       </div>
     </div>
   );

@@ -162,8 +162,8 @@ class SiteConfig:
                 hint=(
                     "Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&:' "
                     "and the copyright sign © are allowed: the value is written into the site's configuration. "
-                    f"The first character that is not is {unsafe!r}. "
-                    "Remove quotes, semicolons, parentheses, or other special characters."
+                    f"The first character that is not is {unsafe!r}: take it out, or write it another way "
+                    "(a hyphen for brackets or parentheses, say)."
                 ),
             )
 
@@ -240,7 +240,7 @@ def validate_conf_py_values(manifest: dict, pipeline_theme: str) -> SiteConfig:
 #: files of a files asset. They are normally git-ignored, so on a fresh
 #: checkout that has not run the pipeline they are all absent.
 OUTPUT_FILE_TYPES = frozenset(
-    {"dataframe", "chart", "notebook", "model", "model_metrics", "file"}
+    {"dataframe", "chart", "table", "table_preview", "notebook", "model", "model_metrics", "file"}
 )
 
 
@@ -268,6 +268,38 @@ def _output_is_there(path, *, allow_empty_dir: bool = False) -> bool:
         return True
     found = find_files(path)
     return found is not None and bool(found.files)
+
+
+class FolderNotFileError(ValueError):
+    """A chart's, notebook's or note's path that names a folder, with the file, table and what it should be, for `run --check` to list."""
+
+    def __init__(self, file, table: str, said: str):
+        self.file = file
+        self.table = table
+        self.said = said
+        super().__init__(f"{file}: [{table}] {said}")
+
+
+def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir) -> None:
+    """Refuse a chart's, notebook's or note's path that names a folder: each is one file, its page.
+
+    ``_output_is_there`` takes a folder that holds a file as there, as it is for a dataframe or a
+    model; `run --check` said OK of such a chart, and the site build ended in ``Is a directory``.
+    """
+    from pathlib import Path
+
+    if Path(full_path).is_dir():
+        one = {
+            "charts": "a chart is one HTML file",
+            "tables": "a table is one file",
+            "notebooks": "a notebook is one .ipynb file",
+            "notes": "a note is one Markdown file",
+        }[table]
+        raise FolderNotFileError(
+            Path(pipeline_base_dir) / "chartbook.toml",
+            f"{table}.{key}",
+            f"path = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
+        )
 
 
 def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = False) -> list:
@@ -368,6 +400,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             chart_path = chart_config.get("path")
             if chart_path and chart_path.strip():
                 full_path = (pipeline_base_dir / chart_path).resolve()
+                _refuse_a_folder(full_path, "charts", chart_id, chart_path, pipeline_base_dir)
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
@@ -394,11 +427,66 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
                             )
                         )
 
+        # Check table files (display/data path, companion data_path, preview_path, docs_path)
+        for table_id, table_config in (pipeline_manifest.get("tables") or {}).items():
+            table_path = table_config.get("path")
+            if table_path and table_path.strip():
+                full_path = (pipeline_base_dir / table_path).resolve()
+                _refuse_a_folder(full_path, "tables", table_id, table_path, pipeline_base_dir)
+                if not _output_is_there(full_path):
+                    missing_files.append(
+                        MissingFile(
+                            file_path=full_path,
+                            file_type="table",
+                            item_id=table_id,
+                            pipeline_id=pipeline_id,
+                        )
+                    )
+            data_path = table_config.get("data_path")
+            if data_path and data_path.strip():
+                full_path = (pipeline_base_dir / data_path).resolve()
+                if not full_path.is_file():
+                    missing_files.append(
+                        MissingFile(
+                            file_path=full_path,
+                            file_type="table_data",
+                            item_id=table_id,
+                            pipeline_id=pipeline_id,
+                        )
+                    )
+            preview_path = table_config.get("preview_path")
+            if preview_path and preview_path.strip():
+                full_path = (pipeline_base_dir / preview_path).resolve()
+                if not _output_is_there(full_path):
+                    missing_files.append(
+                        MissingFile(
+                            file_path=full_path,
+                            file_type="table_preview",
+                            item_id=table_id,
+                            pipeline_id=pipeline_id,
+                        )
+                    )
+            doc_mode = table_config.get("_doc_mode", "path")
+            if doc_mode == "path":
+                docs_path = table_config.get("docs_path")
+                if docs_path and docs_path.strip():
+                    full_path = (pipeline_base_dir / docs_path).resolve()
+                    if not full_path.exists():
+                        missing_files.append(
+                            MissingFile(
+                                file_path=full_path,
+                                file_type="table_docs",
+                                item_id=table_id,
+                                pipeline_id=pipeline_id,
+                            )
+                        )
+
         # Check notebook files
         for notebook_id, notebook_config in pipeline_manifest.get("notebooks", {}).items():
             notebook_path = notebook_config.get("path")
             if notebook_path and notebook_path.strip():
                 full_path = (pipeline_base_dir / notebook_path).resolve()
+                _refuse_a_folder(full_path, "notebooks", notebook_id, notebook_path, pipeline_base_dir)
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
@@ -414,6 +502,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             md_path = note_config.get("path")
             if md_path and md_path.strip():
                 full_path = (pipeline_base_dir / md_path).resolve()
+                _refuse_a_folder(full_path, "notes", note_id, md_path, pipeline_base_dir)
                 if not full_path.exists():
                     missing_files.append(
                         MissingFile(
@@ -544,6 +633,7 @@ def declared_outputs(pipeline_manifest: dict) -> int:
     for section, keys in (
         ("dataframes", ("path",)),
         ("charts", ("path",)),
+        ("tables", ("path", "preview_path")),
         ("notebooks", ("path",)),
         ("models", ("path", "metrics_path")),
         ("files", ("path",)),

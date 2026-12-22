@@ -60,8 +60,9 @@ class Node:
     Attributes:
         label: How the pipeline below names it: its key in ``[dependencies]``,
             or, at the top, the pipeline's ID.
-        pipeline: The pipeline's ID, as its snapshot names it; empty when
-            no snapshot was found.
+        pipeline: The pipeline's ID, as its snapshot names it; where no
+            snapshot was found, as the lockfile names it, and empty when it
+            names none.
         commit: The commit of the snapshot, or of a ``git`` dependency's
             clone.
         made_at: When the snapshot was made.
@@ -174,28 +175,29 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
     pipeline = snapshot.pipeline_in(directory)
     root = Node(label=pipeline, pipeline=pipeline, kind="working")
     locked = None
-    try:
-        root.gaps = snapshot.lineage_gaps(directory, store)
-        locked = lock.read_lock(directory / lock.LOCK_FILE)
-    except StoreNotAvailableError:
-        raise  # a store this version does not open stops every command with its one line, this one too
-    except Exception as error:  # a lockfile written by hand: said, not raised
-        root.gaps = [f"its lockfile cannot be checked: {error}"]
-    found, unreadable = snapshot.readable_snapshots(store)
-    walker = _Walker(store, found, unreadable)
-    try:
-        # The folder of each dependency named by its path, which says whose snapshots its pins came from
-        folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
-    except Exception:  # noqa: BLE001 - a manifest that cannot be read: said above, with its lockfile
-        folders = {}
-    for entry in locked.dependencies if locked is not None else []:
-        root.children.append(
-            walker.guarded(
-                lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+    with store.reading():
+        try:
+            root.gaps = snapshot.lineage_gaps(directory, store)
+            locked = lock.read_lock(directory / lock.LOCK_FILE)
+        except StoreNotAvailableError:
+            raise  # a store this version does not open stops every command with its one line, this one too
+        except Exception as error:  # a lockfile written by hand: said, not raised
+            root.gaps = [f"its lockfile cannot be checked: {error}"]
+        found, unreadable = snapshot.readable_snapshots(store)
+        walker = _Walker(store, found, unreadable)
+        try:
+            # The folder of each dependency named by its path, which says whose snapshots its pins came from
+            folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
+        except Exception:  # noqa: BLE001 - a manifest that cannot be read: said above, with its lockfile
+            folders = {}
+        for entry in locked.dependencies if locked is not None else []:
+            root.children.append(
+                walker.guarded(
+                    lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+                )
             )
-        )
-    lineage = Lineage(root, snapshots=len(walker.visited))
-    walker.check_objects(lineage, rehash)
+        lineage = Lineage(root, snapshots=len(walker.visited))
+        walker.check_objects(lineage, rehash)
     return lineage
 
 
@@ -264,13 +266,23 @@ class _Walker:
         """
         key = _text(entry.get("id")) or "?"
         location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-        node = Node(label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")))
+        node = Node(
+            label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")),
+            # As the lockfile names it, where no snapshot of it is found to: a git pin, a gap
+            pipeline=_text(entry.get("pinned_from")) or _text(location.get("pipeline")),
+        )
         hashed = {
             asset_id: record for asset_id, record in records.items()
             if isinstance(record, dict) and _text(record.get("content_hash"))
         }
         if location.get("kind") == "git":
             node.kind = "git"
+            if entry.get("mode") == "results":
+                node.hashes = {r["content_hash"] for r in hashed.values()}
+            return node
+        if entry.get("mode") == "results" and not node.made_at:
+            node.kind = "results"
+            node.hashes = {r["content_hash"] for r in hashed.values()}
             return node
         if not hashed and not lock.names_a_snapshot(entry):
             node.kind = "nothing"
@@ -305,9 +317,16 @@ class _Walker:
     def _from_input(self, key: str, entry: dict, depth: int) -> Node:
         """A dependency a snapshot recorded among its inputs."""
         location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-        node = Node(label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")))
+        node = Node(
+            label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")),
+            # As the lockfile names it, where no snapshot of it is found to: a git pin, a gap
+            pipeline=_text(entry.get("pinned_from")) or _text(location.get("pipeline")),
+        )
         if location.get("kind") == "git":
             node.kind = "git"
+            return node
+        if entry.get("mode") == "results" and not node.made_at:
+            node.kind = "results"
             return node
         pipeline = lock.pinned_pipeline(entry)
         expected = entry.get("pinned_hash")
@@ -345,8 +364,9 @@ class _Walker:
                 node.stands_in = True
                 return self._up(node, yours, depth)
         matching = []
+        claims_only = entry.get("mode") == "results"
         for taken in at:
-            made, labels = self._pinned_hash(taken, key, expected)
+            made, labels = self._pinned_hash(taken, key, expected, claims_only=claims_only)
             if made == expected:
                 matching.append((taken, labels))
         if not matching:
@@ -424,12 +444,15 @@ class _Walker:
         dependencies = raw.get("dependencies")
         return (set(dependencies) if isinstance(dependencies, dict) else set()), ""
 
-    def _pinned_hash(self, taken, key: str, expected: Optional[str] = None) -> tuple[Optional[str], frozenset]:
+    def _pinned_hash(
+        self, taken, key: str, expected: Optional[str] = None, *, claims_only: bool = False
+    ) -> tuple[Optional[str], frozenset]:
         """The hash over everything a pin of this snapshot under this key would hold, as ``chartbook pin`` makes it; and the label versions in it.
 
         When a label's version is named by more than one object (anyone who
         can write to the store can add one), each reading is tried, and the
-        one that gives *expected* is taken.
+        one that gives *expected* is taken. With *claims_only*, only what a
+        ``mode = "results"`` pin holds is hashed (:func:`chartbook.lock.in_results_mode`).
         """
         import itertools
 
@@ -437,6 +460,9 @@ class _Walker:
         for name in sorted(taken.assets):
             record = snapshot.renamed(taken.assets[name], key)
             every[record["id"]] = record
+        if claims_only:
+            results = {asset_id: record for asset_id, record in every.items() if lock.in_results_mode(record)}
+            return lock.pinned_hash(results.values()), frozenset()
         labelled = self._label_records(taken, key)
         choices = [[(label_id, record) for record in options] for label_id, options in sorted(labelled.items())]
         # As a lockfile holds it now, the assets code reads

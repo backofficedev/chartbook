@@ -54,24 +54,61 @@ _COMMIT = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 def settings() -> dict:
     """``[catalog] recent``, ``recent_days`` and ``recent_count`` from this machine's settings, checked.
 
-    :returns: ``{"source", "days", "count"}``.
-    :raises ValueError: If one is set to what it cannot be.
-    """
-    from chartbook.config import read_settings
+    Each key is the user's (``~/.chartbook/settings.toml``), else the
+    organization's (:func:`chartbook.config.get_system_settings_path`), else
+    the default. A value of the organization's file that cannot be used is
+    warned about and passed over, as every fault of that file is: it must
+    not stop every catalog build on the machine.
 
-    catalog = read_settings().get("catalog") or {}
-    source = catalog.get("recent", DEFAULT_SOURCE)
-    if source not in SOURCES:
-        raise ValueError(
-            f"[catalog] recent must be one of {', '.join(repr(s) for s in SOURCES)}, not {source!r}."
-        )
-    numbers = {}
-    for key, default, most in (("recent_days", DEFAULT_DAYS, LOOKBACK_DAYS), ("recent_count", DEFAULT_COUNT, 100)):
-        value = catalog.get(key, default)
-        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= most:
-            raise ValueError(f"[catalog] {key} must be a whole number from 1 to {most}, not {value!r}.")
-        numbers[key] = value
-    return {"source": source, "days": numbers["recent_days"], "count": numbers["recent_count"]}
+    :returns: ``{"source", "days", "count"}``.
+    :raises ValueError: If the user's file sets one to what it cannot be;
+        the message names the file.
+    """
+    import warnings
+
+    from chartbook.config import (
+        get_global_settings_path,
+        get_system_settings_path,
+        read_global_settings,
+        read_settings,
+        read_system_settings,
+    )
+
+    read_settings()  # a fault of the user's file stops here, naming it; one of the organization's is said there
+    user = read_global_settings().get("catalog")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # said once already, by read_settings
+        system = read_system_settings().get("catalog")
+    user = user if isinstance(user, dict) else {}
+    system = system if isinstance(system, dict) else {}
+
+    rules = (
+        ("recent", DEFAULT_SOURCE, lambda v: isinstance(v, str) and v in SOURCES,
+         f"must be one of {', '.join(repr(s) for s in SOURCES)}"),
+        ("recent_days", DEFAULT_DAYS, lambda v: _whole(v, LOOKBACK_DAYS),
+         f"must be a whole number from 1 to {LOOKBACK_DAYS}"),
+        ("recent_count", DEFAULT_COUNT, lambda v: _whole(v, 100), "must be a whole number from 1 to 100"),
+    )
+    chosen = {}
+    for key, default, fits, rule in rules:
+        if key in user:
+            if not fits(user[key]):
+                raise ValueError(f"{get_global_settings_path()}: [catalog] {key} {rule}, not {user[key]!r}.")
+            chosen[key] = user[key]
+        elif key in system and not fits(system[key]):
+            warnings.warn(
+                f"{get_system_settings_path()}: [catalog] {key} {rule}, not {system[key]!r}. It is ignored.",
+                stacklevel=2,
+            )
+            chosen[key] = default
+        else:
+            chosen[key] = system.get(key, default)
+    return {"source": chosen["recent"], "days": chosen["recent_days"], "count": chosen["recent_count"]}
+
+
+def _whole(value: object, most: int) -> bool:
+    """Whether a setting is a whole number from 1 to *most* (``true`` is not one)."""
+    return not isinstance(value, bool) and isinstance(value, int) and 1 <= value <= most
 
 
 def _utc(text: object) -> Optional[str]:
@@ -198,6 +235,38 @@ def same_repository(checkout, taken) -> bool:
     return bool(taken.first_commit) and checkout.first_commit == taken.first_commit
 
 
+def _moved_on(newest: Iterable) -> set:
+    """The pipelines whose newest snapshot has a newer one under another ID at the same place: the same folder of one repository, told as :func:`same_repository` tells them.
+
+    Each snapshot's repository is worked out once, and only snapshots that
+    share a place and a repository (or a first commit, where one names no
+    repository) are compared: a catalog of thousands of pipelines stays quick.
+    """
+    from chartbook.identity import repository_key
+
+    by_key: dict = {}
+    by_first: dict = {}
+    keyed = []
+    for taken in newest:
+        if taken is None:
+            continue
+        key = repository_key(taken.repository) if taken.repository else ""
+        place = taken.subdirectory or ""
+        keyed.append((taken, key, place))
+        if key:
+            by_key.setdefault((place, key), []).append((taken, key))
+        if taken.first_commit:
+            by_first.setdefault((place, taken.first_commit), []).append((taken, key))
+    moved = set()
+    for taken, key, place in keyed:
+        alike = by_key.get((place, key), []) if key else []
+        # by first commit only where one of the two names no repository, as same_repository has it
+        alike = alike + [(o, k) for o, k in by_first.get((place, taken.first_commit), []) if not (key and k)]
+        if any(other.pipeline != taken.pipeline and other.made_at > taken.made_at for other, _ in alike):
+            moved.add(taken.pipeline)
+    return moved
+
+
 def _from_snapshots(own: Iterable) -> list[dict]:
     return [
         {"commit": t.commit, "at": _utc(t.made_at), "subject": ""}
@@ -245,14 +314,21 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
     folders = local_folders() if source in ("local", "remote") else []
     fetched: dict = {}
     result = {}
+    owned = {}
     for record in pipelines:
         listed = {(s.get("commit"), s.get("made_at")) for s in record["snapshots"] if isinstance(s, dict)}
         own = [t for t in by_pipeline.get(record["id"], []) if (t.commit, t.made_at) in listed]
-        newest = max(own, key=lambda t: t.made_at, default=None)
+        owned[record["id"]] = (own, max(own, key=lambda t: t.made_at, default=None))
+    moved_ids = _moved_on(newest for _, newest in owned.values()) if source in ("local", "remote") else set()
+    for record in pipelines:
+        own, newest = owned[record["id"]]
         repository = web_link(newest.repository) if newest is not None and newest.repository else ""
         subdirectory = (newest.subdirectory or "") if newest is not None else ""
+        # A pipeline whose ID changed (it got a remote, or a [project] id) goes on under the new one, at the same
+        # place of the same repository: that place's commits since are the new ID's, and the old one has its snapshots
+        moved = newest is not None and newest.pipeline in moved_ids
         commits, read_from = None, "snapshots"
-        if newest is not None and source in ("local", "remote"):
+        if newest is not None and source in ("local", "remote") and not moved:
             for folder, checkout in folders:
                 if same_repository(checkout, newest):
                     # none at the pipeline's place: it has moved in the repository since, and the snapshots say more
@@ -260,7 +336,7 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
                     if commits:
                         read_from = "local"
                         break
-        if commits is None and source == "remote" and repository:
+        if commits is None and source == "remote" and repository and not moved:
             if repository not in fetched:
                 fetched[repository] = _fetched(repository, git_cache)
             if fetched[repository] is not None:

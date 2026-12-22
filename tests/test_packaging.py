@@ -15,20 +15,21 @@ def _project():
         return tomli.load(f)["project"]
 
 
-def test_the_extras_are_a_store_a_warehouse_and_a_site_tool():
-    """The no-op [all], [data], [plotting] and [sphinx] aliases are retired, and the
-    contributor toolchain is the `dev` dependency group, not an extra.
-
-    What remains is a kind of store that needs a cloud library the base
-    install does not bring, a warehouse's driver, and a second site tool;
-    each extra holds those libraries and nothing of the package itself, and
-    Sphinx stays a base dependency.
+def test_the_extras_are_a_store_a_warehouse_and_the_optional_site_tools():
+    """The user-facing extras are cloud stores, warehouse drivers, and optional
+    site generators (Sphinx and MkDocs, since React is the default in 0.7.0);
+    the contributor toolchain is the `dev` dependency group, not an extra.
     """
     extras = _project()["optional-dependencies"]
-    assert set(extras) == {"s3", "databricks", "mkdocs"}  # the contributor toolchain is the `dev` dependency group
+    assert set(extras) == {"s3", "databricks", "sphinx", "mkdocs"}
     assert [r.split(">")[0] for r in extras["s3"]] == ["boto3"]
     assert [r.split(">")[0] for r in extras["databricks"]] == ["databricks-sql-connector[pyarrow]"]
     assert [r.split(">")[0] for r in extras["mkdocs"]] == ["mkdocs", "mkdocs-material", "mkdocs-jupyter"]
+    sphinx_names = {
+        r.split(">")[0].split("<")[0].split("=")[0].strip().lower().replace("_", "-")
+        for r in extras["sphinx"]
+    }
+    assert {"sphinx", "myst-nb", "myst-parser", "ablog", "sphinx-book-theme", "pydata-sphinx-theme"} <= sphinx_names
 
 
 def test_a_kind_of_store_is_an_entry_point():
@@ -44,12 +45,13 @@ def test_a_backend_is_an_entry_point():
 
 
 def test_everything_is_a_base_dependency():
-    """One install includes data loading, plotting, the docs toolchain and init."""
+    """One install includes data loading, plotting, Markdown AST/templates, and init — without Sphinx."""
     names = {
         requirement.split(">")[0].split("<")[0].split("=")[0].strip().lower()
         for requirement in _project()["dependencies"]
     }
-    assert {"polars", "plotly", "matplotlib", "sphinx", "cruft", "click"} <= names
+    assert {"polars", "pandas", "plotly", "matplotlib", "jinja2", "markdown-it-py", "cruft", "click"} <= names
+    assert "sphinx" not in names
 
 
 def test_the_build_backend_is_new_enough_for_the_license_files_list():
@@ -303,7 +305,7 @@ def _sdist(folder, commit):
         (folder / "src" / "chartbook" / "built_from.txt").write_text(commit + "\n", encoding="utf-8", newline="\n")
     (folder / "template").mkdir()
     (folder / "template" / "cookiecutter.json").write_text("{}\n", encoding="utf-8", newline="\n")
-    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):  # the React shell, built, as an sdist carries it
+    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js"):  # the React shell, built, as an sdist carries it
         (folder / "shell" / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / "shell" / name).write_text("built\n", encoding="utf-8", newline="\n")
     return folder
@@ -461,7 +463,7 @@ def test_a_shell_built_without_a_file_it_needs_stops_the_build(hook, tmp_path, m
     root = tmp_path / "checkout"
     _checkout(root)
     monkeypatch.setattr(hook, "build_shell", lambda root, out: Path(out, "index.html").parent.mkdir(parents=True) or Path(out, "index.html").write_text("x", encoding="utf-8"))
-    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js"):
+    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js, vendor/widgets.js"):
         _run(hook, root, "wheel")
 
 

@@ -24,9 +24,19 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
+
+#: Names Windows keeps for devices: no file or folder there has one, with or without an extension.
+RESERVED_ON_WINDOWS = frozenset(
+    {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
+)
+
+#: The longest a pipeline ID may be: its store folder (``/`` as ``+``, and a ``~`` and eight hex digits where
+#: it has capitals) and its site folders must stay under the 255 characters a folder's name may have.
+MAX_ID_LENGTH = 200
 
 #: Allowed characters for each component of a pipeline ID (excluding "." and "..").
 ID_COMPONENT_PATTERN = re.compile(r"^(?!\.{1,2}\Z)[A-Za-z0-9._-]+\Z")
@@ -105,6 +115,38 @@ def validate_pipeline_id(pipeline_id: str) -> str:
         raise ValueError(
             f"Invalid pipeline id {pipeline_id!r}. Expected 'name' or 'scope/name' "
             f"where each component matches [A-Za-z0-9._-]+ and is not '.' or '..'."
+        )
+    return pipeline_id
+
+
+def portable_pipeline_id(pipeline_id: str) -> str:
+    """Validate an ID a pipeline declares or is given: also one every system can name folders after.
+
+    Each part names folders on every machine that builds or reads the
+    pipeline (its store folder, its site pages, a cache). A store or a
+    lockfile written before this rule may hold such an ID, and is read as it
+    is (:func:`validate_pipeline_id`); a pipeline is not given one anew.
+
+    :raises ValueError: Naming what Windows cannot hold, or the length.
+    """
+    validate_pipeline_id(pipeline_id)
+    parts = pipeline_id.split("/")
+    for part in parts:
+        # Each part names folders (the store's, a site's pages, a cache): every system must be able to hold them
+        if part.endswith("."):
+            raise ValueError(
+                f"Invalid pipeline id {pipeline_id!r}: {part!r} ends in '.', which Windows drops from a folder's "
+                f"name, so its folders would be those of {part.rstrip('.')!r}."
+            )
+        if part.split(".")[0].lower() in RESERVED_ON_WINDOWS:
+            raise ValueError(
+                f"Invalid pipeline id {pipeline_id!r}: {part!r} is a name Windows keeps for a device, and no "
+                f"folder there can have it."
+            )
+    if len(pipeline_id) > MAX_ID_LENGTH:
+        raise ValueError(
+            f"Invalid pipeline id {pipeline_id!r:.60}...: it is {len(pipeline_id)} characters long, and an ID is "
+            f"at most {MAX_ID_LENGTH}, as the folders named after it must fit every system's limit of 255."
         )
     return pipeline_id
 
@@ -191,11 +233,89 @@ def _git_environment() -> dict:
 
     from chartbook.gitcache import GIT_LOCATION_VARIABLES
 
-    return {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARIABLES}
+    environment = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARIABLES}
+    # A folder's own .git/config may name a program for git to run as it looks at the folder: core.fsmonitor
+    # runs on `git status` and `git ls-files`. ChartBook asks git about folders it is not trusted to run (a
+    # snapshot is refused for one only after git is asked), so that program is never run: it only makes git
+    # faster. Added to what the environment already gives git this way
+    return with_git_config(environment, {"core.fsmonitor": "false"})
+
+
+def with_git_config(environment: dict, settings: dict) -> dict:
+    """*environment* with git settings added through ``GIT_CONFIG_COUNT``, after any it gives already."""
+    try:
+        count = int(environment.get("GIT_CONFIG_COUNT", "0") or 0)
+    except ValueError:
+        count = 0
+    count = max(count, 0)  # a count below 0 would put these where git does not read them
+    for key, value in settings.items():
+        environment[f"GIT_CONFIG_KEY_{count}"] = key
+        environment[f"GIT_CONFIG_VALUE_{count}"] = value
+        count += 1
+    environment["GIT_CONFIG_COUNT"] = str(count)
+    return environment
+
+
+def no_filters_unless_trusted(directory, environment: dict) -> dict:
+    """*environment* for git in a folder, with each filter driver it names emptied where the folder is not trusted.
+
+    A filter's ``clean`` or ``process`` program, named in the folder's own
+    ``.git/config`` and chosen by its ``.gitattributes``, runs on a ``git
+    status`` of a file whose time changed: a folder that arrived with its
+    ``.git/`` (an unpacked archive) would run code. In a folder trusted to
+    render or run, filters stay (Git LFS is one), as the user set them.
+    """
+    key = str(directory)
+    if key not in _filters_emptied:
+        _filters_emptied[key] = _filters_to_empty(directory, environment)
+    keys = _filters_emptied[key]
+    return with_git_config(environment, {name: "" for name in keys}) if keys else environment
+
+
+#: What :func:`no_filters_unless_trusted` found of each folder, once a process: a snapshot asks git many times
+_filters_emptied: dict = {}
+
+
+def _filters_to_empty(directory, environment: dict) -> tuple:
+    from chartbook.config import trust_of
+
+    try:
+        if trust_of(directory) is not None:
+            return ()
+    except (OSError, ValueError):
+        pass
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(directory), "config", "--get-regexp", r"^filter\..*\.(clean|process|smudge)$"],
+            capture_output=True, text=True, timeout=15, env=environment, encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(sorted({line.split(" ", 1)[0] for line in listed.stdout.splitlines() if line.strip()}))
+
+
+def _has_git_dir(directory: str) -> bool:
+    """Fast check whether *directory* is inside a git repository before spawning a ``git`` subprocess."""
+    import os
+
+    if os.environ.get("GIT_DIR"):
+        return True
+    try:
+        current = Path(directory).resolve()
+    except OSError:
+        return True  # let git report any error
+    if (current / "HEAD").is_file() and (current / "objects").is_dir():
+        return True  # bare repository
+    for parent in (current, *current.parents):
+        if (parent / ".git").exists():
+            return True
+    return False
 
 
 def _ask_git(directory: str, *arguments: str) -> Optional[str]:
     """What git prints for a question about a directory, stripped; None if it fails or there is no git."""
+    if not _has_git_dir(directory):
+        return None
     try:
         result = subprocess.run(
             ["git", "-C", directory, *arguments],
@@ -441,10 +561,14 @@ def plain_line(value: object, longest: int = 10_000) -> str:
 
     :param longest: Cut to this many characters.
     """
-    import unicodedata
-
     if not isinstance(value, str):
         return ""
+    if len(value) < longest and value.isascii() and value.isprintable():
+        # The common case, said at once: no character to drop but spaces (the only ASCII space that
+        # prints), and every other ASCII character that prints shows
+        return " ".join(value.split())
+    import unicodedata
+
     kept: list[str] = []
     space = False
     for c in value:
@@ -484,6 +608,13 @@ def clear_git_remote_cache() -> None:
     _git_top_cache.clear()
 
 
+#: Latin letters that are no letter and an accent, as Unicode decomposes none of them.
+_LATIN_LETTERS = str.maketrans({
+    "ß": "ss", "ẞ": "SS", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE",
+    "ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "TH", "ı": "i",
+})
+
+
 def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     """Coerce an arbitrary string (e.g. a directory name) into an ID component.
 
@@ -491,7 +622,19 @@ def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     authored IDs may still use any characters the grammar allows. One with
     nothing left but dots (``_.._``) names no component, and is *fallback*.
     """
+    # An accented letter is its letter, in either of Unicode's forms: a folder named
+    # café is cafe whether the disk, or what was typed, composes it or not
+    component = "".join(c for c in unicodedata.normalize("NFKD", component) if not unicodedata.combining(c))
+    component = component.translate(_LATIN_LETTERS)
     sanitized = component.strip().lower().replace("-", "_").replace(" ", "_")
+    sanitized = re.sub(r"[^a-z0-9_.]", "_", sanitized)
+    sanitized = re.sub(r"_+", "_", sanitized).strip("_")
+    return sanitized if sanitized.strip(".") else fallback
+
+
+def _sanitize_component_pre_07(component: str, fallback: str = "pipeline") -> str:
+    """What :func:`_sanitize_component` returned before 0.7.0, before accented letters were kept."""
+    sanitized = unicodedata.normalize("NFC", component).strip().lower().replace("-", "_").replace(" ", "_")
     sanitized = re.sub(r"[^a-z0-9_.]", "_", sanitized)
     sanitized = re.sub(r"_+", "_", sanitized).strip("_")
     return sanitized if sanitized.strip(".") else fallback
@@ -585,6 +728,105 @@ def _tracked_by_git(base: Path, name: str) -> bool:
     return result.returncode == 0
 
 
+class GitFileStatus:
+    """Whether git tracks, ignores, or does not know each file of one folder, asked of git twice at most.
+
+    One ``git ls-files`` lists what is tracked, one more lists what is
+    ignored (an ignored folder once, not each file in it), so a pipeline of
+    thousands of files costs two git processes, not two a file. Paths are
+    compared literally: ``t[1].csv`` is that file, never a pattern. Names are
+    compared in Unicode NFC (macOS gives a found name in NFD, git prints it
+    in NFC), and in either case where git's ``core.ignorecase`` is on.
+    """
+
+    def __init__(self, repo_dir: Path | str):
+        self.repo_dir = Path(repo_dir).resolve()
+        self._tracked: Optional[set] = None
+        self._ignored: Optional[tuple] = None
+        self._fold: Optional[bool] = None
+
+    def _run(self, *arguments: str) -> Optional[bytes]:
+        try:
+            result = subprocess.run(
+                ["git", "-c", "core.quotepath=off", *arguments],
+                cwd=self.repo_dir,
+                capture_output=True,
+                timeout=120,
+                env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1"},
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return result.stdout if result.returncode == 0 else None
+
+    def _list(self, *arguments: str) -> Optional[list]:
+        out = self._run("ls-files", "-z", *arguments)
+        if out is None:
+            return None
+        return [self._key(item) for item in out.decode("utf-8", errors="surrogateescape").split("\0") if item]
+
+    def _key(self, name: str) -> str:
+        """*name* as it is compared: NFC, and folded where the repository ignores case."""
+        if self._fold is None:
+            out = self._run("config", "--bool", "core.ignorecase")
+            self._fold = bool(out) and out.strip() == b"true"
+        name = unicodedata.normalize("NFC", name)
+        return name.casefold() if self._fold else name
+
+    def status(self, file_path: Path | str) -> str:
+        """``'tracked'``, ``'ignored'``, or ``'untracked'``; ``'tracked'`` where git cannot be asked."""
+        try:
+            rel = Path(file_path).resolve().relative_to(self.repo_dir).as_posix()
+        except ValueError:
+            return "untracked"
+        if self._tracked is None:
+            listed = self._list()
+            if listed is None:
+                return "tracked"
+            self._tracked = set(listed)
+        rel = self._key(rel)
+        if rel in self._tracked:
+            return "tracked"
+        if self._ignored is None:
+            listed = self._list("--others", "--ignored", "--exclude-standard", "--directory")
+            if listed is None:
+                # git refuses this listing inside a folder an ignored folder above holds ("directory entry not
+                # superset of prefix"): then the whole folder is ignored, which check-ignore can say
+                listed = ["./"] if git_ignores(self.repo_dir, self.repo_dir) else None
+            if listed is None:
+                return "untracked"
+            files = frozenset(item for item in listed if not item.endswith("/"))
+            folders = tuple(item for item in listed if item.endswith("/"))
+            self._ignored = (files, folders)
+        files, folders = self._ignored
+        # "./" is the folder itself: git ignores the whole pipeline folder
+        if rel in files or any(folder == "./" or rel.startswith(folder) for folder in folders):
+            return "ignored"
+        return "untracked"
+
+
+def in_git_work_tree(directory: Path | str) -> bool:
+    """Whether a directory is in a git work tree; False where there is no git."""
+    return _ask_git(str(directory), "rev-parse", "--is-inside-work-tree") == "true"
+
+
+def git_ignores(repo_dir: Path | str, file_path: Path | str) -> bool:
+    """Whether git ignores *file_path* (made or not) in the repository holding *repo_dir*; False where there is no git."""
+    try:
+        result = subprocess.run(
+            # check-ignore reads a path, never a pattern (it refuses literal pathspec magic)
+            ["git", "check-ignore", "-q", "--no-index", "--", str(Path(file_path))],
+            cwd=str(repo_dir),
+            capture_output=True,
+            timeout=15,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """Derive a pipeline's canonical ID.
 
@@ -640,6 +882,52 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
             return validate_pipeline_id(f"{scope}/{name_part}")
 
     return validate_pipeline_id(name_part)
+
+
+def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optional[str]:
+    """The ID :func:`derive_pipeline_id` gave before 0.7.0, when accented letters changed it; else None.
+
+    Returns None when ``[project] id`` is declared explicitly, when a
+    laid-out version file names the pipeline, or when the derived ID is
+    unchanged.
+    """
+    if project.get("id", ""):
+        return None
+    if read_version_file(base_dir).get("pipeline"):
+        return None
+
+    resolved = Path(base_dir).resolve()
+    old_name = _sanitize_component_pre_07(resolved.name)
+
+    written = project.get("repo_url", "")
+    address = written if isinstance(written, str) and written and _address_parts(written) is not None else None
+    if address is None:
+        remote = get_git_remote_url(resolved)
+        address = remote if remote and _address_parts(remote) is not None else None
+
+    scope = ""
+    if address is not None:
+        web = remote_to_web_url(address)
+        if web:
+            try:
+                normalized = normalize_ref_to_id(web)
+            except ValueError:
+                normalized = ""
+            if normalized:
+                scope_part, _, raw_repo = normalized.rpartition("/")
+                scope = scope_part.lower()
+                if is_repository_top(resolved):
+                    old_repo = _sanitize_component_pre_07(raw_repo, fallback="")
+                    if old_repo:
+                        old_name = old_repo
+
+    candidate = f"{scope}/{old_name}" if scope else old_name
+    try:
+        old_id = validate_pipeline_id(candidate)
+    except ValueError:
+        return None
+    current_id = derive_pipeline_id(project, resolved)
+    return old_id if old_id != current_id else None
 
 
 #: A reference in git's short form for a remote, ``[user@]host:path``: a host

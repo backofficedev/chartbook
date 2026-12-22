@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import filecmp
 import functools
-import glob
 import hashlib
 import json
 import os
@@ -41,8 +40,9 @@ from typing import Callable, Iterable, Optional
 from importlib import metadata
 
 from chartbook.__about__ import __version__
+from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
-from chartbook.utils import is_glob_pattern
+from chartbook.utils import glob_files, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
 #: Records what the build tree was built from. Lives at its root.
@@ -166,24 +166,41 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     # A Markdown file in the project root can override a page template
     files.update(p for p in base_dir.glob("*.md") if p.is_file())
 
-    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files"):
+    for section in ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
-            for key in ("path", "docs_path", "excel_path", "metrics_path"):
+            for key in ("path", "docs_path", "excel_path", "metrics_path", "body_path", "data_path", "preview_path", "table_path"):
                 declared = entry.get(key)
                 if not isinstance(declared, str) or not declared.strip():
                     continue
                 declared_path = base_dir / declared
                 if is_glob_pattern(declared):
-                    pattern = os.path.join(glob.escape(str(base_dir)), declared)
-                    files.update(
-                        Path(match)
-                        for match in glob.glob(pattern, recursive=True)
-                    )
+                    files.update(Path(match) for match in glob_files(base_dir, declared))
                 elif declared_path.is_dir():
                     # A model or a files asset may be a directory: every file in it counts
                     files.update(_walk_files(declared_path))
                 else:
                     files.add(declared_path)
+
+    for extra_include_file in pipeline_manifest.get("_include_files") or ():
+        files.add(Path(extra_include_file))
+    # Re-expand [project] includes globs on disk so newly added .toml files trigger watch/incremental rebuilds
+    for raw_pattern in (pipeline_manifest.get("project") or {}).get("includes") or ():
+        if isinstance(raw_pattern, str) and raw_pattern.strip():
+            if is_glob_pattern(raw_pattern):
+                for match in glob_files(base_dir, raw_pattern):  # never round a loop of folder links
+                    files.add(Path(match))
+            else:
+                files.add(base_dir / raw_pattern)
+
+    try:
+        from chartbook.reviews import discover_review_files
+
+        for review_file in discover_review_files(pipeline_manifest, base_dir):
+            files.add(Path(review_file))
+    except ValueError:
+        pass
+
+    files.update(_pictures_shown(pipeline_manifest, base_dir))
 
     from chartbook.backends import duckdb_path
 
@@ -200,6 +217,77 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
         if resolved != ":memory:":
             files.add(Path(resolved))
     return sorted(files)
+
+
+def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
+    """The pictures the pipeline's write-ups, notes and notebooks show from its folder, which a site build copies.
+
+    A picture is copied beside the page that shows it, not hashed as a declared file: an
+    incremental build that left them out kept the old picture after the file was made again.
+    """
+    from chartbook.sitefiles import markdown_pictures
+
+    found: set = set()
+
+    def shown(texts, written_in: Path) -> None:
+        try:
+            found.update(base_dir / relative for relative in markdown_pictures(texts, written_in, base_dir).values())
+        except (OSError, ValueError):
+            pass
+
+    for section in ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims"):
+        for entry in (pipeline_manifest.get(section) or {}).values():
+            if not isinstance(entry, dict):
+                continue
+            inline = entry.get("docs")
+            if isinstance(inline, str) and inline.strip():
+                shown([inline], base_dir / "chartbook.toml")
+            if section == "claims" and isinstance(entry.get("body"), str) and entry["body"].strip():
+                shown([entry["body"]], base_dir / "chartbook.toml")
+            text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else []) + ([entry.get("body_path")] if section == "claims" else [])
+            for declared in text_paths:
+                if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
+                    found.update(_shown_by(base_dir / declared, base_dir, notebook=False))
+            if section == "notebooks":
+                declared = entry.get("path")
+                if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
+                    found.update(_shown_by(base_dir / declared, base_dir, notebook=True))
+    return found
+
+
+#: The pictures each write-up, note or notebook was read to show, by its path, with its size and time then:
+#: `docs build --watch` asks every second, and a notebook of plots is many megabytes of JSON
+_shown_cache: dict = {}
+
+
+def _shown_by(path: Path, base_dir: Path, notebook: bool) -> set:
+    """The pictures one file shows from *base_dir* (:func:`_pictures_shown`), read again only once it has changed."""
+    from chartbook.sitefiles import markdown_pictures, notebook_pictures, read_notebook
+
+    try:
+        stat = path.stat()
+    except OSError:
+        return set()
+    if not path.is_file():
+        return set()
+    key = (str(path), str(base_dir), notebook)
+    stamp = (stat.st_size, stat.st_mtime_ns)
+    kept = _shown_cache.get(key)
+    if kept is not None and kept[0] == stamp:
+        return kept[1]
+    shown: set = set()
+    try:
+        if notebook:
+            read = read_notebook(path)
+            if read is not None:
+                shown = {base_dir / relative for relative in notebook_pictures(read, path, base_dir).values()}
+        else:
+            text = path.read_text(encoding="utf-8")
+            shown = {base_dir / relative for relative in markdown_pictures([text], path, base_dir).values()}
+    except (OSError, UnicodeDecodeError, ValueError):
+        shown = set()
+    _shown_cache[key] = (stamp, shown)
+    return shown
 
 
 def pipeline_fingerprint(pipeline_id: str, pipeline_manifest: dict, salt: str = "") -> str:
@@ -248,6 +336,9 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
                 "chartbook": __version__,
                 "rendering": _rendering_versions(),
                 "type": manifest["project"]["type"],
+                # The look, from the settings: the writer, another theme's files laid over
+                # the classic ones, the accent colour
+                "look": site_look_of(manifest),
                 "enable_data_download": bool(
                     manifest["project"].get("enable_data_download", False)
                 ),
@@ -275,13 +366,18 @@ def pipeline_owned_paths(pipeline_id: str, pipeline_manifest: dict) -> list[Path
     slug = _slug(pipeline_id)
     owned = [
         Path("cb") / "dataframes" / slug,
+        Path("cb") / "tables" / slug,
         Path("cb") / "models" / slug,
         Path("cb") / "files" / slug,
+        Path("cb") / "claims" / slug,
+        Path("cb") / "notes" / slug,
         Path("cb") / "notebooks" / slug,
         Path("cb") / "download_chart" / slug,
         Path("cb") / "download_dataframe" / slug,
         Path("_static") / slug,
         Path("cb") / "pipelines" / f"{slug}_README.md",
+        # The pictures its charts' write-ups show (sitefiles.copy_write_up_pictures)
+        Path("cb") / "charts" / "_files" / slug,
     ]
     owned += [
         Path("cb") / "charts" / f"{slug}.{chart_id}.md"
@@ -591,7 +687,7 @@ def remove_own(directory: Path, keep: Iterable[str] = (), ignore_errors: bool = 
 # So each row of the tables below asks for something only a build writes.
 
 #: The pages ChartBook writes under ``cb/``, in a site and in the tree it is built from (0.0.12 and later)
-_OUR_PAGES = ("charts", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
+_OUR_PAGES = ("charts", "tables", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
 #: The page templates every version's theme has had in its ``_templates/``, since 0.0.1
 _OUR_TEMPLATES = ("chart_entry_top.md", "chart_entry_bottom.md", "dataframe_manifest.md", "pipeline_manifest.md", "dataframe_entry_top.md")
 #: The scripts the themes have had in their ``_static/``
@@ -809,6 +905,29 @@ DOCS_BUILD_ADVICE = {
 }
 
 
+def _refuse_folders_inside_the_site(site: Optional[Path], others, advice: dict) -> None:
+    """Refuse a build or theme folder that is the site's folder, holds it, or is in it.
+
+    A build empties those folders and replaces the site: one that is the
+    other, or holds it, took what a person keeps in a site (``.git``,
+    ``CNAME``) with it, and one inside the site came out in it.
+    """
+    if site is None:
+        return
+    plain_site = Path(os.path.realpath(site))
+    for kind, folder in others:
+        if folder is None:
+            continue
+        plain = Path(os.path.realpath(folder))
+        if plain == plain_site or plain.is_relative_to(plain_site) or plain_site.is_relative_to(plain):
+            how = "is" if plain == plain_site else ("is inside" if plain.is_relative_to(plain_site) else "holds")
+            raise ValueError(
+                f"The {kind} folder {folder} {how} the site's folder {site}: a build empties the one and replaces "
+                f"the other, and would remove what is kept in the site (.git, CNAME). Nothing was changed. "
+                f"Give it a folder of its own, beside the site, or {advice[kind]}."
+            )
+
+
 def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Optional[dict] = None) -> None:
     """Refuse a build whose folders hold files that no ChartBook build wrote, before anything is written or removed.
 
@@ -828,6 +947,7 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
         the folder, some of what it holds, and what to do.
     """
     advice = DOCS_BUILD_ADVICE if advice is None else advice
+    _refuse_folders_inside_the_site(site, (("build", build), ("theme", theme)), advice)
     for kind, folder in (("site", site), ("build", build), ("theme", theme)):
         if folder is None:
             continue
@@ -962,11 +1082,24 @@ def sync_tree(
     result = SyncResult()
 
     wanted = set()
+    names: dict = {}  # each destination folder's names as the disk spells them
+
+    def spelled_otherwise(file: Path) -> bool:
+        """Whether *file* is there under another spelling: on a disk that ignores case, a.png when A.png is asked for."""
+        if file.parent not in names:
+            names[file.parent] = set(os.listdir(file.parent))
+        return file.name not in names[file.parent]
+
     for src_file in _walk_files(source):
         relative = src_file.relative_to(source)
         wanted.add(relative)
         dst_file = destination / relative
         existed = dst_file.is_file()
+        if existed and spelled_otherwise(dst_file):
+            # Copied over, it would keep the old spelling, and be removed below as a file the source does not have
+            dst_file.unlink()
+            names.pop(dst_file.parent, None)
+            existed = False
         if existed and same(src_file, dst_file):
             result.unchanged += 1
             continue
@@ -1022,6 +1155,10 @@ def snapshot_inputs(manifest: dict, project_dir: Path) -> dict[str, Optional[tup
     stores = manifest.get("stores")
     if stores is not None:
         files.update(stores.all_snapshot_files())
+    # The look is the settings' ([site]): a change to either file is a change of every page
+    from chartbook.config import get_global_settings_path, get_system_settings_path
+
+    files.update((get_global_settings_path(), get_system_settings_path()))
     for key in ("logo", "favicon"):
         declared = manifest.get("project", {}).get(key)
         if declared:

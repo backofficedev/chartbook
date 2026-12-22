@@ -62,9 +62,9 @@ class TestManifestToGeneratorPipelineWorkflow:
         assert "dataframes" in manifest
         assert "charts" in manifest
 
-        # Verify chart-dataframe linking
-        for df_id in manifest["dataframes"]:
-            assert "linked_charts" in manifest["dataframes"][df_id]
+        # Verify chart-dataframe lineage (depends_on; no precomputed linked_charts in 0.7.0)
+        for chart in manifest["charts"].values():
+            assert all(ref.name in manifest["dataframes"] for ref in chart["_depends_on"] if ref.kind == "dataframe")
 
         # Verify pipeline ID list works
         pipeline_ids = get_pipeline_ids(manifest)
@@ -177,7 +177,10 @@ class TestExampleProjects:
         source = Path(__file__).resolve().parents[1]
         work = tmp_path / "example_repository"
         work.mkdir()
-        names = subprocess.check_output(["git", "ls-files", "--", "examples"], cwd=source, text=True).splitlines()
+        # What git tracks, and what it does not ignore: a new example file is under test before it is staged
+        names = subprocess.check_output(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "examples"], cwd=source, text=True
+        ).splitlines()
         for name in names:
             original = source / name
             if not original.is_file():
@@ -367,9 +370,13 @@ class TestExampleProjects:
             written by hand: `chartbook snapshot` holds what is on disk
             against the last `chartbook run`, and these are no run's.
 
-        A snapshot needs everything in the pipeline's folder to be committed,
-        so this fails if the example has been edited and not committed.
+        A snapshot needs everything in the pipeline's folder to be committed.
+        The example was committed as it is in the checkout, in this test's
+        own repository; what is left uncommitted is what its build rewrote
+        there: the claims and tables it keeps in git, made anew from the mock
+        data. Their owner would look at the diff and commit, and so this does.
         """
+        TestExampleProjects._commit_what_the_build_rewrote(pipeline_path)
         result = subprocess.run(
             ["chartbook", "snapshot", *(["--as-is"] if as_is else [])],
             cwd=pipeline_path,
@@ -383,6 +390,15 @@ class TestExampleProjects:
             f"that example, commit it first.\n{result.stderr}\n{result.stdout}"
         )
         return result
+
+    @staticmethod
+    def _commit_what_the_build_rewrote(pipeline_path: Path):
+        """Commit what a build changed of the files git keeps in a pipeline's folder (its claims and tables)."""
+        from tests.test_model_versions import _git
+
+        if _git(pipeline_path, "status", "--porcelain", "--", "."):
+            _git(pipeline_path, "add", "-A", "--", ".")
+            _git(pipeline_path, "commit", "--quiet", "-m", f"{pipeline_path.name}: results rebuilt on the mock data")
 
     def _build_rate_forecast(self, store_dir: Path):
         """Build the rate_forecast example on yield_curve's mock data.
@@ -457,7 +473,7 @@ class TestExampleProjects:
                 )
 
             # ...and what it reads is the pinned copy, not the upstream's file
-            pinned_path = Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip())
+            pinned_path = Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip())
             assert pinned_path.read_bytes() == original
             assert yield_curve_path not in pinned_path.parents
 
@@ -466,7 +482,7 @@ class TestExampleProjects:
             smaller.to_parquet(upstream)
             assert upstream.read_bytes() != original
 
-            again = run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip()
+            again = run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip()
             assert Path(again) == pinned_path
             assert pinned_path.read_bytes() == original
 
@@ -481,12 +497,12 @@ class TestExampleProjects:
             assert said_made(self._snapshot(yield_curve_path, env, as_is=True).stdout, INCREMENT)
             pin = run("chartbook", "pin")
             assert "changed upstream" in pin.stdout, pin.stdout + pin.stderr
-            assert Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip()) == pinned_path
+            assert Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip()) == pinned_path
 
             # Until `chartbook pin --update`
             update = run("chartbook", "pin", "--update")
             assert update.returncode == 0, update.stdout + update.stderr
-            moved = Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip())
+            moved = Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip())
             assert moved != pinned_path
             assert len(pd.read_parquet(moved)) == 500
         finally:
@@ -570,12 +586,90 @@ class TestExampleProjects:
             if lockfile.exists():
                 lockfile.unlink()
 
+    @staticmethod
+    def _env_with_no_tex(env: dict) -> dict:
+        """*env* with no folder on PATH that holds pdflatex or latexmk: ChartBook needs no TeX."""
+        def has_tex(folder: str) -> bool:
+            return any((Path(folder) / name).exists() or (Path(folder) / f"{name}.exe").exists() for name in ("pdflatex", "latexmk"))
+
+        return {**env, "PATH": os.pathsep.join(f for f in env.get("PATH", "").split(os.pathsep) if f and not has_tex(f))}
+
+    def _build_rates_paper(self, store_dir: Path):
+        """Build the rates_paper example with `chartbook run`, with no TeX on PATH.
+
+        It cites yield_curve and rate_forecast with `mode = "results"`: their
+        committed claims and tables, read from git at the commit it pins. So
+        nothing of theirs is built, and it needs no store of theirs: the one
+        given is empty, and is where the run keeps what it read.
+        """
+        example_path = Path("examples/rates_paper").resolve()
+        env = self._env_with_no_tex({**self._get_env_with_pythonpath(), "CHARTBOOK_STORE": str(store_dir)})
+        self._clean_example_dirs(example_path)
+        result = subprocess.run(
+            ["chartbook", "run"], cwd=example_path, capture_output=True, text=True, timeout=900,
+            env=env, encoding="utf-8", errors="replace",
+        )
+        assert result.returncode == 0, f"run failed: {result.stderr}\n{result.stdout}"
+        return example_path, env, result
+
+    def test_rates_paper_example(self, tmp_path):
+        """A LaTeX paper that cites claims and tables of two other pipelines, and checks every number in it.
+
+        The 0.7.0 example: `chartbook export tex` writes the values the paper
+        inputs, `chartbook claims check-tex` checks each \\cbcheck in it, a
+        review rule asks for a person's review of every claim it cites, and
+        the PDF is compiled only where TeX is installed. Here it is not.
+        """
+        example_path, env, result = self._build_rates_paper(tmp_path / "store")
+        lockfile = example_path / "chartbook.lock"
+        try:
+            said = result.stdout
+            assert "paper/main.pdf: skipped, no pdflatex or latexmk on PATH" in said, said
+            assert "OK: 24 \\cbcheck citation(s) verified." in said, said
+            assert "backofficedev/yield_curve: build" not in said and "backofficedev/rate_forecast: build" not in said
+            export = (example_path / "paper" / "chartbook-values.tex").read_text(encoding="utf-8")
+            assert r"\detokenize{yield_curve:claim/curve_at_end}@\detokenize{ten_year}\endcsname{4.2568}" in export
+            assert (example_path / "paper" / "fact-check.tex").is_file()
+            assert not (example_path / "paper" / "main.pdf").exists()
+            assert (example_path / "docs" / "index.html").exists()
+            # The results it keeps in git are what the build made again: the same bytes as committed
+            from tests.test_model_versions import _git
+            assert _git(example_path, "status", "--porcelain", "--", ".") == ""
+
+            def run(*command):
+                return subprocess.run(
+                    ["chartbook", *command], cwd=example_path, capture_output=True, text=True, env=env,
+                    encoding="utf-8", errors="replace",
+                )
+
+            for command in (["run", "--check"], ["audit", "--check"], ["claims", "check-tex"], ["pin", "--check"]):
+                done = run(*command)
+                assert done.returncode == 0, f"chartbook {' '.join(command)}: {done.stdout}\n{done.stderr}"
+
+            # A number typed wrong in the paper is caught, with its line
+            paper = example_path / "paper" / "main.tex"
+            raw = paper.read_bytes()
+            text = raw.decode("utf-8")
+            paper.write_text(text.replace(r"\cbcheck{3.47\%}", r"\cbcheck{3.57\%}", 1), encoding="utf-8", newline="\n")
+            try:
+                wrong = run("claims", "check-tex")
+                assert wrong.returncode == 1
+                assert "3.57" in wrong.stdout + wrong.stderr
+            finally:
+                paper.write_bytes(raw)
+
+            # Its snapshot, for the catalog
+            self._snapshot(example_path, env)
+        finally:
+            if lockfile.exists():
+                lockfile.unlink()
+
     def test_catalog_example(self, tmp_path):
         """Test that catalog example builds successfully.
 
-        The catalog references the fred_charts, yield_curve and rate_forecast
-        pipelines, so we need to run those first to generate the required
-        files.
+        The catalog references the fred_charts, yield_curve, rate_forecast and
+        rates_paper pipelines, so we need to run those first to generate the
+        required files.
         """
         catalog_path = Path("examples/catalog").resolve()
         fred_charts_path = Path("examples/fred_charts").resolve()
@@ -584,6 +678,10 @@ class TestExampleProjects:
 
         # Clean up catalog before running
         self._clean_example_dirs(catalog_path)
+
+        # The paper first: it cites the results the others keep in git, as committed. The builds below
+        # rewrite those on the mock data, and commit them before each snapshot
+        rates_paper_path, _, _ = self._build_rates_paper(tmp_path / "store")
 
         # Run doit -a on fred_charts first (if not already run by previous test)
         if not (fred_charts_path / "_data" / "fred.parquet").exists():
@@ -621,6 +719,7 @@ class TestExampleProjects:
             snapshot_env["CHARTBOOK_STORE"] = str(tmp_path / "store")
             self._snapshot(fred_charts_path, snapshot_env, as_is=True)
             self._snapshot(rate_forecast_path, snapshot_env, as_is=True)
+            self._snapshot(rates_paper_path, snapshot_env)
 
             # Now render the catalog's site
             result = subprocess.run(
@@ -648,6 +747,11 @@ class TestExampleProjects:
             (input_id,) = model["inputs"]
             (dataframe,) = [r for r in built["records"] if r.get("id") == input_id]
             assert model["pinned_inputs"] == {input_id: dataframe["content_hash"]}
+
+            # The paper is in the catalog, with its table and claims
+            ids = {r["id"] for r in built["records"]}
+            assert {"backofficedev/rates_paper:table/rmse_by_horizon", "backofficedev/rates_paper:claim/forecast_band"} <= ids
         finally:
-            if lockfile.exists():
-                lockfile.unlink()
+            for lock in (lockfile, rates_paper_path / "chartbook.lock"):
+                if lock.exists():
+                    lock.unlink()

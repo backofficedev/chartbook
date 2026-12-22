@@ -12,6 +12,11 @@ Two ways of building a pipeline and declaring its build ready are shown:
   nothing to hold them against, and its snapshot is typed with `--as-is`:
   take what is on disk as it is.
 
+rates_paper, a short LaTeX paper, is built with `chartbook run` too. It
+cites yield_curve and rate_forecast with `mode = "results"`: it reads their
+committed claims and tables from git at a commit, so it waits for no build
+and no snapshot of theirs.
+
 Every task here runs another build: a pipeline's own doit, or a chartbook
 command. doit cannot see into those, so each task declares what that build
 reads and makes, and a second run with nothing changed runs nothing:
@@ -63,7 +68,8 @@ ROOT_DOCS = BASE_DIR / "docs"
 YIELD_CURVE_DIR = BASE_DIR / "yield_curve"
 FRED_CHARTS_DIR = BASE_DIR / "fred_charts"
 RATE_FORECAST_DIR = BASE_DIR / "rate_forecast"
-PIPELINE_DIRS = [YIELD_CURVE_DIR, FRED_CHARTS_DIR, RATE_FORECAST_DIR]
+RATES_PAPER_DIR = BASE_DIR / "rates_paper"
+PIPELINE_DIRS = [YIELD_CURVE_DIR, FRED_CHARTS_DIR, RATE_FORECAST_DIR, RATES_PAPER_DIR]
 #: The examples' own store, which git ignores: no snapshot of an example is made anywhere else
 STORE_DIR = BASE_DIR / "_store"
 #: Settings that name the examples' catalog as the catalog, for the commands typed here
@@ -116,8 +122,12 @@ def git_files(*folders):
 
 
 def made_by(pipeline_dir):
-    """What a pipeline's build makes: its site, and every asset its chartbook.toml declares with a path."""
-    return [pipeline_dir / "docs" / "index.html", *(absolute for _, _, absolute in declared_files(pipeline_dir))]
+    """What a pipeline's build makes: its site, and every generated asset its chartbook.toml declares with a path."""
+    sources = set(git_files(pipeline_dir))
+    return [
+        pipeline_dir / "docs" / "index.html",
+        *(absolute for _, _, absolute in declared_files(pipeline_dir) if absolute not in sources),
+    ]
 
 
 def unchanged(name, fingerprint):
@@ -153,6 +163,27 @@ def store_and_snapshots():
 
     listing = "\n".join(str(path) for path in FolderStore(STORE_DIR).all_snapshot_files())
     return str(STORE_DIR) + "\n" + hashlib.sha256(listing.encode("utf-8")).hexdigest()
+
+
+def its_snapshots(pipeline_dir):
+    """An uptodate check for a pipeline's snapshot: the store, and which snapshots of that pipeline are in it.
+
+    Of that pipeline alone: another pipeline's snapshot, made later in the
+    same run, is nothing this one's snapshot is of, and would have it run
+    again on the next build to say "No new snapshot".
+    """
+
+    def fingerprint():
+        from chartbook.store import FolderStore
+
+        # A snapshot's record is at <kind>/<scope>+<name>/<made>/_chartbook/snapshot.json
+        mine = [
+            str(path) for path in FolderStore(STORE_DIR).all_snapshot_files()
+            if len(path.parts) > 3 and path.parts[-4].endswith(f"+{pipeline_dir.name}")
+        ]
+        return str(STORE_DIR) + "\n" + hashlib.sha256("\n".join(mine).encode("utf-8")).hexdigest()
+
+    return unchanged(f"snapshots of {pipeline_dir.name}", fingerprint)
 
 
 def lockfiles():
@@ -383,7 +414,7 @@ def task_snapshot_yield_curve():
         # snapshot is held against the note that run left.
         "actions": [typed(f"chartbook snapshot --project-dir {YIELD_CURVE_DIR}")],
         "file_dep": [*git_files(YIELD_CURVE_DIR), *made_by(YIELD_CURVE_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(YIELD_CURVE_DIR)],
         "task_dep": ["build_yield_curve"],
         "verbosity": 2,
     }
@@ -418,7 +449,7 @@ def task_snapshot_fred_charts():
         # `chartbook run` or to type `--as-is`.
         "actions": [typed(f"chartbook snapshot --as-is --project-dir {FRED_CHARTS_DIR}")],
         "file_dep": [*git_files(FRED_CHARTS_DIR), *made_by(FRED_CHARTS_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(FRED_CHARTS_DIR)],
         "task_dep": ["build_fred_charts"],
         "verbosity": 2,
     }
@@ -430,8 +461,39 @@ def task_snapshot_rate_forecast():
         # No option, as for yield_curve: `chartbook run` built it
         "actions": [typed(f"chartbook snapshot --project-dir {RATE_FORECAST_DIR}")],
         "file_dep": [*git_files(RATE_FORECAST_DIR), *made_by(RATE_FORECAST_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(RATE_FORECAST_DIR)],
         "task_dep": ["build_rate_forecast"],
+        "verbosity": 2,
+    }
+
+
+def task_build_rates_paper():
+    """Build rates_paper, which cites yield_curve's and rate_forecast's results, with `chartbook run`"""
+    return {
+        # `chartbook run` pins the commit of yield_curve and rate_forecast
+        # whose committed claims and tables the paper cites, the first time,
+        # and then runs its `build` script, which is `doit`: the paper's
+        # results, the values for LaTeX, the check of every number it cites,
+        # and the PDF where TeX is installed
+        "actions": [
+            (say_what_is_taken_as_it_is, [RATES_PAPER_DIR]),
+            typed(f"chartbook run --project-dir {RATES_PAPER_DIR}"),
+        ],
+        "file_dep": git_files(RATES_PAPER_DIR),
+        "targets": [*made_by(RATES_PAPER_DIR), RATES_PAPER_DIR / "chartbook.lock"],
+        "uptodate": [PINNED, built_by_a_run(RATES_PAPER_DIR)],
+        "verbosity": 2,
+    }
+
+
+def task_snapshot_rates_paper():
+    """Publish the paper for the store catalog"""
+    return {
+        # No option: `chartbook run` built it
+        "actions": [typed(f"chartbook snapshot --project-dir {RATES_PAPER_DIR}")],
+        "file_dep": [*git_files(RATES_PAPER_DIR), *made_by(RATES_PAPER_DIR)],
+        "uptodate": [AT_COMMIT, its_snapshots(RATES_PAPER_DIR)],
+        "task_dep": ["build_rates_paper"],
         "verbosity": 2,
     }
 
@@ -444,7 +506,7 @@ def task_generate_catalog():
         "file_dep": catalog_inputs(),
         "uptodate": context(),
         "targets": [CATALOG_DOCS / "index.html"],
-        "task_dep": ["snapshot_yield_curve", "snapshot_fred_charts", "snapshot_rate_forecast"],
+        "task_dep": ["snapshot_yield_curve", "snapshot_fred_charts", "snapshot_rate_forecast", "snapshot_rates_paper"],
         "verbosity": 2,
     }
 
@@ -453,7 +515,8 @@ def task_copy_docs():
     """Copy catalog/docs to ./docs and add .nojekyll"""
     return {
         "actions": [copy_docs_action],
-        "file_dep": [CATALOG_DOCS / "index.html"],
+        # The React site's index.html is the same page whatever it shows: what it shows is in index.json
+        "file_dep": [CATALOG_DOCS / "index.html", CATALOG_DOCS / "index.json"],
         "targets": [ROOT_DOCS / "index.html", ROOT_DOCS / ".nojekyll"],
         "task_dep": ["generate_catalog"],
         "verbosity": 2,
@@ -469,6 +532,6 @@ def task_check():
         "actions": [typed(f"chartbook run --check --project-dir {folder}") for folder in PIPELINE_DIRS],
         "file_dep": catalog_inputs(),
         "uptodate": context(),
-        "task_dep": ["build_yield_curve", "build_fred_charts", "build_rate_forecast"],
+        "task_dep": ["build_yield_curve", "build_fred_charts", "build_rate_forecast", "build_rates_paper"],
         "verbosity": 2,
     }

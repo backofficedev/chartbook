@@ -277,17 +277,25 @@ class TestCheckTomlPath:
         result = check_toml_path("../data/file.parquet", macos_env, "path_to_parquet_data", "chartbook.toml")
         assert result == []
 
-    def test_windows_path_includes_context(self, mingw_env):
+    def test_windows_path_includes_context(self, wsl_env):
+        """Under WSL the file is read by Linux's Python, which does not read C:\\ as a drive."""
         result = check_toml_path(
             r"C:\data\file.parquet",
-            mingw_env,
+            wsl_env,
             "path_to_parquet_data",
             "chartbook.toml",
         )
         assert len(result) == 1
         assert "chartbook.toml" in result[0].message
         assert "path_to_parquet_data" in result[0].message
-        assert result[0].suggested_path == "/c/data/file.parquet"
+        assert result[0].suggested_path == "/mnt/c/data/file.parquet"
+
+    def test_a_windows_path_in_a_file_is_not_warned_of_under_git_bash(self, mingw_env, cygwin_env, plain_windows_env):
+        """Git Bash runs Windows' own Python, which reads C:\\ in a file as written; the shell's /c/... it would
+        read as a folder on the current drive. (Found by the fifth overnight pass, 2026-12-05.)"""
+        for env in (mingw_env, cygwin_env, plain_windows_env):
+            for path in (r"C:\work\rates", "C:/work/rates", r"data\file.parquet", r"\\nas\share\store"):
+                assert check_toml_path(path, env, "path", "catalog.toml") == []
 
     def test_backslashes_include_field_context(self, linux_env):
         result = check_toml_path(

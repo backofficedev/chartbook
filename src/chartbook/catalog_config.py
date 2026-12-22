@@ -18,6 +18,8 @@ def migrate(path=None):
     target = source.with_name("catalog.toml")
     if target.exists():
         raise ValueError(f"{target} already exists; migration did not change it")
+    if not source.is_file():
+        raise ValueError(f"There is no old catalog to migrate at {source}: `--catalog` names one (its chartbook.toml or its folder).")
     raw = tomlfile.read(source)
     project = raw.get("project")
     if project is not None and not isinstance(project, dict):
@@ -97,7 +99,43 @@ def migrate(path=None):
     return target, missing
 
 
-def edit_store(name, spec=None, catalog=None):
+def _fallback_to_keep(name: str, spec: dict, catalog: Path):
+    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots; else None.
+
+    Only for this machine's own catalog (a shared one with no stores means each machine's own,
+    which no one path can say), and only when that store holds something.
+    """
+    from chartbook.config import (
+        get_default_catalog_path,
+        get_global_catalog_path,
+        get_store_setting,
+        store_kind,
+    )
+
+    own = {str(Path(p).resolve()) for p in (get_default_catalog_path(), get_global_catalog_path()) if p}
+    if str(catalog.resolve()) not in own or name == "default":
+        return None
+    fallback, _ = get_store_setting(ignore_env=True)
+    if _same_store(fallback, spec["url"], catalog):
+        return None
+    if store_kind(fallback) == "folder" and not (Path(fallback) / "store.json").is_file():
+        return None  # nothing there to hide
+    return fallback
+
+
+def _same_store(one: str, other: str, catalog: Path) -> bool:
+    """Whether two store URLs, as a catalog at *catalog* reads them, are one store."""
+    from chartbook.config import _absolute_if_folder, store_kind
+
+    def plain(url):
+        if store_kind(url) == "folder":
+            return str(Path(_absolute_if_folder(url, catalog)).resolve())
+        return url.rstrip("/")
+
+    return plain(one) == plain(other)
+
+
+def edit_store(name, spec=None, catalog=None, said=None):
     """Edit one store table, preserving all other TOML and comments."""
     import tomlkit
     from chartbook.config import get_default_catalog_path, get_global_catalog_path
@@ -105,14 +143,24 @@ def edit_store(name, spec=None, catalog=None):
     path = Path(catalog) if catalog else (get_default_catalog_path() or get_global_catalog_path())
     if path.is_dir():
         path /= "catalog.toml"
+    if not path.is_file():
+        # Never a bare catalog made in a pipeline's folder or wherever --catalog pointed: the machine's own is
+        # made by `chartbook catalog init` (or the first command that needs it), another by hand
+        raise ValueError(
+            f"There is no catalog at {path}. `chartbook catalog init` makes this machine's own; "
+            f"`--catalog` names another catalog.toml (or its folder)."
+        )
     if path.name != "catalog.toml":
         raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    doc = tomlkit.parse(tomlfile.read_text(path)) if path.exists() else tomlkit.document()
-    tables = doc.setdefault("stores", tomlkit.table())
+    doc = tomlfile.parse_for_edit(path)
     from collections.abc import MutableMapping
+    listed = doc.get("stores")
+    kept_fallback = None
+    if spec is not None and (listed is None or (isinstance(listed, MutableMapping) and not listed)):
+        kept_fallback = _fallback_to_keep(name, spec, path)
+    tables = doc.setdefault("stores", tomlkit.table())
     if not isinstance(tables, MutableMapping):
-        raise ValueError("[stores] must be a table")
+        raise ValueError(f"{path}: [stores] must be a table")
     if spec is None:
         if name not in tables:
             raise ValueError(f"Unknown store {name!r}")
@@ -121,6 +169,15 @@ def edit_store(name, spec=None, catalog=None):
         if name in tables:
             raise ValueError(f"Store {name!r} already exists")
         tables[name] = spec
+        if kept_fallback is not None:
+            # After the one added, which is now where new snapshots go; listed so that the snapshots
+            # this catalog was reading stay in sight
+            tables["default"] = {"url": kept_fallback}
+            if said is not None:
+                said.append(
+                    f"Also listed default ({kept_fallback}), the store this catalog was reading, so its snapshots stay "
+                    f"in sight; new snapshots go to {name}. `chartbook store remove default` takes it out."
+                )
     # Validate before replacement, including canonical duplicates and URLs.
     import tempfile
     from chartbook.store import StoreNotAvailableError

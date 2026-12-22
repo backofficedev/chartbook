@@ -904,8 +904,10 @@ class TestLoad:
 
     def test_nothing_there_yet_is_file_not_found(self, tmp_path):
         directory = _pipeline(tmp_path / "rates", {"one": {"path": "./_data/one.csv"}, "many": {"path": "./_data/y/*.jsonl"}})
-        with pytest.raises(FileNotFoundError):
-            data.load("one", project_dir=directory)
+        for format in ("polars", "polars_eager", "pandas"):
+            # Said by ChartBook, naming the dataframe, and not as the reader's "os error 2"
+            with pytest.raises(FileNotFoundError, match=r"^Dataframe 'one': .*one\.csv: no file is there yet\. If it is this pipeline's own, its build makes it\.$"):
+                data.load("one", format=format, project_dir=directory)
         with pytest.raises(FileNotFoundError, match=r"\*.jsonl matches no file yet"):
             data.load("many", project_dir=directory)
 

@@ -23,7 +23,7 @@ def _pipeline(work: Path, project: dict | None = None) -> Path:
                 "articles": {"path": "./_data/articles", "docs": "d"},
                 "parts": {"path": "./_data/parts/**/*.parquet", "docs": "d"},
             },
-            "charts": {"curve": {"path": "./_output/charts/curve.html", "dataframe": "merged", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/charts/curve.html", "depends_on": ["dataframe/merged"], "docs": "d"}},
             "models": {"ar1": {"path": "./_models/ar1"}, "pickled": {"path": "./_models/pickled.pkl"}},
         }),
         encoding="utf-8", newline="\n",
