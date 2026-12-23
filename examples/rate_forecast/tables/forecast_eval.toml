@@ -1,0 +1,26 @@
+[h1]
+intercept = { value = 0.0007, unit = "pct", se = 0.0017 }
+mae = { value = 4.11, unit = "bps" }
+mae_rw = { value = 4.11, unit = "bps" }
+r2 = 0.9994
+rmse = { value = 5.47, unit = "bps", n = 2712 }
+rmse_rw = { value = 5.47, unit = "bps" }
+slope = { value = 0.9998, se = 0.0002, n = 10850 }
+
+[h20]
+intercept = { value = 0.0221, unit = "pct", se = 0.0084 }
+mae = { value = 18.02, unit = "bps" }
+mae_rw = { value = 18.08, unit = "bps" }
+r2 = 0.9858
+rmse = { value = 23.8, unit = "bps", n = 2693 }
+rmse_rw = { value = 23.88, unit = "bps" }
+slope = { value = 0.9956, se = 0.0011, n = 10831 }
+
+[h5]
+intercept = { value = 0.0052, unit = "pct", se = 0.0041 }
+mae = { value = 8.9, unit = "bps" }
+mae_rw = { value = 8.89, unit = "bps" }
+r2 = 0.9966
+rmse = { value = 11.78, unit = "bps", n = 2708 }
+rmse_rw = { value = 11.79, unit = "bps" }
+slope = { value = 0.999, se = 0.0006, n = 10846 }

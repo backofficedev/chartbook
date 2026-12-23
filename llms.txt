@@ -19,34 +19,34 @@ Four everyday commands cover 95% of ChartBook (plus two one-time helpers):
 
 ## Get started
 
-- [Quickstart](getting-started.html): `pip install chartbook`; a pipeline from three files (manifest, script, README); `chartbook run`, commit, `chartbook snapshot`, `chartbook catalog open`
-- [Explore a Catalog](tutorials/explore-a-catalog.html): walk through the four bundled `examples/` pipelines (`fred_charts`, `yield_curve`, `rate_forecast`, `rates_paper`), open the catalog, and audit the paper back to its sources
-- [Concepts](guide/concepts.html): pipeline, asset, snapshot, store, lockfile, catalog
-- [Let Your Agent Use It](guide/agents.html): what is there (`chartbook ls --json`), what it is (`chartbook get-docs ID`), use it (`chartbook add`, `data.load`, `chartbook path`), can it be trusted (`chartbook lineage`)
-- [Vocabulary](reference/vocabulary.html): the words, defined once. A manifest asks, a lockfile records what was got, a snapshot records what was made, an index records what a site shows; repository → index → pages → site; a writer per site tool
-- [CLI Reference](reference/cli.html): generated reference for all `chartbook` commands and options
+- [Quickstart](docs_src/getting-started.md): `pip install chartbook`; a pipeline from three files (manifest, script, README); `chartbook run`, commit, `chartbook snapshot`, `chartbook catalog open`
+- [Explore a Catalog](docs_src/tutorials/explore-a-catalog.md): walk through the four bundled `examples/` pipelines (`fred_charts`, `yield_curve`, `rate_forecast`, `rates_paper`), open the catalog, and audit the paper back to its sources
+- [Concepts](docs_src/guide/concepts.md): pipeline, asset, snapshot, store, lockfile, catalog
+- [Let Your Agent Use It](docs_src/guide/agents.md): what is there (`chartbook ls --json`), what it is (`chartbook get-docs ID`), use it (`chartbook add`, `data.load`, `chartbook path`), can it be trusted (`chartbook lineage`)
+- [Vocabulary](docs_src/reference/vocabulary.md): the words, defined once. A manifest asks, a lockfile records what was got, a snapshot records what was made, an index records what a site shows; repository → index → pages → site; a writer per site tool
+- [CLI Reference](docs_src/reference/cli.md): generated reference for all `chartbook` commands and options
 
 ## Guides
 
-- [Find Your Work Again](guide/find-your-work.html): declare charts, dataframes, tables, notebooks, notes, models, files, and claims in `chartbook.toml`; write outputs with `data.path("x")`; check with `chartbook run --check`; `cb:` links and embeds
-- [Use Another Project's Data](guide/depending-on-pipelines.html): snapshots, pins and `chartbook.lock`; `chartbook snapshot` (them), `chartbook add` / `pin --update` (you); never read another pipeline's folder; `--frozen` in CI
-- [Share With Your Team](guide/catalogs-and-data.html): shared stores in Google Drive, Dropbox, or a network folder; `chartbook catalog open`; `chartbook publish`; `chartbook store gc`
-- [Keep the Numbers in Your Paper True](guide/numbers-in-a-paper.html): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
-- [Audit What a Result Rests On](guide/audit-a-result.html): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
-- [Protect Costly Outputs](guide/keeping-costly-outputs.html): `keep = true` on expensive outputs; `chartbook run` refuses to overwrite; `chartbook restore` restores from your store
-- [Make a Chart](guide/plotting.html): one call produces interactive HTML plus static PNG/PDF
-- [Upgrading to 0.7.0](upgrading-to-0.7.0.html): breaking changes and `chartbook upgrade`
+- [Find Your Work Again](docs_src/guide/find-your-work.md): declare charts, dataframes, tables, notebooks, notes, models, files, and claims in `chartbook.toml`; write outputs with `data.path("x")`; check with `chartbook run --check`; `cb:` links and embeds
+- [Use Another Project's Data](docs_src/guide/depending-on-pipelines.md): snapshots, pins and `chartbook.lock`; `chartbook snapshot` (them), `chartbook add` / `pin --update` (you); never read another pipeline's folder; `--frozen` in CI
+- [Share With Your Team](docs_src/guide/catalogs-and-data.md): shared stores in Google Drive, Dropbox, or a network folder; `chartbook catalog open`; `chartbook publish`; `chartbook store gc`
+- [Keep the Numbers in Your Paper True](docs_src/guide/numbers-in-a-paper.md): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
+- [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
+- [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` refuses to overwrite; `chartbook restore` restores from your store
+- [Make a Chart](docs_src/guide/plotting.md): one call produces interactive HTML plus static PNG/PDF
+- [Upgrading to 0.7.0](docs_src/upgrading-to-0.7.0.md): breaking changes and `chartbook upgrade`
 
-- [Roadmap](roadmap.html): what works now (one machine, a store in a shared or synced folder), what is experimental (Databricks), what is next
+- [Roadmap](docs_src/roadmap.md): what works now (one machine, a store in a shared or synced folder), what is experimental (Databricks), what is next
 
 ## Reference
 
-- [Configuration](reference/configuration.html): Complete `chartbook.toml` reference with all fields, types, and defaults
-- [Claims, Tables, and Reviews Reference](reference/claims-and-tables.html): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, `[policy]`, `verified_by`, and auditor plugins
-- [Plotting Reference](reference/plotting.html): chart types, overlays, and the `PlottingBackend` contract
-- [How the Build Works](reference/sites.html): resolve (the index) → write (React, Sphinx, or MkDocs) → build
-- [Reading From a Databricks Warehouse](reference/databricks.html) (experimental): `[sources.x] backend = "databricks"`
-- [Python API](reference/api.html): `from chartbook import data; lf = data.load(pipeline="my_pipeline", dataframe="df_id")` — pipeline accepts a bare name or a scoped name (`myorg/my_pipeline`)
+- [Configuration](docs_src/reference/configuration.md): Complete `chartbook.toml` reference with all fields, types, and defaults
+- [Claims, Tables, and Reviews Reference](docs_src/reference/claims-and-tables.md): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, `[policy]`, `verified_by`, and auditor plugins
+- [Plotting Reference](docs_src/reference/plotting.md): chart types, overlays, and the `PlottingBackend` contract
+- [How the Build Works](docs_src/reference/sites.md): resolve (the index) → write (React, Sphinx, or MkDocs) → build
+- [Reading From a Databricks Warehouse](docs_src/reference/databricks.md) (experimental): `[sources.x] backend = "databricks"`
+- [Python API](docs_src/reference/api.md): `from chartbook import data; lf = data.load(pipeline="my_pipeline", dataframe="df_id")` — pipeline accepts a bare name or a scoped name (`myorg/my_pipeline`)
 
 ## Key Commands
 
@@ -194,8 +194,8 @@ my-pipeline/
 
 ## Optional
 
-- [Contributing](contributing.html): Development guidelines
-- [Changelog](changelog.html): Version history
+- [Contributing](docs_src/contributing.md): Development guidelines
+- [Changelog](docs_src/changelog.md): Version history
 
 ## Catalogs and stores in 0.4.0
 

@@ -1,0 +1,545 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---- tokens: light ------------------------------------------------------ */
+:root {
+  color-scheme: light;
+  --bg: #f8f8f6;
+  --surface: #ffffff;
+  --surface-2: #f2f2ef;
+  --surface-3: #ebebe7;
+  --line: #e6e5e0;
+  --line-strong: #d3d2cc;
+  --ink: #141413;
+  --ink-2: #52514e;
+  --ink-3: #868580;
+  --accent: #2a78d6;
+  --accent-ink: #1c5cab;
+  --accent-soft: #e8f1fc;
+  --good: #0f7b3e;
+  --good-soft: #e5f4ea;
+  --warn: #a15c00;
+  --warn-soft: #fbf0dc;
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --s4: #eda100;
+  --s5: #e87ba4;
+  --s6: #008300;
+  --s7: #6250d6;
+  --s8: #e34948;
+  --shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 1px 1px rgb(20 20 19 / 0.03);
+  --shadow-lg: 0 24px 48px -12px rgb(20 20 19 / 0.18), 0 2px 6px rgb(20 20 19 / 0.06);
+}
+
+/* ---- tokens: dark (OS setting, unless the viewer chose light) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111110;
+    --surface: #191918;
+    --surface-2: #20201e;
+    --surface-3: #292927;
+    --line: #2b2a28;
+    --line-strong: #3a3936;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --ink-3: #8f8e86;
+    --accent: #5598e7;
+    --accent-ink: #86b6ef;
+    --accent-soft: rgb(57 135 229 / 0.14);
+    --good: #4cc27e;
+    --good-soft: rgb(76 194 126 / 0.12);
+    --warn: #e0a43a;
+    --warn-soft: rgb(224 164 58 / 0.12);
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --s4: #c98500;
+    --s5: #d55181;
+    --s6: #008300;
+    --s7: #9085e9;
+    --s8: #e66767;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111110;
+  --surface: #191918;
+  --surface-2: #20201e;
+  --surface-3: #292927;
+  --line: #2b2a28;
+  --line-strong: #3a3936;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #8f8e86;
+  --accent: #5598e7;
+  --accent-ink: #86b6ef;
+  --accent-soft: rgb(57 135 229 / 0.14);
+  --good: #4cc27e;
+  --good-soft: rgb(76 194 126 / 0.12);
+  --warn: #e0a43a;
+  --warn-soft: rgb(224 164 58 / 0.12);
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --s4: #c98500;
+  --s5: #d55181;
+  --s6: #008300;
+  --s7: #9085e9;
+  --s8: #e66767;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+/* ---- the looks ([site] theme in the settings) -----------------------------
+   main.tsx sets data-look from site.js. The blocks above are "warm", the look the
+   shell had first; each other look replaces the colours of the page, its panels,
+   lines, text and accent, in light and in dark. Series hues, good and warn stay. */
+/* mono, the default: white and neutral greys, black as the accent, flat */
+:root[data-look="mono"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --surface-3: #ededed;
+  --line: #e5e5e5;
+  --line-strong: #d4d4d4;
+  --ink: #0a0a0a;
+  --ink-2: #404040;
+  --ink-3: #808080;
+  --accent: #0a0a0a;
+  --accent-ink: #0a0a0a;
+  --accent-soft: #f0f0f0;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="mono"]:not([data-theme="light"]) {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface-2: #1c1c1c;
+    --surface-3: #262626;
+    --line: #262626;
+    --line-strong: #3a3a3a;
+    --ink: #fafafa;
+    --ink-2: #c8c8c8;
+    --ink-3: #8c8c8c;
+    --accent: #fafafa;
+    --accent-ink: #fafafa;
+    --accent-soft: #262626;
+  }
+}
+:root[data-look="mono"][data-theme="dark"] {
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1c1c1c;
+  --surface-3: #262626;
+  --line: #262626;
+  --line-strong: #3a3a3a;
+  --ink: #fafafa;
+  --ink-2: #c8c8c8;
+  --ink-3: #8c8c8c;
+  --accent: #fafafa;
+  --accent-ink: #fafafa;
+  --accent-soft: #262626;
+}
+/* navy: white and cool greys, a deep navy sidebar, report's navy as the accent */
+:root[data-look="navy"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f6f8;
+  --surface-3: #eceef2;
+  --line: #e3e6eb;
+  --line-strong: #cfd4dc;
+  --ink: #0f1720;
+  --ink-2: #3d4652;
+  --ink-3: #7a8491;
+  --accent: #1f3a5f;
+  --accent-ink: #1f3a5f;
+  --accent-soft: #eaf0f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="navy"]:not([data-theme="light"]) {
+    --bg: #0f1216;
+    --surface: #161a20;
+    --surface-2: #1c2128;
+    --surface-3: #252b33;
+    --line: #262c34;
+    --line-strong: #353d47;
+    --ink: #eef1f5;
+    --ink-2: #c2c9d2;
+    --ink-3: #8a94a0;
+    --accent: #8fb3e3;
+    --accent-ink: #a9c4ea;
+    --accent-soft: rgb(143 179 227 / 0.14);
+  }
+}
+:root[data-look="navy"][data-theme="dark"] {
+  --bg: #0f1216;
+  --surface: #161a20;
+  --surface-2: #1c2128;
+  --surface-3: #252b33;
+  --line: #262c34;
+  --line-strong: #353d47;
+  --ink: #eef1f5;
+  --ink-2: #c2c9d2;
+  --ink-3: #8a94a0;
+  --accent: #8fb3e3;
+  --accent-ink: #a9c4ea;
+  --accent-soft: rgb(143 179 227 / 0.14);
+}
+/* slate: a faint cool grey under white cards, a blue accent, sans-serif titles */
+:root[data-look="slate"] {
+  --bg: #f7f9fb;
+  --surface: #ffffff;
+  --surface-2: #f1f4f8;
+  --surface-3: #e7ecf2;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #7c8799;
+  --accent: #2563eb;
+  --accent-ink: #1d4ed8;
+  --accent-soft: #eaf1fe;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="slate"]:not([data-theme="light"]) {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1a2233;
+    --surface-3: #222c3f;
+    --line: #1f2a3c;
+    --line-strong: #334155;
+    --ink: #f1f5f9;
+    --ink-2: #cbd5e1;
+    --ink-3: #8b97ab;
+    --accent: #60a5fa;
+    --accent-ink: #93c5fd;
+    --accent-soft: rgb(96 165 250 / 0.14);
+  }
+}
+:root[data-look="slate"][data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #1a2233;
+  --surface-3: #222c3f;
+  --line: #1f2a3c;
+  --line-strong: #334155;
+  --ink: #f1f5f9;
+  --ink-2: #cbd5e1;
+  --ink-3: #8b97ab;
+  --accent: #60a5fa;
+  --accent-ink: #93c5fd;
+  --accent-soft: rgb(96 165 250 / 0.14);
+}
+/* mono is flat: no shadow under a card, a soft one under the search box */
+:root[data-look="mono"] {
+  --shadow: none;
+  --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="mono"]:not([data-theme="light"]) {
+    --shadow: none;
+  }
+}
+:root[data-look="mono"][data-theme="dark"] {
+  --shadow: none;
+}
+/* mono's sidebar marks the page you are on in black (white in dark mode) */
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"],
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"] * {
+  background-color: var(--ink);
+  color: var(--bg);
+}
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"] * {
+  background-color: transparent;
+}
+/* navy's sidebar: its own colours, the same in light and in dark */
+:root[data-look="navy"] [data-sidebar] {
+  --bg: #14243b;
+  --surface: #1b2e49;
+  --surface-2: #22385a;
+  --surface-3: #2a4268;
+  --line: #263c5c;
+  --line-strong: #35507a;
+  --ink: #ffffff;
+  --ink-2: #d3dcea;
+  --ink-3: #93a3bd;
+  --shadow: none;
+  color-scheme: dark;
+}
+/* slate's titles are sans-serif */
+:root[data-look="slate"] .title-serif {
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+/* ---- the accent colour ([site] accent_color in the settings) -------------
+   main.tsx sets --brand and data-accent, over any look. The shades are mixed from it: text
+   darker in light mode and lighter in dark mode, so that it reads on either. */
+:root[data-accent] {
+  --accent: var(--brand);
+  --accent-ink: color-mix(in oklab, var(--brand) 60%, black);
+  --accent-soft: color-mix(in oklab, var(--brand) 10%, white);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-accent]:not([data-theme="light"]) {
+    --accent: color-mix(in oklab, var(--brand) 75%, white);
+    --accent-ink: color-mix(in oklab, var(--brand) 50%, white);
+    --accent-soft: color-mix(in oklab, var(--brand) 15%, transparent);
+  }
+}
+:root[data-accent][data-theme="dark"] {
+  --accent: color-mix(in oklab, var(--brand) 75%, white);
+  --accent-ink: color-mix(in oklab, var(--brand) 50%, white);
+  --accent-soft: color-mix(in oklab, var(--brand) 15%, transparent);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.title-serif {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+  font-weight: 450;
+  /* a title with no spaces (a notebook's file stem) breaks rather than pushing a phone's page sideways */
+  overflow-wrap: anywhere;
+}
+
+/* ---- prose: write-ups, READMEs, notebook markdown ---------------------- */
+.prose-cb {
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.prose-cb > * + * {
+  margin-top: 0.9em;
+}
+.prose-cb h1,
+.prose-cb h2,
+.prose-cb h3,
+.prose-cb h4 {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-top: 1.8em;
+}
+.prose-cb h1 {
+  font-size: 1.5em;
+}
+.prose-cb h2 {
+  font-size: 1.25em;
+}
+.prose-cb h3 {
+  font-size: 1.08em;
+}
+.prose-cb > :first-child {
+  margin-top: 0;
+}
+.prose-cb strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* a long link or path in the text (a URL, `_data/archive/a_long_name.jsonl.gz`) breaks rather than widening a phone's page */
+.prose-cb :is(p, li) :is(a, code) {
+  overflow-wrap: anywhere;
+}
+.prose-cb a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.prose-cb a:hover {
+  text-decoration-color: var(--accent);
+}
+.prose-cb ul,
+.prose-cb ol {
+  padding-left: 1.25em;
+}
+.prose-cb ul {
+  list-style: disc;
+}
+.prose-cb ol {
+  list-style: decimal;
+}
+.prose-cb li + li {
+  margin-top: 0.3em;
+}
+.prose-cb li::marker {
+  color: var(--ink-3);
+}
+.prose-cb :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+  color: var(--ink);
+}
+.prose-cb table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  display: block;
+  overflow-x: auto;
+}
+.prose-cb th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 8px 12px 8px 0;
+  white-space: nowrap;
+}
+.prose-cb td {
+  border-bottom: 1px solid var(--line);
+  padding: 7px 12px 7px 0;
+  vertical-align: top;
+}
+.prose-cb blockquote {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 1em;
+  color: var(--ink-3);
+}
+.prose-cb hr {
+  border-color: var(--line);
+}
+
+/* pandas tables in notebook outputs */
+.nb-html table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.nb-html th,
+.nb-html td {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.nb-html thead th {
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-weight: 600;
+}
+.nb-html tbody th {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+/* syntax: a quiet palette, from the text tokens and two series hues */
+.tok-k {
+  color: var(--s7);
+}
+.tok-s {
+  color: var(--s3);
+}
+.tok-c {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.tok-n {
+  color: var(--s2);
+}
+.tok-f {
+  color: var(--accent-ink);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@keyframes cb-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-in {
+  animation: cb-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-in {
+    animation: none;
+  }
+}
+
+/* plotly's modebar, in the site's ink */
+.js-plotly-plot .modebar,
+.js-plotly-plot .modebar-group {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+.js-plotly-plot .modebar-btn path {
+  fill: var(--ink-3) !important;
+}
+.js-plotly-plot .modebar-btn:hover path {
+  fill: var(--ink) !important;
+}
+
+.cb-chart-frame {
+  background-color: #ffffff;
+}
+:root[data-theme="dark"] .cb-chart-frame {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cb-chart-frame {
+    filter: invert(0.9) hue-rotate(180deg);
+  }
+}

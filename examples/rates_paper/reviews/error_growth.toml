@@ -1,0 +1,8 @@
+[[review]]
+asset = "claim/error_growth"
+target_hash = "sha256:0a8bb365f8e3ce01b1e5d9b2315b262b4b0c832bf44939d70ab2672683b21333"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-13T02:12:12Z"

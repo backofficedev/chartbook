@@ -1,0 +1,57 @@
+[project]
+requires_chartbook = ">=0.4.0"
+name = "Rate Forecast"
+description = "A small model in one pipeline, trained on data from another."
+contributors = [
+    "Jeremy Bejarano",
+]
+copyright = "2025"
+os_compatibility = [
+    "Windows",
+    "Linux",
+    "MacOS",
+]
+
+# Named commands. `chartbook run` pins what this pipeline depends on, if
+# nothing is pinned yet, and then runs `build`.
+[scripts]
+build = "doit"
+
+# The pipelines this one reads from. The key is this pipeline's own name for
+# the other one; the value says where to find it.
+[dependencies]
+"backofficedev/yield_curve" = { path = "../yield_curve" }
+
+[models.rate_forecast]
+name = "10-Year Rate AR(1)"
+description = "Predicts tomorrow's 10-year zero-coupon Treasury yield from today's."
+path = "./_models/rate_forecast.json"
+# Another pipeline's dataframe: the pipeline's name, a colon, then kind/name.
+# The scope ("backofficedev/") may be left off, since only one dependency is
+# called yield_curve.
+depends_on = ["yield_curve:dataframe/fed_yield_curve"]
+metrics_path = "./_output/rate_forecast_metrics.json"
+docs_path = "./docs_src/models/rate_forecast.md"
+tags = [
+    "Yield Curve",
+    "Forecast",
+]
+
+# A results table: the display file a paper shows, and the numbers behind it,
+# which are committed. src/evaluate_forecasts.py writes both.
+[tables.forecast_eval]
+name = "AR(1) forecasts of the 10-year yield, by horizon"
+description = "The AR(1) regression of the 10-year yield h days ahead on today's, and its out-of-sample errors against no change, for h of 1, 5 and 20 trading days."
+path = "./_output/forecast_eval.tex"
+data_path = "./tables/forecast_eval.toml"
+depends_on = ["yield_curve:dataframe/fed_yield_curve"]
+docs_path = "./docs_src/tables/forecast_eval.md"
+tags = ["Yield Curve", "Forecast"]
+
+# A claim drawn from the same evaluation, for a note or a paper to cite
+[claims.forecast_vs_random_walk]
+name = "The AR(1) forecast against no change"
+body = "Out of sample, the AR(1) forecast of the 10-year yield misses by about as much as assuming the yield will not move, at one day and at twenty."
+depends_on = ["table/forecast_eval"]
+data_path = "./claims/forecast_vs_random_walk.toml"
+tags = ["Yield Curve", "Forecast"]

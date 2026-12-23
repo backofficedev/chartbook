@@ -1,0 +1,326 @@
+/* Minimal custom styles on top of sphinx-clarity-theme defaults */
+
+:root,
+html[data-theme="light"] {
+    --cb-brand: #1d4ed8;
+    --cb-brand-hover: #1e40af;
+    --cb-brand-bg: rgba(29, 78, 216, 0.08);
+    --cb-brand-border: rgba(29, 78, 216, 0.28);
+}
+
+html[data-theme="dark"] {
+    --cb-brand: #60a5fa;
+    --cb-brand-hover: #93c5fd;
+    --cb-brand-bg: rgba(96, 165, 250, 0.14);
+    --cb-brand-border: rgba(96, 165, 250, 0.35);
+}
+
+/* --- Light / Dark image & diagram switching ------------------------------- */
+html[data-theme="dark"] .only-light,
+html[data-theme="light"] .only-dark {
+    display: none !important;
+}
+
+/* --- Diagrams, Screenshots & Terminal Recordings -------------------------- */
+img[src*="/diagrams/"] {
+    display: block;
+    width: 100%;
+    max-width: 820px;
+    height: auto;
+    margin: 1.5rem auto;
+}
+
+img.cb-screenshot {
+    display: block;
+    margin: 1.5rem auto 0.5rem;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme="dark"] img.cb-screenshot {
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
+}
+
+video.cb-terminal {
+    display: block;
+    width: 100%;
+    max-width: 880px;
+    margin: 1.5rem auto 0.65rem;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cb-caption {
+    margin: 0.4rem auto 2rem;
+    max-width: 44rem;
+    opacity: 0.72;
+    font-size: 0.88rem;
+    text-align: center;
+    line-height: 1.55;
+}
+
+/* --- Homepage Hero & Custom Blocks ---------------------------------------- */
+/* Hide the redundant "ChartBook Documentation > ChartBook" breadcrumb on the homepage */
+article:has(section#chartbook) > nav {
+    display: none;
+}
+
+section#chartbook > h1 {
+    display: none;
+}
+
+.cb-hero {
+    padding: 0.5rem 0 0.75rem;
+}
+
+.cb-eyebrow {
+    display: inline-block;
+    margin: 0 0 0.9rem;
+    padding: 0.25rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--cb-brand) !important;
+    background: var(--cb-brand-bg);
+    border: 1px solid var(--cb-brand-border);
+}
+
+.cb-hero-title {
+    margin: 0 0 0.9rem;
+    font-family: var(--font-heading);
+    font-size: clamp(2rem, 4.4vw, 3.1rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+}
+
+.cb-hero-sub {
+    margin: 0 0 1.25rem;
+    max-width: 42rem;
+    font-size: 1.12rem;
+    line-height: 1.6;
+    opacity: 0.8;
+}
+
+.cb-hero-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin: 0.75rem 0 1.75rem;
+}
+
+.cb-btn-primary,
+.cb-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.55rem 1.2rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    text-decoration: none !important;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.cb-btn-primary {
+    background: var(--cb-brand);
+    color: #ffffff !important;
+}
+
+.cb-btn-primary:hover {
+    background: var(--cb-brand-hover);
+    transform: translateY(-1px);
+}
+
+.cb-btn-secondary {
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    color: inherit !important;
+}
+
+.cb-btn-secondary:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    transform: translateY(-1px);
+}
+
+div.cb-hero-install {
+    display: inline-block;
+    min-width: 18rem;
+    margin: 0 0 0.5rem;
+}
+
+.cb-section-lead {
+    max-width: 44rem;
+    font-size: 1.02rem;
+    line-height: 1.65;
+    opacity: 0.82;
+    margin-bottom: 1.25rem;
+}
+
+/* 4-Command Grid */
+.cb-cmd-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.9rem;
+    margin: 1.25rem 0 1.25rem;
+}
+
+.cb-cmd-card {
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    background: color-mix(in srgb, currentColor 2.5%, transparent);
+}
+
+.cb-cmd-step {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--cb-brand);
+}
+
+.cb-cmd-code {
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0.35rem 0.6rem;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.cb-cmd-desc {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    opacity: 0.8;
+}
+
+/* Stack Pills */
+.cb-stack-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.75rem 0 1.5rem;
+}
+
+.cb-stack-pill {
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+/* --- Terminal / Shell Command Blocks -------------------------------------- */
+/* Visually distinguish shell command blocks with a subtle accent border & label */
+.highlight-bash,
+.highlight-console {
+    position: relative;
+}
+
+.highlight-bash .highlight,
+.highlight-console .highlight {
+    border-left: 3px solid var(--cb-brand);
+}
+
+/* Improve contrast on Pygments console output (.go) in both light & dark mode */
+html[data-theme="light"] .highlight .go {
+    color: #475569;
+}
+
+html[data-theme="dark"] .highlight .go {
+    color: #94a3b8;
+}
+
+/* --- Hero Real-Media Showcase Carousel ------------------------------------ */
+.cb-showcase {
+    margin: 1.5rem 0 2rem;
+}
+
+.cb-showcase-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.3rem;
+    margin-bottom: 0.85rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.cb-showcase-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 0.4rem 0.95rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.cb-showcase-tab:hover {
+    opacity: 1;
+}
+
+.cb-showcase-tab[aria-selected="true"] {
+    background: var(--cb-brand);
+    color: #ffffff;
+    opacity: 1;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
+}
+
+.cb-showcase-stage {
+    position: relative;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    background: color-mix(in srgb, currentColor 2.5%, transparent);
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+    overflow: hidden;
+}
+
+html[data-theme="dark"] .cb-showcase-stage {
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5);
+}
+
+.cb-showcase-slide {
+    display: none;
+    margin: 0;
+}
+
+.cb-showcase-slide.is-active {
+    display: block;
+    animation: cb-fade-in 0.28s ease;
+}
+
+.cb-showcase-slide video,
+.cb-showcase-slide img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.cb-showcase-caption {
+    margin: 0.7rem 0 0;
+    font-size: 0.9rem;
+    opacity: 0.76;
+    line-height: 1.55;
+}
+
+@keyframes cb-fade-in {
+    from { opacity: 0.25; }
+    to   { opacity: 1; }
+}

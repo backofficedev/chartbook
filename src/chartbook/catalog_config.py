@@ -1,0 +1,260 @@
+"""Migration of working-folder catalogs to store catalogs."""
+from pathlib import Path
+import shutil
+import tomli_w
+
+from chartbook import tomlfile
+
+
+def migrate(path=None):
+    from chartbook.config import get_global_config_dir, get_store_url, read_settings
+    from chartbook.manifest import _catalog_entries, resolve_platform_path, catalog_entry_dir
+    from chartbook.multi_store import Stores
+    from chartbook.snapshot import readable_snapshots
+    configured = (read_settings().get("catalog") or {}).get("path") if path is None else None
+    source = Path(path or configured).expanduser() if path or configured else get_global_config_dir() / "chartbook.toml"
+    if source.is_dir():
+        source /= "chartbook.toml"
+    target = source.with_name("catalog.toml")
+    if target.exists():
+        raise ValueError(f"{target} already exists; migration did not change it")
+    if not source.is_file():
+        raise ValueError(f"There is no old catalog to migrate at {source}: `--catalog` names one (its chartbook.toml or its folder).")
+    raw = tomlfile.read(source)
+    project = raw.get("project")
+    if project is not None and not isinstance(project, dict):
+        raise ValueError(f"{source}: [project] must be a table")
+    if (project or {}).get("type") != "catalog" and "pipelines" not in raw:
+        raise ValueError(f"{source} is not a catalog")
+    # Discover before writing: a failure never leaves a half-migrated catalog.
+    entries = _catalog_entries(raw, source.parent, str(source))
+    all_entries = raw.get("pipelines")
+    if all_entries is not None and not isinstance(all_entries, dict):
+        raise ValueError(f"{source}: [pipelines] must be a table")
+    all_entries = all_entries or {}
+    # Disabled entries were omitted from ordinary member discovery. Discover
+    # their identities too, so hiding a legacy alias still hides its snapshot.
+    import copy
+    discovery = copy.deepcopy(raw)
+    if isinstance(discovery.get("pipelines"), dict):
+        discovery["pipelines"].pop("disabled", None)
+        for entry in discovery["pipelines"].values():
+            if isinstance(entry, dict):
+                entry.pop("disabled", None)
+    discovered = _catalog_entries(discovery, source.parent, str(source))
+    stores = Stores.configured(catalog=target)
+    found, _ = readable_snapshots(stores)
+    held = {taken.pipeline for taken in found}
+    missing = []
+    for key, entry in entries.items():
+        if entry.get("path") and key not in held:
+            folder = catalog_entry_dir(source.parent, resolve_platform_path(entry["path"]))
+            from chartbook.resolve import _own_id
+            actual = _own_id(folder) or key
+            if actual not in held:
+                missing.append((actual, folder))
+    notes = {}
+    disabled = set(all_entries.get("disabled", []))
+    for key, entry in discovered.items():
+        original = all_entries.get(key, {})
+        note = {k: original[k] for k in ("disabled", "repository") if isinstance(original, dict) and k in original}
+        if key in disabled:
+            note["disabled"] = True
+        if note:
+            translated = key
+            if entry.get("path"):
+                from chartbook.resolve import _own_id
+                folder = catalog_entry_dir(source.parent, resolve_platform_path(entry["path"]))
+                translated = _own_id(folder) or key
+            notes[translated] = note
+    for key in disabled - discovered.keys():
+        notes.setdefault(key, {})["disabled"] = True
+    result = {k: v for k, v in raw.items() if k != "pipelines"}
+    result.setdefault("project", {}).pop("type", None)
+    result["stores"] = {"default": {"url": get_store_url()}}
+    if notes:
+        result["pipelines"] = notes
+    # Exclusive creation and an exact backup keep this operation recoverable.
+    backup = source.with_suffix(source.suffix + ".pre-0.4.bak")
+    if backup.exists():
+        raise ValueError(f"Backup already exists: {backup}")
+    shutil.copy2(source, backup)
+    try:
+        with target.open("xb") as stream:
+            tomli_w.dump(result, stream)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    from chartbook.config import get_global_settings_path, read_global_settings, write_global_settings
+    settings = read_global_settings()
+    configured = settings.get("catalog", {}).get("path")
+    if isinstance(configured, str):
+        configured_path = Path(configured).expanduser()
+        if not configured_path.is_absolute():
+            configured_path = get_global_settings_path().parent / configured_path
+        if configured_path.resolve() == source.resolve():
+            settings["catalog"]["path"] = str(target.resolve())
+            write_global_settings(settings)
+    source.unlink()
+    return target, missing
+
+
+def _fallback_to_keep(name: str, spec: dict, catalog: Path):
+    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots; else None.
+
+    Only for this machine's own catalog (a shared one with no stores means each machine's own,
+    which no one path can say), and only when that store holds something.
+    """
+    from chartbook.config import (
+        get_default_catalog_path,
+        get_global_catalog_path,
+        get_store_setting,
+        store_kind,
+    )
+
+    own = {str(Path(p).resolve()) for p in (get_default_catalog_path(), get_global_catalog_path()) if p}
+    if str(catalog.resolve()) not in own or name == "default":
+        return None
+    fallback, _ = get_store_setting(ignore_env=True)
+    if _same_store(fallback, spec["url"], catalog):
+        return None
+    if store_kind(fallback) == "folder" and not (Path(fallback) / "store.json").is_file():
+        return None  # nothing there to hide
+    return fallback
+
+
+def _same_store(one: str, other: str, catalog: Path) -> bool:
+    """Whether two store URLs, as a catalog at *catalog* reads them, are one store."""
+    from chartbook.config import _absolute_if_folder, store_kind
+
+    def plain(url):
+        if store_kind(url) == "folder":
+            return str(Path(_absolute_if_folder(url, catalog)).resolve())
+        return url.rstrip("/")
+
+    return plain(one) == plain(other)
+
+
+def edit_store(name, spec=None, catalog=None, said=None):
+    """Edit one store table, preserving all other TOML and comments."""
+    import tomlkit
+    from chartbook.config import get_default_catalog_path, get_global_catalog_path
+    from chartbook.multi_store import Stores
+    path = Path(catalog) if catalog else (get_default_catalog_path() or get_global_catalog_path())
+    if path.is_dir():
+        path /= "catalog.toml"
+    if not path.is_file():
+        # Never a bare catalog made in a pipeline's folder or wherever --catalog pointed: the machine's own is
+        # made by `chartbook catalog init` (or the first command that needs it), another by hand
+        raise ValueError(
+            f"There is no catalog at {path}. `chartbook catalog init` makes this machine's own; "
+            f"`--catalog` names another catalog.toml (or its folder)."
+        )
+    if path.name != "catalog.toml":
+        raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
+    doc = tomlfile.parse_for_edit(path)
+    from collections.abc import MutableMapping
+    listed = doc.get("stores")
+    kept_fallback = None
+    if spec is not None and (listed is None or (isinstance(listed, MutableMapping) and not listed)):
+        kept_fallback = _fallback_to_keep(name, spec, path)
+    tables = doc.setdefault("stores", tomlkit.table())
+    if not isinstance(tables, MutableMapping):
+        raise ValueError(f"{path}: [stores] must be a table")
+    if spec is None:
+        if name not in tables:
+            raise ValueError(f"Unknown store {name!r}")
+        del tables[name]
+    else:
+        if name in tables:
+            raise ValueError(f"Store {name!r} already exists")
+        tables[name] = spec
+        if kept_fallback is not None:
+            # After the one added, which is now where new snapshots go; listed so that the snapshots
+            # this catalog was reading stay in sight
+            tables["default"] = {"url": kept_fallback}
+            if said is not None:
+                said.append(
+                    f"Also listed default ({kept_fallback}), the store this catalog was reading, so its snapshots stay "
+                    f"in sight; new snapshots go to {name}. `chartbook store remove default` takes it out."
+                )
+    # Validate before replacement, including canonical duplicates and URLs.
+    import tempfile
+    from chartbook.store import StoreNotAvailableError
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
+        staged = Path(stream.name)
+        stream.write(tomlkit.dumps(doc))
+    try:
+        try:
+            Stores.configured(staged, named=path, ignore_env=True)
+        except StoreNotAvailableError:
+            # A removal is not stopped because another store, of the catalog or of the settings, is not available:
+            # each is taken out or put right in its turn, as its line says
+            if spec is not None:
+                raise
+        from chartbook.replacing import replace_when_let
+        replace_when_let(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+    return path
+
+
+def _routed(pipeline, names, catalog):
+    """A catalog's text with one pipeline's write destinations set, its comments kept: the file, and the text to write. Nothing is written.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: If it is not UTF-8 text (a byte-order mark at its
+        start is read past), is not TOML that can be edited, or has no
+        ``[stores]`` table; the message names the file.
+    """
+    import tomlkit
+    from tomlkit.exceptions import TOMLKitError
+    path = Path(catalog)
+    try:
+        doc = tomlkit.parse(tomlfile.read_text(path))
+    except TOMLKitError as error:
+        raise ValueError(f"{path} is not TOML that can be edited: {error}.") from None
+    stores = doc.get("stores")
+    if not isinstance(stores, dict):
+        raise ValueError(f"{path} has no [stores] table")
+    for name, table in stores.items():
+        pipelines = [p for p in table.get("pipelines", []) if p != pipeline]
+        if name in names:
+            pipelines.append(pipeline)
+        if pipelines or "pipelines" in table:
+            table["pipelines"] = pipelines
+    return path, tomlkit.dumps(doc)
+
+
+def check_route(pipeline, names, catalog):
+    """Find out that :func:`route` can be done, and do none of it: the catalog is read, edited in memory, and seen to be one this user can write.
+
+    For a command that routes last, after work that is not undone
+    (`chartbook store move` copies, and then clears the store a pipeline
+    came from): a catalog that cannot be rewritten is said before any of
+    that work.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: As :func:`route` raises, or if the file, or its
+        folder (the new text is written beside it and moved over it),
+        cannot be written.
+    """
+    import os
+    path, _ = _routed(pipeline, names, catalog)
+    for place in (path, path.parent):
+        if not os.access(place, os.W_OK):
+            raise ValueError(f"{path} cannot be rewritten: {place} is read-only for you.")
+
+
+def route(pipeline, names, catalog):
+    """Set one pipeline's write destinations, preserving comments."""
+    import tempfile
+    from chartbook.replacing import replace_when_let
+    path, text = _routed(pipeline, names, catalog)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
+        staged = Path(stream.name)
+        stream.write(text)
+    try:
+        replace_when_let(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
