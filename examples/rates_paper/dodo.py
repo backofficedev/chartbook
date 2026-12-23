@@ -9,6 +9,7 @@ of macros; only compiling the PDF needs pdflatex, and that step is skipped,
 with a line saying so, where it is not installed.
 """
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -30,6 +31,8 @@ APPENDIX = "./paper/fact-check.tex"
 APPENDIX_XLSX = "./paper/fact-check.xlsx"
 APPENDIX_MD = "./notes/fact-check.md"
 PROOFREAD_PDF = Path("./paper/main-proofread.pdf")
+#: Base URL for clickable catalog links in the proofreading PDF and fact-check workbooks.
+CATALOG_URL = os.environ.get("CHARTBOOK_CATALOG_URL", "https://catalog.example.com")
 #: What the build writes that is committed in git: the numbers of the paper's claims and of Table 1
 RESULTS = [
     "./claims/error_growth.toml",
@@ -89,9 +92,10 @@ def task_export_tex():
     return {
         # It reads the paper too: a value of another pipeline is exported
         # where the paper cites it, with \\cbval or \\cbcheck
-        "actions": [f"chartbook export tex {EXPORT}"],
+        "actions": [f"chartbook export tex {EXPORT} --catalog-url {CATALOG_URL}"],
         "file_dep": ["./chartbook.toml", LOCK_FILE, PAPER, *RESULTS, *EXHIBITS],
         "targets": [EXPORT],
+        "uptodate": [config_changed({"catalog_url": CATALOG_URL})],
     }
 
 
@@ -101,10 +105,11 @@ def task_fact_check():
         # Fails the build on a number that no longer matches its source. After
         # the export, so that tables input through it are read too.
         "actions": [
-            f"chartbook claims check-tex --appendix {APPENDIX} --appendix {APPENDIX_XLSX} --appendix {APPENDIX_MD}"
+            f"chartbook claims check-tex --appendix {APPENDIX} --appendix {APPENDIX_XLSX} --appendix {APPENDIX_MD} --catalog-url {CATALOG_URL}"
         ],
         "file_dep": ["./chartbook.toml", LOCK_FILE, PAPER, EXPORT, *RESULTS, *EXHIBITS],
         "targets": [APPENDIX, APPENDIX_XLSX, APPENDIX_MD],
+        "uptodate": [config_changed({"catalog_url": CATALOG_URL})],
     }
 
 
