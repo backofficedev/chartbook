@@ -4432,11 +4432,13 @@
 
     <span class="n">folder</span> <span class="o">=</span> <span class="n">resolve_project_dir</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
     <span class="n">inputs_failed</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">lock_corrupt</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">in_report</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">note</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="n">_explain_os_error</span><span class="p">(</span><span class="n">e</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">inputs_failed</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">lock_corrupt</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">in_report</span><span class="o">.</span><span class="n">dependencies</span> <span class="ow">or</span> <span class="n">in_report</span><span class="o">.</span><span class="n">problems</span> <span class="ow">or</span> <span class="n">in_report</span><span class="o">.</span><span class="n">pins</span><span class="p">:</span>
             <span class="n">_echo_frozen_report</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">in_report</span><span class="p">)</span>
@@ -4458,6 +4460,8 @@
                     <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="n">inputs_failed</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="k">if</span> <span class="n">lock_corrupt</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">out_report</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify_outputs</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">strict_dates</span><span class="o">=</span><span class="n">strict_dates</span><span class="p">,</span> <span class="n">strict_bytes</span><span class="o">=</span><span class="n">strict_bytes</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
