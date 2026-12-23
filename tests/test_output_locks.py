@@ -62,7 +62,8 @@ def _write_standalone_repo(
 
 
 def _py(script: str) -> str:
-    return f"{sys.executable} {script}"
+    exe = sys.executable.replace("\\", "\\\\")
+    return f'\\"{exe}\\" {script}'
 
 
 def test_standalone_auto_lock_zero_store_and_verify_cascade(tmp_path, monkeypatch):
@@ -440,12 +441,12 @@ pl.DataFrame({"y": [10, 20]}).write_parquet("_data/b.parquet", compression="zstd
     assert lock.read_lock(repo).outputs[("dataframe", "a")]["content_hash"] == a_hash_before
 
     # Modify b AND add new c AND add date_col to a (metadata-change bypass)
-    (repo / "chartbook.toml").write_text("""
+    (repo / "chartbook.toml").write_text(f"""
 [project]
 id = "ftsfr/ops"
 
 [scripts]
-build = """ + repr(_py("build.py")) + """
+build = "{_py('build.py')}"
 
 [dataframes.a]
 path = "./_data/a.parquet"
