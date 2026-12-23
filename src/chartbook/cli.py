@@ -4077,11 +4077,13 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
 
     folder = resolve_project_dir(project_dir)
     inputs_failed = False
+    lock_corrupt = False
     try:
         in_report = lock.verify(folder, note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         inputs_failed = True
+        lock_corrupt = isinstance(e, lock.LockError)
     else:
         if in_report.dependencies or in_report.problems or in_report.pins:
             _echo_frozen_report(None, in_report)
@@ -4103,6 +4105,8 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
                     err=True,
                 )
                 inputs_failed = True
+    if lock_corrupt:
+        raise SystemExit(1)
     try:
         out_report = lock.verify_outputs(folder, strict_dates=strict_dates, strict_bytes=strict_bytes)
     except (lock.LockError, ValueError, OSError, RuntimeError) as e:

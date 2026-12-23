@@ -166,7 +166,7 @@ class TestALockfileOfAnotherShape:
             lock.read_lock(path)
         said = str(raised.value)
         assert "it is JSON, and not a lockfile as ChartBook writes it" in said
-        assert "remove it and run `chartbook lock`" in said
+        assert "remove it and run `chartbook lock inputs`" in said
         assert "object has no attribute" not in said
 
     def test_a_field_left_out_is_named(self, work):

@@ -61,7 +61,7 @@ RAISED = (
 #: What a build and a read say, which write no manifest
 TOLD = (
     'chartbook.toml: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is of a '
-    "version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock` raises the line to "
+    "version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock inputs` raises the line to "
     '">=0.8.0.dev0", and it is then told to upgrade, and how.'
 )
 #: And what any of them says of a line that cannot be rewritten where it stands
@@ -584,7 +584,7 @@ class TestABuildAndAReadNeverWriteAManifest:
         # With the command to run, and where: the upstream's folder is not the one the run was started in
         told = (
             f'{b / "chartbook.toml"}: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is '
-            f"of a version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock --project-dir {_typed(b)}` "
+            f"of a version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock inputs --project-dir {_typed(b)}` "
             f'raises the line to ">=0.8.0.dev0", and it is then told to upgrade, and how.'
         )
         if ignored:
@@ -636,7 +636,7 @@ class TestCheckHoldsTheManifestToItsLockfile:
 
     PROBLEM = (
         'chartbook.toml: [project] requires_chartbook: ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is '
-        'of a version that began with 0.8.0.dev0: such a one says only which version it reads. Write ">=0.8.0.dev0" (`chartbook lock` '
+        'of a version that began with 0.8.0.dev0: such a one says only which version it reads. Write ">=0.8.0.dev0" (`chartbook lock inputs` '
         "does), and it is told to upgrade, and how"
     )
 
@@ -1090,7 +1090,7 @@ class TestWhatTheSecondReviewFound:
         monkeypatch.chdir(report / "notebooks")
         assert data.load("acme/rates:treasury").collect().height == 80
         said = capsys.readouterr().err
-        assert f"`chartbook lock --project-dir {_typed(report)}` raises the line to \">=0.8.0.dev0\"" in said
+        assert f"`chartbook lock inputs --project-dir {_typed(report)}` raises the line to \">=0.8.0.dev0\"" in said
 
     def test_a_folder_with_a_space_in_its_name_is_quoted(self, work):
         floor = lock.Floor(work / "my report (draft)" / "chartbook.toml", ">=0.5.0", ">=0.8.0.dev0")

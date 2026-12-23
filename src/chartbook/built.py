@@ -254,13 +254,15 @@ def _lock_inputs_digest(path: Path) -> Optional[str]:
     if not isinstance(doc, dict):
         return _hash(path)
     if doc.get("schema") == "chartbook/lock/v4":
-        if "inputs" not in doc or doc.get("inputs") is None:
+        if "inputs" not in doc:
             return None
-        inputs = doc.get("inputs")
+        inputs = doc["inputs"]
         if not isinstance(inputs, dict):
             return _hash(path)
-        deps = inputs.get("dependencies") or []
-        recs = inputs.get("records") or []
+        deps = inputs.get("dependencies")
+        recs = inputs.get("records")
+        if not isinstance(deps, list) or not isinstance(recs, list):
+            return _hash(path)
         if not deps and not recs:
             return None
         canonical = json.dumps(

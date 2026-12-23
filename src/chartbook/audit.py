@@ -1782,9 +1782,10 @@ def _audit(
             if target is not None:
                 cone_local = set()
                 for c_rep in claim_reports:
-                    for ca in c_rep.cone_assets:
+                    candidate_ids = [c_rep.claim_id, *(ca.asset_id for ca in c_rep.cone_assets)]
+                    for cand_id in candidate_ids:
                         try:
-                            cref = parse_asset_ref(ca.asset_id, require_kind=False)
+                            cref = parse_asset_ref(cand_id, require_kind=False)
                         except ValueError:
                             continue
                         same_pipe = cref.pipeline is None or cref.pipeline_id == root_id
@@ -1862,7 +1863,16 @@ def _audit(
                         )
                     )
         except Exception as err:  # noqa: BLE001
-            output_locks_data = {"ok": False, "error": str(err), "checks": [], "orphans": [], "unlocked": []}
+            output_locks_data = {
+                "ok": False,
+                "require_outputs": req_outputs,
+                "error": str(err),
+                "checks": [],
+                "orphans": [],
+                "date_col_drift": [],
+                "unlocked": [],
+                "skipped_sources": [],
+            }
 
     return AuditReport(
         root=root_id,
@@ -2193,26 +2203,27 @@ def format_audit_report(report: AuditReport) -> str:
             lines.append(f"Output locks: {'OK' if ol.get('ok', True) else 'FAILED'}")
             if ol.get("error"):
                 lines.append(f"  ! {ol['error']}")
+            def _cone_tag(entry: dict) -> str:
+                if "in_cone" not in entry:
+                    return ""
+                return " [in cone]" if entry.get("in_cone") else " [outside cone]"
+
             for item in checks:
                 mark = "✓" if item["status"] in ("EXACT", "MATCH", "APPENDED") else (
                     "-" if item["status"] == "UNBUILT" else "!"
                 )
-                in_cone = " [in cone]" if item.get("in_cone") else ""
                 fallback = f"{mark} {item['name']}: {item['detail']}"
-                lines.append(f"  {item.get('message') or fallback}{in_cone}")
+                lines.append(f"  {item.get('message') or fallback}{_cone_tag(item)}")
             for orph in orphans:
-                in_cone = " [in cone]" if orph.get("in_cone") else ""
-                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared{in_cone}")
+                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared{_cone_tag(orph)}")
             for dr in drift:
-                in_cone = " [in cone]" if dr.get("in_cone") else ""
                 lines.append(
                     f"  ✗ {dr['name']} ({dr['kind']}): date_col is {dr['manifest_date_col']!r} in chartbook.toml "
-                    f"but {dr['lock_date_col']!r} in chartbook.lock{in_cone}"
+                    f"but {dr['lock_date_col']!r} in chartbook.lock{_cone_tag(dr)}"
                 )
             if ol.get("require_outputs") and unlocked:
                 for u in unlocked:
-                    in_cone = " [in cone]" if u.get("in_cone") else ""
-                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true){in_cone}")
+                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true){_cone_tag(u)}")
 
     if report.problems:
         lines.append("")

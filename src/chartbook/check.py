@@ -853,8 +853,8 @@ def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Proble
     if found is None:
         return None
     text, was, now = found
-    # Only where `chartbook lock` can: a line it cannot rewrite in place, or a file it cannot write, is the user's
-    by_lock = "" if lock.cannot_be_raised(toml_file, text, now) else " (`chartbook lock` does)"
+    # Only where `chartbook lock inputs` can: a line it cannot rewrite in place, or a file it cannot write, is the user's
+    by_lock = "" if lock.cannot_be_raised(toml_file, text, now) else " (`chartbook lock inputs` does)"
     return Problem(
         toml_file, "project", "requires_chartbook",
         f'"{was}" admits a ChartBook that cannot read {lock.LOCK_FILE}, which is of a version that began with '

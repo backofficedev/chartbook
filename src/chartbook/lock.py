@@ -519,16 +519,16 @@ def _not_json_remedy(path: Path) -> str:
     if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
         return (
             "It holds the marks a git merge leaves where it could not join two changes: take one side "
-            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock` and `git add chartbook.lock`"
+            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock inputs` (and `chartbook lock outputs`) and `git add chartbook.lock`"
         )
-    return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock`"
+    return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock inputs` (or `chartbook lock outputs`)"
 
 
 #: Where a pin comes from, as a dependency's entry in a lockfile says it
 _LOCATION_KINDS = ("store", "path", "git")
 
 
-def _check_dependency_entries(dependencies: list, text) -> Optional[str]:
+def _check_dependency_entries(dependencies: list, text, *, strict_v4: bool = False) -> Optional[str]:
     seen: set = set()
     for entry in dependencies:
         if not isinstance(entry, dict):
@@ -542,7 +542,8 @@ def _check_dependency_entries(dependencies: list, text) -> Optional[str]:
         for field_name in ("via", "snapshot", "pinned_from", "pinned_hash", "commit", "first_commit", "repository", "mode"):
             if field_name in entry and not text(entry[field_name]):
                 return f"its entry of {name!r} has a {field_name} that is not text"
-        if "mode" in entry and entry["mode"] not in (*MODES, "claims"):  # "claims": 0.6's name, read as "results"
+        allowed_modes = MODES if strict_v4 else (*MODES, "claims")
+        if "mode" in entry and entry["mode"] not in allowed_modes:
             return f"its entry of {name!r} has an unknown mode {entry['mode']!r}"
         location = entry.get("location")
         if isinstance(location, dict):
@@ -568,6 +569,8 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
         rows_val = record["rows"]
         if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
             return f"its record of {name!r} has a rows field that is not a table of text hashes"
+        if "all" in rows_val and len(rows_val) > 1:
+            return f"its record of {name!r} cannot mix 'all' with period keys in rows"
     if "row_count" in record:
         rc = record["row_count"]
         if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
@@ -588,6 +591,9 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
             if field_name in location and location[field_name] is not None and not text(location[field_name]):
                 return f"its record of {name!r} has a location.{field_name} that is not text"
     if is_output:
+        for req_field in ("kind", "version"):
+            if not text(record.get(req_field)) or not record.get(req_field):
+                return f"its output record of {name!r} has no {req_field} that is text"
         if "files" in record:
             return f"its output record of {name!r} must not include a files array"
         ref = record.get("ref")
@@ -627,7 +633,7 @@ def _shape_problem(document: dict) -> Optional[str]:
             deps = inputs.get("dependencies")
             if not isinstance(deps, list):
                 return "its inputs.dependencies is not a list"
-            problem = _check_dependency_entries(deps, text)
+            problem = _check_dependency_entries(deps, text, strict_v4=True)
             if problem is not None:
                 return problem
             records = inputs.get("records")
@@ -703,7 +709,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         problem = _shape_problem(document)
         if problem is not None:
             raise ValueError(
-                f"{problem}. The file is not one ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                f"{problem}. The file is not one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
             )
         lock = Lock(root=document["root"], read_as=document["schema"])
         if document["schema"] == SCHEMA:
@@ -713,19 +719,19 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                 if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"]:
                     raise ValueError(
                         "it lists a dependency without an id that is a name. The file is not one "
-                        "ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                        "ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                     )
                 if "location" in entry and not isinstance(entry["location"], dict):
                     raise ValueError(
                         "it lists a dependency with a location that is not an object. The file is not one "
-                        "ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                        "ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                     )
             for record in inputs.get("records", []):
                 for field_name in ("ref", "location"):
                     if field_name in record and not isinstance(record[field_name], dict):
                         raise ValueError(
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
-                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
                 lock.assets[record["id"]] = record
             outputs = document.get("outputs") or {}
@@ -734,7 +740,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                     if field_name in record and not isinstance(record[field_name], dict):
                         raise ValueError(
                             f"its output record of {record['id']!r} has a {field_name} that is not an object. The file is not "
-                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock outputs`"
                         )
                 ref = record["ref"]
                 lock.outputs[(ref["kind"], ref["name"])] = record
@@ -749,12 +755,12 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                     if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"]:
                         raise ValueError(
                             "it lists a dependency without an id that is a name. The file is not one "
-                            "ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                            "ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
                     if "location" in entry and not isinstance(entry["location"], dict):
                         raise ValueError(
                             "it lists a dependency with a location that is not an object. The file is not one "
-                            "ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                            "ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
                     if entry.get("mode") == "claims":
                         entry["mode"] = "results"  # a lockfile of 0.6 (v2): the mode's name then
@@ -769,7 +775,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                     if field_name in record and not isinstance(record[field_name], dict):
                         raise ValueError(
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
-                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock`"
+                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
                 ref = record.get("ref")
                 kind = ref.get("kind") if isinstance(ref, dict) else None
@@ -795,7 +801,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         missing = f" (it has no {error.args[0]!r})" if isinstance(error, KeyError) and error.args else ""
         raise LockError(
             f"Cannot read {where}: it is JSON, and not a lockfile as ChartBook writes it{missing}. Restore it from "
-            f"git, or remove it and run `chartbook lock`"
+            f"git, or remove it and run `chartbook lock inputs`"
         ) from None
     return lock
 
@@ -1104,7 +1110,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
         )
     return (
         f'{shown}: requires_chartbook = "{floor.was}" admits a ChartBook that cannot read {lockfile}, which is of a '
-        f'version that began with {SINCE}: such a one says only which version it reads. `chartbook lock{where}` raises '
+        f'version that began with {SINCE}: such a one says only which version it reads. `chartbook lock inputs{where}` raises '
         f'the line to "{floor.now}", and it is then told to upgrade, and how.'
     )
 
@@ -8296,7 +8302,7 @@ def _summarize_output_change(
     check: Optional[standins.OutputCheck],
 ) -> str:
     """Short human-readable diff line for ``chartbook lock outputs``."""
-    if "rows" in old_record and "rows" not in new_record and "not_hashed" not in new_record:
+    if ("rows" in old_record or "not_hashed" in old_record) and "rows" not in new_record and "not_hashed" not in new_record:
         return 'switched to exact-bytes mode (lock_output = "bytes")'
     if "rows" not in old_record and "not_hashed" not in old_record and "rows" in new_record:
         return "switched from exact-bytes mode to row-hash mode"
@@ -8442,22 +8448,26 @@ def verify_outputs(
         target = _local_target_path(project_dir, str(entry["path"]))
         content = hashing.hash_path(target, cache)
         table = rowhash.Table(target, entry.get("format"), entry.get("read_options")) if (kind == "dataframe" and content is not None) else None
-        if kind == "dataframe" and lock_output != "bytes" and "rows" in expected and table is not None:
+        if kind == "dataframe" and lock_output != "bytes" and "rows" in expected:
             man_dc = entry.get("date_col")
             lock_dc = expected.get("date_col")
             if man_dc != lock_dc and (man_dc or lock_dc):
-                effective_man_dc = man_dc
-                if man_dc:
-                    try:
-                        effective_man_dc = rowhash.dated_by(table, man_dc)
-                    except (rowhash.NotHashed, OSError, RuntimeError, ValueError):
-                        effective_man_dc = man_dc
-                    except BaseException as error:  # noqa: BLE001 - polars panic
-                        if type(error).__name__ != "PanicException":
-                            raise
-                        effective_man_dc = man_dc
-                if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
-                    report.date_col_drift.append((kind, name, lock_dc, man_dc))
+                if table is None:
+                    if lock_dc:
+                        report.date_col_drift.append((kind, name, lock_dc, man_dc))
+                else:
+                    effective_man_dc = man_dc
+                    if man_dc:
+                        try:
+                            effective_man_dc = rowhash.dated_by(table, man_dc)
+                        except (rowhash.NotHashed, OSError, RuntimeError, ValueError):
+                            effective_man_dc = man_dc
+                        except BaseException as error:  # noqa: BLE001 - polars panic
+                            if type(error).__name__ != "PanicException":
+                                raise
+                            effective_man_dc = man_dc
+                    if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
+                        report.date_col_drift.append((kind, name, lock_dc, man_dc))
         if content is None:
             report.checks.append(
                 standins.compare_local_table(
@@ -8604,6 +8614,14 @@ def lock_outputs(
                 return report
 
         before = read_lock(lock_path) or Lock(root=root)
+        if before.read_as == EVERY_ASSET_SCHEMA and before.earlier:
+            if auto:
+                return report
+            report.refused = (
+                f"{LOCK_FILE} is in legacy {EVERY_ASSET_SCHEMA} format with {len(before.earlier)} non-data input "
+                f"record(s). Run `chartbook lock inputs` first to migrate inputs against the store before locking outputs."
+            )
+            return report
         selected: Optional[set[tuple[str, str]]] = None
         if names is not None:
             raw_names = list(names)
@@ -8718,11 +8736,6 @@ def lock_outputs(
         if changed:
             if after.has_inputs or after.has_outputs:
                 report.written = write_lock(after, lock_path)
-                if report.written and before.read_as == EVERY_ASSET_SCHEMA and before.earlier:
-                    report.tips.append(
-                        f"upgraded {LOCK_FILE} from {EVERY_ASSET_SCHEMA} to {SCHEMA} "
-                        f"({len(before.earlier)} legacy non-data input record(s) omitted)."
-                    )
             elif lock_path.exists():
                 from chartbook.replacing import unlink_when_let
 

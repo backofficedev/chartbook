@@ -1005,3 +1005,56 @@ pl.DataFrame({"x": [1.0]}).write_parquet("_data/yields.parquet")
     assert rep.output_locks is not None
     assert rep.output_locks["ok"] is False
     assert any(c["name"] == "yields" and c.get("in_cone") is True for c in rep.output_locks["checks"])
+
+    # Round 3 H1: auditing the dataframe target itself catches its own output-lock mismatch
+    rep_df = audit.audit_assets(audit_repo, target="dataframe/yields")
+    assert rep_df.output_locks is not None
+    assert rep_df.output_locks["ok"] is False
+    assert any(c["name"] == "yields" and c.get("in_cone") is True for c in rep_df.output_locks["checks"])
+
+    # Round 3 M2: built._lock_inputs_digest treats corrupt "inputs": null as full-file hash (not None)
+    null_in = tmp_path / "null_inputs.lock"
+    null_in.write_text(json.dumps({"schema": "chartbook/lock/v4", "root": "a/b", "inputs": None}), encoding="utf-8", newline="\n")
+    assert built._lock_inputs_digest(null_in) == built._hash(null_in)
+
+    # Round 3 M4: v4 rejects "mode": "claims" and mixed "all" + period keys in rows
+    for bad_payload in (
+        {
+            "schema": "chartbook/lock/v4",
+            "root": "a/b",
+            "inputs": {
+                "dependencies": [{"id": "u/p", "via": "path", "mode": "claims", "location": {"kind": "path", "path": "../u"}}],
+                "records": [],
+            },
+        },
+        {
+            "schema": "chartbook/lock/v4",
+            "root": "a/b",
+            "outputs": {
+                "records": [
+                    {
+                        "kind": "Dataframe",
+                        "version": "1",
+                        "id": "a/b:d",
+                        "ref": {"kind": "dataframe", "name": "d"},
+                        "rows": {"all": "sha256:aa", "2024-01-01/2024-12-31": "sha256:bb"},
+                        "row_count": 2,
+                    }
+                ]
+            },
+        },
+    ):
+        bad_lock.write_text(json.dumps(bad_payload), encoding="utf-8", newline="\n")
+        with pytest.raises(lock.LockError):
+            lock.read_lock(bad_lock)
+
+    # Round 3 L4: corrupt chartbook.lock prints Error once (not twice) in `chartbook lock --check`
+    corrupt_repo = _write_standalone_repo(
+        tmp_path / "corrupt_check",
+        manifest='[project]\nid = "ftsfr/corrupt_check"\n',
+        build_py="",
+    )
+    (corrupt_repo / "chartbook.lock").write_text("{not json", encoding="utf-8", newline="\n")
+    res_corrupt = cli.invoke(main, ["lock", "--check", "--project-dir", str(corrupt_repo)])
+    assert res_corrupt.exit_code == 1
+    assert res_corrupt.output.count("Error:") == 1

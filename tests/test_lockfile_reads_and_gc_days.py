@@ -77,7 +77,7 @@ class TestAnAssetRecordThatIsNotOneChartBookWrote:
         result = CliRunner().invoke(main, arguments)
         assert result.exit_code == 1, result.output
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert "restore it from git, or remove it and run `chartbook lock`" in result.output
+        assert "restore it from git, or remove it and run `chartbook lock inputs`" in result.output
 
 
 class TestALockfileThatIsNotJson:
@@ -94,7 +94,7 @@ class TestALockfileThatIsNotJson:
     def test_a_file_cut_short_says_to_restore_it(self, tmp_path):
         path = tmp_path / lock.LOCK_FILE
         path.write_text(json.dumps(_document())[:40], encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match=r"restore it from git, or remove it and run `chartbook lock`"):
+        with pytest.raises(lock.LockError, match=r"restore it from git, or remove it and run `chartbook lock inputs`"):
             lock.read_lock(path)
 
 
