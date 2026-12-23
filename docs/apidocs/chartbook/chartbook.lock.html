@@ -1769,6 +1769,12 @@ merging a partial answer into such a note.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lock.OutputVerifyReport.require_outputs">
+<span class="sig-name descname"><span class="pre">require_outputs</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.lock.OutputVerifyReport.require_outputs" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.lock.OutputVerifyReport.skipped_sources">
 <span class="sig-name descname"><span class="pre">skipped_sources</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.lock.OutputVerifyReport.skipped_sources" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
@@ -2443,7 +2449,8 @@ dataframe or a model. Every one of them is also in a full pin
 <dd><p>Lock or update this pipeline’s own outputs in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> without touching any store.</p>
 <p>When <em>auto</em> is True (post-build in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>), only newly unlocked
 eligible outputs present on disk are added; existing locks are never moved
-or deleted, and <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">lock_outputs</span> <span class="pre">=</span> <span class="pre">false</span></code> skips locking entirely.</p>
+or deleted, and <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">lock_outputs</span> <span class="pre">=</span> <span class="pre">false</span></code> skips auto-locking unless
+overridden by per-asset <code class="docutils literal notranslate"><span class="pre">lock_output</span> <span class="pre">=</span> <span class="pre">true</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;bytes&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">[policy.locks]</span> <span class="pre">require_outputs</span> <span class="pre">=</span> <span class="pre">true</span></code>, or non-dataframe <code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -3517,6 +3524,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.ok"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.ok</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.optional_unlocked"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.optional_unlocked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.orphans"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.orphans</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.require_outputs"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.require_outputs</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.skipped_sources"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.skipped_sources</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.unbuilt_checks"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.unbuilt_checks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.unlocked"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.unlocked</span></code></a></li>
@@ -3906,6 +3914,7 @@ resolves it (:func:<code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.ok"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.ok</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.optional_unlocked"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.optional_unlocked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.orphans"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.orphans</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.require_outputs"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.require_outputs</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.skipped_sources"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.skipped_sources</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.unbuilt_checks"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.unbuilt_checks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lock.OutputVerifyReport.unlocked"><code class="docutils literal notranslate"><span class="pre">OutputVerifyReport.unlocked</span></code></a></li>

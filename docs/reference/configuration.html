@@ -741,7 +741,8 @@ half of <code class="docutils literal notranslate"><span class="pre">chartbook.l
 pipelines what to pin):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">lock_output</span> <span class="pre">=</span> <span class="pre">true</span></code> / <code class="docutils literal notranslate"><span class="pre">false</span></code> on any file-backed asset (dataframes default to <code class="docutils literal notranslate"><span class="pre">true</span></code> when
-<code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">lock_outputs</span> <span class="pre">=</span> <span class="pre">true</span></code>; other file-backed assets default to <code class="docutils literal notranslate"><span class="pre">false</span></code>).</p></li>
+<code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">lock_outputs</span> <span class="pre">=</span> <span class="pre">true</span></code>; non-dataframe file-backed assets default to <code class="docutils literal notranslate"><span class="pre">true</span></code> if
+<code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">=</span> <span class="pre">true</span></code> is set, otherwise <code class="docutils literal notranslate"><span class="pre">false</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">lock_output</span> <span class="pre">=</span> <span class="pre">&quot;bytes&quot;</span></code> (dataframes only) requires an exact byte-for-byte <code class="docutils literal notranslate"><span class="pre">content_hash</span></code> match.</p></li>
 <li><p>Not allowed on <code class="docutils literal notranslate"><span class="pre">claims</span></code> or <code class="docutils literal notranslate"><span class="pre">tables</span></code>.</p></li>
 </ul>

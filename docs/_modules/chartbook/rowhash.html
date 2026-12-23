@@ -2517,7 +2517,11 @@
             <span class="k">return</span> <span class="p">[]</span>
         <span class="k">return</span> <span class="n">index_columns</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span><span class="o">.</span><span class="n">names</span><span class="p">())</span>
     <span class="k">except</span> <span class="p">(</span><span class="n">NotHashed</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">[]</span>  <span class="c1"># no table, or one not read at all: a footer too large, a file that may not be opened</span></div>
+        <span class="k">return</span> <span class="p">[]</span>  <span class="c1"># no table, or one not read at all: a footer too large, a file that may not be opened</span>
+    <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - polars panic</span>
+        <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="o">!=</span> <span class="s2">"PanicException"</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="k">return</span> <span class="p">[]</span></div>
 
 
 

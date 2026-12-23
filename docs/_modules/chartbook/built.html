@@ -612,26 +612,45 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">doc</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">_hash</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">doc</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"chartbook/lock/v4"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="s2">"inputs"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">doc</span> <span class="ow">or</span> <span class="n">doc</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"inputs"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
         <span class="n">inputs</span> <span class="o">=</span> <span class="n">doc</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"inputs"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inputs</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="k">return</span> <span class="kc">None</span>
-        <span class="n">deps</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span>
-        <span class="n">recs</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">_hash</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">deps</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="n">recs</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">deps</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">recs</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
-        <span class="n">canonical</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">inputs</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="p">(</span><span class="s2">","</span><span class="p">,</span> <span class="s2">":"</span><span class="p">),</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="n">canonical</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
+            <span class="p">{</span><span class="s2">"dependencies"</span><span class="p">:</span> <span class="n">deps</span><span class="p">,</span> <span class="s2">"records"</span><span class="p">:</span> <span class="n">recs</span><span class="p">},</span>
+            <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">separators</span><span class="o">=</span><span class="p">(</span><span class="s2">","</span><span class="p">,</span> <span class="s2">":"</span><span class="p">),</span>
+            <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">canonical</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
-    <span class="c1"># Legacy v1/v2/v3 flat records format</span>
+    <span class="c1"># Legacy v1/v2/v3 flat records format: normalize to the same canonical shape as v4</span>
     <span class="n">records</span> <span class="o">=</span> <span class="n">doc</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">_hash</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">has_any</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span>
-        <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Pipeline"</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)))</span>
-        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span>
-    <span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">has_any</span><span class="p">:</span>
+    <span class="n">deps</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">recs</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">dep</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dep</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">dep</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mode"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"claims"</span><span class="p">:</span>
+                    <span class="n">deps</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="o">**</span><span class="n">dep</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"results"</span><span class="p">})</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">deps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">dep</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">recs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">deps</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">recs</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">canonical</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="p">(</span><span class="s2">","</span><span class="p">,</span> <span class="s2">":"</span><span class="p">),</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">canonical</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"dependencies"</span><span class="p">:</span> <span class="n">deps</span><span class="p">,</span> <span class="s2">"records"</span><span class="p">:</span> <span class="n">recs</span><span class="p">},</span>
+        <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">separators</span><span class="o">=</span><span class="p">(</span><span class="s2">","</span><span class="p">,</span> <span class="s2">":"</span><span class="p">),</span>
+        <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">canonical</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
 
@@ -730,7 +749,13 @@
     <span class="k">return</span> <span class="nb">set</span><span class="p">(</span><span class="n">_listed_by_git</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="s2">"--cached"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_as_it_is</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">before</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_it_is</span><span class="p">(</span>
+    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">before</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">since</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">is_root_lock</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A source file's hash, size and time of last change; its hash taken from *before* where neither size nor time has changed since.</span>
 
 <span class="sd">    Git's own rule for its index, with git's own exception: a file whose</span>
@@ -741,10 +766,8 @@
     <span class="k">if</span> <span class="n">_is_submodule</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
         <span class="c1"># A submodule is the commit it has checked out; what it has not committed, `chartbook snapshot` refuses as uncommitted</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"hash"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"commit:</span><span class="si">{</span><span class="n">_submodule_commit</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"size"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
-
     <span class="n">stat</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">LOCK_FILE</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">is_root_lock</span><span class="p">:</span>
         <span class="n">digest</span> <span class="o">=</span> <span class="n">_lock_inputs_digest</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"hash"</span><span class="p">:</span> <span class="n">digest</span><span class="p">,</span> <span class="s2">"size"</span><span class="p">:</span> <span class="n">stat</span><span class="o">.</span><span class="n">st_size</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">:</span> <span class="n">stat</span><span class="o">.</span><span class="n">st_mtime_ns</span><span class="p">,</span>
@@ -976,9 +999,16 @@
         <span class="n">inherited</span><span class="o">=</span><span class="n">_linked_before</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">earlier</span><span class="p">),</span>
         <span class="n">outputs_before</span><span class="o">=</span><span class="n">earlier</span><span class="p">[</span><span class="s2">"outputs"</span><span class="p">]</span> <span class="k">if</span> <span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"state"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"built"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"outputs"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{},</span>
     <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
+
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">path</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">building</span><span class="o">.</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">was</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">was</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span> <span class="n">hashed_before</span><span class="p">)</span>
+            <span class="n">building</span><span class="o">.</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_as_it_is</span><span class="p">(</span>
+                <span class="n">path</span><span class="p">,</span>
+                <span class="n">was</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">was</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="n">hashed_before</span><span class="p">,</span>
+                <span class="n">is_root_lock</span><span class="o">=</span><span class="p">(</span><span class="n">name</span> <span class="o">==</span> <span class="n">LOCK_FILE</span><span class="p">),</span>
+            <span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="k">continue</span>  <span class="c1"># gone since it was listed: not what the build runs on</span>
     <span class="k">try</span><span class="p">:</span>
@@ -1074,6 +1104,8 @@
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.built.html#chartbook.built.changed_by_the_build">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">changed_by_the_build</span><span class="p">(</span><span class="n">building</span><span class="p">:</span> <span class="n">Building</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The source files a build changed, added or removed as it ran, by their paths in the folder: the snapshot after it would find each one differs."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">source</span> <span class="o">=</span> <span class="n">source_files</span><span class="p">(</span><span class="n">building</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
@@ -1087,11 +1119,10 @@
             <span class="n">changed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> (new)"</span><span class="p">)</span>
             <span class="k">continue</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">before</span><span class="p">,</span> <span class="n">building</span><span class="o">.</span><span class="n">hashed_at</span><span class="p">)[</span><span class="s2">"hash"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hash"</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">before</span><span class="p">,</span> <span class="n">building</span><span class="o">.</span><span class="n">hashed_at</span><span class="p">,</span> <span class="n">is_root_lock</span><span class="o">=</span><span class="p">(</span><span class="n">name</span> <span class="o">==</span> <span class="n">LOCK_FILE</span><span class="p">))[</span><span class="s2">"hash"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hash"</span><span class="p">):</span>
                 <span class="n">changed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="n">changed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> (gone)"</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
 
     <span class="n">changed</span> <span class="o">+=</span> <span class="p">[</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> (gone)"</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">building</span><span class="o">.</span><span class="n">source</span><span class="p">)</span>
@@ -1103,6 +1134,8 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_differences</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">note</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">,</span> <span class="nb">list</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""What differs from a finished note: the source files, and the built files, each as it is said."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
+
     <span class="n">built</span> <span class="o">=</span> <span class="n">built_files</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
     <span class="n">source</span> <span class="o">=</span> <span class="n">source_files</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">built</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">source</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -1116,11 +1149,10 @@
             <span class="n">of_source</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> (new)"</span><span class="p">)</span>
             <span class="k">continue</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">before</span><span class="p">,</span> <span class="n">since</span><span class="p">)[</span><span class="s2">"hash"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hash"</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">before</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">is_root_lock</span><span class="o">=</span><span class="p">(</span><span class="n">name</span> <span class="o">==</span> <span class="n">LOCK_FILE</span><span class="p">))[</span><span class="s2">"hash"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hash"</span><span class="p">):</span>
                 <span class="n">of_source</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="n">of_source</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> (gone)"</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.lock</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCK_FILE</span>
 
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">was</span><span class="p">):</span>
         <span class="c1"># Only what is gone from disk (or chartbook.lock whose inputs are now empty)</span>

@@ -27,6 +27,10 @@
   - ```{autodoc2-docstring} chartbook.replacing.replace_when_let
     :summary:
     ```
+* - {py:obj}`unlink_when_let <chartbook.replacing.unlink_when_let>`
+  - ```{autodoc2-docstring} chartbook.replacing.unlink_when_let
+    :summary:
+    ```
 ````
 
 ### API
@@ -49,5 +53,12 @@
 :canonical: chartbook.replacing.replace_when_let
 
 ```{autodoc2-docstring} chartbook.replacing.replace_when_let
+```
+````
+
+````{py:function} unlink_when_let(target: typing.Union[str, pathlib.Path], *, missing_ok: bool = True) -> None
+:canonical: chartbook.replacing.unlink_when_let
+
+```{autodoc2-docstring} chartbook.replacing.unlink_when_let
 ```
 ````

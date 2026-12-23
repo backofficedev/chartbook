@@ -1907,6 +1907,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} require_outputs
+:canonical: chartbook.lock.OutputVerifyReport.require_outputs
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.require_outputs
+```
+
+````
+
 ````{py:attribute} skipped_sources
 :canonical: chartbook.lock.OutputVerifyReport.skipped_sources
 :type: list[str]

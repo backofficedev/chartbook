@@ -3449,17 +3449,19 @@
     <span class="k">if</span> <span class="n">locked</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">locked</span><span class="o">.</span><span class="n">outputs</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">allow_untracked</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots_mod</span>
 
-        <span class="k">if</span> <span class="n">_repository_top</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">base_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">()))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">snapshots_mod</span><span class="o">.</span><span class="n">ignored_by_git</span><span class="p">(</span><span class="n">lock_path</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">_repository_top</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">base_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">()))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">snapshots_mod</span><span class="o">.</span><span class="n">ignored_by_git</span><span class="p">(</span><span class="n">lock_path</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">tracked</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+                <span class="n">res</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
                     <span class="p">[</span><span class="s2">"git"</span><span class="p">,</span> <span class="s2">"ls-files"</span><span class="p">,</span> <span class="s2">"--error-unmatch"</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="p">],</span>
                     <span class="n">cwd</span><span class="o">=</span><span class="n">base_dir</span><span class="p">,</span>
                     <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                    <span class="n">timeout</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
                     <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">_git_environment</span><span class="p">(),</span> <span class="s2">"GIT_OPTIONAL_LOCKS"</span><span class="p">:</span> <span class="s2">"0"</span><span class="p">},</span>
-                <span class="p">)</span><span class="o">.</span><span class="n">returncode</span> <span class="o">==</span> <span class="mi">0</span>
-            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-                <span class="n">tracked</span> <span class="o">=</span> <span class="kc">True</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">tracked</span><span class="p">:</span>
+                <span class="p">)</span>
+                <span class="n">untracked</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">returncode</span> <span class="o">==</span> <span class="mi">1</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">):</span>
+                <span class="n">untracked</span> <span class="o">=</span> <span class="kc">False</span>
+            <span class="k">if</span> <span class="n">untracked</span><span class="p">:</span>
                 <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                     <span class="n">Problem</span><span class="p">(</span>
                         <span class="n">lock_path</span><span class="p">,</span> <span class="s2">"lock.outputs"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span>
@@ -3469,7 +3471,7 @@
                 <span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">report</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify_outputs</span><span class="p">(</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">lock</span><span class="o">.</span><span class="n">LockError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+    <span class="k">except</span> <span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Problem</span><span class="p">(</span><span class="n">lock_path</span><span class="p">,</span> <span class="s2">"lock.outputs"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)))</span>
         <span class="k">return</span> <span class="n">problems</span>
     <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">orphans</span><span class="p">:</span>

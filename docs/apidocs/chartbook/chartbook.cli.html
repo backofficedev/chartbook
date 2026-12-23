@@ -1037,7 +1037,9 @@ chartbook lock –check    verify inputs and any built outputs without writing</
 dataframes, models, claims, and tables with data, plus assets marked
 <code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">=</span> <span class="pre">true</span></code>). For already-locked dependencies whose upstream snapshot or
 revision has moved, prompts before updating in an interactive terminal, or
-updates immediately with –update / -y.</p>
+updates immediately with –update / -y. When NAMES are given, newly declared
+unpinned dependencies are still locked, and NAMES filters which already-locked
+dependencies to prompt or update.</p>
 <p>
 Examples:
 chartbook lock inputs

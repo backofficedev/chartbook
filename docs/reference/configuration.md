@@ -324,7 +324,8 @@ There is no setting for a whole kind.
 pipelines what to pin):
 
 - `lock_output = true` / `false` on any file-backed asset (dataframes default to `true` when
-  `[project] lock_outputs = true`; other file-backed assets default to `false`).
+  `[project] lock_outputs = true`; non-dataframe file-backed assets default to `true` if
+  `lock = true` is set, otherwise `false`).
 - `lock_output = "bytes"` (dataframes only) requires an exact byte-for-byte `content_hash` match.
 - Not allowed on `claims` or `tables`.
 
