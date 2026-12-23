@@ -3011,17 +3011,19 @@ def check_output_locks(
     if locked is not None and locked.outputs and not allow_untracked:
         from chartbook import snapshot as snapshots_mod
 
-        if _repository_top(str(base_dir.resolve())) is not None and snapshots_mod.ignored_by_git(lock_path) is not True:
+        if _repository_top(str(base_dir.resolve())) is not None and snapshots_mod.ignored_by_git(lock_path) is False:
             try:
-                tracked = subprocess.run(
+                res = subprocess.run(
                     ["git", "ls-files", "--error-unmatch", "--", lock.LOCK_FILE],
                     cwd=base_dir,
                     capture_output=True,
+                    timeout=5,
                     env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
-                ).returncode == 0
-            except OSError:
-                tracked = True
-            if not tracked:
+                )
+                untracked = res.returncode == 1
+            except (OSError, subprocess.TimeoutExpired):
+                untracked = False
+            if untracked:
                 problems.append(
                     Problem(
                         lock_path, "lock.outputs", "",

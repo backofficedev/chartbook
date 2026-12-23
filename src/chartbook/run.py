@@ -1943,25 +1943,26 @@ def run(
                         "and --frozen pins nothing"
                     )
                     break
-                # Fail fast before slow pulls when outputs are unlocked or orphaned under --frozen
-                try:
-                    out_pre = lock.verify_outputs(step.directory)
-                except lock.LockError as error:
-                    report.failed, report.exit_code = step, 1
-                    report.reason = f"cannot verify output locks: {error}"
-                    break
-                if out_pre.orphans or out_pre.unlocked:
-                    parts = []
-                    if out_pre.unlocked:
-                        parts.append(f"unlocked output(s): {', '.join(n for _, n in out_pre.unlocked)}")
-                    if out_pre.orphans:
-                        parts.append(f"orphaned output lock(s): {', '.join(n for _, n in out_pre.orphans)}")
-                    report.failed, report.exit_code = step, 1
-                    report.reason = (
-                        f"{'; '.join(parts)}, and --frozen locks nothing. "
-                        f"Run `chartbook lock outputs` and commit chartbook.lock first"
-                    )
-                    break
+                if step.source != "git":
+                    # Fail fast before slow pulls when outputs are unlocked or orphaned under --frozen
+                    try:
+                        out_pre = lock.verify_outputs(step.directory)
+                    except lock.LockError as error:
+                        report.failed, report.exit_code = step, 1
+                        report.reason = f"cannot verify output locks: {error}"
+                        break
+                    if out_pre.orphans or out_pre.unlocked:
+                        parts = []
+                        if out_pre.unlocked:
+                            parts.append(f"unlocked output(s): {', '.join(n for _, n in out_pre.unlocked)}")
+                        if out_pre.orphans:
+                            parts.append(f"orphaned output lock(s): {', '.join(n for _, n in out_pre.orphans)}")
+                        report.failed, report.exit_code = step, 1
+                        report.reason = (
+                            f"{'; '.join(parts)}, and --frozen locks nothing. "
+                            f"Run `chartbook lock outputs` and commit chartbook.lock first"
+                        )
+                        break
             elif building and step.has_dependencies:
                 # What its code reads from other pipelines has to be pinned
                 # before it runs. Nothing that is pinned is moved. A pin that
@@ -2273,13 +2274,13 @@ def run(
                         for kind, name in out_ver.orphans:
                             echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible")
                     if not out_ver.ok:
-                        if frozen:
+                        if frozen and step.source != "git":
                             report.failed, report.exit_code = step, 1
                             report.reason = (
                                 f"output verification failed against {lock.LOCK_FILE} (--frozen)"
                             )
                             break
-                        if snapshot:
+                        if snapshot and step.source != "git":
                             report.failed, report.exit_code = step, 1
                             report.reason = (
                                 f"output verification failed against {lock.LOCK_FILE}, so no snapshot was made. "

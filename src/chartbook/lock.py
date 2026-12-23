@@ -2494,7 +2494,9 @@ def _sync_body(
                 report.rows_now = rows_pinned_now(after, before)
                 report.not_hashed_now = rows_not_hashed_now(after, before)
     elif lock_path.exists():
-        lock_path.unlink(missing_ok=True)
+        from chartbook.replacing import unlink_when_let
+
+        unlink_when_let(lock_path, missing_ok=True)
         report.written = True
     if after.has_inputs or before.has_inputs:
         noted_as = _noted_as()
@@ -8229,11 +8231,15 @@ def _output_unchanged(
         return False, None
 
     actual_hash = new_record.get("content_hash")
+    kind = (new_record.get("ref") or {}).get("kind", "dataframe")
+    if lock_output == "bytes" or strict_bytes:
+        if any(k in old_record for k in ("rows", "column_kinds", "not_hashed")):
+            return False, None
+        return old_record.get("content_hash") == actual_hash, None
+    if kind == "dataframe" and "rows" not in old_record and "not_hashed" not in old_record:
+        return False, None
     if old_record.get("content_hash") == actual_hash:
         return True, None
-    if lock_output == "bytes" or strict_bytes:
-        return False, None
-    kind = (new_record.get("ref") or {}).get("kind", "dataframe")
     if kind != "dataframe" or "rows" not in old_record or "rows" not in new_record or table is None:
         return False, None
     check = standins.compare_local_table(
@@ -8528,14 +8534,12 @@ def lock_outputs(
     lock_path = project_dir / LOCK_FILE
     with _one_at_a_time(lock_path):
         root, manifest = _output_manifest(project_dir)
-        project = manifest.get("project") or {}
-        if auto and not project.get("lock_outputs", True):
-            return OutputLockReport(lockfile=lock_path)
-
         req_outputs = _effective_require_outputs(manifest, None)
         eligible, skipped_sources = _eligible_outputs(
             manifest, require_outputs=req_outputs, auto=auto
         )
+        if auto and not eligible:
+            return OutputLockReport(lockfile=lock_path, skipped_sources=skipped_sources)
         report = OutputLockReport(lockfile=lock_path, skipped_sources=skipped_sources)
 
         if not auto:
@@ -8651,6 +8655,7 @@ def lock_outputs(
             dependencies=list(before.dependencies),
             assets=dict(before.assets),
             outputs=new_outputs,
+            earlier=dict(before.earlier),
         )
         changed = bool(new_additions) or (apply_pending and bool(pending)) or (
             lock_path.exists() and before.read_as != SCHEMA and after.has_outputs
@@ -8659,9 +8664,11 @@ def lock_outputs(
             if after.has_inputs or after.has_outputs:
                 report.written = write_lock(after, lock_path)
             elif lock_path.exists():
-                lock_path.unlink(missing_ok=True)
+                from chartbook.replacing import unlink_when_let
+
+                unlink_when_let(lock_path, missing_ok=True)
                 report.deleted = True
-        if lock_path.exists() and (report.written or before.read_as != SCHEMA):
+        if lock_path.exists() and (report.written or before.read_as == SCHEMA):
             report.floor = see_to_the_floor(project_dir, write=raise_floor)
         return report
 
@@ -8716,10 +8723,13 @@ def clear_outputs(
             dependencies=list(before.dependencies),
             assets=dict(before.assets),
             outputs=new_outputs,
+            earlier=dict(before.earlier),
         )
         if after.has_inputs or after.has_outputs:
             report.written = write_lock(after, lock_path)
         else:
-            lock_path.unlink(missing_ok=True)
+            from chartbook.replacing import unlink_when_let
+
+            unlink_when_let(lock_path, missing_ok=True)
             report.deleted = True
         return report

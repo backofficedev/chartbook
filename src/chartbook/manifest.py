@@ -2303,7 +2303,7 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     )
                 lo = entry["lock_output"]
                 if table == "dataframes":
-                    if lo not in (True, False, "bytes"):
+                    if not (isinstance(lo, bool) or lo == "bytes"):
                         raise ValueError(
                             f"{where}: lock_output = {lo!r} is invalid; write true, false, or \"bytes\"."
                         )

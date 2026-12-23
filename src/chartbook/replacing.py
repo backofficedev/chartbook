@@ -37,6 +37,19 @@ def replace_when_let(source: Union[str, Path], target: Union[str, Path]) -> None
             time.sleep(_WAIT_SECONDS)
 
 
+def unlink_when_let(target: Union[str, Path], *, missing_ok: bool = True) -> None:
+    """``Path(target).unlink(missing_ok=missing_ok)``, tried again for a moment where Windows refuses it."""
+    path = Path(target)
+    for attempt in range(_TRIES):
+        try:
+            path.unlink(missing_ok=missing_ok)
+            return
+        except PermissionError:
+            if sys.platform != "win32" or attempt == _TRIES - 1:
+                raise
+            time.sleep(_WAIT_SECONDS)
+
+
 def rename_when_let(source: Union[str, Path], target: Union[str, Path]) -> None:
     """``os.rename(source, target)`` of a folder just made, tried again for a moment where Windows refuses it.
 

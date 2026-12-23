@@ -254,26 +254,41 @@ def _lock_inputs_digest(path: Path) -> Optional[str]:
     if not isinstance(doc, dict):
         return _hash(path)
     if doc.get("schema") == "chartbook/lock/v4":
+        if "inputs" not in doc or doc.get("inputs") is None:
+            return None
         inputs = doc.get("inputs")
         if not isinstance(inputs, dict):
-            return None
-        deps = inputs.get("dependencies")
-        recs = inputs.get("records")
+            return _hash(path)
+        deps = inputs.get("dependencies") or []
+        recs = inputs.get("records") or []
         if not deps and not recs:
             return None
-        canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        canonical = json.dumps(
+            {"dependencies": deps, "records": recs},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    # Legacy v1/v2/v3 flat records format
+    # Legacy v1/v2/v3 flat records format: normalize to the same canonical shape as v4
     records = doc.get("records")
     if not isinstance(records, list):
         return _hash(path)
-    has_any = any(
-        isinstance(r, dict) and (r.get("kind") != "Pipeline" or bool(r.get("dependencies")))
-        for r in records
-    )
-    if not has_any:
+    deps: list = []
+    recs: list = []
+    for r in records:
+        if isinstance(r, dict) and r.get("kind") == "Pipeline":
+            deps.extend(r.get("dependencies") or [])
+        else:
+            recs.append(r)
+    if not deps and not recs:
         return None
-    canonical = json.dumps(records, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    canonical = json.dumps(
+        {"dependencies": deps, "records": recs},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -369,7 +384,13 @@ def _tracked(directory: Path) -> set:
     return set(_listed_by_git(directory, "--cached") or ())
 
 
-def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = None) -> dict:
+def _as_it_is(
+    path: Path,
+    before: Optional[dict] = None,
+    since: Optional[int] = None,
+    *,
+    is_root_lock: bool = False,
+) -> dict:
     """A source file's hash, size and time of last change; its hash taken from *before* where neither size nor time has changed since.
 
     Git's own rule for its index, with git's own exception: a file whose
@@ -380,10 +401,8 @@ def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = 
     if _is_submodule(path):
         # A submodule is the commit it has checked out; what it has not committed, `chartbook snapshot` refuses as uncommitted
         return {"hash": f"commit:{_submodule_commit(path)}", "size": 0, "time": 0}
-    from chartbook.lock import LOCK_FILE
-
     stat = path.stat()
-    if path.name == LOCK_FILE:
+    if is_root_lock:
         digest = _lock_inputs_digest(path) or ""
         return {
             "hash": digest, "size": stat.st_size, "time": stat.st_mtime_ns,
@@ -607,9 +626,16 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
         inherited=_linked_before(directory, earlier),
         outputs_before=earlier["outputs"] if earlier.get("state") == "built" and isinstance(earlier.get("outputs"), dict) else {},
     )
+    from chartbook.lock import LOCK_FILE
+
     for name, path in sorted(source.items()):
         try:
-            building.source[name] = _as_it_is(path, was.get(name) if isinstance(was.get(name), dict) else None, hashed_before)
+            building.source[name] = _as_it_is(
+                path,
+                was.get(name) if isinstance(was.get(name), dict) else None,
+                hashed_before,
+                is_root_lock=(name == LOCK_FILE),
+            )
         except OSError:
             continue  # gone since it was listed: not what the build runs on
     try:
@@ -696,6 +722,8 @@ def finished(building: Building) -> dict:
 
 def changed_by_the_build(building: Building) -> list:
     """The source files a build changed, added or removed as it ran, by their paths in the folder: the snapshot after it would find each one differs."""
+    from chartbook.lock import LOCK_FILE
+
     try:
         source = source_files(building.directory)
     except (OSError, ValueError):
@@ -709,11 +737,10 @@ def changed_by_the_build(building: Building) -> list:
             changed.append(f"{name} (new)")
             continue
         try:
-            if _as_it_is(source[name], before, building.hashed_at)["hash"] != before.get("hash"):
+            if _as_it_is(source[name], before, building.hashed_at, is_root_lock=(name == LOCK_FILE))["hash"] != before.get("hash"):
                 changed.append(name)
         except OSError:
             changed.append(f"{name} (gone)")
-    from chartbook.lock import LOCK_FILE
 
     changed += [
         f"{name} (gone)" for name in sorted(building.source)
@@ -724,6 +751,8 @@ def changed_by_the_build(building: Building) -> list:
 
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
+    from chartbook.lock import LOCK_FILE
+
     built = built_files(directory)
     source = source_files(directory, built)
     if source is None:
@@ -737,11 +766,10 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
             of_source.append(f"{name} (new)")
             continue
         try:
-            if _as_it_is(source[name], before, since)["hash"] != before.get("hash"):
+            if _as_it_is(source[name], before, since, is_root_lock=(name == LOCK_FILE))["hash"] != before.get("hash"):
                 of_source.append(name)
         except OSError:
             of_source.append(f"{name} (gone)")
-    from chartbook.lock import LOCK_FILE
 
     for name in sorted(was):
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)

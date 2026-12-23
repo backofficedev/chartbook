@@ -751,3 +751,106 @@ pl.DataFrame({"d": [10, 20]}).write_parquet("_data/d.parquet")
     )
     assert out_only.hashes() == set()
     assert out_only.snapshots() == set()
+
+
+def test_audit_regression_fixes(tmp_path):
+    # 1. built._lock_inputs_digest() matches across v3 -> v4 upgrade with identical inputs
+    v3_doc = {
+        "schema": "chartbook/lock/v3",
+        "records": [
+            {"kind": "Pipeline", "id": "a/b", "dependencies": [{"id": "u/p", "via": "path"}]},
+            {"kind": "Dataframe", "id": "u/p:t", "content_hash": "sha256:11"},
+        ],
+    }
+    v4_doc = {
+        "schema": "chartbook/lock/v4",
+        "inputs": {
+            "dependencies": [{"id": "u/p", "via": "path"}],
+            "records": [{"kind": "Dataframe", "id": "u/p:t", "content_hash": "sha256:11"}],
+        },
+        "outputs": {"records": [{"ref": {"kind": "dataframe", "name": "x"}, "content_hash": "sha256:22"}]},
+    }
+    p3 = tmp_path / "v3.lock"
+    p4 = tmp_path / "v4.lock"
+    p3.write_text(json.dumps(v3_doc), encoding="utf-8", newline="\n")
+    p4.write_text(json.dumps(v4_doc), encoding="utf-8", newline="\n")
+    assert built._lock_inputs_digest(p3) == built._lock_inputs_digest(p4)
+
+    # Corrupt v4 inputs falls back to full-file hash (never None)
+    corrupt = tmp_path / "corrupt.lock"
+    corrupt.write_text(json.dumps({"schema": "chartbook/lock/v4", "inputs": []}), encoding="utf-8", newline="\n")
+    assert built._lock_inputs_digest(corrupt) == built._hash(corrupt)
+
+    # Nested chartbook.lock uses full-file hash when is_root_lock=False
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    nested_lock = sub / "chartbook.lock"
+    nested_lock.write_text(json.dumps(v4_doc), encoding="utf-8", newline="\n")
+    assert built._as_it_is(nested_lock, is_root_lock=False)["hash"] == built._hash(nested_lock)
+
+    # 2. [project] lock_outputs = false still auto-locks per-asset lock_output = true
+    repo = _write_standalone_repo(
+        tmp_path / "override",
+        manifest=f"""
+[project]
+id = "ftsfr/override"
+lock_outputs = false
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.opted_in]
+path = "./_data/in.parquet"
+lock_output = true
+
+[dataframes.skipped]
+path = "./_data/out.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"a": [1]}).write_parquet("_data/in.parquet")
+pl.DataFrame({"b": [2]}).write_parquet("_data/out.parquet")
+""",
+    )
+    cli = CliRunner()
+    res = cli.invoke(main, ["run", "--project-dir", str(repo)])
+    assert res.exit_code == 0, res.output
+    lk = lock.read_lock(repo)
+    assert ("dataframe", "opted_in") in lk.outputs
+    assert ("dataframe", "skipped") not in lk.outputs
+
+    # 3. Switching lock_output = true <-> "bytes" on identical bytes updates chartbook.lock
+    _commit_all(repo, "commit override")
+    (repo / "chartbook.toml").write_text(
+        (repo / "chartbook.toml").read_text(encoding="utf-8").replace("lock_output = true", 'lock_output = "bytes"'),
+        encoding="utf-8",
+        newline="\n",
+    )
+    res_bytes = cli.invoke(main, ["lock", "outputs", "--as-is", "--update", "--project-dir", str(repo)])
+    assert res_bytes.exit_code == 0, res_bytes.output
+    rec_bytes = lock.read_lock(repo).outputs[("dataframe", "opted_in")]
+    assert "rows" not in rec_bytes and "column_kinds" not in rec_bytes
+
+    (repo / "chartbook.toml").write_text(
+        (repo / "chartbook.toml").read_text(encoding="utf-8").replace('lock_output = "bytes"', "lock_output = true"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    res_rows = cli.invoke(main, ["lock", "outputs", "--as-is", "--update", "--project-dir", str(repo)])
+    assert res_rows.exit_code == 0, res_rows.output
+    rec_rows = lock.read_lock(repo).outputs[("dataframe", "opted_in")]
+    assert "rows" in rec_rows and "column_kinds" in rec_rows
+
+    # 4. dataframes.*.lock_output = 1 is rejected (not treated as True)
+    bad_toml = tmp_path / "bad_int"
+    bad_toml.mkdir()
+    (bad_toml / "chartbook.toml").write_text(
+        '[project]\nid = "ftsfr/bad"\n[dataframes.x]\npath = "./x.parquet"\nlock_output = 1\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    res_bad = cli.invoke(main, ["run", "--check", "--project-dir", str(bad_toml)])
+    assert res_bad.exit_code != 0
+    assert "lock_output" in res_bad.output
