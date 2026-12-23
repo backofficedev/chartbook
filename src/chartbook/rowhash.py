@@ -67,7 +67,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Iterable, Iterator, Optional, Union
+from typing import Callable, Iterable, Iterator, Optional, Union
 
 #: What every rows hash begins with: the name of the form. A change to the
 #: form takes another name here and another prefix on the hash.
@@ -77,9 +77,6 @@ FORM = b"chartbook/rows/v1\n"
 #: (``~/.chartbook/cache/rows/fields/``), paired with ChartBook's version so
 #: an earlier release's cache is never mistaken for this one's.
 REMEMBERED_AS_FIELDS = "chartbook/rows-fields/v1"
-
-#: In-process memo for :func:`fields_of` when a caller supplies ``content_hash``.
-_fields_memo: dict[str, dict] = {}
 
 #: The most a period's rows count for, in bytes (:func:`row_bytes`): a year
 #: over this is split into months, and a month over it into days. Sorting
@@ -2252,7 +2249,7 @@ def fields_of(
 ) -> dict:
     """What a record says of a dataframe's rows (:data:`FIELDS`), hashing them now or reusing ``rows/fields/`` cache.
 
-    When *content_hash* is provided, the result is memoized in-process and under
+    When *content_hash* is provided, the result is cached under
     ``~/.chartbook/cache/rows/fields/<key>.json`` keyed by version, form, bytes,
     ``date_col``, resolved format, ``read_options``, and location/extension.
 
@@ -2272,13 +2269,8 @@ def fields_of(
             cache_key = None
         if cache_key is not None:
             cache_path = _fields_cache_path(cache_key)
-            memo_key = (str(cache_path), cache_key)
-            memo = _fields_memo.get(memo_key)
-            if memo is not None:
-                return dict(memo)
             cached = _read_fields_cache(cache_path, cache_key)
             if cached is not None:
-                _fields_memo[memo_key] = dict(cached)
                 return cached
     try:
         dated = dated_by(table, date_col)
@@ -2289,7 +2281,6 @@ def fields_of(
         if verify is not None:
             verify()
         if cache_key is not None:
-            _fields_memo[(str(cache_path), cache_key)] = dict(result)
             _write_fields_cache(cache_path, cache_key, result)
         return result
     except (OSError, MemoryError, RuntimeError) as error:
@@ -2322,7 +2313,6 @@ def fields_of(
     if verify is not None:
         verify()
     if cache_key is not None:
-        _fields_memo[(str(cache_path), cache_key)] = dict(result)
         _write_fields_cache(cache_path, cache_key, result)
     return result
 

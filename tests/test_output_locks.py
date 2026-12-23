@@ -648,6 +648,37 @@ def test_rows_fields_cache_distinguishes_csv_and_tsv(tmp_path):
     assert csv_fields["rows"]["all"] != tsv_fields["rows"]["all"]
 
 
+def test_rows_fields_cache_respects_disk_cache_clear(tmp_path, monkeypatch):
+    import shutil
+    from chartbook.config import get_cache_path
+
+    path = tmp_path / "sample.parquet"
+    pl.DataFrame({"x": [1, 2, 3]}).write_parquet(path)
+    ch = "sha256:diskcachecleartest"
+
+    first = rowhash.fields_of(rowhash.Table(path), content_hash=ch)
+    cache_dir = get_cache_path() / "rows" / "fields"
+    assert cache_dir.exists()
+    shutil.rmtree(cache_dir, ignore_errors=True)
+
+    calls = 0
+    real_hash_rows = rowhash.hash_rows
+
+    def counting_hash_rows(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_hash_rows(*args, **kwargs)
+
+    monkeypatch.setattr(rowhash, "hash_rows", counting_hash_rows)
+    second = rowhash.fields_of(rowhash.Table(path), content_hash=ch)
+    assert second == first
+    assert calls == 1
+
+    third = rowhash.fields_of(rowhash.Table(path), content_hash=ch)
+    assert third == first
+    assert calls == 1
+
+
 def test_lock_inputs_preserves_outputs_and_gc_ignores_outputs(tmp_path):
     store = FolderStore(tmp_path / "store")
     up = _write_standalone_repo(
