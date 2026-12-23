@@ -390,7 +390,7 @@
 <span class="sd">    s3://bucket/prefix?endpoint=https://minio.example.org&amp;region=us-east-1</span>
 
 <span class="sd">A store that is read-only for this machine (``s3:ListBucket`` and</span>
-<span class="sd">``s3:GetObject``) serves ``chartbook pin``, ``chartbook run --frozen`` and</span>
+<span class="sd">``s3:GetObject``) serves ``chartbook lock inputs``, ``chartbook run --frozen`` and</span>
 <span class="sd">``data.load()``; what would write raises :class:`~chartbook.store.ReadOnlyStoreError`</span>
 <span class="sd">and says what was refused. Writing needs ``s3:PutObject`` (and</span>
 <span class="sd">``s3:DeleteObject`` to tidy after itself, which it does without if it</span>
@@ -413,7 +413,7 @@
 <span class="sd">it last changed. A record whose files are not all there (some removed</span>
 <span class="sd">since, or a copy of a folder store into the bucket that has not finished)</span>
 <span class="sd">is said by :meth:`S3Store.incomplete`, which compares the sizes in a</span>
-<span class="sd">listing with the record's, so ``pin``, ``pin --update``, ``pin --check`` and a</span>
+<span class="sd">listing with the record's, so ``pin``, ``chartbook lock inputs --update``, ``chartbook lock inputs --check`` and a</span>
 <span class="sd">read all say the snapshot is not fully uploaded yet. Making the snapshot</span>
 <span class="sd">again puts back what is missing.</span>
 <span class="sd">"""</span>
@@ -854,7 +854,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ReadOnlyStoreError</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">ReadOnlyStoreError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> refused to </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">. If this store is read-only "</span>
-            <span class="sa">f</span><span class="s2">"for you, that is as it should be; chartbook pin and run --frozen read "</span>
+            <span class="sa">f</span><span class="s2">"for you, that is as it should be; chartbook lock inputs and run --frozen read "</span>
             <span class="sa">f</span><span class="s2">"only, and whoever owns the store writes to it."</span>
         <span class="p">)</span>
 
@@ -2891,10 +2891,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -2907,7 +2908,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
@@ -3060,10 +3060,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -3076,7 +3077,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
@@ -3111,7 +3111,7 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>

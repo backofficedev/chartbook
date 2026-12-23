@@ -447,7 +447,7 @@ audit every result.</p>
 <section id="why-chartbook">
 <h2>Why ChartBook<a class="headerlink" href="#why-chartbook" title="Link to this heading">¶</a></h2>
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
-<p>ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes a committed build, and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are. From that you can:</p>
+<p>ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes a committed build, and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> locks both upstream snapshots it reads (<code class="docutils literal notranslate"><span class="pre">inputs</span></code>) and this pipeline’s own pulled dataframe hashes (<code class="docutils literal notranslate"><span class="pre">outputs</span></code>), so clones can verify their data without a shared store. Your code and your build tool stay as they are. From that you can:</p>
 <div class="sd-container-fluid sd-sphinx-override sd-mb-4 docutils">
 <div class="sd-row sd-row-cols-1 sd-row-cols-xs-1 sd-row-cols-sm-2 sd-row-cols-md-2 sd-row-cols-lg-2 sd-g-3 sd-g-xs-3 sd-g-sm-3 sd-g-md-3 sd-g-lg-3 docutils">
 <div class="sd-col sd-d-flex-row docutils">
@@ -455,7 +455,7 @@ audit every result.</p>
 <div class="sd-card-body docutils">
 <div class="sd-card-title sd-font-weight-bold docutils">
 <svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-package-dependencies" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.126.64a1.748 1.748 0 0 1 1.75 0l8.25 4.762c.103.06.199.128.286.206a.75.75 0 0 1 .554.96c.023.113.035.23.035.35v3.332a.75.75 0 0 1-1.5 0V7.64l-7.75 4.474V22.36a.75.75 0 0 1-1.125.65l-8.75-5.052a1.75 1.75 0 0 1-.875-1.515V6.917c0-.119.012-.236.035-.35a.749.749 0 0 1 .554-.96c.088-.078.184-.146.286-.205L9.126.639Zm.875 10.173v.001l7.75-4.474-7.625-4.402a.248.248 0 0 0-.25 0L2.251 6.34Zm-8.5-3.175v8.803c0 .09.048.172.125.216l7.625 4.402v-8.947Z"></path><path d="m16.617 17.5 2.895-2.702a.75.75 0 0 0-1.024-1.096l-4.285 4a.75.75 0 0 0 0 1.096l4.285 4a.75.75 0 1 0 1.024-1.096L16.617 19h6.633a.75.75 0 0 0 0-1.5h-6.633Z"></path></svg> Depend</div>
-<p class="sd-card-text">Read another project’s dataset by name with <code class="docutils literal notranslate"><span class="pre">data.load(&quot;yield_curve:repo_public&quot;)</span></code>, pinned by content hash. Nothing moves until you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code>.</p>
+<p class="sd-card-text">Read another project’s dataset by name with <code class="docutils literal notranslate"><span class="pre">data.load(&quot;yield_curve:repo_public&quot;)</span></code>, pinned by content hash. Nothing moves until you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>.</p>
 </div>
 <a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a></div>
 </div>
@@ -509,7 +509,7 @@ audit every result.</p>
 </section>
 <section id="the-everyday-commands">
 <h2>The everyday commands<a class="headerlink" href="#the-everyday-commands" title="Link to this heading">¶</a></h2>
-<p class="cb-section-lead">You don't need to learn a sprawling framework. Six commands handle starting a project, building, snapshotting, updating dependencies, browsing your catalog, and teaching your coding agent.</p>
+<p class="cb-section-lead">You don't need to learn a sprawling framework. Seven commands handle starting a project, building, locking inputs and outputs, snapshotting, browsing your catalog, and teaching your coding agent.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>You type</p></th>
@@ -521,18 +521,21 @@ audit every result.</p>
 <td><p>Once: starts a project from the template, in a new folder</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
-<td><p>Builds this pipeline: pins what it reads, runs its build script, and looks for everything <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> declares</p></td>
+<td><p>Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code></p></td>
+<td><p>Moves upstream dependency locks forward in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code></p></td>
+<td><p>Updates or clears this pipeline’s own output data hashes in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
 <td><p>Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code></p></td>
-<td><p>Takes the newest snapshot of each pipeline it reads</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
 <td><p>Opens the catalog in your browser: every snapshot in your stores</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code></p></td>
 <td><p>Once per project: teaches your coding agent ChartBook</p></td>
 </tr>
 </tbody>
@@ -1027,7 +1030,7 @@ Terminal</label><div class="sd-tab-content docutils">
 
 
 
-  <script src="_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

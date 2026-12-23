@@ -764,14 +764,14 @@
 <span class="sd">    runs it and the frame is fetched whole when it is collected. A</span>
 <span class="sd">    dataframe of another pipeline is loaded from the copy that</span>
 <span class="sd">    ``chartbook.lock`` pins, so it does not change until you run</span>
-<span class="sd">    ``chartbook pin --update``:</span>
+<span class="sd">    ``chartbook lock inputs --update``:</span>
 
 <span class="sd">    &gt;&gt;&gt; from chartbook import data</span>
 <span class="sd">    &gt;&gt;&gt; mine = data.load("term_premium")  # doctest: +SKIP</span>
 <span class="sd">    &gt;&gt;&gt; theirs = data.load("yield_curve:fed_yield_curve")  # doctest: +SKIP</span>
 
 <span class="sd">    The other pipeline is declared in ``[dependencies]`` and pinned with</span>
-<span class="sd">    ``chartbook pin``, or by the first read: one declared and not pinned</span>
+<span class="sd">    ``chartbook lock inputs``, or by the first read: one declared and not pinned</span>
 <span class="sd">    is pinned then, to its newest snapshot, and stderr says so. One not</span>
 <span class="sd">    declared is read from its newest snapshot with an</span>
 <span class="sd">    :class:`~chartbook.resolve.UnrecordedReadWarning`, and one with no</span>
@@ -955,7 +955,7 @@
 <span class="sd">    A build that stands in holds the pinned rows and whatever has come</span>
 <span class="sd">    since (``docs_src/design/pins-and-rebuilds.md``, "Reads"). A read</span>
 <span class="sd">    through a pin gives the pinned rows, on every machine, so the rows</span>
-<span class="sd">    after the pin's last date are left out; only ``chartbook pin --update``</span>
+<span class="sd">    after the pin's last date are left out; only ``chartbook lock inputs --update``</span>
 <span class="sd">    brings later rows. The pinned file itself is read as it is.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"stands_in"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"date_col"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
@@ -1497,10 +1497,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1513,7 +1514,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -1666,10 +1666,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1682,7 +1683,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -1717,7 +1717,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -145,6 +145,14 @@ template and the examples build with React.
   top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
   Built on the 0.7.0 branch (2026-12-11).
 
+## 0.8.0 (in development): output locks and unified `chartbook lock`
+
+`chartbook.lock` moves to `chartbook/lock/v4` with separate `inputs` (upstream dependency snapshots)
+and `outputs` (canonical row-period and content hashes of a pipeline's own dataframes, verifiable
+directly on disk without a shared store). `chartbook lock` replaces `chartbook pin` with
+`chartbook lock inputs`, `chartbook lock outputs`, and `chartbook lock --check`
+({design}`output-locks`).
+
 ## Coming soon: SQL warehouses
 
 Support for reading and pinning tables from SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) is untested and coming soon. The engine behind a source is a plugin seam (`chartbook.backends`), as a kind of store is (`chartbook.stores`).

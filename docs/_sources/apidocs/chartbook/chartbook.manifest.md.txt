@@ -47,6 +47,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.detect_v1_format
     :summary:
     ```
+* - {py:obj}`effective_lock_output <chartbook.manifest.effective_lock_output>`
+  - ```{autodoc2-docstring} chartbook.manifest.effective_lock_output
+    :summary:
+    ```
 * - {py:obj}`expand_project_globs <chartbook.manifest.expand_project_globs>`
   - ```{autodoc2-docstring} chartbook.manifest.expand_project_globs
     :summary:
@@ -664,6 +668,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.detect_v1_format
 
 ```{autodoc2-docstring} chartbook.manifest.detect_v1_format
+```
+````
+
+````{py:function} effective_lock_output(project: dict, table: str, entry: dict, *, require_outputs: bool = False, auto: bool = False) -> typing.Union[bool, str]
+:canonical: chartbook.manifest.effective_lock_output
+
+```{autodoc2-docstring} chartbook.manifest.effective_lock_output
 ```
 ````
 

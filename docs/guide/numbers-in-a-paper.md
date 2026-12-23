@@ -93,7 +93,7 @@ When a paper cites results from another pipeline whose underlying data you do no
 "backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
 ```
 
-`chartbook pin` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
+`chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
 
 ## 4. Export values and check your LaTeX paper
 

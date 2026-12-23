@@ -6,16 +6,17 @@ A **pipeline** is a folder in git with a `chartbook.toml` manifest declaring wha
 
 ## Everyday commands
 
-Four everyday commands cover 95% of ChartBook (plus two one-time helpers):
+Seven commands cover most of ChartBook (including two one-time helpers):
 
-| Command | What it does |
+| You type | It does |
 |---|---|
-| `chartbook run` | Pins new dependencies, runs `[scripts] build`, and verifies every declared output |
-| `chartbook snapshot` | Freezes a committed build into your store for other pipelines, teammates, and agents |
-| `chartbook pin --update` | Moves `chartbook.lock` forward to the newest upstream snapshots when you choose |
-| `chartbook catalog open` | Builds (if needed) and opens the catalog website covering every snapshot in your stores |
-| `chartbook install agents` | Once per project: installs the Claude Code skill and adds a ChartBook section to `AGENTS.md` |
-| `chartbook init` | Optional: scaffolds a batteries-included project from the bundled template |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
+| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
 ## Get started
 
@@ -29,7 +30,7 @@ Four everyday commands cover 95% of ChartBook (plus two one-time helpers):
 ## Guides
 
 - [Find Your Work Again](guide/find-your-work.html): declare charts, dataframes, tables, notebooks, notes, models, files, and claims in `chartbook.toml`; write outputs with `data.path("x")`; check with `chartbook run --check`; `cb:` links and embeds
-- [Use Another Project's Data](guide/depending-on-pipelines.html): snapshots, pins and `chartbook.lock`; `chartbook snapshot` (them), `chartbook add` / `pin --update` (you); never read another pipeline's folder; `--frozen` in CI
+- [Use Another Project's Data](guide/depending-on-pipelines.html): snapshots, pins and `chartbook.lock`; `chartbook snapshot` (them), `chartbook add` / `lock inputs --update` (you); never read another pipeline's folder; `--frozen` in CI
 - [Share With Your Team](guide/catalogs-and-data.html): shared stores in Google Drive, Dropbox, or a network folder; `chartbook catalog open`; `chartbook publish`; `chartbook store gc`
 - [Keep the Numbers in Your Paper True](guide/numbers-in-a-paper.html): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
 - [Audit What a Result Rests On](guide/audit-a-result.html): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
@@ -68,7 +69,7 @@ chartbook path chart/<name>      # ...for a chart (also notebook/<name>, note/<n
 chartbook path file/<name> --files  # the asset's files, one per line, sorted: a folder's files, a glob's matches
 chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy in the store (a first read pins it)
 chartbook path model/<name>@<version>  # a version of a model: by the start of its hash, or by a label from [models.<name>.aliases]
-chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version, as pinned in chartbook.lock (pin reads labels from the snapshot; pin --update moves them)
+chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version, as pinned in chartbook.lock (pin reads labels from the snapshot; lock inputs --update moves them)
 chartbook index diff BEFORE AFTER [--json] [--exit-code]  # what changed between two builds, from their index.json: data, pins, versions, labels, staleness
 # A model is out of date when what it was trained on has moved: its page says so, index.json has stale_inputs, `chartbook run --check` warns; `chartbook run` retrains
 # In Python: data.sql("select * from {df_a} join {df_b} using (date)") runs SQL with dataframes named in braces (DuckDB, or the warehouse of a databricks source);
@@ -81,10 +82,16 @@ chartbook restore [name...]  # The mirror of snapshot: this pipeline's assets ba
 chartbook upgrade            # A chartbook.toml from an older ChartBook (v1 too) in 0.7.0's grammar: shows the diff; --write makes it, comments kept; --private-notebooks/--publish-notebooks for notebooks with neither publish nor publishable
 chartbook lineage            # Every snapshot upstream, walked through the pins and checked by hash; --check exits 1 on a gap, --rehash re-hashes the bytes, --json; `chartbook snapshot --deep` refuses on an upstream gap
 chartbook add acme/rates     # Declare a dependency by its ID ("acme/rates" = {}) and pin its newest snapshot from the store, no folder or clone; --as NAME, --commit C; a bare name (rates) writes the one stored ID ending in it, else nothing
-chartbook pin                # Freeze what [dependencies] have: each one's newest snapshot, into chartbook.lock
-chartbook pin --check        # Write nothing; exit 1 unless the lockfile is complete and every pin is met: its file is in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date (no shared store: `git checkout <commit>` in the upstream, `chartbook run --snapshot`) (CI, read-only shared store: a folder or bucket store)
-chartbook pin --update [dep...]    # Move pins forward to each dependency's newest snapshot; says of each dataframe whether it gained rows or its earlier rows changed
-chartbook run [script]       # Run a [scripts] entry here (default: build). For build: pin what has no pin, run it, exit 1 if it did not write something chartbook.toml declares with a path (or the file of a DuckDB source). It makes no snapshot, and its last lines say to commit and then `chartbook snapshot`. At a terminal, a build that reads a pipeline [dependencies] does not declare is offered `chartbook add` of it, and built again. Where pipelines it reads are not in the store, it builds nothing and lists them in the order to build, each with the commands to paste (`chartbook pin` prints the same list). Never builds in a folder it depends on, but --upstream builds and snapshots one with no snapshot
+chartbook lock                # Manage chartbook.lock (inputs + outputs)
+chartbook lock --check        # Write nothing; exit 1 unless every input and output lock is met (--strict-dates, --strict-bytes)
+chartbook lock inputs         # Freeze what [dependencies] have: each one's newest snapshot, into chartbook.lock `inputs`
+chartbook lock inputs --check # Write nothing; exit 1 unless every input lock is met: in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date
+chartbook lock inputs --update [dep...]    # Move input locks forward to each dependency's newest snapshot; says of each dataframe whether it gained rows or its earlier rows changed
+chartbook lock outputs        # Record this pipeline's own dataframe hashes in chartbook.lock `outputs` (no store needed; --update/-y, --clear, --as-is, --check, --strict-dates, --strict-bytes)
+chartbook lock outputs --update  # Update changed output hashes without prompting
+chartbook lock outputs --clear   # Remove the `outputs` half of chartbook.lock without touching `inputs`
+chartbook lock outputs --check   # Verify outputs on disk against `chartbook.lock`
+chartbook run [script]        # Run a [scripts] entry here (default: build). For build: lock unlocked inputs and outputs, run it, verify already-locked outputs (warn without failing; --no-output-lock skips auto-locking), exit 1 if a declared output is missing. Makes no snapshot; --upstream builds and snapshots one with no snapshot
 chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store
 chartbook run --remake       # Build even though a `keep = true` asset is missing while the store has it; without it, run stops and says `chartbook restore`
 chartbook trust              # Say this folder's pipeline is yours to build (at a terminal the first `run` or `docs build` asks: y trusts, Enter stops; `docs build` also offers r, which renders without its code); until then a build of it runs as a build of files from a store (--render, --repository, --list, --forget)

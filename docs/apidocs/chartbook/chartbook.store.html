@@ -354,7 +354,7 @@
 <span id="chartbook-store"></span><h1><a class="reference internal" href="#module-chartbook.store" title="chartbook.store"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a><a class="headerlink" href="#module-chartbook.store" title="Link to this heading">¶</a></h1>
 <p>The store: where the snapshots of pipelines are kept, each in its own folder.</p>
 <p>A pipeline’s data is read by other pipelines from the store, never from
-its folder. What a pipeline has built is put there by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>, and what a pin takes from another repository by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span></code>. The store’s layout is made to be read by a person as well::</p>
+its folder. What a pipeline has built is put there by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>, and what a pin takes from another repository by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code>. The store’s layout is made to be read by a person as well::</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>~/.chartbook/store/
   snapshots/
     ftsfr+fed_yield_curve/                  one folder per pipeline (pipeline_folder)
@@ -3789,10 +3789,11 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -4761,10 +4762,11 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -4881,7 +4883,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 
 
 
-  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

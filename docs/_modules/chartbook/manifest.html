@@ -415,6 +415,8 @@
     <span class="c1"># Where data.scratch() puts throwaway files: _data/_scratch by default</span>
     <span class="s2">"scratch"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
     <span class="s2">"enable_data_download"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="c1"># Lock this pipeline's own file-backed dataframes in chartbook.lock outputs by default</span>
+    <span class="s2">"lock_outputs"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
     <span class="c1"># Which ChartBook the project needs, as a requirement: "&gt;=0.2.0"</span>
     <span class="s2">"requires_chartbook"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
     <span class="c1"># Optional relative paths or globs of extra manifest TOML files (any of the 8 asset kinds)</span>
@@ -557,7 +559,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">later_form_said</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">reads</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What to add where a file is in a later form than this ChartBook reads: that a later one wrote it, and how to get one.</span>
 
-<span class="sd">    ``chartbook/lock/v3`` beside the ``chartbook/lock/v2`` this one reads</span>
+<span class="sd">    ``chartbook/lock/v4`` beside the ``chartbook/lock/v3`` this one reads</span>
 <span class="sd">    is a later one's file. Anything else (another kind of file, an earlier</span>
 <span class="sd">    form no longer read, no form at all) gets no advice: empty.</span>
 <span class="sd">    """</span>
@@ -2721,6 +2723,21 @@
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: lock = </span><span class="si">{</span><span class="n">entry</span><span class="p">[</span><span class="s1">'lock'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">_toml_word</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s1">'lock'</span><span class="p">])</span><span class="si">}</span><span class="s2">, and lock is true, or "</span>
                     <span class="sa">f</span><span class="s2">"left out. </span><span class="si">{</span><span class="n">advice</span><span class="si">}</span><span class="s2">"</span>
                 <span class="p">)</span>
+            <span class="k">if</span> <span class="s2">"lock_output"</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"claims"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: lock_output is not used on </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">; they are already git-tracked plain text."</span>
+                    <span class="p">)</span>
+                <span class="n">lo</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"lock_output"</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">table</span> <span class="o">==</span> <span class="s2">"dataframes"</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">lo</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"bytes"</span><span class="p">):</span>
+                        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: lock_output = </span><span class="si">{</span><span class="n">lo</span><span class="si">!r}</span><span class="s2"> is invalid; write true, false, or </span><span class="se">\"</span><span class="s2">bytes</span><span class="se">\"</span><span class="s2">."</span>
+                        <span class="p">)</span>
+                <span class="k">elif</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: lock_output = </span><span class="si">{</span><span class="n">lo</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">_toml_word</span><span class="p">(</span><span class="n">lo</span><span class="p">)</span><span class="si">}</span><span class="s2">; write true or false."</span>
+                    <span class="p">)</span>
             <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">_ENTITY_LIST_KEYS</span><span class="p">[</span><span class="n">table</span><span class="p">]:</span>
                 <span class="k">if</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>
                     <span class="n">_require_list_of_strings</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="n">where</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">_LIST_EXAMPLES</span><span class="p">[</span><span class="n">field</span><span class="p">])</span>
@@ -4029,11 +4046,11 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [policy] must be a table, with `[policy.required]` and "</span>
             <span class="sa">f</span><span class="s2">"`[policy.recommended]` under it; it is </span><span class="si">{</span><span class="n">policy_raw</span><span class="si">!r}</span><span class="s2">."</span>
         <span class="p">)</span>
-    <span class="n">unknown</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">policy_raw</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"mode"</span><span class="p">,</span> <span class="s2">"required"</span><span class="p">,</span> <span class="s2">"recommended"</span><span class="p">,</span> <span class="s2">"reviews"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"dependencies"</span><span class="p">})</span>
+    <span class="n">unknown</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">policy_raw</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"mode"</span><span class="p">,</span> <span class="s2">"required"</span><span class="p">,</span> <span class="s2">"recommended"</span><span class="p">,</span> <span class="s2">"reviews"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"dependencies"</span><span class="p">,</span> <span class="s2">"locks"</span><span class="p">})</span>
     <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [policy] has unknown key(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
-            <span class="sa">f</span><span class="s2">"Allowed: required, recommended, reviews, units, dependencies."</span>
+            <span class="sa">f</span><span class="s2">"Allowed: required, recommended, reviews, units, dependencies, locks."</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="s2">"mode"</span> <span class="ow">in</span> <span class="n">policy_raw</span><span class="p">:</span>
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
@@ -4158,7 +4175,60 @@
                 <span class="p">)</span>
         <span class="n">resolved</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"require_units"</span><span class="p">:</span> <span class="n">req_u</span><span class="p">}</span>
 
+    <span class="k">if</span> <span class="s2">"locks"</span> <span class="ow">in</span> <span class="n">policy_raw</span><span class="p">:</span>
+        <span class="n">locks_raw</span> <span class="o">=</span> <span class="n">policy_raw</span><span class="p">[</span><span class="s2">"locks"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">locks_raw</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [policy.locks] must be a table."</span><span class="p">)</span>
+        <span class="n">unknown_l</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">locks_raw</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"require_outputs"</span><span class="p">})</span>
+        <span class="k">if</span> <span class="n">unknown_l</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [policy.locks] has unknown key(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown_l</span><span class="p">)</span><span class="si">}</span><span class="s2">. Allowed: require_outputs."</span>
+            <span class="p">)</span>
+        <span class="n">req_o</span> <span class="o">=</span> <span class="n">locks_raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"require_outputs"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">req_o</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [policy.locks] require_outputs = </span><span class="si">{</span><span class="n">req_o</span><span class="si">!r}</span><span class="s2"> must be true or false."</span>
+            <span class="p">)</span>
+        <span class="n">resolved</span><span class="p">[</span><span class="s2">"locks"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"require_outputs"</span><span class="p">:</span> <span class="n">req_o</span><span class="p">}</span>
+
     <span class="k">return</span> <span class="n">resolved</span>
+
+
+<div class="viewcode-block" id="effective_lock_output">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.manifest.html#chartbook.manifest.effective_lock_output">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">effective_lock_output</span><span class="p">(</span>
+    <span class="n">project</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="n">table</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">require_outputs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">auto</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Whether and how an asset entry is locked in ``chartbook.lock`` ``outputs``.</span>
+
+<span class="sd">    Returns ``True``, ``False``, or ``"bytes"`` (for dataframes pinned byte-for-byte).</span>
+<span class="sd">    Claims, structured tables, and DuckDB ``table``/``query`` dataframes without ``path``</span>
+<span class="sd">    return ``False``. Per-asset ``lock_output = false`` always exempts even when</span>
+<span class="sd">    ``[policy.locks] require_outputs = true``.</span>
+
+<span class="sd">    When *auto* is True (auto-locking in ``chartbook run`` and requiredness checks),</span>
+<span class="sd">    ``[project] lock_outputs = false`` exempts dataframes unless ``require_outputs = true``.</span>
+<span class="sd">    When *auto* is False (explicit ``chartbook lock outputs`` and orphan checks),</span>
+<span class="sd">    dataframes remain eligible so explicit locking works and locked entries are never</span>
+<span class="sd">    falsely flagged as orphans.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"claims"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="o">==</span> <span class="s2">"dataframes"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"table"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"query"</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="s2">"lock_output"</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"lock_output"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="o">==</span> <span class="s2">"dataframes"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">auto</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span> <span class="k">if</span> <span class="p">(</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lock_outputs"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="ow">or</span> <span class="n">require_outputs</span><span class="p">)</span> <span class="k">else</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">True</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lock"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span> <span class="k">else</span> <span class="kc">False</span></div>
+
 
 
 <span class="c1">#: Keys inside [pipelines] that configure the registry itself rather than</span>
@@ -5028,10 +5098,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -5044,7 +5115,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -5197,10 +5267,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -5213,7 +5284,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -5248,7 +5318,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

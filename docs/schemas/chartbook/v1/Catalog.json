@@ -148,6 +148,15 @@
             }
           },
           "additionalProperties": false
+        },
+        "locks": {
+          "type": "object",
+          "properties": {
+            "require_outputs": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       }
     }

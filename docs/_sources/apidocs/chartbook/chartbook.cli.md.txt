@@ -155,6 +155,18 @@
   - ```{autodoc2-docstring} chartbook.cli.link_command
     :summary:
     ```
+* - {py:obj}`lock_cmd <chartbook.cli.lock_cmd>`
+  - ```{autodoc2-docstring} chartbook.cli.lock_cmd
+    :summary:
+    ```
+* - {py:obj}`lock_inputs <chartbook.cli.lock_inputs>`
+  - ```{autodoc2-docstring} chartbook.cli.lock_inputs
+    :summary:
+    ```
+* - {py:obj}`lock_outputs_cmd <chartbook.cli.lock_outputs_cmd>`
+  - ```{autodoc2-docstring} chartbook.cli.lock_outputs_cmd
+    :summary:
+    ```
 * - {py:obj}`ls <chartbook.cli.ls>`
   - ```{autodoc2-docstring} chartbook.cli.ls
     :summary:
@@ -193,10 +205,6 @@
     ```
 * - {py:obj}`path_command <chartbook.cli.path_command>`
   - ```{autodoc2-docstring} chartbook.cli.path_command
-    :summary:
-    ```
-* - {py:obj}`pin <chartbook.cli.pin>`
-  - ```{autodoc2-docstring} chartbook.cli.pin
     :summary:
     ```
 * - {py:obj}`publish <chartbook.cli.publish>`
@@ -336,7 +344,7 @@
 ````{py:data} TO_KNOW
 :canonical: chartbook.cli.TO_KNOW
 :value: >
-   (('chartbook init', 'Start a project from the template'), ('chartbook run', 'Build this pipeline, pi...
+   (('chartbook init', 'Start a project from the template'), ('chartbook run', 'Build pipeline, lock in...
 
 ```{autodoc2-docstring} chartbook.cli.TO_KNOW
 ```
@@ -588,6 +596,27 @@
 ```
 ````
 
+````{py:function} lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes)
+:canonical: chartbook.cli.lock_cmd
+
+```{autodoc2-docstring} chartbook.cli.lock_cmd
+```
+````
+
+````{py:function} lock_inputs(names, project_dir, moving, check_only)
+:canonical: chartbook.cli.lock_inputs
+
+```{autodoc2-docstring} chartbook.cli.lock_inputs
+```
+````
+
+````{py:function} lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, strict_dates, strict_bytes)
+:canonical: chartbook.cli.lock_outputs_cmd
+
+```{autodoc2-docstring} chartbook.cli.lock_outputs_cmd
+```
+````
+
 ````{py:function} ls(ctx, catalog, as_json)
 :canonical: chartbook.cli.ls
 
@@ -658,13 +687,6 @@
 ```
 ````
 
-````{py:function} pin(names, project_dir, moving, check_only)
-:canonical: chartbook.cli.pin
-
-```{autodoc2-docstring} chartbook.cli.pin
-```
-````
-
 ````{py:function} publish(publish_dir: pathlib.Path | str | None, project_dir: pathlib.Path | str, allow_unpublished_links: bool, verbose: bool)
 :canonical: chartbook.cli.publish
 
@@ -707,7 +729,7 @@
 ```
 ````
 
-````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path, allow_untracked)
+````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, no_output_lock, check_only, within_days, policy_path, allow_untracked)
 :canonical: chartbook.cli.run_command
 
 ```{autodoc2-docstring} chartbook.cli.run_command

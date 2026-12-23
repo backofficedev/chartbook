@@ -400,7 +400,7 @@ assets.path("fed_yield_curve:chart/curve_today")
 <p>The pipeline must be one that <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> declares, and the path is
 that of the copy <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins, in the store. It is not the other
 pipeline’s working directory, so what it holds does not change until you
-run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code>. Read it; do not write to it.</p>
+run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>. Read it; do not write to it.</p>
 <p>The full grammar, <code class="docutils literal notranslate"><span class="pre">[registry/][scope/]pipeline:[kind/]name[#part][&#64;rev]</span></code>,
 is specified in <code class="docutils literal notranslate"><span class="pre">docs_src/design/references.md</span></code>. A part, a revision and a
 registry parse, and are refused as not yet supported.</p>
@@ -747,8 +747,8 @@ differently on purpose. The pipeline must be declared in
 </div></blockquote>
 </div></blockquote>
 <p>So it does not change while the other pipeline is being worked on, and
-moves only when you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code>. It must have been pinned
-(<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span></code>), and is for reading: never write to it.</p>
+moves only when you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>. It must have been pinned
+(<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code>), and is for reading: never write to it.</p>
 <p><strong>Another pipeline’s folder or glob of files has no one path.</strong> A
 store may keep each file once (a bucket does, a store that ChartBook
 0.5 laid out, and a snapshot kept as an increment), so a snapshot’s
@@ -893,10 +893,11 @@ syntax that is reserved and not yet supported, or the entry has no
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1191,10 +1192,11 @@ syntax that is reserved and not yet supported, or the entry has no
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1311,7 +1313,7 @@ syntax that is reserved and not yet supported, or the entry has no
 
 
 
-  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

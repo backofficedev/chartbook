@@ -342,6 +342,17 @@
 
 ````
 
+````{py:attribute} output_locks
+:canonical: chartbook.audit.AuditReport.output_locks
+:type: typing.Optional[dict[str, typing.Any]]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.output_locks
+```
+
+````
+
 ````{py:attribute} plugin_results
 :canonical: chartbook.audit.AuditReport.plugin_results
 :type: list[chartbook.audit.AuditorResult]

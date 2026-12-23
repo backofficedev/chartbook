@@ -2,7 +2,7 @@
 
 > "My forecast reads the yield curve another project cleaned. When that project changes, my numbers move and I don't know why."
 
-Reading files directly from another project's folder (`../yield_curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook pin --update`, which shows you what changed.
+Reading files directly from another project's folder (`../yield_curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
 
 ## 1. Snapshot the upstream pipeline (`yield_curve`)
 
@@ -44,14 +44,14 @@ yields = data.load("yield_curve:fed_yield_curve")
 | Inside a pipeline with `chartbook.lock` | Reads the exact snapshot pinned in `chartbook.lock` |
 | In an ad-hoc notebook or REPL (no `chartbook.toml`) | Reads the newest snapshot in your configured stores |
 
-Set `lock = true` under `[dependencies]` in `chartbook.toml` if you want `chartbook run` to fail whenever a dependency is unpinned (`--frozen` on `chartbook run` or `chartbook pin` enforces the same in CI).
+Set `lock = true` under `[dependencies]` in `chartbook.toml` if you want `chartbook run` to fail whenever a dependency is unpinned (`--frozen` on `chartbook run`, or `chartbook lock --check`, enforces the same in CI).
 
 ## 4. Update on your schedule
 
 When `yield_curve` publishes a new snapshot, `rate_forecast` stays on its old pin until you ask for the update:
 
 ```console
-$ chartbook pin --update
+$ chartbook lock inputs --update
 backofficedev/yield_curve: 4f2a91c -> 9b3e10a
   dataframe/fed_yield_curve: sha256:a1b2… -> sha256:c3d4… (rows: 15,820 -> 15,842)
 Updated chartbook.lock.
@@ -84,6 +84,15 @@ Missing pinned snapshot(s) for:
 Run:
   chartbook run --project-dir ... && chartbook snapshot --project-dir ...
 ```
+
+## Verify a pipeline's own pulled outputs (no store needed)
+
+A standalone pipeline that pulls its own data (for example, from WRDS, FRED, or a licensed vendor) cannot always share its store. `chartbook.lock` also has an `outputs` half holding canonical row-period hashes, schemas, row counts, and date ranges for this pipeline's own dataframes — no data bytes ever enter git.
+
+- `chartbook run` locks any unlocked output automatically and verifies every already-locked output after the build (warning without failing so long runs are never lost; pass `--no-output-lock` to skip auto-locking, or set `[project] lock_outputs = false` to opt out).
+- `chartbook lock --check` (or `chartbook lock outputs --check`) verifies fresh pulls on any machine against the committed hashes, distinguishing exact byte match, canonical row match through the locked `as_of` date, post-sample appended rows, schema or historical value drift, and unbuilt outputs.
+- `chartbook lock outputs --update` moves changed output hashes forward when you intend to, and `chartbook lock outputs --clear` removes the `outputs` half without touching `inputs`.
+- `chartbook snapshot` requires every output lock to match cleanly (and git to be clean).
 
 ## Working on two pipelines at once
 

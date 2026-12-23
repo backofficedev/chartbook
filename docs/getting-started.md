@@ -155,7 +155,7 @@ chartbook snapshot
 ```text
 my_pipeline at ad2f29a: 2 asset(s) in the store
 Snapshot made: 5 files, 18.2 KB.
-A pipeline that depends on this one gets it with `chartbook pin --update`.
+A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 ```
@@ -210,14 +210,15 @@ Each chart page renders the interactive Plotly figure beside its description and
 
 ## The everyday commands
 
-Six commands handle almost everything you do day to day:
+Seven commands handle almost everything you do day to day:
 
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 

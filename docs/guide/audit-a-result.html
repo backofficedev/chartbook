@@ -372,7 +372,7 @@
 <span class="go">  Licenses:       OK (0 expired)</span>
 </pre></div>
 </div>
-<p>If a data refresh changes the numbers, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> immediately flags any <code class="docutils literal notranslate"><span class="pre">value</span></code> review as <code class="docutils literal notranslate"><span class="pre">STALE</span></code> while <code class="docutils literal notranslate"><span class="pre">definition</span></code> reviews hold.</p>
+<p>If a data refresh changes the numbers, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> immediately flags any <code class="docutils literal notranslate"><span class="pre">value</span></code> review as <code class="docutils literal notranslate"><span class="pre">STALE</span></code> while <code class="docutils literal notranslate"><span class="pre">definition</span></code> reviews hold. It also reports the status of this pipeline’s own <code class="docutils literal notranslate"><span class="pre">outputs</span></code> locks in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (even on pipelines with no claims or tables yet).</p>
 <img alt="Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links" class="align-center only-light cb-screenshot" src="../_images/guide-claim-light.png" />
 <img alt="Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links" class="align-center only-dark cb-screenshot" src="../_images/guide-claim-dark.png" />
 </section>
@@ -491,11 +491,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -692,11 +692,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -743,7 +743,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

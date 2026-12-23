@@ -23,6 +23,10 @@
   - ```{autodoc2-docstring} chartbook.standins.Met
     :summary:
     ```
+* - {py:obj}`OutputCheck <chartbook.standins.OutputCheck>`
+  - ```{autodoc2-docstring} chartbook.standins.OutputCheck
+    :summary:
+    ```
 * - {py:obj}`Unmet <chartbook.standins.Unmet>`
   - ```{autodoc2-docstring} chartbook.standins.Unmet
     :summary:
@@ -45,6 +49,10 @@
     ```
 * - {py:obj}`compare <chartbook.standins.compare>`
   - ```{autodoc2-docstring} chartbook.standins.compare
+    :summary:
+    ```
+* - {py:obj}`compare_local_table <chartbook.standins.compare_local_table>`
+  - ```{autodoc2-docstring} chartbook.standins.compare_local_table
     :summary:
     ```
 * - {py:obj}`find <chartbook.standins.find>`
@@ -196,6 +204,189 @@
 
 `````
 
+`````{py:class} OutputCheck
+:canonical: chartbook.standins.OutputCheck
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck
+```
+
+````{py:attribute} actual_as_of
+:canonical: chartbook.standins.OutputCheck.actual_as_of
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.actual_as_of
+```
+
+````
+
+````{py:attribute} actual_content_hash
+:canonical: chartbook.standins.OutputCheck.actual_content_hash
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.actual_content_hash
+```
+
+````
+
+````{py:attribute} actual_size_bytes
+:canonical: chartbook.standins.OutputCheck.actual_size_bytes
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.actual_size_bytes
+```
+
+````
+
+````{py:attribute} as_of
+:canonical: chartbook.standins.OutputCheck.as_of
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.as_of
+```
+
+````
+
+````{py:attribute} column_changes
+:canonical: chartbook.standins.OutputCheck.column_changes
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.column_changes
+```
+
+````
+
+````{py:attribute} compared
+:canonical: chartbook.standins.OutputCheck.compared
+:type: typing.Optional[chartbook.rowhash.Compared]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.compared
+```
+
+````
+
+````{py:attribute} detail
+:canonical: chartbook.standins.OutputCheck.detail
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.detail
+```
+
+````
+
+````{py:attribute} drift_as_of
+:canonical: chartbook.standins.OutputCheck.drift_as_of
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.drift_as_of
+```
+
+````
+
+````{py:attribute} drift_newer
+:canonical: chartbook.standins.OutputCheck.drift_newer
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.drift_newer
+```
+
+````
+
+````{py:attribute} drift_source
+:canonical: chartbook.standins.OutputCheck.drift_source
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.drift_source
+```
+
+````
+
+````{py:attribute} expected
+:canonical: chartbook.standins.OutputCheck.expected
+:type: dict
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.expected
+```
+
+````
+
+````{py:attribute} index_column
+:canonical: chartbook.standins.OutputCheck.index_column
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.index_column
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.standins.OutputCheck.kind
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.kind
+```
+
+````
+
+````{py:attribute} name
+:canonical: chartbook.standins.OutputCheck.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.name
+```
+
+````
+
+````{py:attribute} newer
+:canonical: chartbook.standins.OutputCheck.newer
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.newer
+```
+
+````
+
+````{py:attribute} status
+:canonical: chartbook.standins.OutputCheck.status
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.status
+```
+
+````
+
+`````
+
 ````{py:data} REMEMBERED_AS
 :canonical: chartbook.standins.REMEMBERED_AS
 :value: >
@@ -287,6 +478,13 @@
 :canonical: chartbook.standins.compare
 
 ```{autodoc2-docstring} chartbook.standins.compare
+```
+````
+
+````{py:function} compare_local_table(expected: typing.Mapping, table: typing.Optional[chartbook.rowhash.Table], actual_content_hash: typing.Optional[str], *, strict_dates: bool = False, strict_bytes: bool = False, lock_output: object = True, name: str = '', kind: str = 'dataframe', actual_size_bytes: typing.Optional[int] = None) -> chartbook.standins.OutputCheck
+:canonical: chartbook.standins.compare_local_table
+
+```{autodoc2-docstring} chartbook.standins.compare_local_table
 ```
 ````
 

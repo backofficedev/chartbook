@@ -5,12 +5,20 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0.dev0] - Unreleased
+
+### Added — output locks in `chartbook.lock` (`chartbook/lock/v4`)
+
+- **Git-committed output fingerprints:** `chartbook.lock` now uses `chartbook/lock/v4` with strictly separated top-level `inputs` (upstream dependency snapshots) and `outputs` (this pipeline's own dataframe hashes, schemas, row counts, and `as_of` dates — no data bytes committed). Anyone who clones a standalone repo and pulls licensed data can verify their build locally with no store required, and verification matches by local `(kind, name)` for fork/ZIP safety.
+- **Unified `chartbook lock` CLI (breaking):** Replaces `chartbook pin` with `chartbook lock` (`chartbook lock --check`, `chartbook lock inputs [--update] [--check]`, `chartbook lock outputs [--update|-y] [--clear] [--as-is] [--check] [--strict-dates] [--strict-bytes]`). Typing `chartbook pin` or `chartbook update` now prints a redirect pointing to the new command.
+- **Auto-lock & verify on `chartbook run`:** `chartbook run` locks any unlocked input or output and verifies every already-locked output after the build script completes — warning without failing on plain `run` (pass `--no-output-lock` to skip auto-locking) and failing on `--frozen` or `chartbook snapshot`. Added `[project] lock_outputs` (default `true`), per-asset `lock_output` (`true`/`false`/`"bytes"`), and `[policy.locks] require_outputs`.
+- **Checks & audit integration:** `chartbook run --check`, `chartbook audit`, and `chartbook snapshot` all verify output locks, including `depends_on`-based sample-extension drift diagnostics on undated derived tables and cached column-field metadata under `~/.chartbook/cache/rows/fields/`.
 
 ### Fixed
 
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
-- A project made by `chartbook init` asks for `chartbook>=0.7.0`, not `>=0.6.0`.
+- A project made by `chartbook init` asks for the ChartBook that made it, `chartbook>=0.7.1`; 0.7.0 wrote `>=0.6.0`.
+- `chartbook lock inputs` raises `requires_chartbook` to match the lockfile format; 0.7.0 wrote `>=0.7.0.dev0`. A manifest that says so already is right as it is.
 - `chartbook claims audit --run-verifiers` runs a pytest verifier as it now is: one edited to the same length within a second of an earlier run, or whose imported module was, could pass on what the file said before.
 
 ## [0.7.0] - 2026-12-21

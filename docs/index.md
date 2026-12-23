@@ -111,7 +111,7 @@ Each guide below follows one continuous, runnable demo (`fred_charts` & `yield_c
 
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are. From that you can:
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and this pipeline's own pulled dataframe hashes (`outputs`), so clones can verify their data without a shared store. Your code and your build tool stay as they are. From that you can:
 
 ::::{grid} 1 2 2 2
 :gutter: 3
@@ -119,7 +119,7 @@ ChartBook treats each project like a package. A project declares what it makes (
 :::{grid-item-card} {octicon}`package-dependencies;1.5em` Depend
 :link: guide/depending-on-pipelines
 :link-type: doc
-Read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook pin --update`.
+Read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
 :::
 
 :::{grid-item-card} {octicon}`history;1.5em` Reproduce
@@ -156,14 +156,15 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 
 ## The everyday commands
 
-<p class="cb-section-lead">You don't need to learn a sprawling framework. Six commands handle starting a project, building, snapshotting, updating dependencies, browsing your catalog, and teaching your coding agent.</p>
+<p class="cb-section-lead">You don't need to learn a sprawling framework. Seven commands handle starting a project, building, locking inputs and outputs, snapshotting, browsing your catalog, and teaching your coding agent.</p>
 
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 

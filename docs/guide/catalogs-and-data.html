@@ -347,14 +347,14 @@
 <blockquote>
 <div><p>“Three of us use the same cleaned data. I want them to see what exists and read the same version, without running a server.”</p>
 </div></blockquote>
-<p>A ChartBook <strong>store</strong> is just a folder. Put it in Google Drive, Dropbox, OneDrive, or a network share, and everyone’s <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> read the same snapshots—with no database or server to maintain.</p>
+<p>A ChartBook <strong>store</strong> is just a folder. Put it in Google Drive, Dropbox, OneDrive, or a network share, and everyone’s <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> read the same snapshots—with no database or server to maintain.</p>
 <section id="point-everyone-at-a-shared-store">
 <h2>1. Point everyone at a shared store<a class="headerlink" href="#point-everyone-at-a-shared-store" title="Link to this heading">¶</a></h2>
 <p>Create the shared folder first, then register it once on each machine:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>add<span class="w"> </span>team<span class="w"> </span><span class="s2">"~/Google Drive/chartbook-store-team"</span>
 </pre></div>
 </div>
-<p>When a teammate runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in an upstream pipeline, the snapshot lands in that shared folder. When you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">pin</span> <span class="pre">--update</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, you see it immediately.</p>
+<p>When a teammate runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in an upstream pipeline, the snapshot lands in that shared folder. When you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, you see it immediately.</p>
 </section>
 <section id="open-the-team-catalog">
 <h2>2. Open the team catalog<a class="headerlink" href="#open-the-team-catalog" title="Link to this heading">¶</a></h2>
@@ -730,7 +730,7 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 
 
 
-  <script src="../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

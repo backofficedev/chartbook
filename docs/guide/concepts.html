@@ -361,7 +361,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code> or a shared folder</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>Lockfile</strong></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: records the exact upstream snapshot hashes and commits this pipeline reads.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: has two halves — <code class="docutils literal notranslate"><span class="pre">inputs</span></code> (exact upstream snapshot hashes and commits this pipeline reads) and <code class="docutils literal notranslate"><span class="pre">outputs</span></code> (canonical row-period and content hashes of this pipeline’s own dataframes, even with no <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>).</p></td>
 <td><p>Committed in git</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Catalog</strong></p></td>
@@ -371,14 +371,15 @@
 </tbody>
 </table>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>  Pipeline A (git)                    Store (snapshots)                    Pipeline B (git)
-  chartbook.toml ──snapshot──▶  a/1234abcd (data, charts)  ◀──add/pin──  chartbook.lock
+  chartbook.toml ──snapshot──▶  a/1234abcd (data, charts)  ◀──add/lock──   chartbook.lock (inputs)
+  chartbook.lock (outputs)                                                 chartbook.lock (outputs)
                                           │
                                     catalog open
                                           ▼
                                   Catalog site + llms.txt
 </pre></div>
 </div>
-<p>For the full glossary and document formats, see <a class="reference internal" href="../reference/vocabulary.html"><span class="doc">Vocabulary</span></a>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> manages upstream dependency locks, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> manages this pipeline’s own dataframe hashes (verified directly on disk with no store required). For the full glossary and document formats, see <a class="reference internal" href="../reference/vocabulary.html"><span class="doc">Vocabulary</span></a>.</p>
 </section>
 
 </main>
@@ -409,9 +410,9 @@
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="find-your-work.html"
+          href="notes-and-notebooks.html"
           title="Next article"
-          >Find Your Work Again</a
+          >Turn Notes and Notebooks Into One Site</a
         >
       
     </li>
@@ -466,10 +467,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -634,10 +636,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -684,7 +687,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

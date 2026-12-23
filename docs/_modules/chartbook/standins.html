@@ -38,12 +38,12 @@
     
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.standins · ChartBook">
-<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
   </head>
 
   <body >
@@ -395,7 +395,7 @@
 
 
 <div class="viewcode-block" id="Met">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.Met">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.Met">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Met</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""How a pinned asset is met by a snapshot that stands in.</span>
@@ -419,7 +419,7 @@
 
 
 <div class="viewcode-block" id="Unmet">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.Unmet">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.Unmet">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Unmet</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A pinned asset a snapshot of yours does not meet, and why, in one line.</span>
@@ -431,7 +431,7 @@
 <span class="sd">            the very file the pin does, which the store does not have; or</span>
 <span class="sd">            the store has the pinned file in part, as a sync leaves it.</span>
 <span class="sd">        label: Whether the pin is of a version named by a label, which no</span>
-<span class="sd">            build of this commit gives, and ``chartbook pin --update`` does not</span>
+<span class="sd">            build of this commit gives, and ``chartbook lock inputs --update`` does not</span>
 <span class="sd">            find in yours.</span>
 <span class="sd">    """</span>
 
@@ -444,7 +444,7 @@
 
 
 <div class="viewcode-block" id="Found">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.Found">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.Found">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Found</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What the store has of yours for a dependency whose pinned bytes it does not all have.</span>
@@ -469,7 +469,7 @@
 
 
 <div class="viewcode-block" id="candidates">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.candidates">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.candidates">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">candidates</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Your snapshots that may stand in for a dependency's pin: of the pipeline it was pinned from, by its own ID, at the commit it was pinned at, newest first, and none dated after now; and none at all where the store has the snapshot its entry names.</span>
 
@@ -495,7 +495,7 @@
 
 
 <div class="viewcode-block" id="build_said">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.build_said">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.build_said">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">build_said</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A build of yours as a line names it: its commit, and when it was made, since several builds may share a commit: ``5bb7217, made 2026-11-17 05:38 UTC``."""</span>
     <span class="n">made</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span>
@@ -504,7 +504,7 @@
 
 
 <div class="viewcode-block" id="find">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.find">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.find">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">records</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Found</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The snapshot of yours that stands in for a dependency's pin, or the newest that does not, with why.</span>
 
@@ -532,7 +532,7 @@
 
 
 <div class="viewcode-block" id="compare">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.compare">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.compare">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">records</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Found</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One snapshot of yours against a dependency's pins: how it meets each, or why it does not."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span><span class="p">,</span> <span class="n">snapshot</span>
@@ -617,7 +617,7 @@
 
 
 <div class="viewcode-block" id="said">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.said">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.said">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">said</span><span class="p">(</span><span class="n">compared</span><span class="p">:</span> <span class="s2">"rowhash.Compared"</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">than</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"the pin"</span><span class="p">,</span> <span class="n">yours</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"your build's table"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Where a table's rows are not a pin's, in one line: ``the rows of 2024-01-02 to 2024-12-31 differ``.</span>
 
@@ -655,7 +655,7 @@
 
 
 <div class="viewcode-block" id="reads_here">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.reads_here">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.reads_here">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">reads_here</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether a store's files are on this machine's disks, so that reading a table of it fetches nothing: a folder store, or several of them."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.multi_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Stores</span>
@@ -674,13 +674,13 @@
 
 
 <div class="viewcode-block" id="since">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.since">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.since">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">since</span><span class="p">(</span><span class="n">before</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">after</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">at_hand</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""What a dataframe's rows are beside an earlier record of them, in a few words; None where they are the same file, or there is nothing to tell them by.</span>
 
 <span class="sd">    ``24 new rows, through 2026-11-11; earlier rows unchanged``, or</span>
 <span class="sd">    ``earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 24</span>
-<span class="sd">    new rows, through 2026-11-11``. For a pin that moves (``chartbook pin</span>
+<span class="sd">    new rows, through 2026-11-11``. For a pin that moves (``chartbook lock inputs</span>
 <span class="sd">    --update``), beside the pin it had; and for a snapshot (``chartbook</span>
 <span class="sd">    snapshot``), beside the snapshot before it. The earlier record's</span>
 <span class="sd">    periods are what is compared, up to its last date, as a check</span>
@@ -772,7 +772,7 @@
 
 
 <div class="viewcode-block" id="rows_compared">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.standins.rows_compared">[docs]</a>
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.rows_compared">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">rows_compared</span><span class="p">(</span><span class="n">pinned</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">theirs</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">at_hand</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"rowhash.Compared"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A snapshot's file beside a pin's record of rows: the same rows up to the pin's last date, or where not.</span>
 
@@ -962,6 +962,319 @@
             <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
                 <span class="n">temporary</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">return</span>
+
+
+<span class="c1"># --- Local output verification (zero-store) ------------------------------------</span>
+
+
+<div class="viewcode-block" id="OutputCheck">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.OutputCheck">[docs]</a>
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OutputCheck</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Verification verdict for a single locked local output asset.</span>
+
+<span class="sd">    Statuses: ``EXACT``, ``MATCH``, ``APPENDED``, ``MISMATCH``, ``UNVERIFIABLE``, ``UNBUILT``.</span>
+<span class="sd">    """</span>
+
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">expected</span><span class="p">:</span> <span class="nb">dict</span>
+    <span class="n">actual_content_hash</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">actual_size_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">actual_as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">newer</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">detail</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">compared</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"rowhash.Compared"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">column_changes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">index_column</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">drift_source</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">drift_newer</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">drift_as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_max_date_text</span><span class="p">(</span><span class="n">table</span><span class="p">:</span> <span class="s2">"rowhash.Table"</span><span class="p">,</span> <span class="n">date_col</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Best-effort maximum timestamp string in *date_col* for APPENDED messages."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">date_col</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">pl</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_polars</span><span class="p">()</span>
+        <span class="n">schema</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_dated_by</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">date_col</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">col</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">nth</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">names</span><span class="p">()</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">date_col</span><span class="p">))</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">!=</span> <span class="n">pl</span><span class="o">.</span><span class="n">Date</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Datetime</span><span class="p">):</span>
+            <span class="n">col</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_text_dates</span><span class="p">(</span><span class="n">col</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">String</span><span class="p">))</span>
+        <span class="n">val</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">scan</span><span class="p">()</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">col</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"max_d"</span><span class="p">))</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">val</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">micro</span><span class="p">,</span> <span class="n">left</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_stamps</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="s2">"max_d"</span><span class="p">,</span> <span class="p">[</span><span class="n">val</span><span class="p">]))</span>
+        <span class="k">return</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">stamp_text</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">micro</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">left</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">left</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - purely informational</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_local_location_key</span><span class="p">(</span><span class="n">expected</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">table</span><span class="p">:</span> <span class="s2">"rowhash.Table"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Collision-free, clone-portable cache descriptor for a local table."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">formats</span>
+
+    <span class="n">read</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">reading</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">format</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">read_options</span><span class="p">)</span>
+    <span class="n">ending</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">ending_of</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">path</span><span class="p">))</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">tab_sep</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">formats</span><span class="o">.</span><span class="n">_tab_separated</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">path</span><span class="p">)))</span> <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">format</span> <span class="o">==</span> <span class="s2">"csv"</span> <span class="k">else</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"location"</span><span class="p">:</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">),</span>
+        <span class="s2">"format"</span><span class="p">:</span> <span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">,</span>
+        <span class="s2">"options"</span><span class="p">:</span> <span class="n">read</span><span class="o">.</span><span class="n">options</span><span class="p">,</span>
+        <span class="s2">"ending"</span><span class="p">:</span> <span class="n">ending</span><span class="p">,</span>
+        <span class="s2">"tab_sep"</span><span class="p">:</span> <span class="n">tab_sep</span><span class="p">,</span>
+    <span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_describe_column_changes</span><span class="p">(</span><span class="n">expected_kinds</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">actual_schema</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Human-readable canonical type changes for shared columns after a mismatch."""</span>
+    <span class="n">changes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">expected_kinds</span><span class="p">)</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">actual_schema</span><span class="o">.</span><span class="n">keys</span><span class="p">())):</span>
+        <span class="n">exp</span> <span class="o">=</span> <span class="n">expected_kinds</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">act</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_kind_of</span><span class="p">(</span><span class="n">col</span><span class="p">,</span> <span class="n">actual_schema</span><span class="p">[</span><span class="n">col</span><span class="p">])</span>
+        <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span><span class="p">:</span>
+            <span class="n">act</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">_type_said</span><span class="p">(</span><span class="n">actual_schema</span><span class="p">[</span><span class="n">col</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">act</span> <span class="o">==</span> <span class="n">exp</span> <span class="ow">or</span> <span class="n">act</span> <span class="o">==</span> <span class="s2">"null"</span> <span class="ow">or</span> <span class="n">exp</span> <span class="o">==</span> <span class="s2">"null"</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="p">{</span><span class="n">act</span><span class="p">,</span> <span class="n">exp</span><span class="p">}</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"int"</span><span class="p">,</span> <span class="s2">"uint64"</span><span class="p">}:</span>
+            <span class="k">continue</span>
+        <span class="n">changes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"column </span><span class="si">{</span><span class="n">col</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">act</span><span class="si">}</span><span class="s2">, expected </span><span class="si">{</span><span class="n">exp</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">changes</span>
+
+
+<div class="viewcode-block" id="compare_local_table">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.compare_local_table">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">compare_local_table</span><span class="p">(</span>
+    <span class="n">expected</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span>
+    <span class="n">table</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"rowhash.Table"</span><span class="p">],</span>
+    <span class="n">actual_content_hash</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">strict_dates</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">strict_bytes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">lock_output</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"dataframe"</span><span class="p">,</span>
+    <span class="n">actual_size_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OutputCheck</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Verify a local output file/table against its locked record without touching any store.</span>
+
+<span class="sd">    Follows the cheapest-first cascade:</span>
+<span class="sd">    1. Existence (``UNBUILT``)</span>
+<span class="sd">    2. Exact bytes via ``content_hash`` (``EXACT``)</span>
+<span class="sd">    3. ``lock_output = "bytes"`` / ``--strict-bytes`` / non-dataframe (``MISMATCH``),</span>
+<span class="sd">       or ``not_hashed`` / missing ``rows`` / dated 0-row table (``UNVERIFIABLE``)</span>
+<span class="sd">    4. Logical column-name set pre-check via ``table.schema()`` (never fast-fails on</span>
+<span class="sd">       raw Parquet dtypes or ``column_kinds`` before ``hash_in``)</span>
+<span class="sd">    5. Canonical period ``rows`` check via ``rowhash.hash_in`` (cached in ``rows/met/``)</span>
+<span class="sd">    """</span>
+    <span class="n">ref</span> <span class="o">=</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ref"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ref"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">name</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">kind</span> <span class="o">=</span> <span class="n">kind</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"dataframe"</span><span class="p">)</span>
+    <span class="n">as_of</span> <span class="o">=</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"as_of"</span><span class="p">)</span>
+    <span class="n">expected_dict</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">expected</span><span class="p">)</span>
+
+    <span class="c1"># 1. Existence</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">actual_content_hash</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNBUILT"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"not built yet"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="c1"># 2. Exact bytes</span>
+    <span class="k">if</span> <span class="n">actual_content_hash</span> <span class="o">==</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content_hash"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"EXACT"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"exact match"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="c1"># 3. Strict bytes / non-dataframe / unhashable</span>
+    <span class="k">if</span> <span class="n">lock_output</span> <span class="o">==</span> <span class="s2">"bytes"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"file bytes differ (lock_output = </span><span class="se">\"</span><span class="s2">bytes</span><span class="se">\"</span><span class="s2"> requires exact bytes)"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">strict_bytes</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"file bytes differ (--strict-bytes)"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">!=</span> <span class="s2">"dataframe"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> is verified by exact bytes only, and the file bytes differ"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"not_hashed"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"rows cannot be verified (</span><span class="si">{</span><span class="n">expected</span><span class="p">[</span><span class="s1">'not_hashed'</span><span class="p">]</span><span class="si">}</span><span class="s2">), and file bytes differ"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rows"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="s2">"lockfile records no row hashes for this output, and file bytes differ"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="s2">"the locked dated table had no rows, and file bytes differ"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="c1"># 4. Logical column-name pre-check (never fast-fail on dtype/column_kinds)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">actual_schema</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>
+    <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotRead</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cannot read file as a table (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cannot verify rows (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="n">expected_kinds</span> <span class="o">=</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"column_kinds"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expected_kinds</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="n">exp_cols</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">expected_kinds</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="n">act_cols</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">actual_schema</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">exp_cols</span> <span class="o">!=</span> <span class="n">act_cols</span><span class="p">:</span>
+            <span class="n">missing</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">exp_cols</span> <span class="o">-</span> <span class="n">act_cols</span><span class="p">)</span>
+            <span class="n">extra</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">act_cols</span> <span class="o">-</span> <span class="n">exp_cols</span><span class="p">)</span>
+            <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+                <span class="n">noun</span> <span class="o">=</span> <span class="s2">"column"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"columns"</span>
+                <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"missing </span><span class="si">{</span><span class="n">noun</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">missing</span><span class="p">[:</span><span class="mi">5</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" (+</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">5</span><span class="si">}</span><span class="s2"> more)"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">5</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">extra</span><span class="p">:</span>
+                <span class="n">noun</span> <span class="o">=</span> <span class="s2">"column"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"columns"</span>
+                <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"extra </span><span class="si">{</span><span class="n">noun</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">extra</span><span class="p">[:</span><span class="mi">5</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" (+</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">5</span><span class="si">}</span><span class="s2"> more)"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">5</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span>
+            <span class="n">idx_cols</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">index_columns</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span>
+            <span class="n">detail</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">idx_cols</span><span class="p">:</span>
+                <span class="n">detail</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">". </span><span class="si">{</span><span class="n">rowhash</span><span class="o">.</span><span class="n">index_column_said</span><span class="p">(</span><span class="n">idx_cols</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+                <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+                <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">detail</span><span class="p">,</span> <span class="n">index_column</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">idx_cols</span><span class="p">),</span>
+            <span class="p">)</span>
+
+    <span class="c1"># 5. Canonical period rows check (cached in rows/met/)</span>
+    <span class="n">date_col</span> <span class="o">=</span> <span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"date_col"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">date_col</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="kc">None</span><span class="p">)))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a period of its rows is not named by text"</span><span class="p">)</span>
+        <span class="n">rowhash</span><span class="o">.</span><span class="n">periods_of</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+        <span class="n">loc_key</span> <span class="o">=</span> <span class="n">_local_location_key</span><span class="p">(</span><span class="n">expected</span><span class="p">,</span> <span class="n">table</span><span class="p">)</span>
+        <span class="n">answers</span> <span class="o">=</span> <span class="n">_answers</span><span class="p">(</span><span class="n">expected</span><span class="p">,</span> <span class="p">{</span><span class="s2">"content_hash"</span><span class="p">:</span> <span class="n">actual_content_hash</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">loc_key</span><span class="p">})</span>
+        <span class="n">compared</span> <span class="o">=</span> <span class="n">_compared</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">answers</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">remembered</span> <span class="o">=</span> <span class="n">_remembered</span><span class="p">(</span><span class="n">answers</span><span class="p">)</span>
+            <span class="n">compared</span> <span class="o">=</span> <span class="n">_read</span><span class="p">(</span><span class="n">remembered</span><span class="p">,</span> <span class="n">answers</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">compared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">compared</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">hash_in</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">as_of</span><span class="p">)</span>
+                <span class="n">_write</span><span class="p">(</span><span class="n">remembered</span><span class="p">,</span> <span class="n">answers</span><span class="p">,</span> <span class="n">compared</span><span class="p">)</span>
+            <span class="n">_compared</span><span class="p">[</span><span class="n">answers</span><span class="p">]</span> <span class="o">=</span> <span class="n">compared</span>
+    <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotRead</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cannot read file as a table (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">unsupported</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">rowhash</span><span class="o">.</span><span class="n">kinds_of</span><span class="p">(</span><span class="n">actual_schema</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span><span class="p">:</span>
+            <span class="n">unsupported</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="k">if</span> <span class="n">unsupported</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+                <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+                <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"column changed to an unsupported type (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"the rows cannot be verified (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"chartbook.lock's record of its rows is invalid (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">): restore the lockfile from git"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">same</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">actual_as_of</span> <span class="o">=</span> <span class="n">_max_date_text</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span>
+            <span class="n">one</span> <span class="o">=</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="o">==</span> <span class="mi">1</span>
+            <span class="n">through</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" through </span><span class="si">{</span><span class="n">actual_as_of</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">actual_as_of</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">if</span> <span class="n">strict_dates</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+                    <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+                    <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+                    <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">actual_as_of</span><span class="o">=</span><span class="n">actual_as_of</span><span class="p">,</span> <span class="n">newer</span><span class="o">=</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="p">,</span>
+                    <span class="n">compared</span><span class="o">=</span><span class="n">compared</span><span class="p">,</span>
+                    <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> newer row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}{</span><span class="n">through</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="n">as_of</span><span class="si">}</span><span class="s2"> (--strict-dates)"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="n">label</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"rows match through </span><span class="si">{</span><span class="n">as_of</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">as_of</span> <span class="k">else</span> <span class="s2">"rows match"</span>
+            <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"APPENDED"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+                <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+                <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">actual_as_of</span><span class="o">=</span><span class="n">actual_as_of</span><span class="p">,</span> <span class="n">newer</span><span class="o">=</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="p">,</span>
+                <span class="n">compared</span><span class="o">=</span><span class="n">compared</span><span class="p">,</span>
+                <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2"> (+</span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> newer row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}{</span><span class="n">through</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="n">label</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"rows match through </span><span class="si">{</span><span class="n">as_of</span><span class="si">}</span><span class="s2"> (different file bytes)"</span> <span class="k">if</span> <span class="n">as_of</span> <span class="k">else</span> <span class="s2">"rows match (different file bytes)"</span>
+        <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+            <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">compared</span><span class="o">=</span><span class="n">compared</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">label</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="n">detail</span> <span class="o">=</span> <span class="n">said</span><span class="p">(</span><span class="n">compared</span><span class="p">,</span> <span class="n">expected</span><span class="p">,</span> <span class="s2">"chartbook.lock"</span><span class="p">,</span> <span class="s2">"it"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">one</span> <span class="o">=</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="o">==</span> <span class="mi">1</span>
+        <span class="n">actual_as_of</span> <span class="o">=</span> <span class="n">_max_date_text</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span>
+        <span class="n">through</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" through </span><span class="si">{</span><span class="n">actual_as_of</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">actual_as_of</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">detail</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"; </span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> newer row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}{</span><span class="n">through</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">actual_as_of</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">col_changes</span> <span class="o">=</span> <span class="n">_describe_column_changes</span><span class="p">(</span><span class="n">expected_kinds</span><span class="p">,</span> <span class="n">actual_schema</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expected_kinds</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">col_changes</span><span class="p">:</span>
+        <span class="n">detail</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" (</span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">col_changes</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; +</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">col_changes</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">3</span><span class="si">}</span><span class="s2"> more"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">col_changes</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="s2">")"</span>
+    <span class="n">idx_cols</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">index_columns_of</span><span class="p">(</span><span class="n">table</span><span class="p">)</span> <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">index_column</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">index_column</span><span class="p">:</span>
+        <span class="n">detail</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">". </span><span class="si">{</span><span class="n">rowhash</span><span class="o">.</span><span class="n">index_column_said</span><span class="p">(</span><span class="n">idx_cols</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">INDEX_COLUMN</span><span class="p">,))</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
+        <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
+        <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
+        <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">actual_as_of</span><span class="o">=</span><span class="n">actual_as_of</span><span class="p">,</span> <span class="n">newer</span><span class="o">=</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="p">,</span>
+        <span class="n">detail</span><span class="o">=</span><span class="n">detail</span><span class="p">,</span> <span class="n">compared</span><span class="o">=</span><span class="n">compared</span><span class="p">,</span> <span class="n">column_changes</span><span class="o">=</span><span class="n">col_changes</span><span class="p">,</span>
+        <span class="n">index_column</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">index_column</span><span class="p">),</span>
+    <span class="p">)</span></div>
+
 </pre></div>
 </main>
 
@@ -1010,36 +1323,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1181,36 +1492,34 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1238,7 +1547,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

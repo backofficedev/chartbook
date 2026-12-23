@@ -426,7 +426,7 @@ and a student then hashes those same periods on 8.</p>
 <td><p>The column a table’s rows are dated by: the one its entry declares, where the table has it and it holds dates, or text to read as dates; else None.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.fields_of" title="chartbook.rowhash.fields_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fields_of</span></code></a></p></td>
-<td><p>What a record says of a dataframe’s rows (:data:<code class="docutils literal notranslate"><span class="pre">FIELDS</span></code>), hashing them now.</p></td>
+<td><p>What a record says of a dataframe’s rows (:data:<code class="docutils literal notranslate"><span class="pre">FIELDS</span></code>), hashing them now or reusing <code class="docutils literal notranslate"><span class="pre">rows/fields/</span></code> cache.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.has_index_column" title="chartbook.rowhash.has_index_column"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_index_column</span></code></a></p></td>
 <td><p>Whether a parquet table has a column pandas makes of an index with no name (:func:<code class="docutils literal notranslate"><span class="pre">index_columns_of</span></code>).</p></td>
@@ -449,25 +449,28 @@ and a student then hashes those same periods on 8.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.index_columns_of" title="chartbook.rowhash.index_columns_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index_columns_of</span></code></a></p></td>
 <td><p>The columns of a parquet table that pandas makes of an index with no name (:func:<code class="docutils literal notranslate"><span class="pre">index_columns</span></code>); none for another format, where pandas writes none, and for what cannot be read as a table.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.kinds_of" title="chartbook.rowhash.kinds_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kinds_of</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.infer_date_columns" title="chartbook.rowhash.infer_date_columns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">infer_date_columns</span></code></a></p></td>
+<td><p>Column names whose polars type is Date or Datetime; empty if unreadable.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.kinds_of" title="chartbook.rowhash.kinds_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kinds_of</span></code></a></p></td>
 <td><p>The kind each column of a polars schema is hashed as by its type, by name; :class:<code class="docutils literal notranslate"><span class="pre">NotHashed</span></code> if one is of no kind.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.periods_of" title="chartbook.rowhash.periods_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">periods_of</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.periods_of" title="chartbook.rowhash.periods_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">periods_of</span></code></a></p></td>
 <td><p>The periods a record of rows names, each as its key, its first and its last timestamp (microseconds and nanoseconds left over), in order.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.pinned_rows" title="chartbook.rowhash.pinned_rows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_rows</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.pinned_rows" title="chartbook.rowhash.pinned_rows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_rows</span></code></a></p></td>
 <td><p>A frame without the rows after a record’s last timestamp: a polars LazyFrame or DataFrame of a table that stands in for a pin, as the pin holds it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.row_bytes" title="chartbook.rowhash.row_bytes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">row_bytes</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.row_bytes" title="chartbook.rowhash.row_bytes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">row_bytes</span></code></a></p></td>
 <td><p>What each row of an Arrow record batch counts for, in bytes, when a period is measured.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.stamp_of" title="chartbook.rowhash.stamp_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stamp_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.stamp_of" title="chartbook.rowhash.stamp_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stamp_of</span></code></a></p></td>
 <td><p>A timestamp a record wrote (:func:<code class="docutils literal notranslate"><span class="pre">stamp_text</span></code>) as its microseconds from 1970 and the nanoseconds left over.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.stamp_text" title="chartbook.rowhash.stamp_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stamp_text</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.stamp_text" title="chartbook.rowhash.stamp_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stamp_text</span></code></a></p></td>
 <td><p>A timestamp as a record writes it, in UTC: a date alone at midnight, else to the second or as fine as it is.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.up_to" title="chartbook.rowhash.up_to"><code class="xref py py-obj docutils literal notranslate"><span class="pre">up_to</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.up_to" title="chartbook.rowhash.up_to"><code class="xref py py-obj docutils literal notranslate"><span class="pre">up_to</span></code></a></p></td>
 <td><p>A polars expression for the rows of a table up to a record’s last timestamp, and its rows with no date: the rows the record is of, in a table that has gained rows since.</p></td>
 </tr>
 </tbody>
@@ -540,10 +543,13 @@ and a student then hashes those same periods on 8.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.READ_MOST" title="chartbook.rowhash.READ_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">READ_MOST</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.ROW_MOST" title="chartbook.rowhash.ROW_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ROW_MOST</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.REMEMBERED_AS_FIELDS" title="chartbook.rowhash.REMEMBERED_AS_FIELDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">REMEMBERED_AS_FIELDS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.VALUE_MOST" title="chartbook.rowhash.VALUE_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VALUE_MOST</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.ROW_MOST" title="chartbook.rowhash.ROW_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ROW_MOST</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.VALUE_MOST" title="chartbook.rowhash.VALUE_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VALUE_MOST</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -783,6 +789,12 @@ said to be one where it is read (:mod:<code class="docutils literal notranslate"
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.rowhash.REMEMBERED_AS_FIELDS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">REMEMBERED_AS_FIELDS</span></span><a class="headerlink" href="#chartbook.rowhash.REMEMBERED_AS_FIELDS" title="Link to this definition">¶</a></dt>
+<dd><p>‘chartbook/rows-fields/v1’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.rowhash.ROW_MOST">
 <span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">ROW_MOST</span></span><a class="headerlink" href="#chartbook.rowhash.ROW_MOST" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
@@ -968,8 +980,11 @@ cannot be read whole within what is held.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.rowhash.fields_of">
-<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">fields_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.rowhash.Table" title="chartbook.rowhash.Table"><span class="pre">chartbook.rowhash.Table</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#fields_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.fields_of" title="Link to this definition">¶</a></dt>
-<dd><p>What a record says of a dataframe’s rows (:data:<code class="docutils literal notranslate"><span class="pre">FIELDS</span></code>), hashing them now.</p>
+<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">fields_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.rowhash.Table" title="chartbook.rowhash.Table"><span class="pre">chartbook.rowhash.Table</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">content_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><span class="pre">object</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#fields_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.fields_of" title="Link to this definition">¶</a></dt>
+<dd><p>What a record says of a dataframe’s rows (:data:<code class="docutils literal notranslate"><span class="pre">FIELDS</span></code>), hashing them now or reusing <code class="docutils literal notranslate"><span class="pre">rows/fields/</span></code> cache.</p>
+<p>When <em>content_hash</em> is provided, the result is cached under
+<code class="docutils literal notranslate"><span class="pre">~/.chartbook/cache/rows/fields/&lt;key&gt;.json</span></code> keyed by version, form, bytes,
+<code class="docutils literal notranslate"><span class="pre">date_col</span></code>, resolved format, <code class="docutils literal notranslate"><span class="pre">read_options</span></code>, and location/extension.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Its rows by period; or <code class="docutils literal notranslate"><span class="pre">not_hashed</span></code>, why its rows have no
@@ -1082,6 +1097,12 @@ hold, or it has no date column and is too large to hold whole.</p>
 <span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">index_columns_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.rowhash.Table" title="chartbook.rowhash.Table"><span class="pre">chartbook.rowhash.Table</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#index_columns_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.index_columns_of" title="Link to this definition">¶</a></dt>
 <dd><p>The columns of a parquet table that pandas makes of an index with no name (:func:<code class="docutils literal notranslate"><span class="pre">index_columns</span></code>); none for another format, where pandas writes none, and for what cannot be read as a table.</p>
 <p>Told by the first file’s columns, for a table of several files.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.rowhash.infer_date_columns">
+<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">infer_date_columns</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.rowhash.Table" title="chartbook.rowhash.Table"><span class="pre">chartbook.rowhash.Table</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#infer_date_columns"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.infer_date_columns" title="Link to this definition">¶</a></dt>
+<dd><p>Column names whose polars type is Date or Datetime; empty if unreadable.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1269,10 +1290,11 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1423,6 +1445,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.PAGES_MOST"><code class="docutils literal notranslate"><span class="pre">PAGES_MOST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.PERIOD_BYTES"><code class="docutils literal notranslate"><span class="pre">PERIOD_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.READ_MOST"><code class="docutils literal notranslate"><span class="pre">READ_MOST</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.REMEMBERED_AS_FIELDS"><code class="docutils literal notranslate"><span class="pre">REMEMBERED_AS_FIELDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.ROW_MOST"><code class="docutils literal notranslate"><span class="pre">ROW_MOST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.RowsRecord"><code class="docutils literal notranslate"><span class="pre">RowsRecord</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.rowhash.RowsRecord.as_of"><code class="docutils literal notranslate"><span class="pre">RowsRecord.as_of</span></code></a></li>
@@ -1457,6 +1480,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_column_said"><code class="docutils literal notranslate"><span class="pre">index_column_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns"><code class="docutils literal notranslate"><span class="pre">index_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns_of"><code class="docutils literal notranslate"><span class="pre">index_columns_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.infer_date_columns"><code class="docutils literal notranslate"><span class="pre">infer_date_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.kinds_of"><code class="docutils literal notranslate"><span class="pre">kinds_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.periods_of"><code class="docutils literal notranslate"><span class="pre">periods_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.pinned_rows"><code class="docutils literal notranslate"><span class="pre">pinned_rows()</span></code></a></li>
@@ -1618,6 +1642,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.PAGES_MOST"><code class="docutils literal notranslate"><span class="pre">PAGES_MOST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.PERIOD_BYTES"><code class="docutils literal notranslate"><span class="pre">PERIOD_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.READ_MOST"><code class="docutils literal notranslate"><span class="pre">READ_MOST</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.REMEMBERED_AS_FIELDS"><code class="docutils literal notranslate"><span class="pre">REMEMBERED_AS_FIELDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.ROW_MOST"><code class="docutils literal notranslate"><span class="pre">ROW_MOST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.RowsRecord"><code class="docutils literal notranslate"><span class="pre">RowsRecord</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.rowhash.RowsRecord.as_of"><code class="docutils literal notranslate"><span class="pre">RowsRecord.as_of</span></code></a></li>
@@ -1652,6 +1677,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_column_said"><code class="docutils literal notranslate"><span class="pre">index_column_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns"><code class="docutils literal notranslate"><span class="pre">index_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns_of"><code class="docutils literal notranslate"><span class="pre">index_columns_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.infer_date_columns"><code class="docutils literal notranslate"><span class="pre">infer_date_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.kinds_of"><code class="docutils literal notranslate"><span class="pre">kinds_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.periods_of"><code class="docutils literal notranslate"><span class="pre">periods_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.pinned_rows"><code class="docutils literal notranslate"><span class="pre">pinned_rows()</span></code></a></li>
@@ -1701,10 +1727,11 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1821,7 +1848,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -539,7 +539,7 @@ uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </spa
 </div>
 <p>A build that cannot record the commit stops and says what to do: a folder whose <code class="docutils literal notranslate"><span class="pre">.git</span></code> git cannot read (git not installed, or a folder git does not trust), a copy with neither a <code class="docutils literal notranslate"><span class="pre">.git</span></code> nor an sdist’s <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code> (a source zip), a <code class="docutils literal notranslate"><span class="pre">template/</span></code> with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook</span></code> from PyPI runs no build, so only a build of the package itself meets this.</p>
 <p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.6.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
-<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.6.1</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.6.2.dev0</span></code>).</p>
+<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.6.1</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Where <code class="docutils literal notranslate"><span class="pre">SINCE</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/lock.py</span></code> names a development version (<code class="docutils literal notranslate"><span class="pre">0.7.0.dev0</span></code>), the release sets it to the final one (<code class="docutils literal notranslate"><span class="pre">0.7.0</span></code>); a test stops a release that did not. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.6.2.dev0</span></code>).</p>
 <p>Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build
 uv<span class="w"> </span>publish<span class="w">                </span><span class="c1"># PyPI; the token from UV_PUBLISH_TOKEN, or --token</span>
@@ -630,10 +630,11 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -860,10 +861,11 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -910,7 +912,7 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 
 
 
-  <script src="_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

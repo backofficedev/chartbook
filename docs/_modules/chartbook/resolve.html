@@ -366,7 +366,7 @@
 <span class="sd">- a **cross-pipeline** reference — ``pipeline:name`` — to an asset of a</span>
 <span class="sd">  pipeline that ``[dependencies]`` declares. It resolves *pinned*: through</span>
 <span class="sd">  ``chartbook.lock`` to the copy in the store. So what a pipeline reads</span>
-<span class="sd">  from another one does not change until it runs ``chartbook pin --update``.</span>
+<span class="sd">  from another one does not change until it runs ``chartbook lock inputs --update``.</span>
 <span class="sd">  Before a pin, interactively, a read pins on first use, reads the newest</span>
 <span class="sd">  snapshot of a pipeline not declared, each with what it did said, and</span>
 <span class="sd">  reads a working folder only through an explicit ``chartbook link``; a</span>
@@ -1424,7 +1424,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> cannot be read from </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">: [dependencies] declares "</span>
             <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s1"> with mode = "results", which pins only claims and tables (not </span><span class="si">{</span><span class="n">KIND_TABLES</span><span class="p">[</span><span class="n">pinned</span><span class="o">.</span><span class="n">kind</span><span class="p">]</span><span class="si">}</span><span class="s1">). '</span>
             <span class="sa">f</span><span class="s1">'Remove mode = "results" from [dependencies] in </span><span class="si">{</span><span class="n">manifest_path</span><span class="si">}</span><span class="s1"> and run '</span>
-            <span class="sa">f</span><span class="s2">"`chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` to pin a full snapshot."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` to pin a full snapshot."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="c1"># Pinned with nothing of it in the lockfile: one whose assets are all</span>
     <span class="c1"># drawn anew by every build, by the snapshot its entry names; or, in a</span>
@@ -1439,7 +1439,7 @@
                 <span class="ne">UserWarning</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> is pinned as </span><span class="si">{</span><span class="n">pinned_as</span><span class="si">}</span><span class="s2">, and [dependencies] now names "</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">: reading </span><span class="si">{</span><span class="n">pinned_as</span><span class="si">}</span><span class="s2">'s pinned copy until "</span>
-                    <span class="sa">f</span><span class="s2">"`chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` follows it."</span>
+                    <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` follows it."</span>
                 <span class="p">)</span>
             <span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">of_dependency</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">by_its_entry</span><span class="p">:</span>
@@ -1448,7 +1448,7 @@
             <span class="s2">"no_lockfile"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is not pinned: </span><span class="si">{</span><span class="n">manifest_dir</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="s1">'chartbook.lock'</span><span class="si">}</span><span class="s2"> "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'does not list'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">locked</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'does not exist, so nothing lists'</span><span class="si">}</span><span class="s2"> "</span>
-            <span class="sa">f</span><span class="s2">"the dependency </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">. Run `chartbook pin` in "</span>
+            <span class="sa">f</span><span class="s2">"the dependency </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">. Run `chartbook lock inputs` in "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">. A reference to another pipeline's asset resolves "</span>
             <span class="sa">f</span><span class="s2">"to its pinned copy, not to that pipeline's working directory."</span><span class="p">,</span>
         <span class="p">)</span>
@@ -1469,7 +1469,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is not pinned: [dependencies] declares </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> with mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2">, which "</span>
             <span class="sa">f</span><span class="s2">"pins a table with structured data (a .csv or .toml), and a display-only table only when its owner marks "</span>
             <span class="sa">f</span><span class="s2">"it lock = true. Remove mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2"> from [dependencies] in </span><span class="si">{</span><span class="n">manifest_path</span><span class="si">}</span><span class="s2"> and run "</span>
-            <span class="sa">f</span><span class="s2">"`chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` to pin a full snapshot."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` to pin a full snapshot."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">results_mode</span> <span class="ow">and</span> <span class="n">pinned</span><span class="o">.</span><span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">locks</span><span class="o">.</span><span class="n">LOCKED_KINDS</span> <span class="ow">and</span> <span class="n">locks</span><span class="o">.</span><span class="n">from_a_snapshot</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
         <span class="c1"># A chart, a notebook, a note or a plain file of a dependency pinned</span>
@@ -1487,7 +1487,7 @@
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">, and the snapshot that is pinned was made before "</span>
                 <span class="sa">f</span><span class="s2">"it was declared, or before tables were written out as parquet. "</span>
                 <span class="sa">f</span><span class="s2">"`chartbook snapshot` in that pipeline's folder writes it out; then "</span>
-                <span class="sa">f</span><span class="s2">"`chartbook pin --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins it."</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins it."</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">same_kind</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
             <span class="n">AssetRef</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">other</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">])</span><span class="o">.</span><span class="n">name</span>
@@ -1503,7 +1503,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="sa">f</span><span class="s1">' Did you mean </span><span class="si">{</span><span class="n">close</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s1">?'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">close</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> Its "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">KIND_TABLES</span><span class="p">[</span><span class="n">pinned</span><span class="o">.</span><span class="n">kind</span><span class="p">]</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="s1">'chartbook.lock'</span><span class="si">}</span><span class="s2"> "</span>
             <span class="sa">f</span><span class="s2">"are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">same_kind</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'(none)'</span><span class="si">}</span><span class="s2">. If it has declared "</span>
-            <span class="sa">f</span><span class="s2">"one since, `chartbook pin --update` pins it."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"one since, `chartbook lock inputs --update` pins it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">content_hash</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content_hash"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">content_hash</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"label"</span><span class="p">):</span>
@@ -1525,7 +1525,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> and has no pinned copy: a pin from a repository takes no table, "</span>
             <span class="sa">f</span><span class="s2">"and a snapshot writes one out only from a DuckDB file (`chartbook snapshot` "</span>
             <span class="sa">f</span><span class="s2">"there says what it could not). `chartbook snapshot` in that pipeline's folder, "</span>
-            <span class="sa">f</span><span class="s2">"then `chartbook pin --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">, pins it."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"then `chartbook lock inputs --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">, pins it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">content_hash</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
@@ -1535,14 +1535,14 @@
             <span class="sa">f</span><span class="s2">"declares it, and had not built it when it was pinned. Build it "</span>
             <span class="sa">f</span><span class="s2">"there and declare the build ready (`chartbook snapshot` in its "</span>
             <span class="sa">f</span><span class="s2">"folder; for a git repository, `chartbook run` here). Then "</span>
-            <span class="sa">f</span><span class="s2">"`chartbook pin --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins it."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.multi_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">with_dependencies</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">with_dependencies</span><span class="p">(</span><span class="n">manifest_dir</span><span class="p">)</span>
     <span class="n">listed</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">locked</span><span class="o">.</span><span class="n">dependencies</span> <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="o">==</span> <span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="p">{})</span> <span class="k">if</span> <span class="n">locked</span> <span class="k">else</span> <span class="p">{}</span>
     <span class="c1"># Of that pipeline's own snapshots, and no other's: what a read is handed, and what `store gc` keeps for it. As the</span>
     <span class="c1"># entry itself names it: one that names none (written before 0.3.0) is asked of the whole store, as</span>
-    <span class="c1"># `pin --check` asks it, and never by a guess from the folder, whose ID may have changed since</span>
+    <span class="c1"># `chartbook lock inputs --check` asks it, and never by a guess from the folder, whose ID may have changed since</span>
     <span class="n">pipeline</span> <span class="o">=</span> <span class="n">locks</span><span class="o">.</span><span class="n">pinned_pipeline</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">store</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span> <span class="ow">and</span> <span class="n">reading_only</span><span class="p">()</span> <span class="ow">and</span> <span class="n">locks</span><span class="o">.</span><span class="n">results_pinned_at_a_commit</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span>
         <span class="c1"># A check writes nothing: the pinned results are read from git at their commit into a</span>
@@ -1561,7 +1561,7 @@
                 <span class="s2">"not_in_store"</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned at </span><span class="si">{</span><span class="n">content_hash</span><span class="si">}</span><span class="s2"> from </span><span class="si">{</span><span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'url'</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="si">}</span><span class="s2"> at "</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'commit'</span><span class="p">))[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2"> (mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2">), and could not be read from there: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">. "</span>
-                <span class="sa">f</span><span class="s2">"Where the repository cannot be reached, run `chartbook pin` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> once it can."</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"Where the repository cannot be reached, run `chartbook lock inputs` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> once it can."</span><span class="p">,</span>
             <span class="p">)</span>
     <span class="k">elif</span> <span class="ow">not</span> <span class="n">store</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span> <span class="ow">and</span> <span class="n">locks</span><span class="o">.</span><span class="n">results_from_path</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span>
         <span class="c1"># A results pin of a folder needs no store either: read from that folder's git at the commit pinned</span>
@@ -1597,7 +1597,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned at </span><span class="si">{</span><span class="n">content_hash</span><span class="si">}</span><span class="s2">, and the store at "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">store</span><span class="si">}</span><span class="s2"> does not have it. In a store shared through a synced folder, "</span>
             <span class="sa">f</span><span class="s2">"the likeliest cause is a sync that has not finished: wait for it, and "</span>
-            <span class="sa">f</span><span class="s2">"read again. Otherwise run `chartbook pin` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">: it puts it "</span>
+            <span class="sa">f</span><span class="s2">"read again. Otherwise run `chartbook lock inputs` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">: it puts it "</span>
             <span class="sa">f</span><span class="s2">"back if it can, and says what to do if it cannot."</span>
             <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" Or build </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> yourself, </span><span class="si">{</span><span class="n">build</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="n">build</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
         <span class="p">)</span>
@@ -1648,7 +1648,7 @@
     <span class="n">with_index</span> <span class="o">=</span> <span class="p">[</span><span class="n">unmet</span><span class="o">.</span><span class="n">asset</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">unmet</span> <span class="ow">in</span> <span class="n">stood</span><span class="o">.</span><span class="n">unmet</span> <span class="k">if</span> <span class="n">unmet</span><span class="o">.</span><span class="n">index_column</span><span class="p">]</span>
     <span class="n">index</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">". </span><span class="si">{</span><span class="n">locks</span><span class="o">.</span><span class="n">index_column_said</span><span class="p">(</span><span class="n">with_index</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">with_index</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="n">yours</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="sa">f</span><span class="s2">" To read your build instead: `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="si">}</span><span class="s2">` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">."</span>
+        <span class="sa">f</span><span class="s2">" To read your build instead: `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="si">}</span><span class="s2">` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">."</span>
         <span class="k">if</span> <span class="n">locks</span><span class="o">.</span><span class="n">read_yours_said</span><span class="p">(</span><span class="n">dependency</span><span class="p">,</span> <span class="n">stood</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span>
@@ -1738,20 +1738,20 @@
     <span class="k">if</span> <span class="n">why</span> <span class="o">==</span> <span class="n">locks</span><span class="o">.</span><span class="n">COMMIT_NOT_HERE</span> <span class="ow">and</span> <span class="n">locks</span><span class="o">.</span><span class="n">results_from_path</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned from </span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="si">}</span><span class="s2"> (mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2">), and git there does not have that "</span>
-            <span class="sa">f</span><span class="s2">"commit. `git -C </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span><span class="w"> </span><span class="n">batch</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2"> fetch` gets it, or `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` "</span>
+            <span class="sa">f</span><span class="s2">"commit. `git -C </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span><span class="w"> </span><span class="n">batch</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2"> fetch` gets it, or `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` "</span>
             <span class="sa">f</span><span class="s2">"pins the commit it is at."</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">why</span> <span class="o">==</span> <span class="n">locks</span><span class="o">.</span><span class="n">COMMIT_NOT_HERE</span><span class="p">:</span>
         <span class="n">shown</span> <span class="o">=</span> <span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned from </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="si">}</span><span class="s2"> (mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2">), and ChartBook's clone of it on this "</span>
-            <span class="sa">f</span><span class="s2">"machine does not have that commit; a check fetches nothing. `chartbook pin` fetches it, and moves no pin, "</span>
+            <span class="sa">f</span><span class="s2">"machine does not have that commit; a check fetches nothing. `chartbook lock inputs` fetches it, and moves no pin, "</span>
             <span class="sa">f</span><span class="s2">"in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2">."</span>
         <span class="p">)</span>
     <span class="n">source</span> <span class="o">=</span> <span class="n">folder</span> <span class="k">if</span> <span class="n">locks</span><span class="o">.</span><span class="n">results_from_path</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span> <span class="k">else</span> <span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned from </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="si">}</span><span class="s2"> (mode = </span><span class="se">\"</span><span class="s2">results</span><span class="se">\"</span><span class="s2">), and could not be read from git there: "</span>
-        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">. `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins it again from what is committed."</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">. `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins it again from what is committed."</span>
     <span class="p">)</span>
 
 
@@ -1815,7 +1815,7 @@
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
             <span class="n">asset_id</span><span class="p">,</span> <span class="s2">"not_in_lockfile"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">not_pinned</span><span class="si">}</span><span class="s2">. It is read at the commit the lockfile names, and the lockfile names none of "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">: `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins one."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">: `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins one."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="c1"># The pipeline whose snapshots these are, by its own ID: never another's of the same commit</span>
     <span class="n">folder</span> <span class="o">=</span> <span class="n">_folder_of</span><span class="p">(</span><span class="n">dependency</span><span class="p">)</span>
@@ -1827,7 +1827,7 @@
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
             <span class="n">asset_id</span><span class="p">,</span> <span class="s2">"not_in_lockfile"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">not_pinned</span><span class="si">}</span><span class="s2">. It is read from a snapshot of </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2">, and the lockfile, written by an "</span>
-            <span class="sa">f</span><span class="s2">"earlier ChartBook, does not say which pipeline that is: `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` in "</span>
+            <span class="sa">f</span><span class="s2">"earlier ChartBook, does not say which pipeline that is: `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` in "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> pins it again."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="c1"># The one the lockfile names, whatever its date, and no other where the store has</span>
@@ -1915,7 +1915,7 @@
             <span class="sa">f</span><span class="s2">"The pipeline </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> had no </span><span class="si">{</span><span class="n">pinned</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2"> named </span><span class="si">{</span><span class="n">pinned</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> when it was pinned."</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="sa">f</span><span class="s1">' Did you mean </span><span class="si">{</span><span class="n">close</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s1">?'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">close</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> Its </span><span class="si">{</span><span class="n">KIND_TABLES</span><span class="p">[</span><span class="n">pinned</span><span class="o">.</span><span class="n">kind</span><span class="p">]</span><span class="si">}</span><span class="s2"> in its "</span>
             <span class="sa">f</span><span class="s2">"snapshot at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2"> are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">same_kind</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'(none)'</span><span class="si">}</span><span class="s2">. If it has declared one "</span>
-            <span class="sa">f</span><span class="s2">"since, `chartbook pin --update` pins it."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"since, `chartbook lock inputs --update` pins it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">where</span> <span class="o">=</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"repository"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"path"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"its repository"</span>
     <span class="c1"># One with no build script commits what it declares: a snapshot is all there is to make</span>
@@ -1938,7 +1938,7 @@
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
             <span class="n">asset_id</span><span class="p">,</span> <span class="s2">"not_built"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">not_pinned</span><span class="si">}</span><span class="s2">. It is read from the snapshot the lockfile names, of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">, and "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">not_built</span><span class="si">}</span><span class="s2">. Build it there and make a snapshot again (</span><span class="si">{</span><span class="n">build_it</span><span class="si">}</span><span class="s2">); then `chartbook pin --update "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">not_built</span><span class="si">}</span><span class="s2">. Build it there and make a snapshot again (</span><span class="si">{</span><span class="n">build_it</span><span class="si">}</span><span class="s2">); then `chartbook lock inputs --update "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` in </span><span class="si">{</span><span class="n">manifest_dir</span><span class="si">}</span><span class="s2"> moves the pin to it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
@@ -2277,7 +2277,7 @@
 <span class="sd">    by the name the dependency gives itself, which the pinned snapshot</span>
 <span class="sd">    says. Nothing of the other pipeline's folder is read. A label the</span>
 <span class="sd">    lockfile does not have is a label the owner had not given when this</span>
-<span class="sd">    pipeline pinned; ``chartbook pin --update`` pins it.</span>
+<span class="sd">    pipeline pinned; ``chartbook lock inputs --update`` pins it.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.multi_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">with_dependencies</span>
@@ -2312,7 +2312,7 @@
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pinned</span><span class="o">.</span><span class="n">rev</span><span class="si">!r}</span><span class="s2"> was not a label of </span><span class="si">{</span><span class="n">without</span><span class="si">}</span><span class="s2"> when the pipeline "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> was pinned. Its labels then: "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'(none)'</span><span class="si">}</span><span class="s2">. If its owner has given the label "</span>
-            <span class="sa">f</span><span class="s2">"since, and made a snapshot, `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins it."</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"since, and made a snapshot, `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins it."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">with_dependencies</span><span class="p">(</span><span class="n">manifest_dir</span><span class="p">)</span>
     <span class="n">local</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">AssetRef</span><span class="p">(</span><span class="n">kind</span><span class="o">=</span><span class="n">pinned</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">pinned</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
@@ -2340,7 +2340,7 @@
             <span class="s2">"not_in_store"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> names a version by its hash, and the pin of "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> in the lockfile names no snapshot, so its "</span>
-            <span class="sa">f</span><span class="s2">"versions cannot be looked up in the store. `chartbook pin --update "</span>
+            <span class="sa">f</span><span class="s2">"versions cannot be looked up in the store. `chartbook lock inputs --update "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins it from a snapshot."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">every</span> <span class="o">=</span> <span class="n">_snapshots_in</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
@@ -2354,7 +2354,7 @@
             <span class="s2">"not_in_store"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> names a version by its hash, and the snapshot that "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> is pinned to is not in the store, so its versions "</span>
-            <span class="sa">f</span><span class="s2">"cannot be looked up there. `chartbook pin --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins "</span>
+            <span class="sa">f</span><span class="s2">"cannot be looked up there. `chartbook lock inputs --update </span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">` pins "</span>
             <span class="sa">f</span><span class="s2">"one that is."</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">of_it</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">every</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pinned_snapshot</span><span class="o">.</span><span class="n">pipeline</span> <span class="ow">and</span> <span class="n">t</span><span class="o">.</span><span class="n">subdirectory</span> <span class="o">==</span> <span class="n">pinned_snapshot</span><span class="o">.</span><span class="n">subdirectory</span><span class="p">]</span>
@@ -2951,7 +2951,7 @@
     <span class="n">named</span> <span class="o">=</span> <span class="n">asset</span><span class="o">.</span><span class="n">local_name</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"@</span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">rev</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">rev</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
     <span class="n">perhaps</span> <span class="o">=</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">" If you mean </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span><span class="si">}</span><span class="s2"> in [dependencies], whose ID cannot be known here, read it "</span>
-        <span class="sa">f</span><span class="s2">"by that key (`chartbook pin` may settle which pipeline it is)."</span>
+        <span class="sa">f</span><span class="s2">"by that key (`chartbook lock inputs` may settle which pipeline it is)."</span>
         <span class="k">if</span> <span class="n">unknown</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -3476,17 +3476,17 @@
         <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">: pinned to its newest snapshot, </span><span class="si">{</span><span class="n">taken</span><span class="o">.</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">, made "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">[:</span><span class="mi">16</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'T'</span><span class="p">,</span><span class="w"> </span><span class="s1">' '</span><span class="p">)</span><span class="si">}</span><span class="s2"> UTC (</span><span class="si">{</span><span class="n">report</span><span class="o">.</span><span class="n">lockfile</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">). "</span>
-            <span class="sa">f</span><span class="s2">"`chartbook pin --update </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">` moves it.</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"`chartbook lock inputs --update </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">` moves it.</span><span class="se">\n</span><span class="s2">"</span>
         <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span>
 
     <span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">earlier</span> <span class="ow">and</span> <span class="n">report</span><span class="o">.</span><span class="n">written</span><span class="p">:</span>
-        <span class="c1"># The lockfile was of an earlier version, and this pin wrote it again: said here as `chartbook pin` says it</span>
+        <span class="c1"># The lockfile was of an earlier version, and this pin wrote it again: said here as `chartbook lock inputs` says it</span>
         <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">written_again_said</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">lockfile</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">left_out</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">kept_earlier</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">written</span><span class="p">:</span>
-        <span class="c1"># And what `chartbook pin` says of the rows of what it pins, when it writes a lockfile: a read</span>
+        <span class="c1"># And what `chartbook lock inputs` says of the rows of what it pins, when it writes a lockfile: a read</span>
         <span class="c1"># that writes one says it too, since the pin after it finds nothing changed and says nothing</span>
-        <span class="c1"># (A read moves no pin, so none of them gains its rows here: that is `chartbook pin --update`'s to say)</span>
+        <span class="c1"># (A read moves no pin, so none of them gains its rows here: that is `chartbook lock inputs --update`'s to say)</span>
         <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="s2">"without_rows"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
             <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">without_rows_said</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">without_rows</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="s2">"floor"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -3509,7 +3509,7 @@
 <span class="sd">    - Declared and pinned: the pinned copy.</span>
 <span class="sd">    - Declared and not pinned, a folder or an ID: pinned now, to its newest</span>
 <span class="sd">      snapshot, and said (as ``uv`` writes its lockfile on first use). A</span>
-<span class="sd">      ``git`` dependency is not fetched to read it: ``chartbook pin`` does.</span>
+<span class="sd">      ``git`` dependency is not fetched to read it: ``chartbook lock inputs`` does.</span>
 <span class="sd">    - Not declared: its newest snapshot, with a warning that nothing records</span>
 <span class="sd">      the read.</span>
 <span class="sd">    - No snapshot to read, and a folder of it here (a ``path`` dependency,</span>
@@ -3577,7 +3577,7 @@
     <span class="p">)</span>
     <span class="n">dependency</span> <span class="o">=</span> <span class="n">locate_pipeline</span><span class="p">(</span><span class="n">asset</span><span class="o">.</span><span class="n">pipeline_id</span><span class="p">,</span> <span class="n">dependencies</span><span class="o">=</span><span class="n">dependencies</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">dependency</span><span class="o">.</span><span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="n">not_pinned</span>  <span class="c1"># a repository is fetched by `chartbook pin`, never by a read</span>
+        <span class="k">raise</span> <span class="n">not_pinned</span>  <span class="c1"># a repository is fetched by `chartbook lock inputs`, never by a read</span>
     <span class="n">entry</span> <span class="o">=</span> <span class="n">dependencies</span><span class="p">[</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="p">]</span>
     <span class="c1"># The pipeline by its own ID, which its snapshots carry, whatever key it is declared under</span>
     <span class="k">if</span> <span class="n">dependency</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"store"</span><span class="p">:</span>
@@ -3588,7 +3588,7 @@
     <span class="k">if</span> <span class="p">(</span><span class="n">dependency</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"store"</span> <span class="ow">and</span> <span class="n">real_id</span> <span class="o">==</span> <span class="n">_own_id</span><span class="p">(</span><span class="n">manifest_dir</span><span class="p">))</span> <span class="ow">or</span> <span class="p">(</span>
         <span class="n">dependency</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"path"</span> <span class="ow">and</span> <span class="n">dependency</span><span class="o">.</span><span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_same_directory</span><span class="p">(</span><span class="n">dependency</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">manifest_dir</span><span class="p">)</span>
     <span class="p">):</span>
-        <span class="c1"># As `chartbook pin` refuses a store one and `chartbook run --check` a folder one</span>
+        <span class="c1"># As `chartbook lock inputs` refuses a store one and `chartbook run --check` a folder one</span>
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
             <span class="n">not_pinned</span><span class="o">.</span><span class="n">asset</span><span class="p">,</span> <span class="s2">"no_snapshot"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dependency</span><span class="o">.</span><span class="n">id</span><span class="si">!r}</span><span class="s2"> is this pipeline itself: a pipeline cannot depend on itself."</span>
         <span class="p">)</span>
@@ -3681,7 +3681,7 @@
             <span class="n">rev</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rev"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">converted</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rev"</span><span class="p">)</span>
             <span class="n">at</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" at </span><span class="si">{</span><span class="n">rev</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">rev</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="n">clone</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="sa">f</span><span class="s2">" `chartbook pin` gets it from its repository</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">converted</span><span class="p">[</span><span class="s1">'git'</span><span class="p">])</span><span class="si">}</span><span class="s2"> "</span>
+                <span class="sa">f</span><span class="s2">" `chartbook lock inputs` gets it from its repository</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">strip_url_credentials</span><span class="p">(</span><span class="n">converted</span><span class="p">[</span><span class="s1">'git'</span><span class="p">])</span><span class="si">}</span><span class="s2"> "</span>
                 <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">converted</span><span class="p">[</span><span class="s1">'_from'</span><span class="p">]</span><span class="si">}</span><span class="s2">); a read never fetches."</span>
             <span class="p">)</span>
     <span class="k">if</span> <span class="n">has_snapshots</span><span class="p">:</span>
@@ -3724,7 +3724,7 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span><span class="p">,</span> <span class="n">snapshot</span>
 
     <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rev"</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"rev = </span><span class="si">{</span><span class="n">entry</span><span class="p">[</span><span class="s1">'rev'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is resolved by `chartbook pin`, which asks its repository"</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"rev = </span><span class="si">{</span><span class="n">entry</span><span class="p">[</span><span class="s1">'rev'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is resolved by `chartbook lock inputs`, which asks its repository"</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_store"</span><span class="p">):</span>
             <span class="n">newest</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">_newest_in_store</span><span class="p">(</span>
@@ -3886,10 +3886,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -3902,7 +3903,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -4055,10 +4055,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -4071,7 +4072,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
@@ -4106,7 +4106,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

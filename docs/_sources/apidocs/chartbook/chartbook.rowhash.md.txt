@@ -71,6 +71,10 @@
   - ```{autodoc2-docstring} chartbook.rowhash.index_columns_of
     :summary:
     ```
+* - {py:obj}`infer_date_columns <chartbook.rowhash.infer_date_columns>`
+  - ```{autodoc2-docstring} chartbook.rowhash.infer_date_columns
+    :summary:
+    ```
 * - {py:obj}`kinds_of <chartbook.rowhash.kinds_of>`
   - ```{autodoc2-docstring} chartbook.rowhash.kinds_of
     :summary:
@@ -189,6 +193,10 @@
     ```
 * - {py:obj}`READ_MOST <chartbook.rowhash.READ_MOST>`
   - ```{autodoc2-docstring} chartbook.rowhash.READ_MOST
+    :summary:
+    ```
+* - {py:obj}`REMEMBERED_AS_FIELDS <chartbook.rowhash.REMEMBERED_AS_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.rowhash.REMEMBERED_AS_FIELDS
     :summary:
     ```
 * - {py:obj}`ROW_MOST <chartbook.rowhash.ROW_MOST>`
@@ -555,6 +563,16 @@ Bases: {py:obj}`chartbook.rowhash.NotHashed`
 
 ````
 
+````{py:data} REMEMBERED_AS_FIELDS
+:canonical: chartbook.rowhash.REMEMBERED_AS_FIELDS
+:value: >
+   'chartbook/rows-fields/v1'
+
+```{autodoc2-docstring} chartbook.rowhash.REMEMBERED_AS_FIELDS
+```
+
+````
+
 ````{py:data} ROW_MOST
 :canonical: chartbook.rowhash.ROW_MOST
 :value: >
@@ -765,7 +783,7 @@ Bases: {py:obj}`chartbook.rowhash.NotHashed`
 ```
 ````
 
-````{py:function} fields_of(table: chartbook.rowhash.Table, date_col: typing.Optional[str] = None) -> dict
+````{py:function} fields_of(table: chartbook.rowhash.Table, date_col: typing.Optional[str] = None, *, content_hash: typing.Optional[str] = None, location: object = None, verify: typing.Optional[typing.Callable[[], None]] = None) -> dict
 :canonical: chartbook.rowhash.fields_of
 
 ```{autodoc2-docstring} chartbook.rowhash.fields_of
@@ -818,6 +836,13 @@ Bases: {py:obj}`chartbook.rowhash.NotHashed`
 :canonical: chartbook.rowhash.index_columns_of
 
 ```{autodoc2-docstring} chartbook.rowhash.index_columns_of
+```
+````
+
+````{py:function} infer_date_columns(table: chartbook.rowhash.Table) -> list[str]
+:canonical: chartbook.rowhash.infer_date_columns
+
+```{autodoc2-docstring} chartbook.rowhash.infer_date_columns
 ```
 ````
 

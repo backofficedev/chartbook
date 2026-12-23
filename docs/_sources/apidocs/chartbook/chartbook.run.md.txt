@@ -242,6 +242,28 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} output_locks
+:canonical: chartbook.run.RunReport.output_locks
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.output_locks
+```
+
+````
+
+````{py:attribute} output_verify
+:canonical: chartbook.run.RunReport.output_verify
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.output_verify
+```
+
+````
+
 ````{py:attribute} ran
 :canonical: chartbook.run.RunReport.ran
 :type: list[chartbook.run.Step]
@@ -471,7 +493,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} run(project_dir: typing.Union[str, pathlib.Path] = '.', script: str = BUILD_SCRIPT, store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, echo: typing.Callable[[str], None] = print, on_pin: typing.Optional[typing.Callable] = None, force: bool = False, snapshot: bool = False, frozen: bool = False, on_verify: typing.Optional[typing.Callable] = None, on_snapshot: typing.Optional[typing.Callable] = None, remake: bool = False, remake_command: str = 'chartbook run --remake', upstream: bool = False, complete: bool = False) -> chartbook.run.RunReport
+````{py:function} run(project_dir: typing.Union[str, pathlib.Path] = '.', script: str = BUILD_SCRIPT, store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, echo: typing.Callable[[str], None] = print, on_pin: typing.Optional[typing.Callable] = None, force: bool = False, snapshot: bool = False, frozen: bool = False, on_verify: typing.Optional[typing.Callable] = None, on_snapshot: typing.Optional[typing.Callable] = None, remake: bool = False, remake_command: str = 'chartbook run --remake', upstream: bool = False, complete: bool = False, no_output_lock: bool = False) -> chartbook.run.RunReport
 :canonical: chartbook.run.run
 
 ```{autodoc2-docstring} chartbook.run.run

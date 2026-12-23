@@ -2,7 +2,7 @@
 
 > "Three of us use the same cleaned data. I want them to see what exists and read the same version, without running a server."
 
-A ChartBook **store** is just a folder. Put it in Google Drive, Dropbox, OneDrive, or a network share, and everyone's `chartbook catalog open`, `chartbook add`, and `chartbook pin --update` read the same snapshots—with no database or server to maintain.
+A ChartBook **store** is just a folder. Put it in Google Drive, Dropbox, OneDrive, or a network share, and everyone's `chartbook catalog open`, `chartbook add`, and `chartbook lock inputs --update` read the same snapshots—with no database or server to maintain.
 
 ## 1. Point everyone at a shared store
 
@@ -12,7 +12,7 @@ Create the shared folder first, then register it once on each machine:
 chartbook store add team "~/Google Drive/chartbook-store-team"
 ```
 
-When a teammate runs `chartbook snapshot` in an upstream pipeline, the snapshot lands in that shared folder. When you run `chartbook pin --update` or `chartbook catalog open`, you see it immediately.
+When a teammate runs `chartbook snapshot` in an upstream pipeline, the snapshot lands in that shared folder. When you run `chartbook lock inputs --update` or `chartbook catalog open`, you see it immediately.
 
 ## 2. Open the team catalog
 

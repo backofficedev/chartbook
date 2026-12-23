@@ -1026,18 +1026,21 @@
     <span class="c1">#: Failures of the pipeline no audited asset owns: a \cbcheck citing no declared claim or table,</span>
     <span class="c1">#: one that cannot be read, a ``tex_files`` pattern refused</span>
     <span class="n">problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="c1">#: Pipeline-level (and target-cone) output lock verification from ``chartbook.lock``</span>
+    <span class="n">output_locks</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">ok</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="n">claims_ok</span> <span class="o">=</span> <span class="nb">all</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">ok</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">claims</span><span class="p">)</span>
         <span class="n">policy_ok</span> <span class="o">=</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">severity</span> <span class="o">==</span> <span class="s2">"error"</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy_violations</span><span class="p">)</span>
         <span class="n">plugins_ok</span> <span class="o">=</span> <span class="nb">all</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">ok</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">plugin_results</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">claims_ok</span> <span class="ow">and</span> <span class="n">policy_ok</span> <span class="ow">and</span> <span class="n">plugins_ok</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">problems</span>
+        <span class="n">outputs_ok</span> <span class="o">=</span> <span class="kc">True</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_locks</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">output_locks</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok"</span><span class="p">,</span> <span class="kc">True</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">claims_ok</span> <span class="ow">and</span> <span class="n">policy_ok</span> <span class="ow">and</span> <span class="n">plugins_ok</span> <span class="ow">and</span> <span class="n">outputs_ok</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">problems</span>
 
 <div class="viewcode-block" id="AuditReport.to_dict">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.audit.html#chartbook.audit.AuditReport.to_dict">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-        <span class="k">return</span> <span class="p">{</span>
+        <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"root"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="p">,</span>
             <span class="s2">"ok"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">ok</span><span class="p">,</span>
             <span class="c1"># Every claim and table audited, each by its "asset" ID and its "kind"</span>
@@ -1046,7 +1049,10 @@
             <span class="s2">"plugin_results"</span><span class="p">:</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">plugin_results</span><span class="p">],</span>
             <span class="s2">"warnings"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">warnings</span><span class="p">),</span>
             <span class="s2">"problems"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">problems</span><span class="p">),</span>
-        <span class="p">}</span></div>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_locks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"output_locks"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_locks</span>
+        <span class="k">return</span> <span class="n">out</span></div>
 </div>
 
 
@@ -1194,7 +1200,7 @@
     <span class="k">if</span> <span class="n">ref</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ref</span><span class="o">.</span><span class="n">is_local</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_shown</span><span class="p">(</span><span class="n">asset_id</span><span class="p">)</span><span class="si">}{</span><span class="n">by</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">pipeline_id</span><span class="si">}</span><span class="s2"> declares no </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> at its pin, its folder or "</span>
-            <span class="sa">f</span><span class="s2">"its repository, or it could not be read. Correct the name, or run `chartbook pin --update </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">`."</span>
+            <span class="sa">f</span><span class="s2">"its repository, or it could not be read. Correct the name, or run `chartbook lock inputs --update </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">`."</span>
         <span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_shown</span><span class="p">(</span><span class="n">asset_id</span><span class="p">)</span><span class="si">}{</span><span class="n">by</span><span class="si">}</span><span class="s2">: not declared in this pipeline."</span>
 
@@ -1712,7 +1718,7 @@
                         <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                             <span class="n">found</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">own</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="p">)}</span>
                     <span class="k">break</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a store that cannot be read says nothing here; `pin --check` says why</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a store that cannot be read says nothing here; `chartbook lock inputs --check` says why</span>
                 <span class="k">pass</span>
         <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">ref</span> <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="n">refs</span> <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">found</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">missing</span><span class="p">:</span>
@@ -2206,6 +2212,57 @@
         <span class="p">)</span>
         <span class="n">plugin_results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>
 
+    <span class="n">output_locks_data</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">is_pipeline</span><span class="p">:</span>
+        <span class="n">req_outputs</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">((</span><span class="n">active_policy</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"locks"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"require_outputs"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">over</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify_outputs</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span> <span class="n">require_outputs</span><span class="o">=</span><span class="n">req_outputs</span><span class="p">)</span>
+            <span class="n">cone_local</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">cone_local</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+                <span class="k">for</span> <span class="n">c_rep</span> <span class="ow">in</span> <span class="n">claim_reports</span><span class="p">:</span>
+                    <span class="k">for</span> <span class="n">ca</span> <span class="ow">in</span> <span class="n">c_rep</span><span class="o">.</span><span class="n">cone_assets</span><span class="p">:</span>
+                        <span class="k">try</span><span class="p">:</span>
+                            <span class="n">cref</span> <span class="o">=</span> <span class="n">parse_asset_ref</span><span class="p">(</span><span class="n">ca</span><span class="o">.</span><span class="n">asset_id</span><span class="p">,</span> <span class="n">require_kind</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+                            <span class="k">continue</span>
+                        <span class="k">if</span> <span class="n">cref</span><span class="o">.</span><span class="n">pipeline</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">cref</span><span class="o">.</span><span class="n">scope</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">cref</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">"</span> <span class="o">==</span> <span class="n">root_id</span> <span class="ow">or</span> <span class="n">cref</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">root_id</span><span class="p">:</span>
+                            <span class="n">cone_local</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">cref</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">cref</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+            <span class="n">outputs_ok</span> <span class="o">=</span> <span class="n">over</span><span class="o">.</span><span class="n">ok</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">req_outputs</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">over</span><span class="o">.</span><span class="n">unlocked</span><span class="p">))</span>
+            <span class="k">for</span> <span class="n">chk</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unbuilt_checks</span><span class="p">:</span>
+                <span class="n">report_warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"output </span><span class="si">{</span><span class="n">chk</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: unbuilt (not verified against chartbook.lock)"</span><span class="p">)</span>
+            <span class="n">output_locks_data</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"ok"</span><span class="p">:</span> <span class="n">outputs_ok</span><span class="p">,</span>
+                <span class="s2">"require_outputs"</span><span class="p">:</span> <span class="n">req_outputs</span><span class="p">,</span>
+                <span class="s2">"checks"</span><span class="p">:</span> <span class="p">[</span>
+                    <span class="p">{</span>
+                        <span class="s2">"name"</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                        <span class="s2">"kind"</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span>
+                        <span class="s2">"status"</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span><span class="p">,</span>
+                        <span class="s2">"detail"</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">detail</span><span class="p">,</span>
+                        <span class="s2">"message"</span><span class="p">:</span> <span class="n">lock</span><span class="o">.</span><span class="n">format_output_check</span><span class="p">(</span><span class="n">c</span><span class="p">),</span>
+                        <span class="o">**</span><span class="p">({</span><span class="s2">"drift_source"</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">drift_source</span><span class="p">}</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">drift_source</span> <span class="k">else</span> <span class="p">{}),</span>
+                        <span class="o">**</span><span class="p">({</span><span class="s2">"in_cone"</span><span class="p">:</span> <span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="ow">in</span> <span class="n">cone_local</span><span class="p">}</span> <span class="k">if</span> <span class="n">cone_local</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{}),</span>
+                    <span class="p">}</span>
+                    <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">checks</span>
+                <span class="p">],</span>
+                <span class="s2">"orphans"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">n</span><span class="p">}</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">orphans</span><span class="p">],</span>
+                <span class="s2">"unlocked"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">n</span><span class="p">}</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unlocked</span><span class="p">],</span>
+                <span class="s2">"skipped_sources"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">over</span><span class="o">.</span><span class="n">skipped_sources</span><span class="p">),</span>
+            <span class="p">}</span>
+            <span class="k">if</span> <span class="n">req_outputs</span> <span class="ow">and</span> <span class="n">over</span><span class="o">.</span><span class="n">unlocked</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unlocked</span><span class="p">:</span>
+                    <span class="n">policy_violations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="n">PolicyViolation</span><span class="p">(</span>
+                            <span class="n">asset</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">root_id</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                            <span class="n">rule</span><span class="o">=</span><span class="s2">"locks.require_outputs"</span><span class="p">,</span>
+                            <span class="n">message</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> is not locked in chartbook.lock outputs ([policy.locks] require_outputs = true)."</span><span class="p">,</span>
+                            <span class="n">severity</span><span class="o">=</span><span class="s2">"error"</span><span class="p">,</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+            <span class="n">output_locks_data</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">err</span><span class="p">),</span> <span class="s2">"checks"</span><span class="p">:</span> <span class="p">[],</span> <span class="s2">"orphans"</span><span class="p">:</span> <span class="p">[],</span> <span class="s2">"unlocked"</span><span class="p">:</span> <span class="p">[]}</span>
+
     <span class="k">return</span> <span class="n">AuditReport</span><span class="p">(</span>
         <span class="n">root</span><span class="o">=</span><span class="n">root_id</span><span class="p">,</span>
         <span class="n">claims</span><span class="o">=</span><span class="n">claim_reports</span><span class="p">,</span>
@@ -2213,6 +2270,7 @@
         <span class="n">plugin_results</span><span class="o">=</span><span class="n">plugin_results</span><span class="p">,</span>
         <span class="n">warnings</span><span class="o">=</span><span class="n">report_warnings</span><span class="p">,</span>
         <span class="n">problems</span><span class="o">=</span><span class="n">report_problems</span><span class="p">,</span>
+        <span class="n">output_locks</span><span class="o">=</span><span class="n">output_locks_data</span><span class="p">,</span>
     <span class="p">)</span>
 
 
@@ -2528,6 +2586,29 @@
         <span class="k">for</span> <span class="n">said</span> <span class="ow">in</span> <span class="n">c</span><span class="o">.</span><span class="n">unresolved_upstream</span><span class="p">:</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Upstream:       ! </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
+    <span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">output_locks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">ol</span> <span class="o">=</span> <span class="n">report</span><span class="o">.</span><span class="n">output_locks</span>
+        <span class="n">checks</span> <span class="o">=</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"checks"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="n">orphans</span> <span class="o">=</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"orphans"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="n">unlocked</span> <span class="o">=</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"unlocked"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">checks</span> <span class="ow">or</span> <span class="n">orphans</span> <span class="ow">or</span> <span class="p">(</span><span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"require_outputs"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">unlocked</span><span class="p">):</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Output locks: </span><span class="si">{</span><span class="s1">'OK'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">,</span><span class="w"> </span><span class="kc">True</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'FAILED'</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">):</span>
+                <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  ! </span><span class="si">{</span><span class="n">ol</span><span class="p">[</span><span class="s1">'error'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">:</span>
+                <span class="n">mark</span> <span class="o">=</span> <span class="s2">"✓"</span> <span class="k">if</span> <span class="n">item</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"EXACT"</span><span class="p">,</span> <span class="s2">"MATCH"</span><span class="p">,</span> <span class="s2">"APPENDED"</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span>
+                    <span class="s2">"-"</span> <span class="k">if</span> <span class="n">item</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"UNBUILT"</span> <span class="k">else</span> <span class="s2">"!"</span>
+                <span class="p">)</span>
+                <span class="n">in_cone</span> <span class="o">=</span> <span class="s2">" [in cone]"</span> <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"in_cone"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+                <span class="n">fallback</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mark</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">item</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">item</span><span class="p">[</span><span class="s1">'detail'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'message'</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">fallback</span><span class="si">}{</span><span class="n">in_cone</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">orph</span> <span class="ow">in</span> <span class="n">orphans</span><span class="p">:</span>
+                <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  ✗ </span><span class="si">{</span><span class="n">orph</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">orph</span><span class="p">[</span><span class="s1">'kind'</span><span class="p">]</span><span class="si">}</span><span class="s2">): locked in chartbook.lock but no longer declared"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">ol</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"require_outputs"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">unlocked</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">unlocked</span><span class="p">:</span>
+                    <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  ! </span><span class="si">{</span><span class="n">u</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">u</span><span class="p">[</span><span class="s1">'kind'</span><span class="p">]</span><span class="si">}</span><span class="s2">): unlocked ([policy.locks] require_outputs = true)"</span><span class="p">)</span>
+
     <span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">problems</span><span class="p">:</span>
         <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
         <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Problems: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">problems</span><span class="p">)</span><span class="si">}</span><span class="s2"> not owned by an audited claim or table"</span><span class="p">)</span>
@@ -2628,11 +2709,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -2797,11 +2878,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -2848,7 +2929,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=bdb4e2a1"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

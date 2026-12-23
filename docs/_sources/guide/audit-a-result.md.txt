@@ -29,7 +29,7 @@ rates_paper:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Licenses:       OK (0 expired)
 ```
 
-If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
+If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold. It also reports the status of this pipeline's own `outputs` locks in `chartbook.lock` (even on pipelines with no claims or tables yet).
 
 ```{image} ../_static/screenshots/guide-claim-light.png
 :alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links

@@ -43,6 +43,18 @@
   - ```{autodoc2-docstring} chartbook.lock.NotePins
     :summary:
     ```
+* - {py:obj}`OutputEvent <chartbook.lock.OutputEvent>`
+  - ```{autodoc2-docstring} chartbook.lock.OutputEvent
+    :summary:
+    ```
+* - {py:obj}`OutputLockReport <chartbook.lock.OutputLockReport>`
+  - ```{autodoc2-docstring} chartbook.lock.OutputLockReport
+    :summary:
+    ```
+* - {py:obj}`OutputVerifyReport <chartbook.lock.OutputVerifyReport>`
+  - ```{autodoc2-docstring} chartbook.lock.OutputVerifyReport
+    :summary:
+    ```
 * - {py:obj}`PinEvent <chartbook.lock.PinEvent>`
   - ```{autodoc2-docstring} chartbook.lock.PinEvent
     :summary:
@@ -79,6 +91,10 @@
   - ```{autodoc2-docstring} chartbook.lock.choose_for_rev
     :summary:
     ```
+* - {py:obj}`clear_outputs <chartbook.lock.clear_outputs>`
+  - ```{autodoc2-docstring} chartbook.lock.clear_outputs
+    :summary:
+    ```
 * - {py:obj}`clone_instead <chartbook.lock.clone_instead>`
   - ```{autodoc2-docstring} chartbook.lock.clone_instead
     :summary:
@@ -105,6 +121,10 @@
     ```
 * - {py:obj}`floor_wanted <chartbook.lock.floor_wanted>`
   - ```{autodoc2-docstring} chartbook.lock.floor_wanted
+    :summary:
+    ```
+* - {py:obj}`format_output_check <chartbook.lock.format_output_check>`
+  - ```{autodoc2-docstring} chartbook.lock.format_output_check
     :summary:
     ```
 * - {py:obj}`from_a_snapshot <chartbook.lock.from_a_snapshot>`
@@ -145,6 +165,10 @@
     ```
 * - {py:obj}`left_out_said <chartbook.lock.left_out_said>`
   - ```{autodoc2-docstring} chartbook.lock.left_out_said
+    :summary:
+    ```
+* - {py:obj}`lock_outputs <chartbook.lock.lock_outputs>`
+  - ```{autodoc2-docstring} chartbook.lock.lock_outputs
     :summary:
     ```
 * - {py:obj}`make_said <chartbook.lock.make_said>`
@@ -267,6 +291,10 @@
   - ```{autodoc2-docstring} chartbook.lock.verify
     :summary:
     ```
+* - {py:obj}`verify_outputs <chartbook.lock.verify_outputs>`
+  - ```{autodoc2-docstring} chartbook.lock.verify_outputs
+    :summary:
+    ```
 * - {py:obj}`where_to_pin <chartbook.lock.where_to_pin>`
   - ```{autodoc2-docstring} chartbook.lock.where_to_pin
     :summary:
@@ -349,6 +377,10 @@
     ```
 * - {py:obj}`NOT_SYNCED_YET <chartbook.lock.NOT_SYNCED_YET>`
   - ```{autodoc2-docstring} chartbook.lock.NOT_SYNCED_YET
+    :summary:
+    ```
+* - {py:obj}`OutputCheck <chartbook.lock.OutputCheck>`
+  - ```{autodoc2-docstring} chartbook.lock.OutputCheck
     :summary:
     ```
 * - {py:obj}`PIN_LINKS <chartbook.lock.PIN_LINKS>`
@@ -1341,6 +1373,24 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
+````{py:property} has_inputs
+:canonical: chartbook.lock.Lock.has_inputs
+:type: bool
+
+```{autodoc2-docstring} chartbook.lock.Lock.has_inputs
+```
+
+````
+
+````{py:property} has_outputs
+:canonical: chartbook.lock.Lock.has_outputs
+:type: bool
+
+```{autodoc2-docstring} chartbook.lock.Lock.has_outputs
+```
+
+````
+
 ````{py:method} hashes() -> set[str]
 :canonical: chartbook.lock.Lock.hashes
 
@@ -1364,6 +1414,17 @@ Bases: {py:obj}`chartbook.lock.LockError`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.lock.Lock.left_out
+```
+
+````
+
+````{py:attribute} outputs
+:canonical: chartbook.lock.Lock.outputs
+:type: dict[tuple[str, str], dict]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.Lock.outputs
 ```
 
 ````
@@ -1521,6 +1582,367 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.lock.NotePins.snapshots
+```
+
+````
+
+`````
+
+````{py:data} OutputCheck
+:canonical: chartbook.lock.OutputCheck
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputCheck
+```
+
+````
+
+`````{py:class} OutputEvent
+:canonical: chartbook.lock.OutputEvent
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent
+```
+
+````{py:attribute} detail
+:canonical: chartbook.lock.OutputEvent.detail
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.detail
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.lock.OutputEvent.kind
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.kind
+```
+
+````
+
+````{py:attribute} name
+:canonical: chartbook.lock.OutputEvent.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.name
+```
+
+````
+
+````{py:attribute} new
+:canonical: chartbook.lock.OutputEvent.new
+:type: typing.Optional[dict]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.new
+```
+
+````
+
+````{py:attribute} old
+:canonical: chartbook.lock.OutputEvent.old
+:type: typing.Optional[dict]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.old
+```
+
+````
+
+````{py:attribute} status
+:canonical: chartbook.lock.OutputEvent.status
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.status
+```
+
+````
+
+````{py:attribute} tips
+:canonical: chartbook.lock.OutputEvent.tips
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputEvent.tips
+```
+
+````
+
+`````
+
+`````{py:class} OutputLockReport
+:canonical: chartbook.lock.OutputLockReport
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport
+```
+
+````{py:attribute} deleted
+:canonical: chartbook.lock.OutputLockReport.deleted
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.deleted
+```
+
+````
+
+````{py:attribute} events
+:canonical: chartbook.lock.OutputLockReport.events
+:type: list[chartbook.lock.OutputEvent]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.events
+```
+
+````
+
+````{py:attribute} floor
+:canonical: chartbook.lock.OutputLockReport.floor
+:type: typing.Optional[chartbook.lock.Floor]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.floor
+```
+
+````
+
+````{py:attribute} lockfile
+:canonical: chartbook.lock.OutputLockReport.lockfile
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.lockfile
+```
+
+````
+
+````{py:attribute} pending_changes
+:canonical: chartbook.lock.OutputLockReport.pending_changes
+:type: list[chartbook.lock.OutputEvent]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.pending_changes
+```
+
+````
+
+````{py:attribute} prompt_needed
+:canonical: chartbook.lock.OutputLockReport.prompt_needed
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.prompt_needed
+```
+
+````
+
+````{py:attribute} refused
+:canonical: chartbook.lock.OutputLockReport.refused
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.refused
+```
+
+````
+
+````{py:attribute} skipped_sources
+:canonical: chartbook.lock.OutputLockReport.skipped_sources
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.skipped_sources
+```
+
+````
+
+````{py:attribute} tips
+:canonical: chartbook.lock.OutputLockReport.tips
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.tips
+```
+
+````
+
+````{py:attribute} up_to_date
+:canonical: chartbook.lock.OutputLockReport.up_to_date
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.up_to_date
+```
+
+````
+
+````{py:attribute} written
+:canonical: chartbook.lock.OutputLockReport.written
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.written
+```
+
+````
+
+`````
+
+`````{py:class} OutputVerifyReport
+:canonical: chartbook.lock.OutputVerifyReport
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport
+```
+
+````{py:property} appended
+:canonical: chartbook.lock.OutputVerifyReport.appended
+:type: list[chartbook.standins.OutputCheck]
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.appended
+```
+
+````
+
+````{py:property} built_checks
+:canonical: chartbook.lock.OutputVerifyReport.built_checks
+:type: list[chartbook.standins.OutputCheck]
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.built_checks
+```
+
+````
+
+````{py:attribute} checks
+:canonical: chartbook.lock.OutputVerifyReport.checks
+:type: list[chartbook.standins.OutputCheck]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.checks
+```
+
+````
+
+````{py:attribute} date_col_drift
+:canonical: chartbook.lock.OutputVerifyReport.date_col_drift
+:type: list[tuple[str, str, typing.Optional[str], typing.Optional[str]]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.date_col_drift
+```
+
+````
+
+````{py:attribute} lockfile
+:canonical: chartbook.lock.OutputVerifyReport.lockfile
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.lockfile
+```
+
+````
+
+````{py:property} mismatches
+:canonical: chartbook.lock.OutputVerifyReport.mismatches
+:type: list[chartbook.standins.OutputCheck]
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.mismatches
+```
+
+````
+
+````{py:property} ok
+:canonical: chartbook.lock.OutputVerifyReport.ok
+:type: bool
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.ok
+```
+
+````
+
+````{py:attribute} optional_unlocked
+:canonical: chartbook.lock.OutputVerifyReport.optional_unlocked
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.optional_unlocked
+```
+
+````
+
+````{py:attribute} orphans
+:canonical: chartbook.lock.OutputVerifyReport.orphans
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.orphans
+```
+
+````
+
+````{py:attribute} skipped_sources
+:canonical: chartbook.lock.OutputVerifyReport.skipped_sources
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.skipped_sources
+```
+
+````
+
+````{py:property} unbuilt_checks
+:canonical: chartbook.lock.OutputVerifyReport.unbuilt_checks
+:type: list[chartbook.standins.OutputCheck]
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.unbuilt_checks
+```
+
+````
+
+````{py:attribute} unlocked
+:canonical: chartbook.lock.OutputVerifyReport.unlocked
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.unlocked
+```
+
+````
+
+````{py:property} unverifiable
+:canonical: chartbook.lock.OutputVerifyReport.unverifiable
+:type: list[chartbook.standins.OutputCheck]
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.unverifiable
 ```
 
 ````
@@ -1884,7 +2306,7 @@ Bases: {py:obj}`Exception`
 ````{py:data} SCHEMA
 :canonical: chartbook.lock.SCHEMA
 :value: >
-   'chartbook/lock/v3'
+   'chartbook/lock/v4'
 
 ```{autodoc2-docstring} chartbook.lock.SCHEMA
 ```
@@ -1894,7 +2316,7 @@ Bases: {py:obj}`Exception`
 ````{py:data} SINCE
 :canonical: chartbook.lock.SINCE
 :value: >
-   '0.7.0.dev0'
+   '0.8.0.dev0'
 
 ```{autodoc2-docstring} chartbook.lock.SINCE
 ```
@@ -1933,6 +2355,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.choose_for_rev
 
 ```{autodoc2-docstring} chartbook.lock.choose_for_rev
+```
+````
+
+````{py:function} clear_outputs(project_dir: typing.Union[str, pathlib.Path] = '.', *, names: typing.Optional[typing.Iterable[str]] = None) -> chartbook.lock.OutputLockReport
+:canonical: chartbook.lock.clear_outputs
+
+```{autodoc2-docstring} chartbook.lock.clear_outputs
 ```
 ````
 
@@ -1982,6 +2411,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.floor_wanted
 
 ```{autodoc2-docstring} chartbook.lock.floor_wanted
+```
+````
+
+````{py:function} format_output_check(check: chartbook.standins.OutputCheck) -> str
+:canonical: chartbook.lock.format_output_check
+
+```{autodoc2-docstring} chartbook.lock.format_output_check
 ```
 ````
 
@@ -2052,6 +2488,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.left_out_said
 
 ```{autodoc2-docstring} chartbook.lock.left_out_said
+```
+````
+
+````{py:function} lock_outputs(project_dir: typing.Union[str, pathlib.Path] = '.', *, names: typing.Optional[typing.Iterable[str]] = None, update: bool = False, as_is: bool = False, strict_dates: bool = False, strict_bytes: bool = False, auto: bool = False, raise_floor: bool = False, on_confirm: typing.Optional[typing.Callable[[list[chartbook.lock.OutputEvent]], bool]] = None) -> chartbook.lock.OutputLockReport
+:canonical: chartbook.lock.lock_outputs
+
+```{autodoc2-docstring} chartbook.lock.lock_outputs
 ```
 ````
 
@@ -2262,6 +2705,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.verify
 
 ```{autodoc2-docstring} chartbook.lock.verify
+```
+````
+
+````{py:function} verify_outputs(project_dir: typing.Union[str, pathlib.Path] = '.', *, manifest: typing.Optional[dict] = None, names: typing.Optional[typing.Iterable[str]] = None, strict_dates: bool = False, strict_bytes: bool = False, require_outputs: typing.Optional[bool] = None) -> chartbook.lock.OutputVerifyReport
+:canonical: chartbook.lock.verify_outputs
+
+```{autodoc2-docstring} chartbook.lock.verify_outputs
 ```
 ````
 
