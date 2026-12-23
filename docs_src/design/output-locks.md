@@ -442,7 +442,7 @@ and its `"all"` hash changes.
   - Touches **`inputs` only** (never modifies `outputs`).
   - Always locks any newly declared, unpinned `[dependencies]` without prompting.
   - For already-pinned dependencies (all, or `NAMES`), checks if newer snapshots exist:
-    - Nothing moved → prints `inputs in chartbook.lock are up to date.`
+    - Nothing moved → prints `No dependencies to pin.` (or `chartbook.lock is unchanged.`)
     - Something moved → prints the diff (`standins.since()`), then prompts `Update inputs in
       chartbook.lock? [y/N]` in an interactive TTY (or updates immediately with `--update` / `-y`).
     - Answering `N` (or running non-interactively without `--update`/`-y`) still writes any

@@ -1784,12 +1784,28 @@ def _audit(
                 for c_rep in claim_reports:
                     for ca in c_rep.cone_assets:
                         try:
-                            cref = parse_asset_ref(ca.asset_id, require_kind=True)
+                            cref = parse_asset_ref(ca.asset_id, require_kind=False)
                         except ValueError:
                             continue
-                        if cref.pipeline is None or f"{cref.scope}/{cref.pipeline}" == root_id or cref.pipeline == root_id:
-                            cone_local.add((cref.kind, cref.name))
-            outputs_ok = over.ok and not (req_outputs and bool(over.unlocked))
+                        same_pipe = cref.pipeline is None or cref.pipeline_id == root_id
+                        if same_pipe:
+                            cone_local.add((cref.kind or "dataframe", cref.name))
+            if cone_local is not None:
+                rel_mismatches = [c for c in over.mismatches if (c.kind, c.name) in cone_local]
+                rel_unverifiable = [c for c in over.unverifiable if (c.kind, c.name) in cone_local]
+                rel_orphans = [(k, n) for k, n in over.orphans if (k, n) in cone_local]
+                rel_drift = [d for d in over.date_col_drift if (d[0], d[1]) in cone_local]
+                rel_unlocked = [(k, n) for k, n in over.unlocked if (k, n) in cone_local]
+                outputs_ok = (
+                    not rel_mismatches
+                    and not rel_unverifiable
+                    and not rel_orphans
+                    and not rel_drift
+                    and not (req_outputs and bool(rel_unlocked))
+                )
+            else:
+                rel_unlocked = list(over.unlocked)
+                outputs_ok = over.ok
             for chk in over.unbuilt_checks:
                 report_warnings.append(f"output {chk.name}: unbuilt (not verified against chartbook.lock)")
             output_locks_data = {
@@ -1807,12 +1823,36 @@ def _audit(
                     }
                     for c in over.checks
                 ],
-                "orphans": [{"kind": k, "name": n} for k, n in over.orphans],
-                "unlocked": [{"kind": k, "name": n} for k, n in over.unlocked],
+                "orphans": [
+                    {
+                        "kind": k,
+                        "name": n,
+                        **({"in_cone": (k, n) in cone_local} if cone_local is not None else {}),
+                    }
+                    for k, n in over.orphans
+                ],
+                "date_col_drift": [
+                    {
+                        "kind": k,
+                        "name": n,
+                        "lock_date_col": ldc,
+                        "manifest_date_col": mdc,
+                        **({"in_cone": (k, n) in cone_local} if cone_local is not None else {}),
+                    }
+                    for k, n, ldc, mdc in over.date_col_drift
+                ],
+                "unlocked": [
+                    {
+                        "kind": k,
+                        "name": n,
+                        **({"in_cone": (k, n) in cone_local} if cone_local is not None else {}),
+                    }
+                    for k, n in over.unlocked
+                ],
                 "skipped_sources": list(over.skipped_sources),
             }
-            if req_outputs and over.unlocked:
-                for k, n in over.unlocked:
+            if req_outputs and rel_unlocked:
+                for k, n in rel_unlocked:
                     policy_violations.append(
                         PolicyViolation(
                             asset=f"{root_id}:{k}/{n}",
@@ -2146,8 +2186,9 @@ def format_audit_report(report: AuditReport) -> str:
         ol = report.output_locks
         checks = ol.get("checks") or []
         orphans = ol.get("orphans") or []
+        drift = ol.get("date_col_drift") or []
         unlocked = ol.get("unlocked") or []
-        if ol.get("error") or checks or orphans or (ol.get("require_outputs") and unlocked):
+        if ol.get("error") or checks or orphans or drift or (ol.get("require_outputs") and unlocked):
             lines.append("")
             lines.append(f"Output locks: {'OK' if ol.get('ok', True) else 'FAILED'}")
             if ol.get("error"):
@@ -2160,10 +2201,18 @@ def format_audit_report(report: AuditReport) -> str:
                 fallback = f"{mark} {item['name']}: {item['detail']}"
                 lines.append(f"  {item.get('message') or fallback}{in_cone}")
             for orph in orphans:
-                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared")
+                in_cone = " [in cone]" if orph.get("in_cone") else ""
+                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared{in_cone}")
+            for dr in drift:
+                in_cone = " [in cone]" if dr.get("in_cone") else ""
+                lines.append(
+                    f"  ✗ {dr['name']} ({dr['kind']}): date_col is {dr['manifest_date_col']!r} in chartbook.toml "
+                    f"but {dr['lock_date_col']!r} in chartbook.lock{in_cone}"
+                )
             if ol.get("require_outputs") and unlocked:
                 for u in unlocked:
-                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true)")
+                    in_cone = " [in cone]" if u.get("in_cone") else ""
+                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true){in_cone}")
 
     if report.problems:
         lines.append("")

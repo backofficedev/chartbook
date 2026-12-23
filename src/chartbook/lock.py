@@ -554,16 +554,38 @@ def _check_dependency_entries(dependencies: list, text) -> Optional[str]:
     return None
 
 
-def _check_asset_record(record: dict, text, *, is_output: bool = False) -> Optional[str]:
+def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v4: bool = False) -> Optional[str]:
     name = record.get("id")
     if not text(name) or not name:
         return f"it has a {record.get('kind') or 'record'} without an id that is a name"
+    if strict_v4:
+        for req_field in ("kind", "version"):
+            if not text(record.get(req_field)) or not record.get(req_field):
+                return f"its record of {name!r} has no {req_field} that is text"
     for field_name in ("content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
         if field_name in record and record[field_name] is not None and not text(record[field_name]):
             return f"its record of {name!r} has a {field_name} that is not text"
     size = record.get("size_bytes")
-    if size is not None and (isinstance(size, bool) or not isinstance(size, int)):
-        return f"its record of {name!r} has a size_bytes that is not a whole number"
+    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+        return f"its record of {name!r} has a size_bytes that is not a non-negative whole number"
+    if "rows" in record:
+        rows_val = record["rows"]
+        if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
+            return f"its record of {name!r} has a rows field that is not a table of text hashes"
+    if "row_count" in record:
+        rc = record["row_count"]
+        if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
+            return f"its record of {name!r} has a row_count that is not a non-negative whole number"
+    if "not_hashed" in record:
+        nh = record["not_hashed"]
+        if not text(nh) or not nh:
+            return f"its record of {name!r} has a not_hashed that is not text"
+    if "rows" in record and "not_hashed" in record:
+        return f"its record of {name!r} cannot have both rows and not_hashed"
+    if strict_v4 and ("rows" in record) != ("row_count" in record):
+        return f"its record of {name!r} must have both rows and row_count together"
+    if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
+        return f"its record of {name!r} has as_of without rows and date_col"
     location = record.get("location")
     if isinstance(location, dict):
         for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
@@ -599,8 +621,8 @@ def _shape_problem(document: dict) -> Optional[str]:
         extra_top = sorted(set(document) - {"schema", "root", "inputs", "outputs"})
         if extra_top:
             return f"it has unknown top-level key(s) {', '.join(extra_top)}"
-        inputs = document.get("inputs")
-        if inputs is not None:
+        if "inputs" in document:
+            inputs = document["inputs"]
             if not isinstance(inputs, dict):
                 return "its inputs section is not an object"
             extra_in = sorted(set(inputs) - {"dependencies", "records"})
@@ -617,14 +639,14 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its inputs.records is not a list of objects"
             ids: set = set()
             for record in records:
-                problem = _check_asset_record(record, text, is_output=False)
+                problem = _check_asset_record(record, text, is_output=False, strict_v4=True)
                 if problem is not None:
                     return problem
                 if record["id"] in ids:
                     return f"it has two input records of {record['id']!r}"
                 ids.add(record["id"])
-        outputs = document.get("outputs")
-        if outputs is not None:
+        if "outputs" in document:
+            outputs = document["outputs"]
             if not isinstance(outputs, dict):
                 return "its outputs section is not an object"
             extra_out = sorted(set(outputs) - {"records"})
@@ -635,7 +657,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its outputs.records is not a list of objects"
             seen_keys: set = set()
             for record in out_records:
-                problem = _check_asset_record(record, text, is_output=True)
+                problem = _check_asset_record(record, text, is_output=True, strict_v4=True)
                 if problem is not None:
                     return problem
                 local_key = (record["ref"]["kind"], record["ref"]["name"])
@@ -1240,7 +1262,10 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
         replace_when_let(temporary, path)
     finally:
         if temporary.exists():
-            temporary.unlink()
+            from chartbook.replacing import unlink_when_let
+
+            with contextlib.suppress(OSError):
+                unlink_when_let(temporary, missing_ok=True)
     return True
 
 
@@ -8023,6 +8048,7 @@ class OutputVerifyReport:
     optional_unlocked: list[tuple[str, str]] = field(default_factory=list)
     skipped_sources: list[str] = field(default_factory=list)
     date_col_drift: list[tuple[str, str, Optional[str], Optional[str]]] = field(default_factory=list)
+    require_outputs: bool = False
 
     @property
     def built_checks(self) -> list[standins.OutputCheck]:
@@ -8046,7 +8072,13 @@ class OutputVerifyReport:
 
     @property
     def ok(self) -> bool:
-        return not self.mismatches and not self.unverifiable and not self.orphans
+        return (
+            not self.mismatches
+            and not self.unverifiable
+            and not self.orphans
+            and not self.date_col_drift
+            and not (self.require_outputs and bool(self.unlocked))
+        )
 
 
 _OUTPUT_TABLE_TO_KIND = (
@@ -8185,13 +8217,20 @@ def _build_output_record(
         table = rowhash.Table(target, entry.get("format"), entry.get("read_options"))
         if lock_output != "bytes":
             date_col = entry.get("date_col")
-            row_fields = rowhash.fields_of(
-                table, date_col, content_hash=content.content_hash, location=record["location"]
-            )
+            try:
+                row_fields = rowhash.fields_of(
+                    table, date_col, content_hash=content.content_hash, location=record["location"]
+                )
+            except (rowhash.NotNow, OSError, MemoryError, RuntimeError) as error:
+                raise LockError(f"{name}: could not hash rows ({error})") from None
             record.update(row_fields)
             try:
                 col_kinds = rowhash.kinds_of(table.schema())
             except (rowhash.NotHashed, OSError, RuntimeError, ValueError):
+                col_kinds = None
+            except BaseException as error:  # noqa: BLE001 - polars panic
+                if type(error).__name__ != "PanicException":
+                    raise
                 col_kinds = None
             if col_kinds is not None:
                 record["column_kinds"] = col_kinds
@@ -8232,9 +8271,11 @@ def _output_unchanged(
 
     actual_hash = new_record.get("content_hash")
     kind = (new_record.get("ref") or {}).get("kind", "dataframe")
-    if lock_output == "bytes" or strict_bytes:
+    if lock_output == "bytes":
         if any(k in old_record for k in ("rows", "column_kinds", "not_hashed")):
             return False, None
+        return old_record.get("content_hash") == actual_hash, None
+    if strict_bytes:
         return old_record.get("content_hash") == actual_hash, None
     if kind == "dataframe" and "rows" not in old_record and "not_hashed" not in old_record:
         return False, None
@@ -8259,6 +8300,10 @@ def _summarize_output_change(
     check: Optional[standins.OutputCheck],
 ) -> str:
     """Short human-readable diff line for ``chartbook lock outputs``."""
+    if "rows" in old_record and "rows" not in new_record and "not_hashed" not in new_record:
+        return 'switched to exact-bytes mode (lock_output = "bytes")'
+    if "rows" not in old_record and "not_hashed" not in old_record and "rows" in new_record:
+        return "switched from exact-bytes mode to row-hash mode"
     if old_record.get("date_col") != new_record.get("date_col"):
         old_dc, new_dc = old_record.get("date_col"), new_record.get("date_col")
         if not old_dc and new_dc:
@@ -8388,6 +8433,7 @@ def verify_outputs(
         if key not in outputs and key not in required_eligible and (selected is None or key in selected)
     )
 
+    report.require_outputs = req_outputs
     cache = hashing.HashCache()
     for key in sorted(outputs):
         if selected is not None and key not in selected:
@@ -8397,13 +8443,25 @@ def verify_outputs(
         kind, name = key
         _, entry, lock_output = eligible[key]
         expected = outputs[key]
-        if kind == "dataframe":
+        target = _local_target_path(project_dir, str(entry["path"]))
+        content = hashing.hash_path(target, cache)
+        table = rowhash.Table(target, entry.get("format"), entry.get("read_options")) if (kind == "dataframe" and content is not None) else None
+        if kind == "dataframe" and lock_output != "bytes" and "rows" in expected and table is not None:
             man_dc = entry.get("date_col")
             lock_dc = expected.get("date_col")
             if man_dc != lock_dc and (man_dc or lock_dc):
-                report.date_col_drift.append((kind, name, lock_dc, man_dc))
-        target = _local_target_path(project_dir, str(entry["path"]))
-        content = hashing.hash_path(target, cache)
+                effective_man_dc = man_dc
+                if man_dc:
+                    try:
+                        effective_man_dc = rowhash.dated_by(table, man_dc)
+                    except (rowhash.NotHashed, OSError, RuntimeError, ValueError):
+                        effective_man_dc = man_dc
+                    except BaseException as error:  # noqa: BLE001 - polars panic
+                        if type(error).__name__ != "PanicException":
+                            raise
+                        effective_man_dc = man_dc
+                if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
+                    report.date_col_drift.append((kind, name, lock_dc, man_dc))
         if content is None:
             report.checks.append(
                 standins.compare_local_table(
@@ -8413,7 +8471,6 @@ def verify_outputs(
                 )
             )
             continue
-        table = rowhash.Table(target, entry.get("format"), entry.get("read_options")) if kind == "dataframe" else None
         report.checks.append(
             standins.compare_local_table(
                 expected, table, content.content_hash,
@@ -8528,7 +8585,9 @@ def lock_outputs(
 
     When *auto* is True (post-build in ``chartbook run``), only newly unlocked
     eligible outputs present on disk are added; existing locks are never moved
-    or deleted, and ``[project] lock_outputs = false`` skips locking entirely.
+    or deleted, and ``[project] lock_outputs = false`` skips auto-locking unless
+    overridden by per-asset ``lock_output = true``/``"bytes"``, ``[policy.locks]
+    require_outputs = true``, or non-dataframe ``lock = true``.
     """
     project_dir = Path(project_dir).resolve()
     lock_path = project_dir / LOCK_FILE
@@ -8663,6 +8722,11 @@ def lock_outputs(
         if changed:
             if after.has_inputs or after.has_outputs:
                 report.written = write_lock(after, lock_path)
+                if report.written and before.read_as == EVERY_ASSET_SCHEMA and before.earlier:
+                    report.tips.append(
+                        f"upgraded {LOCK_FILE} from {EVERY_ASSET_SCHEMA} to {SCHEMA} "
+                        f"({len(before.earlier)} legacy non-data input record(s) omitted)."
+                    )
             elif lock_path.exists():
                 from chartbook.replacing import unlink_when_let
 

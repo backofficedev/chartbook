@@ -61,7 +61,7 @@ All keys are optional:
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook lock inputs` and `lock inputs --update` raise it in place when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook lock inputs` does) | `""` (any) |
-| `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half | `true` |
+| `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half (even when `false`, per-asset `lock_output = true`/`"bytes"`, `[policy.locks] require_outputs = true`, and non-dataframe `lock = true` still apply) | `true` |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
@@ -486,7 +486,7 @@ path = "_output/my_notebook.ipynb"
 | `date_col` | Date column name |
 | `path` | Path to Parquet file or glob pattern (e.g., `_data/**/*.parquet` for hive-partitioned data) |
 | `keep` | `true` for an output that cost money or compute to make: every version stays in the store, `chartbook restore` puts it back on disk, and `chartbook run` stops before remaking it. Also on notebooks, notes, models (a trained model's weights) and files assets |
-| `lock_output` | `true`/`false` to opt this dataframe in or out of `chartbook.lock`'s `outputs` half, or `"bytes"` to require an exact byte-for-byte `content_hash` match |
+| `lock_output` | `true`/`false` to opt any file-backed asset in or out of `chartbook.lock`'s `outputs` half, or `"bytes"` (dataframes only) for an exact byte-for-byte `content_hash` match; non-dataframe assets with `lock = true` default to `true`; disallowed on `claims` and `tables` |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |
 | `docs` | Inline markdown documentation (mutually exclusive with `docs_path`) |

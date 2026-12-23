@@ -854,3 +854,154 @@ pl.DataFrame({"b": [2]}).write_parquet("_data/out.parquet")
     res_bad = cli.invoke(main, ["run", "--check", "--project-dir", str(bad_toml)])
     assert res_bad.exit_code != 0
     assert "lock_output" in res_bad.output
+
+
+def test_final_audit_h1_h2_h3_h4_m1_m2_m3_l2_l4(tmp_path, monkeypatch):
+    cli = CliRunner()
+
+    # H1: --strict-bytes on unchanged row-hashed dataframe reports up to date (no phantom change)
+    repo = _write_standalone_repo(
+        tmp_path / "h123",
+        manifest=f"""
+[project]
+id = "ftsfr/h123"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+date_col = "date"
+
+[dataframes.b]
+path = "./_data/b.parquet"
+date_col = "date"
+lock_output = "bytes"
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"date": [date(2024, 1, 1)], "v": [1.0]}).write_parquet("_data/d.parquet")
+pl.DataFrame({"date": [date(2024, 1, 1)], "v": [2.0]}).write_parquet("_data/b.parquet")
+""",
+    )
+    assert cli.invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+    _commit_all(repo, "commit locks")
+    res_sb = cli.invoke(main, ["lock", "outputs", "--strict-bytes", "--project-dir", str(repo)])
+    assert res_sb.exit_code == 0, res_sb.output
+    assert "are up to date" in res_sb.output
+
+    # H2: date_col + lock_output = "bytes" does NOT trigger false date_col_drift in run --check
+    res_chk = cli.invoke(main, ["run", "--check", "--project-dir", str(repo)])
+    assert res_chk.exit_code == 0, res_chk.output
+
+    # H3: [policy.locks] require_outputs = true fails lock --check and lock outputs --check on unlocked output
+    pol_repo = _write_standalone_repo(
+        tmp_path / "h3_pol",
+        manifest=f"""
+[project]
+id = "ftsfr/h3_pol"
+
+[policy.locks]
+require_outputs = true
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"x": [1]}).write_parquet("_data/d.parquet")
+""",
+    )
+    assert cli.invoke(main, ["lock", "--check", "--project-dir", str(pol_repo)]).exit_code == 1
+    assert cli.invoke(main, ["lock", "outputs", "--check", "--project-dir", str(pol_repo)]).exit_code == 1
+
+    # L2: lock outputs --clear when nothing is locked says "No output locks"
+    res_clr = cli.invoke(main, ["lock", "outputs", "--clear", "--project-dir", str(pol_repo)])
+    assert res_clr.exit_code == 0 and "No output locks" in res_clr.output
+
+    # L4: chartbook pin redirect preserves --project-dir and mentions run --frozen
+    res_pin = cli.invoke(main, ["pin", "--frozen", "--project-dir", str(repo)])
+    assert res_pin.exit_code == 2
+    assert "--project-dir" in res_pin.output and "chartbook run --frozen" in res_pin.output
+
+    # M3: read_lock rejects "inputs": null, "outputs": null, and malformed rows
+    bad_lock = tmp_path / "bad_v4.lock"
+    for payload in (
+        {"schema": "chartbook/lock/v4", "root": "a/b", "inputs": None},
+        {"schema": "chartbook/lock/v4", "root": "a/b", "outputs": None},
+        {
+            "schema": "chartbook/lock/v4",
+            "root": "a/b",
+            "outputs": {
+                "records": [
+                    {
+                        "kind": "Dataframe",
+                        "version": "1",
+                        "id": "a/b:d",
+                        "ref": {"kind": "dataframe", "name": "d"},
+                        "rows": "oops",
+                        "row_count": 1,
+                    }
+                ]
+            },
+        },
+    ):
+        bad_lock.write_text(json.dumps(payload), encoding="utf-8", newline="\n")
+        with pytest.raises(lock.LockError):
+            lock.read_lock(bad_lock)
+
+    # H4: rowhash.NotNow in fields_of converts cleanly to LockError (exit 1, no unhandled traceback)
+    assert cli.invoke(main, ["run", "--no-output-lock", "--project-dir", str(pol_repo)]).exit_code == 0
+
+    def _boom_not_now(*args, **kwargs):
+        raise rowhash.NotNow("No space left on device")
+
+    monkeypatch.setattr(rowhash, "fields_of", _boom_not_now)
+    res_not_now = cli.invoke(main, ["lock", "outputs", "--as-is", "--project-dir", str(pol_repo)])
+    assert res_not_now.exit_code == 1
+    assert "No space left on device" in res_not_now.output
+
+    # Audit --target on a claim depending on a local dataframe detects output mismatch in cone
+    monkeypatch.undo()
+    audit_repo = _write_standalone_repo(
+        tmp_path / "audit_cone",
+        manifest=f"""
+[project]
+id = "ftsfr/audit_cone"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.yields]
+path = "./_data/yields.parquet"
+
+[claims.c1]
+body = "Mean is [1.0](#m)."
+depends_on = ["dataframe/yields"]
+
+[claims.c1.data]
+m = 1.0
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"x": [1.0]}).write_parquet("_data/yields.parquet")
+""",
+    )
+    assert cli.invoke(main, ["run", "--project-dir", str(audit_repo)]).exit_code == 0
+    _commit_all(audit_repo, "commit lock")
+    # Mutate local dataframe so output lock mismatches
+    pl.DataFrame({"x": [999.0]}).write_parquet(audit_repo / "_data/yields.parquet")
+    rep = audit.audit_assets(audit_repo, target="claim/c1")
+    assert rep.output_locks is not None
+    assert rep.output_locks["ok"] is False
+    assert any(c["name"] == "yields" and c.get("in_cone") is True for c in rep.output_locks["checks"])

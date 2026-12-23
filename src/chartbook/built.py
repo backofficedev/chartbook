@@ -278,7 +278,11 @@ def _lock_inputs_digest(path: Path) -> Optional[str]:
     recs: list = []
     for r in records:
         if isinstance(r, dict) and r.get("kind") == "Pipeline":
-            deps.extend(r.get("dependencies") or [])
+            for dep in r.get("dependencies") or []:
+                if isinstance(dep, dict) and dep.get("mode") == "claims":
+                    deps.append({**dep, "mode": "results"})
+                else:
+                    deps.append(dep)
         else:
             recs.append(r)
     if not deps and not recs:

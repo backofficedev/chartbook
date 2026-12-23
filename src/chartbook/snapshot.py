@@ -4122,12 +4122,38 @@ def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, stor
 
 
 def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
-    """Refuse snapshot if locked outputs mismatch, are unverifiable, orphaned, or missing under policy."""
+    """Refuse snapshot if locked outputs mismatch, are unverifiable, orphaned, drifted, or missing under policy."""
     from chartbook import lock
+    from chartbook import manifest as manifest_mod
 
+    manifest_path = directory / MANIFEST_NAME
     try:
+        manifest_mod._resolve_policy(manifest, manifest_path)
+        proj = manifest.get("project")
+        if isinstance(proj, dict) and "lock_outputs" in proj and not isinstance(proj["lock_outputs"], bool):
+            raise ValueError(f"{manifest_path}: [project] lock_outputs must be true or false.")
+        for tbl_name in ("claims", "tables"):
+            tbl = manifest.get(tbl_name)
+            if isinstance(tbl, dict):
+                for key, entry in tbl.items():
+                    if isinstance(entry, dict) and "lock_output" in entry:
+                        raise ValueError(
+                            f"{manifest_path}: [{tbl_name}.{key}] lock_output is not used on {tbl_name}; "
+                            f"they are already git-tracked plain text."
+                        )
+        for tbl_name in ("dataframes", "models", "charts", "notebooks", "notes", "files"):
+            tbl = manifest.get(tbl_name)
+            if isinstance(tbl, dict):
+                for key, entry in tbl.items():
+                    if isinstance(entry, dict) and "lock_output" in entry:
+                        lo = entry["lock_output"]
+                        if tbl_name == "dataframes":
+                            if not (isinstance(lo, bool) or lo == "bytes"):
+                                raise ValueError(f"{manifest_path}: [{tbl_name}.{key}] lock_output must be true, false, or \"bytes\".")
+                        elif not isinstance(lo, bool):
+                            raise ValueError(f"{manifest_path}: [{tbl_name}.{key}] lock_output must be true or false.")
         report = lock.verify_outputs(directory, manifest=manifest)
-    except lock.LockError as error:
+    except (lock.LockError, ValueError, OSError, RuntimeError) as error:
         raise SnapshotError(f"Cannot verify output locks before snapshot: {error}") from None
     req_outputs = lock._effective_require_outputs(manifest, None)
     problems = []
@@ -4137,6 +4163,8 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         problems.append(lock.format_output_check(check))
     for kind, name in report.orphans:
         problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible")
+    for kind, name, lock_dc, man_dc in report.date_col_drift:
+        problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
     if req_outputs and report.unlocked:
         joined = ", ".join(name for _, name in report.unlocked)
         problems.append(f"unlocked output(s) required by [policy.locks] require_outputs = true: {joined}")

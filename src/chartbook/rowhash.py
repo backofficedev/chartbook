@@ -2119,6 +2119,10 @@ def index_columns_of(table: "Table") -> list:
         return index_columns(table.schema().names())
     except (NotHashed, ValueError, OSError, RuntimeError):
         return []  # no table, or one not read at all: a footer too large, a file that may not be opened
+    except BaseException as error:  # noqa: BLE001 - polars panic
+        if type(error).__name__ != "PanicException":
+            raise
+        return []
 
 
 def has_index_column(table: "Table") -> bool:

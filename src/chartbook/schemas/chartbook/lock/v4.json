@@ -75,7 +75,7 @@
     },
     "outputs": {
       "type": "object",
-      "description": "Locked fingerprints of this pipeline's own built dataframes (and any file-backed assets opted in with `lock_output = true`). Omitted when the pipeline has no locked outputs. Matched by local `(ref.kind, ref.name)` so forks and ZIP downloads verify without dirtying chartbook.lock.",
+      "description": "Locked fingerprints of this pipeline's own built dataframes (and any file-backed assets opted in with `lock_output = true` or `lock = true`). Omitted when the pipeline has no locked outputs. Matched by local `(ref.kind, ref.name)` so forks and ZIP downloads verify without dirtying chartbook.lock.",
       "required": [
         "records"
       ],

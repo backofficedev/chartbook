@@ -1944,19 +1944,21 @@ def run(
                     )
                     break
                 if step.source != "git":
-                    # Fail fast before slow pulls when outputs are unlocked or orphaned under --frozen
+                    # Fail fast before slow pulls when outputs are unlocked, orphaned, or drifted under --frozen
                     try:
                         out_pre = lock.verify_outputs(step.directory)
-                    except lock.LockError as error:
+                    except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                         report.failed, report.exit_code = step, 1
                         report.reason = f"cannot verify output locks: {error}"
                         break
-                    if out_pre.orphans or out_pre.unlocked:
+                    if out_pre.orphans or out_pre.unlocked or out_pre.date_col_drift:
                         parts = []
                         if out_pre.unlocked:
                             parts.append(f"unlocked output(s): {', '.join(n for _, n in out_pre.unlocked)}")
                         if out_pre.orphans:
                             parts.append(f"orphaned output lock(s): {', '.join(n for _, n in out_pre.orphans)}")
+                        if out_pre.date_col_drift:
+                            parts.append(f"date_col drift: {', '.join(n for _, n, _, _ in out_pre.date_col_drift)}")
                         report.failed, report.exit_code = step, 1
                         report.reason = (
                             f"{'; '.join(parts)}, and --frozen locks nothing. "
@@ -2256,7 +2258,7 @@ def run(
                             echo(f"Commit {lock.LOCK_FILE} so others can verify their pulls.")
                         if out_lock.floor is not None:
                             echo(lock.floor_said(out_lock.floor, str(step.directory / MANIFEST_NAME), where=lock.where_to_pin(out_lock.floor)))
-                    except (lock.LockError, ValueError, OSError) as error:
+                    except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                         echo(f"{step.id}: warning: could not lock outputs: {error}")
                 try:
                     out_ver = lock.verify_outputs(step.directory)
@@ -2265,7 +2267,8 @@ def run(
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
-                    if shown_checks or out_ver.orphans:
+                    req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
+                    if shown_checks or out_ver.orphans or out_ver.date_col_drift or req_unlocked:
                         echo(f"Verified against {lock.LOCK_FILE}:")
                         for chk in shown_checks:
                             echo(f"  {lock.format_output_check(chk)}")
@@ -2273,6 +2276,10 @@ def run(
                                 echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
                         for kind, name in out_ver.orphans:
                             echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible")
+                        for kind, name, lock_dc, man_dc in out_ver.date_col_drift:
+                            echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {lock.LOCK_FILE}")
+                        for kind, name in req_unlocked:
+                            echo(f"  ✗ {name} ({kind}): not locked in {lock.LOCK_FILE} ([policy.locks] require_outputs = true)")
                     if not out_ver.ok:
                         if frozen and step.source != "git":
                             report.failed, report.exit_code = step, 1
@@ -2287,7 +2294,13 @@ def run(
                                 f"Run `chartbook lock outputs` and commit {lock.LOCK_FILE}"
                             )
                             break
-                        bad_count = len(out_ver.mismatches) + len(out_ver.unverifiable) + len(out_ver.orphans)
+                        bad_count = (
+                            len(out_ver.mismatches)
+                            + len(out_ver.unverifiable)
+                            + len(out_ver.orphans)
+                            + len(out_ver.date_col_drift)
+                            + (len(out_ver.unlocked) if out_ver.require_outputs else 0)
+                        )
                         echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
                         echo(f"  If this change is intended, run `chartbook lock outputs` to update {lock.LOCK_FILE}.")
                     elif (
@@ -2300,7 +2313,7 @@ def run(
                     ):
                         count_unlocked = len(out_ver.unlocked)
                         echo(f"Tip: {count_unlocked} output(s) are not locked yet. Run `chartbook lock outputs` to record their hashes.")
-                except (lock.LockError, ValueError, OSError) as error:
+                except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                     if frozen or snapshot:
                         report.failed, report.exit_code = step, 1
                         report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"

@@ -639,6 +639,10 @@ def _max_date_text(table: "rowhash.Table", date_col: Optional[str]) -> Optional[
         return rowhash.stamp_text(int(micro[0]), int(left[0]) if left is not None else 0)
     except Exception:  # noqa: BLE001 - purely informational
         return None
+    except BaseException as error:  # noqa: BLE001 - polars panic
+        if type(error).__name__ != "PanicException":
+            raise
+        return None
 
 
 def _local_location_key(expected: Mapping, table: "rowhash.Table") -> dict:
@@ -775,6 +779,20 @@ def compare_local_table(
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
             as_of=as_of, detail=f"cannot verify rows ({error})",
         )
+    except (OSError, MemoryError, RuntimeError) as error:
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"cannot read schema ({type(error).__name__}: {error})",
+        )
+    except BaseException as error:  # noqa: BLE001 - polars panic
+        if type(error).__name__ != "PanicException":
+            raise
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"cannot read schema ({type(error).__name__}: {error})",
+        )
 
     expected_kinds = expected.get("column_kinds")
     if isinstance(expected_kinds, dict):
@@ -845,6 +863,20 @@ def compare_local_table(
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
             as_of=as_of,
             detail=f"chartbook.lock's record of its rows is invalid ({error}): restore the lockfile from git",
+        )
+    except (rowhash.NotNow, OSError, MemoryError, RuntimeError) as error:
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"the rows could not be verified this time ({error})",
+        )
+    except BaseException as error:  # noqa: BLE001 - polars panic
+        if type(error).__name__ != "PanicException":
+            raise
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"the rows could not be verified ({type(error).__name__}: {error})",
         )
 
     if compared.same:

@@ -3033,7 +3033,7 @@ def check_output_locks(
                 )
     try:
         report = lock.verify_outputs(base_dir, manifest=manifest)
-    except lock.LockError as error:
+    except (lock.LockError, ValueError, OSError, RuntimeError) as error:
         problems.append(Problem(lock_path, "lock.outputs", "", str(error)))
         return problems
     for kind, name in report.orphans:

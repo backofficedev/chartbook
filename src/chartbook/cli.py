@@ -149,19 +149,33 @@ class _Main(_Group):
             from chartbook import missing
 
             rest = args[1:]
+            frozen_hint = ""
             if any(word in ("--help", "-h") for word in rest):
                 tried = ["chartbook", "lock", "--help"]
             elif "--check" in rest or "--frozen" in rest:
-                tried = ["chartbook", "lock", "--check"]
+                kept: list[str] = []
+                idx = 0
+                while idx < len(rest):
+                    tok = rest[idx]
+                    if tok == "--project-dir" and idx + 1 < len(rest):
+                        kept.extend([tok, rest[idx + 1]])
+                        idx += 2
+                        continue
+                    if tok.startswith("--project-dir="):
+                        kept.append(tok)
+                    idx += 1
+                tried = ["chartbook", "lock", "--check", *kept]
+                if "--frozen" in rest:
+                    frozen_hint = " (or `chartbook run --frozen` to build without changing chartbook.lock)"
             elif "--update" in rest:
                 cleaned = [w for w in rest if w != "--update"]
                 tried = ["chartbook", "lock", "inputs", "--update", *cleaned]
             else:
-                tried = ["chartbook", "lock", "inputs"]
+                tried = ["chartbook", "lock", "inputs", *rest]
             raise click.UsageError(
                 "`chartbook pin` is now `chartbook lock`. Use `chartbook lock inputs` for upstream dependencies, "
                 "`chartbook lock outputs` for this pipeline's own dataframes, or `chartbook lock --check` to verify "
-                f"both. Try: {missing.typed(tried)}",
+                f"both. Try: {missing.typed(tried)}{frozen_hint}",
                 ctx,
             )
         if args and args[0] == "update" and not ctx.resilient_parsing:
@@ -3938,7 +3952,7 @@ def _echo_frozen_report(step, report):
     )
 
 
-def _echo_output_lock_report(report, *, asked_names=False) -> None:
+def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
     """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``."""
     from chartbook import lock
     from chartbook.check import display_path
@@ -3975,12 +3989,16 @@ def _echo_output_lock_report(report, *, asked_names=False) -> None:
     elif report.written:
         click.echo(f"Wrote {shown}.")
     if report.pending_changes:
-        click.echo(f"outputs changed since {shown}:")
-        for ev in report.pending_changes:
-            click.echo(f"  {ev.name}: {ev.detail}")
+        if not already_shown_pending:
+            click.echo(f"outputs changed since {shown}:")
+            for ev in report.pending_changes:
+                click.echo(f"  {ev.name}: {ev.detail}")
         click.echo("Existing output locks were kept. Pass `--update` / `-y` to update them.")
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
-        click.echo(f"outputs in {shown} are up to date.")
+        if cleared:
+            click.echo(f"No output locks in {shown}.")
+        else:
+            click.echo(f"outputs in {shown} are up to date.")
 
 
 def _echo_output_verify_report(report, *, fail_unbuilt: bool = False) -> bool:
@@ -3988,13 +4006,14 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False) -> bool:
     from chartbook import lock
 
     shown = report.lockfile.name
-    if not report.checks and not report.orphans:
+    req_unlocked = report.unlocked if report.require_outputs else []
+    if not report.checks and not report.orphans and not report.date_col_drift and not req_unlocked:
         if report.skipped_sources:
             click.echo(f"outputs: no locked file-backed outputs (skipped source table/query: {', '.join(report.skipped_sources)})")
         else:
             click.echo(f"outputs: no locked outputs in {shown}.")
         return False
-    if report.checks and not report.built_checks and not report.orphans and not fail_unbuilt:
+    if report.checks and not report.built_checks and not report.orphans and not report.date_col_drift and not req_unlocked and not fail_unbuilt:
         click.echo(f"outputs: not built yet ({len(report.unbuilt_checks)} locked output(s)).")
         return False
     click.echo(f"outputs ({shown}):")
@@ -4004,6 +4023,10 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False) -> bool:
             click.echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
     for kind, name in report.orphans:
         click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible")
+    for kind, name, lock_dc, man_dc in report.date_col_drift:
+        click.echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {shown}")
+    for kind, name in req_unlocked:
+        click.echo(f"  ✗ {name} ({kind}): not locked in {shown} ([policy.locks] require_outputs = true)")
     if report.skipped_sources:
         click.echo(f"  (skipped source table/query without path: {', '.join(report.skipped_sources)})")
     if fail_unbuilt and report.unbuilt_checks:
@@ -4082,7 +4105,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
                 inputs_failed = True
     try:
         out_report = lock.verify_outputs(folder, strict_dates=strict_dates, strict_bytes=strict_bytes)
-    except (lock.LockError, ValueError, OSError) as e:
+    except (lock.LockError, ValueError, OSError, RuntimeError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     outputs_failed = _echo_output_verify_report(out_report, fail_unbuilt=False)
@@ -4113,7 +4136,9 @@ def lock_inputs(names, project_dir, moving, check_only):
     dataframes, models, claims, and tables with data, plus assets marked
     `lock = true`). For already-locked dependencies whose upstream snapshot or
     revision has moved, prompts before updating in an interactive terminal, or
-    updates immediately with --update / -y.
+    updates immediately with --update / -y. When NAMES are given, newly declared
+    unpinned dependencies are still locked, and NAMES filters which already-locked
+    dependencies to prompt or update.
 
     \b
     Examples:
@@ -4267,26 +4292,30 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
     if clear_flag:
         try:
             report = lock.clear_outputs(folder, names=list(names) or None)
-        except (lock.LockError, ValueError, OSError) as e:
+        except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
-        _echo_output_lock_report(report, asked_names=bool(names))
+        _echo_output_lock_report(report, asked_names=bool(names), cleared=True)
         return
     if check_only:
         try:
             report = lock.verify_outputs(
                 folder, names=list(names) or None, strict_dates=strict_dates, strict_bytes=strict_bytes
             )
-        except (lock.LockError, ValueError, OSError) as e:
+        except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
         if _echo_output_verify_report(report, fail_unbuilt=True):
             raise SystemExit(1)
         return
 
+    shown_pending = False
+
     def confirm_changes(pending) -> bool:
+        nonlocal shown_pending
         if not _can_ask():
             return False
+        shown_pending = True
         click.echo("outputs changed since chartbook.lock:")
         for ev in pending:
             click.echo(f"  {ev.name}: {ev.detail}")
@@ -4303,13 +4332,13 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             raise_floor=True,
             on_confirm=None if moving else confirm_changes,
         )
-    except (lock.LockError, ValueError, OSError) as e:
+    except (lock.LockError, ValueError, OSError, RuntimeError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     if report.refused:
         click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
         raise SystemExit(1)
-    _echo_output_lock_report(report, asked_names=bool(names))
+    _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
 
 
 def _said(error) -> str:
