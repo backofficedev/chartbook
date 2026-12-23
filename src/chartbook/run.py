@@ -2314,7 +2314,7 @@ def run(
                         count_unlocked = len(out_ver.unlocked)
                         echo(f"Tip: {count_unlocked} output(s) are not locked yet. Run `chartbook lock outputs` to record their hashes.")
                 except (lock.LockError, ValueError, OSError, RuntimeError) as error:
-                    if (frozen or snapshot or step.snapshot_first) and step.source != "git":
+                    if (frozen or snapshot) and step.source != "git":
                         report.failed, report.exit_code = step, 1
                         report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"
                         break
