@@ -558,16 +558,12 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
     name = record.get("id")
     if not text(name) or not name:
         return f"it has a {record.get('kind') or 'record'} without an id that is a name"
-    if strict_v4:
-        for req_field in ("kind", "version"):
-            if not text(record.get(req_field)) or not record.get(req_field):
-                return f"its record of {name!r} has no {req_field} that is text"
-    for field_name in ("content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
+    for field_name in ("kind", "version", "content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
         if field_name in record and record[field_name] is not None and not text(record[field_name]):
             return f"its record of {name!r} has a {field_name} that is not text"
     size = record.get("size_bytes")
     if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
-        return f"its record of {name!r} has a size_bytes that is not a non-negative whole number"
+        return f"its record of {name!r} has a size_bytes that is not a whole number"
     if "rows" in record:
         rows_val = record["rows"]
         if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
