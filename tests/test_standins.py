@@ -151,7 +151,7 @@ class TestARebuildAWeekLater:
         assert stood.met["acme/rates:codes"].by == "file" and stood.met["acme/rates:model/ar1"].by == "file"
 
     def test_the_command_says_which_build_and_how_far(self, report, built, student):
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             f"acme/rates: read from your own build of {_said(built)}",
@@ -164,7 +164,7 @@ class TestARebuildAWeekLater:
             return sorted((str(p.relative_to(folder)), p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*") if p.is_file())
 
         before = listing(report), listing(work / "student")
-        assert CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)]).exit_code == 0
         assert (listing(report), listing(work / "student")) == before
         # What it found is remembered in this machine's cache folder
         assert list((work / "student-cache" / "rows" / "met").glob("*.json"))
@@ -196,7 +196,7 @@ class TestARebuildAWeekLater:
 
     def test_pin_leaves_the_lockfile_and_says_it(self, report, built, student):
         before = (report / lock.LOCK_FILE).read_bytes()
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         assert (report / lock.LOCK_FILE).read_bytes() == before
         assert (
@@ -247,7 +247,7 @@ class TestTheSameRowsInOtherBytes:
         _rebuild(rates, student, _yields(40))
         checked = lock.verify(report, student)
         assert checked.problems == [] and checked.stood_in["acme/rates"].met["acme/rates:treasury"].newer == 0
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert "  treasury: the pinned rows, through 2026-01-09, in other bytes" in result.output
 
     def test_only_the_last_period_is_read_when_the_rest_are_as_they_were(self, report, rates, student, monkeypatch):
@@ -267,29 +267,29 @@ class TestTheSourceChangedItsPast:
         return _rebuild(rates, student, _yields(48, revised=date(2025, 12, 14)))
 
     def test_the_check_exits_one_and_names_the_period(self, report, built, student):
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1
         assert (
             f"acme/rates: your build of {_said(built)}, does not match the pin\n"
             f"  treasury: the rows of 2025-12-01 to 2025-12-31 differ\n"
-            f"  To read your build instead: chartbook pin --update acme/rates\n" in result.output
+            f"  To read your build instead: chartbook lock inputs --update acme/rates\n" in result.output
         )
         assert "1 problem(s)" in result.output and "does not have it" not in result.output
 
     def test_pin_says_the_same_and_exits_one(self, report, built, student):
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1
         assert "acme/rates: 2 already pinned, 1 not met by your own build" in result.output
         assert "  differs: acme/rates:treasury: the rows of 2025-12-01 to 2025-12-31 differ" in result.output
         assert (
             f"  Your build of {_said(built)}, does not match the pin. To read your build instead: "
-            f"chartbook pin --update acme/rates" in result.output
+            f"chartbook lock inputs --update acme/rates" in result.output
         )
 
     def test_lineage_says_it_in_one_gap(self, report, built, student):
         (gap,) = snapshot.lineage_gaps(report, student)
         assert gap.startswith(f"acme/rates: your build of {_said(built)}, does not match the pin; treasury: the rows of ")
-        assert gap.endswith("To read your build instead: chartbook pin --update acme/rates") and "\n" not in gap
+        assert gap.endswith("To read your build instead: chartbook lock inputs --update acme/rates") and "\n" not in gap
 
     def test_a_read_stops_with_the_period(self, report, built, student):
         with pytest.raises(AssetNotPinnedError) as raised:
@@ -297,7 +297,7 @@ class TestTheSourceChangedItsPast:
         assert raised.value.reason == "differs"
         said = str(raised.value)
         assert f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: the rows of 2025-12-01 to 2025-12-31 differ" in said
-        assert "`chartbook pin --update acme/rates`" in said
+        assert "`chartbook lock inputs --update acme/rates`" in said
 
     def test_update_reads_your_build(self, report, built, student):
         assert not lock.update(report, store=student).problems
@@ -366,8 +366,8 @@ class TestOtherDifferences:
         assert "treasury: the rows of 2025-12-01 to 2025-12-31 and 2026-01-01 to 2026-01-09 differ" in problem.message
         assert "treasury: has the column pandas makes of an index with no name (__index_level_0__)" in problem.message
         assert "to_parquet(index=False)" in problem.message and "reset_index()" in problem.message
-        # `chartbook pin` and a read say it too
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        # `chartbook lock inputs` and a read say it too
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1 and "  treasury: has the column pandas makes of an index with no name" in result.output
         with pytest.raises(AssetNotPinnedError, match="treasury: has the column pandas makes of an index with no name"):
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
@@ -388,7 +388,7 @@ class TestOtherDifferences:
     def test_a_pin_from_before_rows_were_hashed(self, report, rates, student):
         path = report / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             for key in ("rows", "as_of", "row_count"):
                 record.pop(key, None)
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
@@ -407,7 +407,7 @@ class TestWithNoBuildOfYours:
     def test_the_check_says_it_once_and_how_to_build_it(self, report, student, work):
         """What a student sees first: one block for the dependency, and the way on that is theirs."""
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1
         assert result.output.splitlines() == [
             f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at "
@@ -419,12 +419,12 @@ class TestWithNoBuildOfYours:
             "for the sync to finish, here and on the machine that made the pin.",
             "3 problem(s): the pipeline cannot be built from its lockfile alone. Nothing written.",
         ]
-        # With no snapshot of it in the store, `chartbook pin --update` has nothing to move to, and is not offered
-        assert "chartbook pin --update" not in result.output
+        # With no snapshot of it in the store, `chartbook lock inputs --update` has nothing to move to, and is not offered
+        assert "chartbook lock inputs --update" not in result.output
 
     def test_pin_says_them_together_and_how_to_build_it(self, report, student):
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1
         # Once for the dependency, as the list of what is not in the store (tests/test_not_in_your_store.py)
         said = result.output.splitlines()
@@ -432,8 +432,8 @@ class TestWithNoBuildOfYours:
         (line,) = [line for line in said if line.startswith("1. ")]
         assert line.startswith(f"1. acme/rates at {commit}    ") and "(a folder on this machine" in line
         assert not any(line.startswith("  lost") for line in said)
-        # The store has no snapshot of it: `chartbook pin --update` would find none, and is not offered
-        assert "chartbook pin --update" not in result.output
+        # The store has no snapshot of it: `chartbook lock inputs --update` would find none, and is not offered
+        assert "chartbook lock inputs --update" not in result.output
 
     def test_a_read_says_how_to_build_it(self, report, student):
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
@@ -461,8 +461,8 @@ class TestWithNoBuildOfYours:
         # The table of codes and the model are there by their bytes; the yields are not, and nothing stands in
         (problem,) = checked.problems
         assert problem.asset == "acme/rates:treasury" and "does not have it" in problem.message
-        # The store has a snapshot of it, of that other commit: `chartbook pin --update` has one to move to
-        assert checked.not_in_store["acme/rates"][-1] == "  To move the pin to a snapshot the store has: chartbook pin --update acme/rates"
+        # The store has a snapshot of it, of that other commit: `chartbook lock inputs --update` has one to move to
+        assert checked.not_in_store["acme/rates"][-1] == "  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/rates"
 
     def test_where_the_store_is_shared_nothing_is_looked_for(self, report, work, monkeypatch):
         """The same file: the cheapest check, and a team with a shared store stops there every time."""
@@ -475,10 +475,10 @@ def _change_lockfile(report: Path, change) -> None:
     """Change chartbook.lock by hand: *change* is given each record, and each dependency's entry."""
     path = report / lock.LOCK_FILE
     document = json.loads(path.read_text(encoding="utf-8"))
-    for record in document["records"]:
+    for entry in (document.get("inputs") or {}).get("dependencies") or []:
+        change(entry)
+    for record in (document.get("inputs") or {}).get("records") or []:
         change(record)
-        for entry in record.get("dependencies") or []:
-            change(entry)
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -502,7 +502,7 @@ class TestAStandInIsWholeOrNotAtAll:
         assert raised.value.reason == "differs"
         assert (
             f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: the rows of "
-            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook pin --update acme/rates`" in str(raised.value)
+            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in str(raised.value)
         )
         assert "read from your own build" not in capsys.readouterr().err
 
@@ -642,7 +642,7 @@ class TestPinsNoRebuildMeets:
         else:
             (problem,) = problems
             assert "treasury: chartbook.lock's record of its rows is not one ChartBook wrote" in problem.message
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1 and "Traceback" not in result.output and "treasury" in result.output
 
 
@@ -725,9 +725,9 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         (problem,) = checked.problems
         assert problem.kind == "not_in_store" and checked.stood_in == {}
         assert checked.not_in_store["acme/rates"][0].endswith(", which has the snapshot it is of: treasury")
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1 and "your" not in result.output and "wait for the sync to finish" in result.output
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1 and "  lost: acme/rates:treasury" in result.output and "your" not in result.output
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
@@ -766,7 +766,7 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         assert lock.verify(report, author).problems == []  # every pinned file is in the store
         (gap,) = snapshot.lineage_gaps(report, author)
         assert gap.startswith("acme/rates:treasury: what the lockfile records of its rows is not what its snapshot at ")
-        assert "`chartbook pin --update acme/rates` pins it again" in gap
+        assert "`chartbook lock inputs --update acme/rates` pins it again" in gap
         assert not lock.update(report, ["acme/rates"], store=author).problems
         assert snapshot.lineage_gaps(report, author) == []
 
@@ -874,20 +874,20 @@ class TestAVersionPinnedByItsLabel:
 
     def test_it_is_met_by_the_same_file_only_and_update_is_not_offered(self, labelled, rates, student):
         built = _rebuild(rates, student, _yields(48))
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(labelled)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(labelled)])
         assert result.exit_code == 1
         assert f"acme/rates: your build of {_said(built)}, does not match the pin\n" in result.output
         assert (
             "  model/ar1@champion: a version pinned by its label is met by the same file only, and the store does "
             "not have it. It was made at an earlier commit, most likely" in result.output
         )
-        assert "chartbook pin --update" not in result.output
-        # `chartbook pin` says the same, and does not say the build is read
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(labelled)])
+        assert "chartbook lock inputs --update" not in result.output
+        # `chartbook lock inputs` says the same, and does not say the build is read
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(labelled)])
         assert result.exit_code == 1, result.output
         assert "1 not met by your own build" in result.output and "  differs: acme/rates:model/ar1@champion" in result.output
         assert f"  Your build of {_said(built)}, does not match the pin." in result.output
-        assert "Read from your own build" not in result.output and "chartbook pin --update" not in result.output
+        assert "Read from your own build" not in result.output and "chartbook lock inputs --update" not in result.output
         # Nor is it read
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=labelled)
@@ -905,7 +905,7 @@ class TestAVersionPinnedByItsLabel:
         assert snapshot.lineage_gaps(labelled, student) == []
         walked = lineage.walk(labelled, student)
         assert walked.gaps() == [] and walked.root.children[0].stands_in
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(labelled)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(labelled)])
         assert result.exit_code == 0 and f"  Read from your own build of {_said(built)}." in result.output
 
 
@@ -941,7 +941,7 @@ class TestWhatTheSecondReviewFound:
         assert "'acme/rates:chart/curve' is not in " in said and "a chart is drawn anew by every build" in said
         assert (
             f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: the rows of "
-            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook pin --update acme/rates`" in said
+            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in said
         )
         result = CliRunner().invoke(main, ["path", "acme/rates:chart/curve", "--project-dir", str(report)])
         assert result.exit_code == 1
@@ -983,21 +983,21 @@ class TestWhatTheSecondReviewFound:
         assert not again.made and again.snapshot.inputs[0]["stood_in"] == first.made_at
 
     def test_pin_offers_update_only_where_it_would_find_a_snapshot(self, report, rates, student, work):
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
-        assert result.exit_code == 1 and "chartbook pin --update" not in result.output
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
+        assert result.exit_code == 1 and "chartbook lock inputs --update" not in result.output
         # And where the store has the pinned snapshot, with a file lost and no newer one: the snapshot made again
         author = FolderStore(work / "author")
         author.delete(lock.read_lock(report).assets["acme/rates:treasury"]["content_hash"])
         (lost,) = lock.pin(report, author).problems
-        assert lost.status == "lost" and "chartbook pin --update" not in lost.detail
+        assert lost.status == "lost" and "chartbook lock inputs --update" not in lost.detail
         assert "Otherwise a snapshot puts it there: `chartbook snapshot` in its folder at that commit makes it again" in lost.detail
         # With a newer one of it in the store, `update` has one to move to
         _rebuild(rates, author, _yields(48))
         (lost,) = lock.pin(report, author).problems
-        assert "Otherwise a snapshot puts it there: `chartbook pin --update` moves to the newest one, or `chartbook snapshot`" in lost.detail
+        assert "Otherwise a snapshot puts it there: `chartbook lock inputs --update` moves to the newest one, or `chartbook snapshot`" in lost.detail
 
     def test_update_is_offered_as_update_looks(self, report, rates, student):
-        """A snapshot of a later commit than the folder is on is none `chartbook pin --update` takes."""
+        """A snapshot of a later commit than the folder is on is none `chartbook lock inputs --update` takes."""
         entry = lock.read_lock(report).dependencies[0]
         pinned_commit = entry["location"]["commit"]
         (rates / "chartbook.toml").write_text(

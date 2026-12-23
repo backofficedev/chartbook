@@ -1462,7 +1462,7 @@ class TestTheRowsLineReadsTheFolder:
         assert asked_later.same == read_again.same and list(asked_later.differ) == list(read_again.differ)
 
     def test_pin_update_in_a_pipeline_that_pins_it_says_what_the_snapshots_rows_are(self, daily, store, monkeypatch, tmp_path):
-        """The same, as the next command meets it on this machine: a pipeline pinned to the first snapshot runs `chartbook pin --update`, which says of the table it moves to what the snapshot's rows are, and not what the folder had when the snapshot's line was told."""
+        """The same, as the next command meets it on this machine: a pipeline pinned to the first snapshot runs `chartbook lock inputs --update`, which says of the table it moves to what the snapshot's rows are, and not what the folder had when the snapshot's line was told."""
         from chartbook import lock, snapshot, standins
 
         report = tmp_path.resolve() / "report"

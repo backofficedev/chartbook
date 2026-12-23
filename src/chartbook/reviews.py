@@ -916,7 +916,7 @@ def _resolve_target_hashes(
 
     raise ValueError(
         f"Asset {asset_ref!r} (canonical ID {canon_id!r}) was not found in {project_dir} "
-        f"or its chartbook.lock. Check the reference or run `chartbook pin` first."
+        f"or its chartbook.lock. Check the reference or run `chartbook lock inputs` first."
     )
 
 
@@ -1199,7 +1199,7 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     if not commit:
         raise ValueError(
             f"{dep_id} is not pinned at a commit in chartbook.lock, and a review of a whole dependency is of the "
-            f"commit it is pinned at. Run `chartbook pin` first."
+            f"commit it is pinned at. Run `chartbook lock inputs` first."
         )
     return dep_id, commit
 

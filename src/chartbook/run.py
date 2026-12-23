@@ -30,7 +30,7 @@ touching another pipeline's working directory:
   that is pulled from outside is refreshed on purpose.
 - **What has no pin yet is pinned**, just before the build, so the
   pipeline's code can read it. **A pin that exists is never moved.**
-  ``chartbook pin --update`` is the only thing that moves one.
+  ``chartbook lock inputs --update`` is the only thing that moves one.
 
 In a catalog, the script is run in each of the catalog's pipelines, one
 that another of them depends on first.
@@ -440,6 +440,8 @@ class RunReport:
     failed: Optional[Step] = None
     exit_code: int = 0
     reason: str = ""
+    output_locks: list = field(default_factory=list)
+    output_verify: list = field(default_factory=list)
 
 
 #: A run's ``reason`` where all that stopped it is in its ``not_in_store``: the list says the rest.
@@ -1555,6 +1557,7 @@ def run(
     remake_command: str = "chartbook run --remake",
     upstream: bool = False,
     complete: bool = False,
+    no_output_lock: bool = False,
 ) -> RunReport:
     """Run a script in a pipeline, or in every pipeline of a catalog.
 
@@ -1632,7 +1635,7 @@ def run(
     if snapshot and os.path.lexists(here / "chartbook.links.toml"):
         # Before anything is built: a build made with a link is not one to snapshot, with the file there or gone
         raise RunError(
-            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook lock inputs --update`, "
             "then `chartbook run --snapshot` again, which builds without the link and then snapshots. Nothing was built."
         )
     if frozen and snapshot:
@@ -1701,7 +1704,7 @@ def run(
                 if os.path.lexists(step.directory / "chartbook.links.toml"):
                     raise RunError(
                         f"{step.id}: Cannot snapshot while chartbook.links.toml exists. Delete it, run "
-                        f"`chartbook pin --update` there, then run this again, which builds it without the link "
+                        f"`chartbook lock inputs --update` there, then run this again, which builds it without the link "
                         f"and then snapshots. Nothing was built."
                     )
                 try:
@@ -1938,6 +1941,25 @@ def run(
                     report.reason = (
                         "its lockfile is not complete, or a pin is not in the store, "
                         "and --frozen pins nothing"
+                    )
+                    break
+                # Fail fast before slow pulls when outputs are unlocked or orphaned under --frozen
+                try:
+                    out_pre = lock.verify_outputs(step.directory)
+                except lock.LockError as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = f"cannot verify output locks: {error}"
+                    break
+                if out_pre.orphans or out_pre.unlocked:
+                    parts = []
+                    if out_pre.unlocked:
+                        parts.append(f"unlocked output(s): {', '.join(n for _, n in out_pre.unlocked)}")
+                    if out_pre.orphans:
+                        parts.append(f"orphaned output lock(s): {', '.join(n for _, n in out_pre.orphans)}")
+                    report.failed, report.exit_code = step, 1
+                    report.reason = (
+                        f"{'; '.join(parts)}, and --frozen locks nothing. "
+                        f"Run `chartbook lock outputs` and commit chartbook.lock first"
                     )
                     break
             elif building and step.has_dependencies:
@@ -2208,6 +2230,81 @@ def run(
                         f"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "
                         f"them to .gitignore), or declare them in chartbook.toml if they are what it makes."
                     )
+
+            # Post-build output locking and verification (build script only)
+            if building and step.directory is not None:
+                is_linked_build = bool(linked) or (left is not None and built.linked(left) is not None)
+                skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build
+                newly_locked: set[tuple[str, str]] = set()
+                if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
+                    echo(f"{step.id}: skipping automatic output locking (dependency link active or inherited).")
+                if not skip_auto_lock:
+                    try:
+                        out_lock = lock.lock_outputs(step.directory, auto=True, raise_floor=False)
+                        report.output_locks.append((step, out_lock))
+                        if out_lock.written and step.source == "upstream":
+                            wrote_lockfile = True
+                        locked_events = [e for e in out_lock.events if e.status == "locked"]
+                        newly_locked = {(e.kind, e.name) for e in locked_events}
+                        if locked_events:
+                            echo(f"Locked {len(locked_events)} output(s) in {lock.LOCK_FILE}:")
+                            for ev in locked_events:
+                                echo(f"  {ev.name}: {ev.detail}")
+                            for tip in out_lock.tips:
+                                echo(f"  Tip: {tip}")
+                            echo(f"Commit {lock.LOCK_FILE} so others can verify their pulls.")
+                        if out_lock.floor is not None:
+                            echo(lock.floor_said(out_lock.floor, str(step.directory / MANIFEST_NAME), where=lock.where_to_pin(out_lock.floor)))
+                    except (lock.LockError, ValueError, OSError) as error:
+                        echo(f"{step.id}: warning: could not lock outputs: {error}")
+                try:
+                    out_ver = lock.verify_outputs(step.directory)
+                    report.output_verify.append((step, out_ver))
+                    shown_checks = [
+                        c for c in out_ver.checks
+                        if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
+                    ]
+                    if shown_checks or out_ver.orphans:
+                        echo(f"Verified against {lock.LOCK_FILE}:")
+                        for chk in shown_checks:
+                            echo(f"  {lock.format_output_check(chk)}")
+                            if chk.drift_source:
+                                echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
+                        for kind, name in out_ver.orphans:
+                            echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible")
+                    if not out_ver.ok:
+                        if frozen:
+                            report.failed, report.exit_code = step, 1
+                            report.reason = (
+                                f"output verification failed against {lock.LOCK_FILE} (--frozen)"
+                            )
+                            break
+                        if snapshot:
+                            report.failed, report.exit_code = step, 1
+                            report.reason = (
+                                f"output verification failed against {lock.LOCK_FILE}, so no snapshot was made. "
+                                f"Run `chartbook lock outputs` and commit {lock.LOCK_FILE}"
+                            )
+                            break
+                        bad_count = len(out_ver.mismatches) + len(out_ver.unverifiable) + len(out_ver.orphans)
+                        echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
+                        echo(f"  If this change is intended, run `chartbook lock outputs` to update {lock.LOCK_FILE}.")
+                    elif (
+                        out_ver.unlocked
+                        and not newly_locked
+                        and not is_linked_build
+                        and step.source == "asked"
+                        and not snapshot
+                        and not frozen
+                    ):
+                        count_unlocked = len(out_ver.unlocked)
+                        echo(f"Tip: {count_unlocked} output(s) are not locked yet. Run `chartbook lock outputs` to record their hashes.")
+                except (lock.LockError, ValueError, OSError) as error:
+                    if frozen or snapshot:
+                        report.failed, report.exit_code = step, 1
+                        report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"
+                        break
+                    echo(f"{step.id}: warning: could not verify outputs: {error}")
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves

@@ -1195,7 +1195,7 @@ class TestReadOnly:
         with pytest.raises(ReadOnlyStoreError) as caught:
             reader.add_root(work / "chartbook.lock", [])
         explained = _explain_os_error(caught.value)
-        assert explained.startswith(f"The store {URL} refused to write") and "use `run --frozen` (or `pin --check` to only check)" in explained
+        assert explained.startswith(f"The store {URL} refused to write") and "use `run --frozen` (or `chartbook lock inputs --check` to only check)" in explained
 
     def test_a_bucket_that_is_not_there(self, work, client):
         store = S3Store("s3://no-such-bucket/p", cache=work / "c", client=client)
@@ -1484,9 +1484,9 @@ class TestASnapshotHalfUploaded:
         (problem,) = lock.verify(forecast).problems
         assert "does not have _data/parts/part-1.parquet yet: it is not fully uploaded yet" in problem.message
         assert {e.status for e in lock.pin(forecast).problems} == {"unsynced"}
-        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 1 and "not fully uploaded yet" in frozen.output
-        updated = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
+        updated = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert updated.exit_code == 1 and "not fully synced: rates:parts" in updated.output
         monkeypatch.chdir(forecast)
         with pytest.raises((AssetNotPinnedError, StoreError), match="not fully uploaded yet"):

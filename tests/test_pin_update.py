@@ -68,7 +68,7 @@ def consumer(work, store, monkeypatch):
         "dependencies": {"acme/rates": {}, "acme/prices": {}},
     })
     monkeypatch.chdir(directory)
-    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
     return directory
 
 
@@ -82,7 +82,7 @@ class TestPinUpdate:
         before = _pinned(consumer)
         _snapshot(work / "rates", store, "3,4")
         _snapshot(work / "prices", store, "5,6")
-        result = CliRunner().invoke(main, ["pin", "--update"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
         assert result.exit_code == 0, result.output
         assert "Wrote chartbook.lock." in result.output
         after = _pinned(consumer)
@@ -93,7 +93,7 @@ class TestPinUpdate:
         _snapshot(work / "rates", store, "3,4")
         _snapshot(work / "prices", store, "5,6")
         # By its ID, or by its name where only one dependency has it
-        result = CliRunner().invoke(main, ["pin", "--update", "rates"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "rates"])
         assert result.exit_code == 0, result.output
         after = _pinned(consumer)
         assert after["acme/rates"] != before["acme/rates"] and after["acme/prices"] == before["acme/prices"]
@@ -101,58 +101,45 @@ class TestPinUpdate:
     def test_a_plain_pin_moves_nothing_and_says_what_does(self, consumer, work, store):
         before = _pinned(consumer)
         _snapshot(work / "rates", store, "3,4")
-        result = CliRunner().invoke(main, ["pin"])
+        result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 0, result.output
         assert _pinned(consumer) == before
-        assert "`chartbook pin --update` moves the pins." in result.output
+        assert "Existing input locks were kept. Pass `--update` / `-y` to move them." in result.output
 
     def test_a_name_without_it_is_not_taken_for_a_move(self, consumer, work, store):
         before = _pinned(consumer)
         _snapshot(work / "rates", store, "3,4")
-        result = CliRunner().invoke(main, ["pin", "rates"])
-        assert result.exit_code == 2
-        assert (
-            "Error: A name goes with --update: `chartbook pin --update rates` moves the pins of what it names. "
-            "`chartbook pin` pins what has no pin yet, of every dependency."
-        ) in result.output.splitlines()
+        result = CliRunner().invoke(main, ["lock", "inputs", "rates"])
+        assert result.exit_code == 0, result.output
+        assert "Existing input locks were kept. Pass `--update` / `-y` to move them." in result.output
         assert _pinned(consumer) == before
 
     def test_what_it_says_to_type_can_be_pasted(self, consumer, work, monkeypatch):
-        """With the folder it was given, and each word quoted as a shell takes it."""
+        """Unknown dependency names fail cleanly and name [dependencies]."""
         monkeypatch.chdir(work)
-        result = CliRunner().invoke(main, ["pin", "rates", "a b", "--project-dir", "consumer"])
-        assert result.exit_code == 2
-        # A word with a space, as this system's shells take it: cmd.exe reads no single quotes
-        spaced = '"a b"' if os.name == "nt" else "'a b'"
-        assert f"`chartbook pin --update rates {spaced} --project-dir consumer` moves the pins of what it names." in result.output
+        result = CliRunner().invoke(main, ["lock", "inputs", "rates", "a b", "--project-dir", "consumer"])
+        assert result.exit_code == 1
+        assert "Invalid pipeline id" in result.output
 
     def test_a_folder_where_a_name_goes_is_taken_for_the_pipeline_meant(self, consumer, work, monkeypatch):
-        """Found by review: `chartbook pin ../prices` was answered with `pin --update ../prices`, which names no dependency."""
+        """A folder name passed as a dependency name fails cleanly and points to [dependencies]."""
         monkeypatch.chdir(work)
-        result = CliRunner().invoke(main, ["pin", "consumer"])
-        assert result.exit_code == 2
-        assert (
-            "Error: consumer is a folder, and a pipeline is named with --project-dir: `chartbook pin --project-dir consumer`."
-        ) in result.output.splitlines()
-        # And one whose name a shell would split is one word of the command
-        (work / "my consumer").mkdir()
-        spaced = '"my consumer"' if os.name == "nt" else "'my consumer'"
-        assert f"`chartbook pin --project-dir {spaced}`." in CliRunner().invoke(main, ["pin", "my consumer"]).output
+        result = CliRunner().invoke(main, ["lock", "inputs", "consumer"])
+        assert result.exit_code == 1
+        assert "No chartbook.toml" in result.output
 
     def test_the_check_takes_no_name(self, consumer):
-        """Found by review: asked for the check that writes nothing, it answered with a command that moves a pin."""
+        """Asked for the check that writes nothing, it rejects names and changes nothing."""
         before = _pinned(consumer)
-        result = CliRunner().invoke(main, ["pin", "--check", "rates"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "rates"])
         assert result.exit_code == 2
-        assert (
-            "Error: --check takes no name: it says whether every pin of the pipeline can be read here, and writes nothing."
-        ) in result.output.splitlines()
+        assert "Error: --check takes no name: it checks every input lock and writes nothing." in result.output.splitlines()
         assert "--update" not in result.output and _pinned(consumer) == before
 
     def test_it_does_not_go_with_the_check(self, consumer):
-        result = CliRunner().invoke(main, ["pin", "--update", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--check"])
         assert result.exit_code == 2
-        assert "Error: --update moves pins and --check writes nothing. One or the other." in result.output.splitlines()
+        assert "Error: --update and --check cannot be used together." in result.output.splitlines()
 
     def test_the_check_writes_nothing_as_before(self, consumer, store):
         def written() -> dict:
@@ -167,26 +154,26 @@ class TestPinUpdate:
         (note,) = (store.root / "_chartbook" / "roots").iterdir()
         note.unlink()
         before = written()
-        result = CliRunner().invoke(main, ["pin", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 0, result.output
         assert "Nothing written." in result.output and written() == before
 
 
 class TestTheOldCommand:
     @pytest.mark.parametrize("words, tried", [
-        (["update"], "chartbook pin --update"),
-        (["update", "rates"], "chartbook pin --update rates"),
-        (["update", "rates", "prices", "--project-dir", "x"], "chartbook pin --update rates prices --project-dir x"),
+        (["update"], "chartbook lock inputs --update"),
+        (["update", "rates"], "chartbook lock inputs --update rates"),
+        (["update", "rates", "prices", "--project-dir", "x"], "chartbook lock inputs --update rates prices --project-dir x"),
         # Quoted as this system's shells take it, so that the line can be pasted: on Windows in double quotes,
         # which cmd.exe reads and single ones it does not (found by running this there, 2026-11-20)
         (
             ["update", "--project-dir", "../my dir", "it's"],
-            """chartbook pin --update --project-dir "../my dir" "it's\"""" if os.name == "nt"
-            else """chartbook pin --update --project-dir '../my dir' 'it'"'"'s'""",
+            """chartbook lock inputs --update --project-dir "../my dir" "it's\"""" if os.name == "nt"
+            else """chartbook lock inputs --update --project-dir '../my dir' 'it'"'"'s'""",
         ),
         # Its help was asked for: that of the command it became, not a line that moves every pin
-        (["update", "--help"], "chartbook pin --help"),
-        (["update", "rates", "-h"], "chartbook pin --help"),
+        (["update", "--help"], "chartbook lock inputs --help"),
+        (["update", "rates", "-h"], "chartbook lock inputs --help"),
     ])
     def test_says_where_it_went_with_what_to_type(self, consumer, work, store, words, tried):
         before = _pinned(consumer)
@@ -194,8 +181,8 @@ class TestTheOldCommand:
         result = CliRunner().invoke(main, words)
         assert result.exit_code == 2
         assert (
-            "Error: `chartbook update` is gone: `chartbook pin --update`. It moves pins to the newest snapshot, all of them "
-            f"or those of the dependencies named. Try: {tried}"
+            "Error: `chartbook update` is gone: `chartbook lock inputs --update`. It moves upstream dependency locks "
+            f"to the newest snapshot, all of them or those named. Try: {tried}"
         ) in result.output.splitlines()
         assert _pinned(consumer) == before  # and it moved nothing
 
@@ -203,7 +190,7 @@ class TestTheOldCommand:
         listed = CliRunner().invoke(main, ["--help"]).output
         assert not any(line.split()[:1] == ["update"] for line in listed.splitlines())
 
-    @pytest.mark.parametrize("words", [["run", "update"], ["path", "update"], ["pin", "--update", "update"]])
+    @pytest.mark.parametrize("words", [["run", "update"], ["path", "update"], ["lock", "inputs", "--update", "update"]])
     def test_only_as_the_command_is_the_word_refused(self, consumer, words):
         """Elsewhere than first it is a script, an asset or a dependency of that name."""
         assert "is gone" not in CliRunner().invoke(main, words).output
@@ -214,23 +201,23 @@ class TestTheOldCommand:
 
 
 class TestTheOldFlag:
-    """`pin --frozen` was this check through 0.5.1, and also left the store's note. It is `pin --check` now, and the old name is not kept."""
+    """`chartbook pin` now redirects to `chartbook lock`, and `lock inputs --help` offers --update and --check."""
 
-    @pytest.mark.parametrize("words", [["pin", "--frozen"], ["pin", "--check", "--frozen"], ["pin", "--frozen", "--project-dir", "."]])
-    def test_says_what_does_each_half_of_it(self, consumer, store, words):
-        notes = sorted(path.name for path in (store.root / "_chartbook" / "roots").iterdir())
+    @pytest.mark.parametrize("words, tried", [
+        (["pin"], "chartbook lock inputs"),
+        (["pin", "--update"], "chartbook lock inputs --update"),
+        (["pin", "--check"], "chartbook lock --check"),
+        (["pin", "--frozen"], "chartbook lock --check"),
+    ])
+    def test_says_where_pin_went(self, consumer, store, words, tried):
         result = CliRunner().invoke(main, words)
         assert result.exit_code == 2
-        assert (
-            "Error: `chartbook pin --frozen` is gone. `chartbook pin --check` says whether everything pinned can be read "
-            "here, and writes nothing; `chartbook run --frozen` builds from the lockfile, and leaves the store's note that "
-            "this machine reads these pins."
-        ) in result.output.splitlines()
-        assert sorted(path.name for path in (store.root / "_chartbook" / "roots").iterdir()) == notes
+        assert "`chartbook pin` is now `chartbook lock`" in result.output
+        assert f"Try: {tried}" in result.output
 
     def test_help_offers_update_and_check_and_not_it(self):
-        said = CliRunner().invoke(main, ["pin", "--help"]).output
-        assert "--update" in said and "--check" in said and "--frozen`" in said  # `chartbook run --frozen`, in the prose
+        said = CliRunner().invoke(main, ["lock", "inputs", "--help"]).output
+        assert "--update" in said and "--check" in said
         options = said[said.index("Options:"):]
         assert "--update" in options and "--check" in options and "--frozen" not in options
 

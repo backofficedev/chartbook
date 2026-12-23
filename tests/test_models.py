@@ -833,7 +833,7 @@ class TestTrainedOnAnotherPipeline:
     def test_asking_for_a_model_in_an_undeclared_pipeline_says_what_to_add(
         self, pipeline_project
     ):
-        with pytest.raises(DependencyNotDeclaredError, match=r"\$ chartbook pin"):
+        with pytest.raises(DependencyNotDeclaredError, match=r"\$ chartbook lock inputs"):
             models.path("rates:m", project_dir=pipeline_project)
         with pytest.raises(DependencyNotDeclaredError):
             data.path("rates:treasury", project_dir=pipeline_project)

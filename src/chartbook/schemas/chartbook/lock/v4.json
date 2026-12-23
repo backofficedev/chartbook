@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://backofficedev.github.io/chartbook/schemas/chartbook/lock/v4.json",
+  "title": "ChartBook lockfile",
+  "description": "The file `chartbook lock` (and `chartbook run`) writes as chartbook.lock. It separates upstream dependency locks (`inputs`, locked before a build and backed by the store or git) from this pipeline's own output locks (`outputs`, locked after a build and verified directly on disk without a store). No wall-clock timestamp, ChartBook version, or absolute path is stored, so locking twice on unchanged data writes identical bytes.",
+  "type": "object",
+  "required": [
+    "schema",
+    "root"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "chartbook/lock/v4"
+    },
+    "root": {
+      "type": "string",
+      "description": "The ID of the pipeline the lockfile belongs to."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "Locked upstream [dependencies]. Omitted when the pipeline has no locked upstream dependencies.",
+      "required": [
+        "dependencies",
+        "records"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dependencies": {
+          "type": "array",
+          "description": "Each locked upstream dependency, by its key in [dependencies], with no absolute path.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "via",
+              "location"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "via": {
+                "type": "string"
+              },
+              "location": {
+                "type": "object"
+              },
+              "mode": {
+                "type": "string",
+                "const": "results",
+                "description": "Present when the dependency is declared with `mode = \"results\"`: only its claims and its structured tables (and tables its owner marks `lock = true`) are pinned, read from git at a commit, with no build of it and no snapshot."
+              },
+              "snapshot": {
+                "type": "string"
+              },
+              "pinned_from": {
+                "type": "string"
+              },
+              "pinned_hash": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+              }
+            }
+          }
+        },
+        "records": {
+          "type": "array",
+          "description": "One record per locked asset of each dependency, sorted by ID.",
+          "items": {
+            "$ref": "#/$defs/asset_record"
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "description": "Locked fingerprints of this pipeline's own built dataframes (and any file-backed assets opted in with `lock_output = true`). Omitted when the pipeline has no locked outputs. Matched by local `(ref.kind, ref.name)` so forks and ZIP downloads verify without dirtying chartbook.lock.",
+      "required": [
+        "records"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "records": {
+          "type": "array",
+          "description": "One record per locked output asset, sorted by local `(ref.kind, ref.name)`. Omits per-file `files` arrays so partitioned directories never bloat git.",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/asset_record"
+              },
+              {
+                "not": {
+                  "required": [
+                    "files"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "asset_record": {
+      "type": "object",
+      "required": [
+        "kind",
+        "version",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "object"
+        },
+        "pipeline": {
+          "type": "string"
+        },
+        "location": {
+          "type": "object"
+        },
+        "spec_hash": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+        },
+        "column_kinds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "int",
+              "uint64",
+              "float",
+              "bool",
+              "text",
+              "binary",
+              "timestamp",
+              "duration",
+              "time",
+              "decimal",
+              "null"
+            ]
+          }
+        },
+        "date_col": {
+          "type": "string"
+        },
+        "as_of": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{6}(\\d{3})?)?)?$"
+        },
+        "rows": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+          },
+          "propertyNames": {
+            "pattern": "^(none|all|\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{6}(\\d{3})?)?)?/\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{6}(\\d{3})?)?)?)$"
+          },
+          "if": {
+            "required": [
+              "all"
+            ]
+          },
+          "then": {
+            "maxProperties": 1
+          }
+        },
+        "not_hashed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lock": {
+          "type": "boolean",
+          "const": true
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "dependentRequired": {
+        "as_of": [
+          "rows",
+          "date_col"
+        ],
+        "row_count": [
+          "rows"
+        ],
+        "rows": [
+          "row_count"
+        ]
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "rows",
+              "not_hashed"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

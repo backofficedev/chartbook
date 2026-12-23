@@ -171,7 +171,7 @@ class TestTheStoreFound:
         assert sha(files["00.parquet"]) == said["_data/articles/00.parquet"] and sha(files["01.parquet"]) == said["_data/articles/01.parquet"]
         assert {name: sha(file) for name, file in files.items()} == {f"{number:02d}.parquet": said[f"_data/articles/{number:02d}.parquet"] for number in range(12)}
         monkeypatch.chdir(names["reader"])
-        check = CliRunner().invoke(main, ["pin", "--check"])
+        check = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert check.exit_code == 0, check.output
 
     def test_it_removes_nothing_and_what_no_record_names_is_aside_or_where_the_merge_puts_it(self, found_store, monkeypatch):

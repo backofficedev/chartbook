@@ -2,7 +2,7 @@
 name: chartbook
 description: Help users work with ChartBook - package management for data science projects, with pipelines that declare their dataframes, charts and models, a lockfile, lineage and a catalog
 metadata:
-  chartbook-version: "0.7.1.dev0"
+  chartbook-version: "0.8.0.dev0"
 ---
 
 # ChartBook Assistant
@@ -25,14 +25,15 @@ ChartBook is package management for data science projects. A pipeline declares w
 
 ## Start with these
 
-Six commands cover most of what people do. The middle four are typed in a pipeline's folder, and `chartbook run` runs the script that `chartbook.toml` names as `build` under `[scripts]`. Reach for these first, and for the long list below only when one of these does not do it. Two of them are a person's: `chartbook init` asks its questions at a terminal, and `chartbook catalog open` opens a browser. As an agent, read the catalog with `chartbook ls --json` and `chartbook get-docs ID`, and build its site with `chartbook catalog build`:
+Seven commands cover most of what people do. The middle five are typed in a pipeline's folder, and `chartbook run` runs the script that `chartbook.toml` names as `build` under `[scripts]`. Reach for these first, and for the long list below only when one of these does not do it. Two of them are a person's: `chartbook init` asks its questions at a terminal, and `chartbook catalog open` opens a browser. As an agent, read the catalog with `chartbook ls --json` and `chartbook get-docs ID`, and build its site with `chartbook catalog build`:
 
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
@@ -59,19 +60,26 @@ chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a 
 chartbook path chart/<name> # ...for a chart (also notebook/<name>, note/<name>, model/<name>, file/<name>)
 chartbook path file/<name> --files  # the asset's files, one per line, sorted: a folder's files, a glob's matches
 chartbook path model/<name>@<version>  # a version of a model, in the store: by the start of its hash (@7f3a9c2e41b0) or by a label (@champion)
-chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version: the label as pinned in chartbook.lock; `chartbook pin --update` moves it
-chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy (needs [dependencies] + chartbook pin)
+chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version: the label as pinned in chartbook.lock; `chartbook lock inputs --update` moves it
+chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy (needs [dependencies] + chartbook lock inputs)
 chartbook publish           # Publish to directory
 chartbook create-data-glimpses  # Create data summary report
 chartbook run --snapshot    # The build and `chartbook snapshot` in one command, for a script that MUST end with a snapshot: refuses BEFORE building if anything in its folder is uncommitted, exits 1 where no snapshot can be made, and records that the build ran in the same command. `--complete` keeps its snapshot complete
-chartbook snapshot          # ASK the person before running it: it puts the build where others read it. In a pipeline OTHERS depend on, when a build is ready: copies its built assets to the store, labelled with the commit, which is what other pipelines read. `chartbook run` does NOT do this. Builds nothing: holds what is committed and what is on disk against the note the last `chartbook run` left (`these differ from what it was built from: …` means build again with `chartbook run`; `--as-is` takes the files as they are, and is for files a run did not build: ask the person before typing it). Refuses with anything uncommitted (chartbook.lock too), and unless its pins account for every dependency (run `chartbook pin` first). The store keeps it complete (every file of it in its own folder) or, where little changed since an earlier one, as an increment (only the files that differ), and the last lines say which: `Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made …`. To whatever reads or pins it, it is a snapshot either way. `chartbook snapshot --complete` makes a complete one and prints its folder: use it only when a folder that stands by itself is asked for
+chartbook snapshot          # ASK the person before running it: it puts the build where others read it. In a pipeline OTHERS depend on, when a build is ready: copies its built assets to the store, labelled with the commit, which is what other pipelines read. `chartbook run` does NOT do this. Builds nothing: holds what is committed and what is on disk against the note the last `chartbook run` left (`these differ from what it was built from: …` means build again with `chartbook run`; `--as-is` takes the files as they are, and is for files a run did not build: ask the person before typing it). Refuses with anything uncommitted (chartbook.lock too), and unless its pins account for every dependency (run `chartbook lock inputs` first). The store keeps it complete (every file of it in its own folder) or, where little changed since an earlier one, as an increment (only the files that differ), and the last lines say which: `Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made …`. To whatever reads or pins it, it is a snapshot either way. `chartbook snapshot --complete` makes a complete one and prints its folder: use it only when a folder that stands by itself is asked for
 chartbook restore           # The mirror of snapshot: puts this pipeline's assets back on disk from its snapshots. With no names, every asset marked `keep = true` that is missing; `chartbook restore dataframe/embeddings model/forecaster` puts those back, kept or not. Never writes over a file. Exits 0 on a first build with nothing to restore
 chartbook lineage           # Every snapshot upstream of this pipeline, walked through the pins and checked by hash; --check for CI, --rehash to re-hash the bytes. `chartbook snapshot --deep` refuses on an upstream gap
 chartbook add acme/rates    # Declare a dependency by its ID ("acme/rates" = {} under [dependencies]) and pin its newest snapshot from the store: no folder of it, no clone; --as NAME, --commit C; a bare name (rates) writes the one stored ID ending in it, else nothing
-chartbook pin               # Freeze what [dependencies] have: each one's newest snapshot (never its folder); hashes and commit into chartbook.lock (commit it); clones git dependencies
-chartbook pin --check       # Writes nothing. Exit 1 unless chartbook.lock is complete and every pin is met: its file is in the store, or (the store does not have the pinned snapshot: no shared store) a build of YOUR OWN of the pinned commit meets every pin of that dependency, a dataframe by the same rows up to the pin's last date ("read from your own build of 0db8051, made 2026-11-17 09:22 UTC"). When it says a pin is not in the store, it says how to build that dependency yourself: `git checkout <commit>` in its folder, then `chartbook run --snapshot`. For CI and a read-only shared store (`run --frozen` builds from the lockfile and leaves the store's note that keeps these pins from gc elsewhere)
+chartbook lock               # Manage chartbook.lock (chartbook/lock/v4): separate `inputs` (upstream deps) and `outputs` (this pipeline's own dataframe hashes, verifiable with no store)
+chartbook lock --check       # Write nothing. Exit 1 unless every input lock and every output lock is met (optional: --strict-dates, --strict-bytes)
+chartbook lock inputs        # Freeze what [dependencies] have: each one's newest snapshot (never its folder); hashes and commit into chartbook.lock `inputs` (commit it); clones git dependencies
+chartbook lock inputs --check       # Write nothing. Exit 1 unless chartbook.lock `inputs` is complete and every pin is met: its file is in the store, or (the store does not have the pinned snapshot: no shared store) a build of YOUR OWN of the pinned commit meets every pin of that dependency, a dataframe by the same rows up to the pin's last date ("read from your own build of 0db8051, made 2026-11-17 09:22 UTC"). When it says a pin is not in the store, it says how to build that dependency yourself: `git checkout <commit>` in its folder, then `chartbook run --snapshot`. For CI and a read-only shared store (`run --frozen` builds from the lockfile and leaves the store's note that keeps these pins from gc elsewhere)
 chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --json, --exit-code
-chartbook pin --update [dep...]   # Move pins forward to each dependency's newest snapshot (pin never moves an existing pin). Says of each dataframe "24 new rows, through 2026-11-11; earlier rows unchanged" or "earlier rows changed: the rows of … differ"; `chartbook snapshot` says the same beside the snapshot before it
+chartbook lock inputs --update [dep...]   # Move `inputs` locks forward to each dependency's newest snapshot (`lock inputs` never moves an existing lock). Says of each dataframe "24 new rows, through 2026-11-11; earlier rows unchanged" or "earlier rows changed: the rows of … differ"; `chartbook snapshot` says the same beside the snapshot before it
+chartbook lock outputs       # Record this pipeline's own declared file-backed dataframe hashes (`outputs` in chartbook.lock, matched by local (kind, name) for fork/ZIP safety, zero store access). Prompts if an existing output lock changed; --update (-y) accepts without prompting; --as-is locks files not built by `chartbook run`
+chartbook lock outputs --update   # Update changed output hashes without prompting (also reports sample-extension drift via local `depends_on`)
+chartbook lock outputs --clear    # Remove the `outputs` half of chartbook.lock without touching `inputs`
+chartbook lock outputs --check    # Verify outputs on disk against `chartbook.lock` (optional: --strict-dates, --strict-bytes)
+chartbook run --no-output-lock    # Run build without auto-locking unlocked outputs (still verifies already-locked outputs, warning without failing)
 chartbook run               # Build. Pin what has no pin, run this pipeline's [scripts] build, FAIL (exit 1) if the build did not write something chartbook.toml declares with a path, or the file of a DuckDB source in [sources]. Makes NO snapshot, committed or not: its last lines say `<id>: built.` and `For other pipelines and the catalog: commit, then `chartbook snapshot`.` (nothing under --frozen). Where the build's code reads a pipeline that [dependencies] does not declare and the store has it, a run AT A TERMINAL asks `Add it to [dependencies] and build again? [Y/n]` (what `chartbook add` does); elsewhere the read's error stands, and you run `chartbook add <id>`. Where pipelines it reads are NOT IN THE STORE (a new machine, no shared store) it builds nothing and prints `<id> cannot be built yet: N pipelines it reads are not in the store at <path>`, then a numbered list in the order to build, each with the commands to paste, one per line and none entering a folder (`git clone …`, `git -C <folder> checkout <commit>`, `chartbook run --snapshot --project-dir <folder>`; a clone already beside the project is used where it is; one in this project's own repository is built in a `git worktree`), then `chartbook run --project-dir <here>`: type them one at a time, in order, or point CHARTBOOK_STORE at a shared store that has them. Never moves a pin. NEVER builds in a folder it depends on
 chartbook run --frozen      # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store (CI). Not with --snapshot
 chartbook run <script>      # ...or another named script, e.g. `chartbook run test` (pins nothing)
@@ -158,9 +166,9 @@ For detailed catalog management commands, browsing, and data access workflows, s
 
 Projects use `chartbook.toml` with these sections (all `[project]` keys are optional — an empty file is a valid pipeline manifest):
 
-- `[project]`: All project metadata — name, description, maintainer, contributors, repo_url, copyright, logo/favicon, os_compatibility, `site_dir` (custom site pages, defaults to `./docs_src/site/` when it exists), `enable_data_download`. Not `writer`, `theme` or `accent_color`: how a site looks is `[site]` in the settings, and a manifest that sets one stops a build of its site (below). `build` here is the old place for `[scripts] build`, still read
+- `[project]`: All project metadata — name, description, maintainer, contributors, repo_url, copyright, logo/favicon, os_compatibility, `site_dir` (custom site pages, defaults to `./docs_src/site/` when it exists), `enable_data_download`, `lock_outputs` (bool, default `true`; when `false`, `chartbook run` skips auto-locking this pipeline's own outputs). Not `writer`, `theme` or `accent_color`: how a site looks is `[site]` in the settings, and a manifest that sets one stops a build of its site (below). `build` here is the old place for `[scripts] build`, still read
 - `[scripts]`: Named commands, one string each; `build` is what `chartbook run` runs
-- Every kind of asset takes `depends_on` (what it was made from; each reference names its kind: `["dataframe/yields", "chart/curve", "dep:dataframe/x"]`), `publish = false` (left out of `chartbook publish` and shared catalogs, still snapshotted), `verified_by`, `keep = true`, `lock = true`, `name`, `description`, `tags`. The pre-0.7.0 keys `dataframe` (charts), `trained_on` (models), `inputs` (dataframes), `derived_from` (claims) and `publishable` (notebooks) are refused with the line to write; `chartbook upgrade` shows every change for the whole manifest (a v1 one too) and `chartbook upgrade --write` makes them, comments kept
+- Every kind of asset takes `depends_on` (what it was made from; each reference names its kind: `["dataframe/yields", "chart/curve", "dep:dataframe/x"]`), `publish = false` (left out of `chartbook publish` and shared catalogs, still snapshotted), `verified_by`, `keep = true`, `lock = true` (downstream pin), `lock_output` (`true`/`false` on file-backed assets, `"bytes"` on dataframes only; disallowed on claims/tables — own output lock in `chartbook.lock`), `name`, `description`, `tags`. The pre-0.7.0 keys `dataframe` (charts), `trained_on` (models), `inputs` (dataframes), `derived_from` (claims) and `publishable` (notebooks) are refused with the line to write; `chartbook upgrade` shows every change for the whole manifest (a v1 one too) and `chartbook upgrade --write` makes them, comments kept
 - `[models]`: Trained models (`path`, `depends_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`
 - `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims and tables with data directly from a bare git repo or store without running upstream builds or reading restricted data (`mode = "claims"`, its old name, is refused)
@@ -173,7 +181,7 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[notebooks]`: Jupyter notebook references
 - `[notes]`: Markdown (`.md`) and notebook (`.ipynb`) notes (supports `cb:kind/name` cross-links with automatic backlinks; `![Caption](cb:chart/x)` alone on a line draws a chart, table or claim in place; `collection`, `lead`, and `order` group multi-part notes into a Note Collection)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)
-- `[policy]`: Fields that fail the check (`[policy.required]`) or warn (`[policy.recommended]`), review gates (`[[policy.reviews]]`, covering pinned dependency assets too), whose reviews count for a dependency (`[policy.dependencies] reviews = "own" | "adopt"`), and unit rules (`[policy.units]`). `chartbook review add DEP` vouches for a whole dependency at its pinned commit. `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
+- `[policy]`: Fields that fail the check (`[policy.required]`) or warn (`[policy.recommended]`), review gates (`[[policy.reviews]]`, covering pinned dependency assets too), whose reviews count for a dependency (`[policy.dependencies] reviews = "own" | "adopt"`), output lock enforcement (`[policy.locks] require_outputs = true`), and unit rules (`[policy.units]`). `chartbook review add DEP` vouches for a whole dependency at its pinned commit. `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
 
 A pipeline uses `chartbook.toml`; a catalog uses `catalog.toml` with `[stores]`. An explicit `type = "pipeline"`/`"catalog"` in `[project]` is allowed; contradictions with the file structure are errors. There is no format version key.
 
@@ -253,17 +261,17 @@ table = assets.index("file/filings")          # LazyFrame: path, size_bytes, sha
 #   [dependencies]
 #   "ftsfr/fed_yield_curve" = { path = "../fed_yield_curve" }
 # The other pipeline's owner declares a build ready there: `chartbook snapshot`
-# (everything committed first). Then here: `chartbook pin` (writes chartbook.lock;
+# (everything committed first). Then here: `chartbook lock inputs` (writes chartbook.lock;
 # commit it), or `chartbook run`, which pins what has no pin and builds THIS pipeline,
 # or just a first data.load(), which pins it and says so on stderr. Before a pin:
-#   declared, not pinned      -> pinned now to its newest snapshot (a git one: `chartbook pin`)
+#   declared, not pinned      -> pinned now to its newest snapshot (a git one: `chartbook lock inputs`)
 #   not in [dependencies]     -> its newest snapshot + UnrecordedReadWarning; `chartbook add <id>`
 #   no snapshot              -> snapshot required, or explicit `chartbook link ID FOLDER`
 #   no chartbook.toml at all  -> its newest snapshot, silently
 # Explicit links override pins for development, warn, and prevent snapshots. CI and --frozen ignore them.
 # In a build under `chartbook run` (CHARTBOOK_BATCH=1), unrecorded reads are refused. After that,
 # "pipeline:name" is that pipeline's asset AS PINNED: a frozen copy in the store,
-# not its working directory. It changes only on `chartbook pin --update`. Read-only.
+# not its working directory. It changes only on `chartbook lock inputs --update`. Read-only.
 rates = data.load("fed_yield_curve:treasury_rates")           # LazyFrame, pinned copy
 path = data.path("fed_yield_curve:treasury_rates")            # its path in the store (one file)
 last = data.as_of("fed_yield_curve:treasury_rates")           # the pin's last date (a date or datetime; None if it has none)
@@ -274,7 +282,7 @@ last = data.as_of("fed_yield_curve:treasury_rates")           # the pin's last d
 # (`git checkout <commit>`, `chartbook run --snapshot` there). That build STANDS IN, for the
 # dependency whole, when it holds the pinned rows of every dataframe (and the same file of every
 # model); new rows after the pin's last date are fine, a revised old value is not
-# ("the rows of 2024-01-02 to 2024-12-31 differ"; `chartbook pin --update <dep>` pins your build).
+# ("the rows of 2024-01-02 to 2024-12-31 differ"; `chartbook lock inputs --update <dep>` pins your build).
 # Then data.load()/data.sql() give the PINNED rows (nothing after data.as_of); data.path() is
 # the file as it is, newer rows and all. A store that HAS the pinned snapshot (a shared store)
 # has the pin itself: a missing file of it is lost or still syncing, and nothing stands in. For this the upstream declares date_col on each
@@ -404,7 +412,7 @@ name = "My Pipeline"
 description = "Description"
 maintainer = "Your Name"
 # id = "myorg/my_pipeline"       # Optional: scoped ID (default derived from git remote + dirname)
-requires_chartbook = ">=0.6.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook pin` raises it with the lockfile)
+requires_chartbook = ">=0.6.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook lock inputs` raises it with the lockfile)
 # site_dir = "./docs_src/site/"  # Optional: default when the directory exists
 ```
 

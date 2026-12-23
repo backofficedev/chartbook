@@ -24,21 +24,21 @@ RESULTS = ["./tables/forecast_eval.toml", "./claims/forecast_vs_random_walk.toml
 
 
 def pins_hold(task, values):
-    """An uptodate check: whether `chartbook pin --check` passes, so that `chartbook pin` would change nothing."""
+    """An uptodate check: whether `chartbook lock inputs --check` passes, so that `chartbook lock inputs` would change nothing."""
     chartbook = shutil.which("chartbook")
-    return bool(chartbook) and subprocess.run([chartbook, "pin", "--check"], capture_output=True).returncode == 0
+    return bool(chartbook) and subprocess.run([chartbook, "lock", "inputs", "--check"], capture_output=True).returncode == 0
 
 
 def task_pin():
     """Freeze what this pipeline reads from the pipelines it depends on"""
     return {
-        # Run while `chartbook pin --check` fails: no lockfile, a dependency
-        # it does not pin, or a pin the store lacks. `pin` never moves a pin.
+        # Run while `chartbook lock inputs --check` fails: no lockfile, a dependency
+        # it does not pin, or a pin the store lacks. `lock inputs` never moves a pin.
         # The first time, it pins yield_curve's newest snapshot, which is
         # made in yield_curve with `chartbook snapshot`; it never reads
         # yield_curve's folder. To pick up a newer snapshot, run
-        # `chartbook pin --update` by hand.
-        "actions": ["chartbook pin"],
+        # `chartbook lock inputs --update` by hand.
+        "actions": ["chartbook lock inputs"],
         "targets": [LOCK_FILE],
         "uptodate": [pins_hold],
     }

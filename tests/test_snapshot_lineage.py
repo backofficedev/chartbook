@@ -59,7 +59,7 @@ class TestASnapshotCarriesItsLineage:
         rates, forecast = two
         with pytest.raises(snapshot.SnapshotError, match="cannot have a snapshot: its pins do not account") as raised:
             snapshot.make(forecast)
-        assert "does not exist" in str(raised.value) and "chartbook pin" in str(raised.value)
+        assert "does not exist" in str(raised.value) and "chartbook lock inputs" in str(raised.value)
 
     def test_a_dependency_the_lockfile_does_not_list(self, two):
         rates, forecast = two
@@ -120,7 +120,7 @@ class TestASnapshotCarriesItsLineage:
         result = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert result.exit_code == 1
         assert "its pins do not account for every dependency" in result.output
-        assert "Run `chartbook pin`" in result.output
+        assert "Run `chartbook lock inputs`" in result.output
 
 
 def _add_dependency(forecast: Path, key: str, folder: Path) -> None:
@@ -181,7 +181,7 @@ class TestWhatTheReviewFound:
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
         other = default_store().put(forecast / "_data" / "outlook.parquet").content_hash
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             if record.get("content_hash") and record.get("id", "").endswith(":treasury"):
                 record["content_hash"] = other
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
@@ -196,8 +196,7 @@ class TestWhatTheReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        for record in document["records"]:
-            for dependency in record.get("dependencies") or []:
+        for dependency in (document.get("inputs") or {}).get("dependencies") or []:
                 dependency["snapshot"] = "2001-01-01T00:00:00Z"
                 dependency["location"]["commit"] = "0" * 40
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
@@ -212,8 +211,7 @@ class TestWhatTheReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        for record in document["records"]:
-            for dependency in record.get("dependencies") or []:
+        for dependency in (document.get("inputs") or {}).get("dependencies") or []:
                 dependency["snapshot"] = "2001-01-01T00:00:00Z"
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         assert snapshot.lineage_gaps(forecast) == []
@@ -227,7 +225,7 @@ def _lockfile(forecast: Path) -> tuple[Path, dict]:
 
 
 def _record(document: dict, ending: str) -> dict:
-    return next(r for r in document["records"] if r.get("id", "").endswith(ending))
+    return next(r for r in document["inputs"]["records"] if r.get("id", "").endswith(ending))
 
 
 class TestWhatTheSecondReviewFound:

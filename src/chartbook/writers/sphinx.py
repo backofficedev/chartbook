@@ -2474,7 +2474,7 @@ class SphinxWriter:
             elif commit:
                 pinned = f"pinned to commit `{commit[:7]}` of its repository"
             else:
-                pinned = "not pinned yet; `chartbook pin` pins it"
+                pinned = "not pinned yet; `chartbook lock inputs` pins it"
             entry = {"label": _code(dependency["id"]), "declared": declared, "pinned": pinned, "html_link": "", "link": ""}
             other = self.records.get(dependency["id"]) or {}
             found = self._version_site(dependency["id"], commit, dependency.get("snapshot"))

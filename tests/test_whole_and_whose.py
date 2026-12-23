@@ -586,7 +586,7 @@ class TestTheWayOutGcNames:
         pinned, reader = pinned_and_holed
         self._said(
             CliRunner().invoke(main, ["store", "gc", "--yes"]), pinned, "a lockfile pins it",
-            "once no lockfile pins it: `chartbook pin --update` in the pipeline that does moves its pin to a newer snapshot",
+            "once no lockfile pins it: `chartbook lock inputs --update` in the pipeline that does moves its pin to a newer snapshot",
         )
         assert lock.update(reader, store=FolderStore(store.root)).problems == []  # the way out, carried out
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
@@ -784,7 +784,7 @@ class TestStoreImportWhereTheStoresOwnSnapshotLacksAFile:
         handed = Path(data.path("acme/rates:treasury", project_dir=reader))
         assert handed == _folder_of(taken) / "_data" / "treasury.parquet" and handed.read_bytes() == good
         monkeypatch.chdir(reader)
-        for typed in (["pin", "--check"], ["store", "verify"], ["store", "gc", "--dry-run"]):
+        for typed in (["lock", "inputs", "--check"], ["store", "verify"], ["store", "gc", "--dry-run"]):
             result = CliRunner().invoke(main, typed)
             assert result.exit_code == 0 and "Nothing of" not in result.output, (typed, result.output)
 

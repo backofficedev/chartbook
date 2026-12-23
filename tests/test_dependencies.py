@@ -449,7 +449,7 @@ class TestTrainedOnADependency:
         monkeypatch.setenv("CHARTBOOK_BATCH", "1")
         downstream, _ = two_pipelines
         _depend(downstream, rates={"path": "../rates"})
-        with pytest.raises(AssetNotPinnedError, match="Run `chartbook pin`") as e:
+        with pytest.raises(AssetNotPinnedError, match="Run `chartbook lock inputs`") as e:
             data.path("rates:dataframe_0", project_dir=downstream)
         assert e.value.reason == "no_lockfile"
 
@@ -674,7 +674,7 @@ class TestCheck:
             assert check_dependencies(manifest, downstream) == []
         (warning,) = caught
         assert '[dependencies."acme/crsp"] git: not checked' in str(warning.message)
-        assert "`chartbook pin` fetches it" in str(warning.message)
+        assert "`chartbook lock inputs` fetches it" in str(warning.message)
 
     def test_a_dependency_without_a_pin_is_a_warning_not_a_problem(self, two_pipelines):
 
@@ -689,7 +689,7 @@ class TestCheck:
         # pinned, while the first read of it pins it
         assert "can be read" not in str(warning.message)
         assert (
-            "`chartbook pin` pins its newest snapshot, as the first read of it does, and so does "
+            "`chartbook lock inputs` pins its newest snapshot, as the first read of it does, and so does "
             "`chartbook run` (the build)" in str(warning.message)
         )
 

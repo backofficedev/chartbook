@@ -260,13 +260,13 @@ class TestAnotherPipelineReadsThem:
         assert made.exit_code == 0, made.output
         assert "3 asset(s) in the store" in made.output
         monkeypatch.chdir(forecast)
-        pinned = CliRunner().invoke(main, ["pin"])
+        pinned = CliRunner().invoke(main, ["lock", "inputs"])
         assert pinned.exit_code == 0, pinned.output
         assert "rates: 3 pinned" in pinned.output
         shown = CliRunner().invoke(main, ["path", "rates:dataframe/slopes"])
         assert shown.exit_code == 0 and shown.output.strip().endswith("slopes.parquet")
         locked = json.loads((forecast / "chartbook.lock").read_text(encoding="utf-8"))
-        (record,) = [r for r in locked["records"] if r["id"] == "rates:curve"]
+        (record,) = [r for r in locked["inputs"]["records"] if r["id"] == "rates:curve"]
         assert record["location"]["kind"] == "table" and record["content_hash"]
 
 

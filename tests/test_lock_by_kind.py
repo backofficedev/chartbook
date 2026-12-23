@@ -121,15 +121,21 @@ def _document(folder: Path) -> dict:
 def _as_version_1(folder: Path, store) -> dict:
     """Write a pinned pipeline's lockfile as ChartBook 0.5 wrote it: a record for every asset of the snapshot, and the hash over all of them."""
     document = _document(folder)
-    (entry,) = document["records"][0]["dependencies"]
+    (entry,) = document["inputs"]["dependencies"]
     (taken,) = [t for t in snapshot.all_snapshots(store) if t.same_moment(entry["location"]["commit"], entry["snapshot"])]
     records = [
         {k: v for k, v in snapshot.renamed(taken.assets[name], entry["id"]).items() if k not in ("trained_on", "keep", "lock")}
         for name in sorted(taken.assets)
     ]
     entry["pinned_hash"] = lock.pinned_hash(records)
-    document["schema"] = "chartbook/lock/v1"
-    document["records"] = [document["records"][0], *sorted(records, key=lambda record: record["id"])]
+    document = {
+        "schema": "chartbook/lock/v1",
+        "root": document["root"],
+        "records": [
+            {"kind": "Pipeline", "id": document["root"], "dependencies": document["inputs"]["dependencies"]},
+            *sorted(records, key=lambda record: record["id"]),
+        ],
+    }
     text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
     (folder / lock.LOCK_FILE).write_text(text, encoding="utf-8", newline="\n")
     return document
@@ -178,9 +184,9 @@ class TestWhatAPinHolds:
 
     def test_dataframes_and_models_and_what_its_owner_locks(self, pinned):
         document = _document(pinned)
-        assert document["schema"] == "chartbook/lock/v3" == lock.SCHEMA
-        assert {record["id"] for record in document["records"][1:]} == IN
-        by_id = {record["id"]: record for record in document["records"][1:]}
+        assert document["schema"] == "chartbook/lock/v4" == lock.SCHEMA
+        assert {record["id"] for record in document["inputs"]["records"]} == IN
+        by_id = {record["id"]: record for record in document["inputs"]["records"]}
         assert by_id["acme/rates:file/parameters"]["lock"] is True
         assert "lock" not in by_id["acme/rates:treasury"]
         jsonschema.validate(document, json.loads(lock.schema_path().read_text(encoding="utf-8")))
@@ -204,7 +210,7 @@ class TestWhatAPinHolds:
 
     def test_pin_prints_it_in_one_line(self, rates, report, store):
         snapshot_dependencies(report, store)
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         assert (
             "acme/rates: 3 pinned. Its 1 chart, 1 notebook, 1 note and 1 file are not pinned: "
@@ -216,7 +222,7 @@ class TestWhatAPinHolds:
         del table["notes"], table["files"]["raw"]
         _write_manifest(rates, table)
         snapshot_dependencies(report, store)
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert "acme/rates: 3 pinned. Its 1 chart and 1 notebook are not pinned: each build draws them anew" in result.output
 
     def test_one_that_is_not_built_is_said_so(self, rates, report, store):
@@ -225,7 +231,7 @@ class TestWhatAPinHolds:
         found = pin_from_snapshots(report, store)
         statuses = {event.asset.split(":", 1)[1]: event.status for event in found.events if event.asset}
         assert statuses["chart/curve"] == "not_built" and statuses["notebook/analysis"] == "unlocked"
-        result = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(report)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(report)])
         assert "  not built: acme/rates:chart/curve (./_output/curve.html)" in result.output
 
     def test_update_says_what_its_owner_no_longer_declares(self, rates, pinned, store):
@@ -404,14 +410,14 @@ class TestReadingWhatIsNotInIt:
         # A lockfile from before entries said which pipeline their pins came from, on a machine with its own builds
         path = reader / lock.LOCK_FILE
         document = _document(reader)
-        del document["records"][0]["dependencies"][0]["pinned_from"]
-        document["records"][0]["dependencies"][0]["snapshot"] = "2026-01-01T00:00:00.000000Z"
+        del document["inputs"]["dependencies"][0]["pinned_from"]
+        document["inputs"]["dependencies"][0]["snapshot"] = "2026-01-01T00:00:00.000000Z"
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         snapshot.make(work / "repo" / "other", store=store)  # the newer of that commit, and another pipeline's
         assert assets.path("rates:chart/curve", project_dir=reader).read_bytes() == b"rates"
         # With no folder of it here to say which pipeline it is, the read stops and says so
         shutil.rmtree(work / "repo" / "rates")
-        with pytest.raises(AssetNotPinnedError, match="does not say which pipeline that is: `chartbook pin --update rates`"):
+        with pytest.raises(AssetNotPinnedError, match="does not say which pipeline that is: `chartbook lock inputs --update rates`"):
             assets.path("rates:chart/curve", project_dir=reader)
 
     def test_a_name_that_is_no_asset_of_it(self, pinned):
@@ -485,7 +491,7 @@ class TestADependencyOfChartsOnly:
         assert assets.path("acme/charts:chart/curve", project_dir=reader).read_bytes() == b"two"
 
     def test_pin_says_where_it_stays(self, reader, store):
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         (entry,) = lock.read_lock(reader).dependencies
         assert (
@@ -556,18 +562,18 @@ class TestALockfileOfVersion1:
         checked = lock.verify(pinned, own)
         assert checked.problems == [] and checked.pins == 2
         assert checked.earlier == "chartbook/lock/v1" and checked.left_out["charts"] == 1
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(pinned)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(pinned)])
         assert result.exit_code == 0, result.output
         assert (
             "chartbook.lock is in an earlier form, which pinned every asset: its 1 chart, 1 notebook, 1 note "
-            "and 2 files are not checked, since they are no longer pinned. `chartbook pin` writes it "
+            "and 2 files are not checked, since they are no longer pinned. `chartbook lock inputs` writes it "
             "again in the new form." in result.output
         )
         assert "2 pin(s) of 1 dependency, all in the store. Nothing written." in result.output
 
     def test_pin_writes_it_again_once_and_says_so(self, pinned, store):
         _as_version_1(pinned, store)
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(pinned)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(pinned)])
         assert result.exit_code == 0, result.output
         assert (
             "chartbook.lock was in an earlier form, which pinned every asset. It is written again without its "
@@ -576,8 +582,8 @@ class TestALockfileOfVersion1:
         assert "stays pinned" not in result.output and "Wrote " in result.output
         document = _document(pinned)
         assert document["schema"] == lock.SCHEMA
-        assert {record["id"] for record in document["records"][1:]} == {"acme/rates:treasury", "acme/rates:model/ar1"}
-        again = CliRunner().invoke(main, ["pin", "--project-dir", str(pinned)])
+        assert {record["id"] for record in document["inputs"]["records"]} == {"acme/rates:treasury", "acme/rates:model/ar1"}
+        again = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(pinned)])
         assert again.exit_code == 0 and "earlier form" not in again.output and "is unchanged" in again.output
 
     def test_the_pin_does_not_move(self, pinned, rates, store):
@@ -598,9 +604,9 @@ class TestALockfileOfVersion1:
 
     def test_a_later_version_is_refused(self, pinned):
         document = _document(pinned)
-        document["schema"] = "chartbook/lock/v4"
+        document["schema"] = "chartbook/lock/v5"
         (pinned / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v3'"):
+        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v4'"):
             lock.read_lock(pinned)
 
     def test_lineage_still_matches_a_snapshot_made_from_one(self, pinned, store, work):
@@ -687,7 +693,7 @@ class TestAGitDependency:
         for folder in folders:
             folder.chmod(0o555)
         try:
-            result = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+            result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         finally:
             for folder in folders:
                 folder.chmod(0o755)
@@ -734,15 +740,22 @@ class TestAGitDependency:
     def test_a_lockfile_of_version_1_keeps_every_record_of_it(self, reader, store):
         """Nothing of a repository is left out of an old lockfile: it reads as it did, and is written again with all of it."""
         document = _document(reader)
-        document["schema"] = "chartbook/lock/v1"
+        document = {
+            "schema": "chartbook/lock/v1",
+            "root": document["root"],
+            "records": [
+                {"kind": "Pipeline", "version": lock.RECORD_VERSION, "id": document["root"], "dependencies": document["inputs"]["dependencies"]},
+                *document["inputs"]["records"],
+            ],
+        }
         (reader / lock.LOCK_FILE).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         locked = lock.read_lock(reader)
         assert locked.read_as == "chartbook/lock/v1" and locked.earlier == {} and len(locked.assets) == 7
         assert assets.path("acme/rates:chart/curve", project_dir=reader).read_bytes() == b"<html>curve</html>"
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         assert "was in an earlier form, which pinned every asset. It is written again." in result.output
-        assert _document(reader)["schema"] == lock.SCHEMA and len(_document(reader)["records"]) == 8
+        assert _document(reader)["schema"] == lock.SCHEMA and len(_document(reader)["inputs"]["records"]) == 7
 
 
 class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
@@ -773,17 +786,17 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
         assert not set(locked.earlier) & set(locked.assets)
         checked = lock.verify(migrated, store)
         assert checked.problems == [] and checked.pins == 7 and checked.kept_earlier == 5 and checked.left_out == {}
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(migrated)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(migrated)])
         assert result.exit_code == 0, result.output
         assert (
             "chartbook.lock is in an earlier form, which pinned every asset; 5 of its records of charts, notebooks, "
             "notes and files are checked all the same, the store having their bytes and no snapshot to read them from. "
-            "`chartbook pin` writes it again in the new form." in result.output
+            "`chartbook lock inputs` writes it again in the new form." in result.output
         )
 
     def test_written_again_it_keeps_them_and_reads_as_it_did(self, migrated, store):
-        """What the review found: the first `chartbook pin` after upgrading made a readable chart unreadable, and gc then removed the only copy."""
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(migrated)])
+        """What the review found: the first `chartbook lock inputs` after upgrading made a readable chart unreadable, and gc then removed the only copy."""
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(migrated)])
         assert result.exit_code == 0, result.output
         assert (
             "chartbook.lock was in an earlier form, which pinned every asset. It is written again. 5 of its records of "
@@ -797,7 +810,7 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
         assert lock.verify(migrated, store, note=True).problems == []
         assert lock.plan_gc(store, keep_days=0, recent_seconds=0).delete == []
         # And a second pin finds nothing to say
-        again = CliRunner().invoke(main, ["pin", "--project-dir", str(migrated)])
+        again = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(migrated)])
         assert again.exit_code == 0 and "earlier form" not in again.output and "is unchanged" in again.output
 
     def test_an_update_lets_them_go(self, migrated, rates, store):
@@ -853,7 +866,7 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
 
     def test_on_another_machine_what_was_kept_is_no_pin(self, migrated, rates, store, work, monkeypatch):
         """The lockfile, written again here with five records kept, and committed. A student who built that commit themselves reads their own chart, and the check passes: a record kept is a pin only where its bytes are."""
-        assert CliRunner().invoke(main, ["pin", "--project-dir", str(migrated)]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(migrated)]).exit_code == 0
         kept = (migrated / lock.LOCK_FILE).read_bytes()
         own = FolderStore(work / "student")
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "student"))
@@ -864,7 +877,7 @@ class TestAnOldLockfileInAStoreWithNoRecordOfItsSnapshot:
         assert checked.problems == [], [problem.message for problem in checked.problems]
         assert checked.passed_over == 2 and checked.pins == 5  # the chart and the notebook; the rest came out in the same bytes
         assert assets.path("acme/rates:chart/curve", project_dir=migrated).read_bytes() == b"<html>the student's</html>"
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(migrated)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(migrated)])
         assert result.exit_code == 0, result.output
         assert "lost" not in result.output and "changed upstream" not in result.output
         assert (migrated / lock.LOCK_FILE).read_bytes() == kept
@@ -930,12 +943,12 @@ class TestAnOldLockfileThatDoesNotSayWhichPipeline:
     def test_where_the_store_has_the_named_snapshot_nothing_is_kept(self, old, store):
         checked = lock.verify(old, store)
         assert checked.problems == [] and checked.pins == 2 and checked.kept_earlier == 0
-        assert CliRunner().invoke(main, ["pin", "--project-dir", str(old)]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(old)]).exit_code == 0
         assert set(lock.read_lock(old).assets) == {"acme/rates:treasury", "acme/rates:model/ar1"}
 
     def test_a_team_and_a_student_write_the_same_file(self, old, rates, store, work, monkeypatch):
         before = (old / lock.LOCK_FILE).read_bytes()
-        assert CliRunner().invoke(main, ["pin", "--project-dir", str(old)]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(old)]).exit_code == 0
         teams = (old / lock.LOCK_FILE).read_bytes()
         (old / lock.LOCK_FILE).write_bytes(before)
         own = FolderStore(work / "student")
@@ -943,7 +956,7 @@ class TestAnOldLockfileThatDoesNotSayWhichPipeline:
         _write(rates / "_output" / "curve.html", b"<html>the student's</html>")
         snapshot.make(rates, store=own)
         assert lock.verify(old, own).problems == []
-        assert CliRunner().invoke(main, ["pin", "--project-dir", str(old)]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(old)]).exit_code == 0
         assert (old / lock.LOCK_FILE).read_bytes() == teams
 
     def test_the_check_and_a_read_agree_for_one_of_charts_only(self, work, store, monkeypatch):
@@ -954,7 +967,7 @@ class TestAnOldLockfileThatDoesNotSayWhichPipeline:
         _write_manifest(reader, {"project": {"id": "acme/reads"}, "dependencies": {"acme/charts": {"path": "../charts"}}})
         pin_from_snapshots(reader, store)
         document = _document(reader)
-        document["records"][0]["dependencies"][0].pop("pinned_from", None)
+        document["inputs"]["dependencies"][0].pop("pinned_from", None)
         (reader / lock.LOCK_FILE).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         own = FolderStore(work / "student")
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "student"))
@@ -966,7 +979,7 @@ class TestAnOldLockfileThatDoesNotSayWhichPipeline:
 
 
 class TestTheSnapshotALockfileNamesIsTakenWhole:
-    """Where the store has the snapshot a lockfile names, an asset is read from it and from no other: a later build of that commit is another snapshot, and `chartbook pin --update` moves to it."""
+    """Where the store has the snapshot a lockfile names, an asset is read from it and from no other: a later build of that commit is another snapshot, and `chartbook lock inputs --update` moves to it."""
 
     def test_an_asset_it_did_not_build_is_not_read_from_a_later_build_of_that_commit(self, rates, report, store):
         (rates / "_output" / "curve.html").unlink()
@@ -978,7 +991,7 @@ class TestTheSnapshotALockfileNamesIsTakenWhole:
             assets.path("acme/rates:chart/curve", project_dir=report)
         assert raised.value.reason == "not_built"
         assert "It is read from the snapshot the lockfile names" in str(raised.value)
-        assert "then `chartbook pin --update acme/rates` in " in str(raised.value)
+        assert "then `chartbook lock inputs --update acme/rates` in " in str(raised.value)
         # So gc, which keeps the named snapshot and not the later build for this lockfile, takes no read away
         lock.verify(report, store, note=True)
         lock.run_gc(lock.plan_gc(store, keep_days=0, recent_seconds=0), store)
@@ -1083,7 +1096,7 @@ class TestTheCheckOfADependencyOfChartsOnly:
         return reader
 
     def test_it_says_how_it_is_pinned(self, reader):
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(reader)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         assert (
             "0 pin(s) of 1 dependency, all in the store; 1 dependency is pinned by its snapshot alone, which the "

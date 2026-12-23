@@ -258,3 +258,6 @@ src/*_ipynb.ipynb
 
 # The Markdown chartbook docs build writes before Sphinx runs; a build makes and removes it
 _docs_src/
+
+# Example output lockfile (live data pull; regenerated locally on build)
+chartbook.lock

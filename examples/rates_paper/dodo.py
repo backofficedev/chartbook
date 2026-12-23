@@ -57,19 +57,19 @@ EXHIBITS = [
 
 
 def pins_hold(task, values):
-    """An uptodate check: whether `chartbook pin --check` passes, so that `chartbook pin` would change nothing."""
+    """An uptodate check: whether `chartbook lock inputs --check` passes, so that `chartbook lock inputs` would change nothing."""
     chartbook = shutil.which("chartbook")
-    return bool(chartbook) and subprocess.run([chartbook, "pin", "--check"], capture_output=True).returncode == 0
+    return bool(chartbook) and subprocess.run([chartbook, "lock", "inputs", "--check"], capture_output=True).returncode == 0
 
 
 def task_pin():
     """Pin the commits of yield_curve and rate_forecast whose results the paper cites"""
     return {
         # `mode = "results"`: the pin is a commit, and reads committed files
-        # there. `chartbook pin` never moves a pin; `chartbook pin --update` does.
+        # there. `chartbook lock inputs` never moves a pin; `chartbook lock inputs --update` does.
         # Up to date while the lockfile pins every dependency, from where
         # [dependencies] says: `chartbook run` pins before it runs doit the first time
-        "actions": ["chartbook pin"],
+        "actions": ["chartbook lock inputs"],
         "targets": [LOCK_FILE],
         "uptodate": [pins_hold],
     }

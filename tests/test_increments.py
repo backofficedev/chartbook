@@ -574,7 +574,7 @@ class TestTheRestOfWhatReadsTheStore:
         for reader in readers:
             assert lineage.walk(reader, FolderStore(store.root), rehash=True).gaps() == []
             monkeypatch.chdir(reader)
-            for typed in (["pin", "--check"], ["pin"], ["lineage"]):
+            for typed in (["lock", "inputs", "--check"], ["lock", "inputs"], ["lineage"]):
                 result = CliRunner().invoke(main, typed)
                 assert result.exit_code == 0, (typed, result.output)
         listed = CliRunner().invoke(main, ["ls", "versions"])

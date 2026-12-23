@@ -263,15 +263,12 @@ class TestLockLineageIdentityCliAudit13:
         doc = {
             "schema": lock.SCHEMA,
             "root": "acme/a",
-            "records": [
-                {
-                    "kind": "Pipeline",
-                    "id": "acme/a",
-                    "dependencies": [{"id": "acme/b", "location": None}],
-                }
-            ],
+            "inputs": {
+                "dependencies": [{"id": "acme/b", "location": None}],
+                "records": [],
+            },
         }
-        with pytest.raises(lock.LockError, match="location that is not an object"):
+        with pytest.raises(lock.LockError, match="location must be a dict|location that is not an object"):
             lock._lock_from_document(doc, Path("chartbook.lock"))
 
     def test_echo_pin_report_warns_instead_of_crashing_on_bad_links_toml(self, tmp_path):

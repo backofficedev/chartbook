@@ -33,7 +33,7 @@ def store(tmp_path, monkeypatch):
 
 
 def _pin_lockfile(folder: Path, dependency: str, taken: snapshot.Snapshot) -> None:
-    """Write a lockfile that pins *taken* of *dependency*, as ``chartbook pin`` would."""
+    """Write a lockfile that pins *taken* of *dependency*, as ``chartbook lock inputs`` would."""
     locked = lock.Lock(root=folder.name)
     locked.dependencies = [{
         "id": dependency,

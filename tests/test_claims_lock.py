@@ -159,7 +159,7 @@ def finm_upstream(work):
 
 
 def _lock_schema() -> dict:
-    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v3.json"
+    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v4.json"
     return json.loads(schema_path.read_text(encoding="utf-8"))
 
 
@@ -249,7 +249,7 @@ class TestModeClaimsGit:
             resolve("finm/wrds:wrds_crsp", start_dirs=[downstream])
         assert exc_info.value.reason == "results_only"
         assert 'mode = "results"' in str(exc_info.value)
-        assert "chartbook pin --update" in str(exc_info.value)
+        assert "chartbook lock inputs --update" in str(exc_info.value)
 
         with pytest.raises(AssetNotPinnedError) as exc_info2:
             data.load("finm/wrds:wrds_crsp", project_dir=downstream)

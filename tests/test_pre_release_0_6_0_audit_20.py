@@ -79,11 +79,11 @@ class TestAudit20ABuildThatReadALinkIsNoSnapshots:
 
         # The links file is one git ignores, so no source file says it was there
         (demo / links.NAME).unlink()
-        assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--update"]).exit_code == 0
         result = _snapshot()
         assert result.exit_code == 1, result.output
         assert "read working files in place of pins, by chartbook.links.toml (acme/up)" in result.output
-        assert "`chartbook pin --update`" in result.output and "`chartbook run`" in result.output
+        assert "`chartbook lock inputs --update`" in result.output and "`chartbook run`" in result.output
         assert "--as-is" not in result.output
         assert not [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
 
@@ -257,7 +257,7 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         demo = _consumer(work, {})
         monkeypatch.chdir(demo)
         assert _link("acme/up", str(upstream)).exit_code == 0
-        result = CliRunner().invoke(main, ["pin"])
+        result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 1
         assert "1 link(s) in place, not used here." in result.output and "acme/demo cannot be pinned yet" in result.output
 
@@ -393,7 +393,7 @@ class TestAudit20ARunAndAReadFindADependencysLinkTheSameWay:
         _committed(another)
         demo = _consumer(work, {})
         monkeypatch.chdir(demo)
-        assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
         (demo / links.NAME).write_text(f'up = "{another.as_posix()}"\n', encoding="utf-8", newline="\n")
         assert links.followed(demo) == {}
         location = resolve("up:out", start_dirs=[demo])
@@ -429,7 +429,7 @@ class TestAudit20WhatALinkedBuildMadeIsNoSnapshotsUntilItIsMadeAgain:
         assert _note(demo)["linked_outputs"] == {"out.csv": ["acme/up"]}
         _committed(demo)
         (demo / links.NAME).unlink()
-        assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--update"]).exit_code == 0
         return demo
 
     def test_a_run_that_finds_nothing_to_do_leaves_the_mark_and_the_refusal_says_to_delete_the_file(self, work, store, monkeypatch):

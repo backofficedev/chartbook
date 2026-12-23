@@ -638,7 +638,7 @@ def _read_lock(base_dir: Path):
     """A pipeline's lockfile, or None if it has none or it cannot be read.
 
     The index says what is pinned when it can. A lockfile that cannot be
-    read is a matter for ``chartbook pin``, not a reason to fail a build.
+    read is a matter for ``chartbook lock inputs``, not a reason to fail a build.
     """
     from chartbook import lock
 

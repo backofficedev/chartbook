@@ -147,7 +147,7 @@ class TestTheRestOfChartBookKnowsIt:
         # Found by a new user's walkthrough: it said nothing of it could be read until it was
         # pinned, while the first read of it pins it
         assert '[dependencies."acme/rates"] not pinned yet.' in said and "can be read" not in said
-        assert "`chartbook pin` pins the newest snapshot of acme/rates in the store, as the first read of it does" in said
+        assert "`chartbook lock inputs` pins the newest snapshot of acme/rates in the store, as the first read of it does" in said
         lock.pin(forecast)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -723,8 +723,7 @@ class TestWhatTheThirdReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        (pipeline,) = [record for record in document["records"] if record.get("kind") == "Pipeline"]
-        location = pipeline["dependencies"][0]["location"]
+        location = document["inputs"]["dependencies"][0]["location"]
         location["repository"] = ""
         del location["first_commit"]
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")

@@ -90,9 +90,10 @@ def _reads_as_an_argument(word: str) -> bool:
 #: the README and the skill teach them first; a test holds each to a command there is.
 TO_KNOW = (
     ("chartbook init", "Start a project from the template"),
-    ("chartbook run", "Build this pipeline, pinning what it reads"),
+    ("chartbook run", "Build pipeline, lock inputs & outputs"),
+    ("chartbook lock inputs", "Move upstream dependency locks forward"),
+    ("chartbook lock outputs", "Update locked output data hashes"),
     ("chartbook snapshot", "Make this build what other pipelines read"),
-    ("chartbook pin --update", "Take newer snapshots of what this one reads"),
     ("chartbook catalog open", "Browse every snapshot in your stores"),
     ("chartbook install agents", "Teach your coding agent ChartBook"),
 )
@@ -144,15 +145,34 @@ class _Main(_Group):
     def parse_args(self, ctx, args):
         if args and args[0] == "build" and not ctx.resilient_parsing:
             raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the build script, which renders the site; `chartbook docs build` renders it alone.", ctx)
+        if args and args[0] == "pin" and not ctx.resilient_parsing:
+            from chartbook import missing
+
+            rest = args[1:]
+            if any(word in ("--help", "-h") for word in rest):
+                tried = ["chartbook", "lock", "--help"]
+            elif "--check" in rest or "--frozen" in rest:
+                tried = ["chartbook", "lock", "--check"]
+            elif "--update" in rest:
+                cleaned = [w for w in rest if w != "--update"]
+                tried = ["chartbook", "lock", "inputs", "--update", *cleaned]
+            else:
+                tried = ["chartbook", "lock", "inputs"]
+            raise click.UsageError(
+                "`chartbook pin` is now `chartbook lock`. Use `chartbook lock inputs` for upstream dependencies, "
+                "`chartbook lock outputs` for this pipeline's own dataframes, or `chartbook lock --check` to verify "
+                f"both. Try: {missing.typed(tried)}",
+                ctx,
+            )
         if args and args[0] == "update" and not ctx.resilient_parsing:
             from chartbook import missing
 
             # Its help was asked for: that of the command it became, and not a command that moves every pin
             asked_for_help = any(word in ("--help", "-h") for word in args[1:])
-            tried = ["chartbook", "pin", "--help"] if asked_for_help else ["chartbook", "pin", "--update", *args[1:]]
+            tried = ["chartbook", "lock", "inputs", "--help"] if asked_for_help else ["chartbook", "lock", "inputs", "--update", *args[1:]]
             raise click.UsageError(
-                "`chartbook update` is gone: `chartbook pin --update`. It moves pins to the newest snapshot, all of "
-                f"them or those of the dependencies named. Try: {missing.typed(tried)}",
+                "`chartbook update` is gone: `chartbook lock inputs --update`. It moves upstream dependency locks "
+                f"to the newest snapshot, all of them or those named. Try: {missing.typed(tried)}",
                 ctx,
             )
         if args and args[0] == "check" and not ctx.resilient_parsing:
@@ -1808,7 +1828,7 @@ def path_command(ref, kind, project_dir, list_files):
 
     The pipeline must be in [dependencies], and what is printed is the path
     of the copy that chartbook.lock pins, in the store: not the other
-    pipeline's own directory. Run `chartbook pin` first. It is the pinned
+    pipeline's own directory. Run `chartbook lock inputs` first. It is the pinned
     snapshot's own copy (for a `git` dependency, the copy in the newest
     snapshot of the pinned commit), and the path stays the same while that
     snapshot is in the store and whole. Where it is not, the newest
@@ -2756,7 +2776,7 @@ def _say_another_repository_claims(report) -> None:
             f"Note: {catalog} says that {taken.pipeline} is the repository named by {was}, and this snapshot was made in "
             f"another ({snapshot.said_of_claiming(mine)}). It is in the store, and nothing shows it or takes it: "
             f"`chartbook ls` and the catalog's site show the other repository's snapshots, and a pipeline that depends "
-            f"on {taken.pipeline} stays on them at `chartbook pin --update`. A repository with no remote is told from "
+            f"on {taken.pipeline} stays on them at `chartbook lock inputs --update`. A repository with no remote is told from "
             f"another by its first commit, so amending the first commit again, or a new `git init`, made this one.",
             err=True,
         )
@@ -3628,7 +3648,7 @@ def _echo_pin_report(report, listed=()):
             if event.status == "relocated":
                 click.echo(
                     f"  [dependencies] now says {event.detail}. It stays pinned "
-                    f"where it was: `chartbook pin --update {dependency}` follows it."
+                    f"where it was: `chartbook lock inputs --update {dependency}` follows it."
                 )
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
@@ -3730,7 +3750,7 @@ def _echo_pin_report(report, listed=()):
     stale = report.count("stale")
     if stale:
         click.echo(
-            f"{stale} pinned asset(s) have changed upstream. `chartbook pin --update` "
+            f"{stale} pinned asset(s) have changed upstream. `chartbook lock inputs --update` "
             f"moves the pins."
         )
 
@@ -3751,7 +3771,7 @@ def _short_hash(content_hash):
     return content_hash
 
 
-def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None, again="chartbook pin"):
+def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None, again="chartbook lock inputs"):
     """Run a pin, or an update when *dependencies* is given; exit 1 on a problem.
 
     :param on_refused: Called before exiting when the lockfile was not
@@ -3761,7 +3781,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         could not be pinned (`chartbook add --commit` of a commit no snapshot
         is at): *on_refused* is then called as well.
     :param again: The command to come back with once what is missing is built: `chartbook add …` for an add,
-        whose entry *on_refused* takes out again, so that `chartbook pin` would add nothing.
+        whose entry *on_refused* takes out again, so that `chartbook lock inputs` would add nothing.
     """
     from chartbook import lock
     from chartbook.store import StoreError
@@ -3839,7 +3859,7 @@ def _met_by_rows(stood) -> list:
 
 
 def _echo_frozen_report(step, report):
-    """Print what `pin --check` or `run --frozen` found: one line when all is well, else each problem."""
+    """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         click.echo(f"{who}no dependencies to check. Nothing written.")
@@ -3855,7 +3875,7 @@ def _echo_frozen_report(step, report):
     if report.earlier:
         from chartbook import lock
 
-        # Checked as this version would have written it; `pin --check` writes nothing
+        # Checked as this version would have written it; `chartbook lock inputs --check` writes nothing
         gone = lock.left_out_said(report.left_out)
         one = sum(report.left_out.values()) == 1
         why = (
@@ -3872,7 +3892,7 @@ def _echo_frozen_report(step, report):
                 f"{'it' if kept == 1 else 'them'} from"
                 if kept else ""
             )
-            + ". `chartbook pin` writes it again in the new form."
+            + ". `chartbook lock inputs` writes it again in the new form."
         )
     # A dependency read from a snapshot of yours, which holds the pinned rows in other bytes
     for key, stood in sorted(getattr(report, "stood_in", {}).items()):
@@ -3918,121 +3938,378 @@ def _echo_frozen_report(step, report):
     )
 
 
-def _pin_frozen_is_gone(ctx, param, value):
-    """Refuse `chartbook pin --frozen`, the name `chartbook pin --check` had through 0.5.1, and say what does each half of what it did."""
-    if value:
-        raise click.UsageError(
-            "`chartbook pin --frozen` is gone. `chartbook pin --check` says whether everything pinned can be read "
-            "here, and writes nothing; `chartbook run --frozen` builds from the lockfile, and leaves the store's "
-            "note that this machine reads these pins.",
-            ctx=ctx,
-        )
+def _echo_output_lock_report(report, *, asked_names=False) -> None:
+    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``."""
+    from chartbook import lock
+    from chartbook.check import display_path
+
+    shown = display_path(report.lockfile, relative_to=Path.cwd())
+    locked = [e for e in report.events if e.status == "locked"]
+    updated = [e for e in report.events if e.status == "updated"]
+    removed = [e for e in report.events if e.status == "removed"]
+    unbuilt = [e for e in report.events if e.status == "skipped_unbuilt"]
+    if locked:
+        click.echo(f"Locked {len(locked)} output(s) in {shown}:")
+        for ev in locked:
+            click.echo(f"  {ev.name}: {ev.detail}")
+    if updated:
+        click.echo(f"Updated {len(updated)} output(s) in {shown}:")
+        for ev in updated:
+            click.echo(f"  {ev.name}: {ev.detail}")
+    if removed:
+        click.echo(f"Removed {len(removed)} output lock(s) from {shown}:")
+        for ev in removed:
+            click.echo(f"  {ev.name}: {ev.detail}")
+    for ev in unbuilt:
+        click.echo(f"  - {ev.name}: {ev.detail}")
+    for tip in report.tips:
+        click.echo(f"  Tip: {tip}")
+    if report.skipped_sources:
+        click.echo(f"  Skipped source table/query dataframe(s) without path: {', '.join(report.skipped_sources)}")
+    floor = getattr(report, "floor", None)
+    if floor is not None:
+        manifest_shown = display_path(floor.manifest, relative_to=Path.cwd())
+        click.echo(lock.floor_said(floor, manifest_shown, report.lockfile.name, lock.where_to_pin(floor)))
+    if report.deleted:
+        click.echo(f"Removed empty {shown}.")
+    elif report.written:
+        click.echo(f"Wrote {shown}.")
+    if report.pending_changes:
+        click.echo(f"outputs changed since {shown}:")
+        for ev in report.pending_changes:
+            click.echo(f"  {ev.name}: {ev.detail}")
+        click.echo("Existing output locks were kept. Pass `--update` / `-y` to update them.")
+    elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
+        click.echo(f"outputs in {shown} are up to date.")
 
 
-@main.command()
+def _echo_output_verify_report(report, *, fail_unbuilt: bool = False) -> bool:
+    """Print ``lock.verify_outputs`` result; return True if verification failed."""
+    from chartbook import lock
+
+    shown = report.lockfile.name
+    if not report.checks and not report.orphans:
+        if report.skipped_sources:
+            click.echo(f"outputs: no locked file-backed outputs (skipped source table/query: {', '.join(report.skipped_sources)})")
+        else:
+            click.echo(f"outputs: no locked outputs in {shown}.")
+        return False
+    if report.checks and not report.built_checks and not report.orphans and not fail_unbuilt:
+        click.echo(f"outputs: not built yet ({len(report.unbuilt_checks)} locked output(s)).")
+        return False
+    click.echo(f"outputs ({shown}):")
+    for chk in report.checks:
+        click.echo(f"  {lock.format_output_check(chk)}")
+        if chk.drift_source:
+            click.echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
+    for kind, name in report.orphans:
+        click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible")
+    if report.skipped_sources:
+        click.echo(f"  (skipped source table/query without path: {', '.join(report.skipped_sources)})")
+    if fail_unbuilt and report.unbuilt_checks:
+        return True
+    return not report.ok
+
+
+@main.group("lock", invoke_without_command=True)
+@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option(
+    "--check",
+    "check_only",
+    is_flag=True,
+    help="Write nothing: verify inputs and any built outputs in chartbook.lock; exit 1 on mismatch",
+)
+@click.option(
+    "--strict-dates",
+    is_flag=True,
+    help="With --check: treat newly appended dates after as_of as a mismatch",
+)
+@click.option(
+    "--strict-bytes",
+    is_flag=True,
+    help="With --check: require exact content_hash match (no row-hash or newer-row stand-in)",
+)
+@click.pass_context
+def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
+    """Manage upstream dependency locks (inputs) and own output locks (outputs) in chartbook.lock.
+
+    \b
+    chartbook lock inputs     lock/update upstream [dependencies] (before run)
+    chartbook lock outputs    lock/update own built dataframes (after run)
+    chartbook lock --check    verify inputs and any built outputs without writing
+    """
+    if ctx.invoked_subcommand is not None:
+        if check_only or strict_dates or strict_bytes or project_dir is not None:
+            raise click.UsageError(
+                f"Pass --check, --strict-dates, --strict-bytes, and --project-dir after `chartbook lock {ctx.invoked_subcommand}`."
+            )
+        return
+    if not check_only:
+        if strict_dates or strict_bytes:
+            raise click.UsageError("--strict-dates and --strict-bytes go with --check.")
+        click.echo(ctx.get_help())
+        return
+    from chartbook import lock
+    from chartbook.store import StoreError
+
+    folder = resolve_project_dir(project_dir)
+    inputs_failed = False
+    try:
+        in_report = lock.verify(folder, note=False)
+    except (lock.LockError, StoreError, ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        inputs_failed = True
+    else:
+        if in_report.dependencies or in_report.problems or in_report.pins:
+            _echo_frozen_report(None, in_report)
+            if in_report.problems:
+                inputs_failed = True
+        if not inputs_failed and in_report.dependencies:
+            from chartbook import lineage
+            from chartbook.snapshot import SnapshotError, pipeline_in
+
+            try:
+                loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
+            except (SnapshotError, ValueError, OSError):
+                loop = None
+            if loop is not None:
+                click.echo(
+                    click.style("Error: ", fg="red", bold=True)
+                    + f"{pipeline_id}: {lineage.cycle_lead(loop)}, so there is no order to build in.\n"
+                    + lineage.explain_cycle(loop),
+                    err=True,
+                )
+                inputs_failed = True
+    try:
+        out_report = lock.verify_outputs(folder, strict_dates=strict_dates, strict_bytes=strict_bytes)
+    except (lock.LockError, ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    outputs_failed = _echo_output_verify_report(out_report, fail_unbuilt=False)
+    if inputs_failed or outputs_failed:
+        raise SystemExit(1)
+
+
+@lock_cmd.command("inputs")
 @click.argument("names", nargs=-1)
 @click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
 @click.option(
     "--update",
+    "-y",
     "moving",
     is_flag=True,
-    help="Move pins to the newest snapshot: every dependency's, or those of the dependencies named",
+    help="Move existing upstream locks forward without prompting (all, or NAMES)",
 )
 @click.option(
     "--check",
     "check_only",
     is_flag=True,
-    help="Write nothing: say whether the lockfile is complete and every pin is in the store; exit 1 if not",
+    help="Write nothing: verify upstream input locks in chartbook.lock; exit 1 if incomplete",
 )
-@click.option("--frozen", is_flag=True, hidden=True, expose_value=False, callback=_pin_frozen_is_gone)
-def pin(names, project_dir, moving, check_only):
-    """Freeze what this pipeline depends on, in chartbook.lock.
+def lock_inputs(names, project_dir, moving, check_only):
+    """Lock upstream [dependencies] in chartbook.lock (inputs only; never touches outputs).
 
-    \b
-    chartbook pin                     pin what has no pin yet
-    chartbook pin --update [NAMES...] move pins to the newest snapshot
-    chartbook pin --check             can everything pinned be read here?
-
-    Each pipeline in [dependencies] is pinned to a snapshot of it: what its
-    owner built at a commit (`chartbook snapshot`). The content hash of each of
-    its dataframes, models and claims, and of each table with data (a .csv,
-    a .toml or a data_path), is written to chartbook.lock. Commit that
-    file: a change to what the project depends on then shows in a diff.
-
-    A chart, a display-only table, a notebook, a note or a plain file is
-    not pinned unless its owner's chartbook.toml says lock = true on it:
-    every build draws one anew, so no rebuild gives its bytes again. It is
-    read from the snapshot the lockfile names.
-
-    None of the other pipeline's data in its folder is read. It can be
-    half-way through a change, and what you pin is still the build that
-    was snapshotted. Its chartbook.toml and chartbook.lock are read, to
-    see that the pin makes no cycle: a pin whose new or moved entries would
-    lead back to this pipeline, or into pipelines that depend on each
-    other, is not written.
-
-    A pin that already exists is never moved by a plain `chartbook pin`,
-    whatever the other pipeline has done since: it pins a dependency that
-    has no pin yet, which `chartbook run` does itself before a build.
-
-    --update moves pins forward to the newest snapshot of each dependency.
-    With no NAMES, every dependency is updated. Name some to update only
-    those, as they are written in [dependencies]; the scope may be left
-    off when only one has that name. Each pin that changes is printed with
-    its old and new hash, and chartbook.lock is rewritten. Nothing is
-    rebuilt: this pipeline's own outputs are as they were.
-
-    With several stores in the catalog, an update never moves a pin back
-    because one of them cannot be reached (a drive that is not mounted).
-    Where the snapshot a pin names is in none of the stores that could be
-    read, and the newest they have is older, the pin is left where it is,
-    the store is named, and the command exits 1. A snapshot newer than
-    the pin is taken as always.
-
-    A dependency that is a git repository is fetched, and pinned from a
-    clean copy of the commit.
-
-    --check pins nothing and writes nothing: not the lockfile, no object,
-    and not the store's note for `store gc`. It says whether the pipeline
-    can be built from its lockfile alone, every dependency pinned and every
-    pin in the store, and exits 1 if not. For CI, and for a store you may
-    only read. `chartbook run --frozen`, which builds from the lockfile,
-    is what leaves the note that this machine reads these pins.
+    Always locks newly declared unpinned dependencies without prompting (their
+    dataframes, models, claims, and tables with data, plus assets marked
+    `lock = true`). For already-locked dependencies whose upstream snapshot or
+    revision has moved, prompts before updating in an interactive terminal, or
+    updates immediately with --update / -y.
 
     \b
     Examples:
-        chartbook pin
-        chartbook pin --update
-        chartbook pin --update fed_yield_curve
-        chartbook pin --project-dir ../rate_forecast
-        chartbook pin --check
+        chartbook lock inputs
+        chartbook lock inputs --update
+        chartbook lock inputs fed_yield_curve -y
+        chartbook lock inputs --check
     """
     if moving and check_only:
-        raise click.UsageError("--update moves pins and --check writes nothing. One or the other.")
+        raise click.UsageError("--update and --check cannot be used together.")
     if names and check_only:
-        # Not answered with a command that writes: the check is of every pin, and takes no name
-        raise click.UsageError("--check takes no name: it says whether every pin of the pipeline can be read here, and writes nothing.")
-    if names and not moving:
-        import os
-
-        from chartbook import missing
-
-        folder = next((name for name in names if os.path.isdir(name)), None)
-        if folder is not None and project_dir is None:
-            # A folder where a dependency's name goes: the pipeline to pin was meant
-            raise click.UsageError(
-                f"{folder} is a folder, and a pipeline is named with --project-dir: "
-                f"`{missing.typed(['chartbook', 'pin', '--project-dir', folder])}`."
-            )
-        meant = ["chartbook", "pin", "--update", *names, *(["--project-dir", project_dir] if project_dir else [])]
-        raise click.UsageError(
-            f"A name goes with --update: `{missing.typed(meant)}` moves the pins of what it names. "
-            f"`chartbook pin` pins what has no pin yet, of every dependency."
-        )
+        raise click.UsageError("--check takes no name: it checks every input lock and writes nothing.")
     if check_only:
         _run_check(project_dir)
         return
-    _run_pin(project_dir, dependencies=list(names) if moving else None)
+    if moving:
+        _run_pin(project_dir, dependencies=list(names), again="chartbook lock inputs")
+        return
+    from chartbook import lock
+    from chartbook.resolve import locate_pipeline
+    from chartbook.store import StoreError
+
+    folder = resolve_project_dir(project_dir)
+    if names:
+        try:
+            _, deps = lock._read_pipeline(folder)
+            selected = {locate_pipeline(n, dependencies=deps).id for n in names}
+        except KeyError as error:
+            raise click.ClickException(f"{error.args[0]} `chartbook lock inputs` takes names from [dependencies].")
+        except (lock.LockError, ValueError, OSError) as error:
+            raise click.ClickException(_said(error))
+    else:
+        selected = None
+    try:
+        report = lock.pin(folder, raise_floor=True)
+    except (lock.LockError, StoreError, ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        raise SystemExit(1)
+    if report.refused:
+        click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
+        raise SystemExit(1)
+    listing, no_order = None, None
+    if report.problems:
+        from chartbook import missing
+
+        try:
+            listing = missing.after_pin(folder, report, echo=click.echo)
+        except missing.NoOrder as e:
+            no_order = e
+    listed = listing.keys if listing is not None else set()
+    moved = [
+        ev for ev in report.events
+        if ev.status in ("stale", "relocated") and (selected is None or ev.dependency in selected)
+    ]
+    if not report.events and not report.written and not report.problems and not moved and not report.earlier and report.floor is None:
+        click.echo("No dependencies to pin.")
+        return
+    _echo_pin_report(report, listed=listed)
+    if report.unrooted:
+        click.echo(
+            f"The store's note of this lockfile, for `store gc`, could not be written "
+            f"({report.unrooted}); `store gc` goes by the note it has."
+        )
+    if no_order is not None:
+        click.echo(click.style("Error: ", fg="red", bold=True) + f"{no_order.root}: {no_order}", err=True)
+        raise SystemExit(1)
+    if listing is not None:
+        for line in missing.said(listing, again="chartbook lock inputs", done="pinned"):
+            click.echo(line, err=True)
+    if report.problems:
+        unlisted = [p for p in report.problems if p.dependency not in listed]
+        if unlisted:
+            word = "other thing(s)" if listed else "thing(s)"
+            click.echo(f"\n{len(unlisted)} {word} could not be pinned.", err=True)
+        raise SystemExit(1)
+    if moved:
+        deps_moved = sorted({ev.dependency for ev in moved})
+        click.echo(f"inputs changed upstream: {', '.join(deps_moved)}")
+        if _can_ask():
+            if _confirm("Update inputs in chartbook.lock?", default=False):
+                _run_pin(project_dir, dependencies=list(names), again="chartbook lock inputs")
+        else:
+            click.echo("Existing input locks were kept. Pass `--update` / `-y` to move them.")
+
+
+@lock_cmd.command("outputs")
+@click.argument("names", nargs=-1)
+@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option(
+    "--update",
+    "-y",
+    "moving",
+    is_flag=True,
+    help="Update changed or removed output locks without prompting",
+)
+@click.option(
+    "--clear",
+    "clear_flag",
+    is_flag=True,
+    help="Remove all (or named) entries from outputs; deletes chartbook.lock if inputs is also empty",
+)
+@click.option(
+    "--as-is",
+    "as_is",
+    is_flag=True,
+    help="Lock files currently on disk without checking the last `chartbook run` build note (still refuses linked builds)",
+)
+@click.option(
+    "--check",
+    "check_only",
+    is_flag=True,
+    help="Write nothing: verify locked outputs on disk; exit 1 on unbuilt, mismatch, unverifiable, or orphan",
+)
+@click.option(
+    "--strict-dates",
+    is_flag=True,
+    help="Treat newly appended dates after as_of as a change/mismatch",
+)
+@click.option(
+    "--strict-bytes",
+    is_flag=True,
+    help="Require exact content_hash match (no row-hash or newer-row stand-in)",
+)
+def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, strict_dates, strict_bytes):
+    """Lock or verify this pipeline's own outputs in chartbook.lock (zero store required).
+
+    \b
+    Examples:
+        chartbook lock outputs
+        chartbook lock outputs --update
+        chartbook lock outputs --clear
+        chartbook lock outputs --clear crsp_treasury_daily
+        chartbook lock outputs --check
+    """
+    if clear_flag:
+        conflict = [
+            flag for flag, given in (
+                ("--check", check_only), ("--update", moving), ("--as-is", as_is),
+                ("--strict-dates", strict_dates), ("--strict-bytes", strict_bytes),
+            ) if given
+        ]
+        if conflict:
+            raise click.UsageError(f"--clear cannot be used with {', '.join(conflict)}.")
+    if check_only:
+        conflict = [flag for flag, given in (("--update", moving), ("--as-is", as_is)) if given]
+        if conflict:
+            raise click.UsageError(f"--check cannot be used with {', '.join(conflict)}.")
+    from chartbook import lock
+
+    folder = resolve_project_dir(project_dir)
+    if clear_flag:
+        try:
+            report = lock.clear_outputs(folder, names=list(names) or None)
+        except (lock.LockError, ValueError, OSError) as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
+        _echo_output_lock_report(report, asked_names=bool(names))
+        return
+    if check_only:
+        try:
+            report = lock.verify_outputs(
+                folder, names=list(names) or None, strict_dates=strict_dates, strict_bytes=strict_bytes
+            )
+        except (lock.LockError, ValueError, OSError) as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
+        if _echo_output_verify_report(report, fail_unbuilt=True):
+            raise SystemExit(1)
+        return
+
+    def confirm_changes(pending) -> bool:
+        if not _can_ask():
+            return False
+        click.echo("outputs changed since chartbook.lock:")
+        for ev in pending:
+            click.echo(f"  {ev.name}: {ev.detail}")
+        return _confirm("Update outputs in chartbook.lock?", default=False)
+
+    try:
+        report = lock.lock_outputs(
+            folder,
+            names=list(names) or None,
+            update=moving,
+            as_is=as_is,
+            strict_dates=strict_dates,
+            strict_bytes=strict_bytes,
+            raise_floor=True,
+            on_confirm=None if moving else confirm_changes,
+        )
+    except (lock.LockError, ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    if report.refused:
+        click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
+        raise SystemExit(1)
+    _echo_output_lock_report(report, asked_names=bool(names))
 
 
 def _said(error) -> str:
@@ -4060,7 +4337,7 @@ def _explain_os_error(error, snapshot: bool = False):
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
         "Do it where the store can be written; or, if the store already has what the lockfile names, "
-        "use `run --frozen` (or `pin --check` to only check)."
+        "use `run --frozen` (or `chartbook lock inputs --check` to only check)."
     )
     if isinstance(error, ReadOnlyStoreError):
         return _said(
@@ -4219,8 +4496,8 @@ def add_command(pipeline, key, commit, project_dir):
 
     Writes `"PIPELINE" = {}` under [dependencies] in this pipeline's
     chartbook.toml, leaving the rest of the file as it is, then runs
-    `chartbook pin`. The pipeline is read from its snapshots in the store
-    alone: no folder of it here, and no clone. `chartbook pin --update` moves the
+    `chartbook lock inputs`. The pipeline is read from its snapshots in the store
+    alone: no folder of it here, and no clone. `chartbook lock inputs --update` moves the
     pin to a newer snapshot.
 
     A bare name (`rates`) is the one pipeline in the stores whose ID ends in
@@ -4359,7 +4636,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
         if relocked and lock_before is not None:
             # The pin wrote the store's note of the lockfile it put back, for `store gc`: the note goes back to
             # what the lockfile pins, so a pin it dropped is kept again. Best done: a note left as the pin wrote it
-            # keeps less, and `chartbook pin` writes it again
+            # keeps less, and `chartbook lock inputs` writes it again
             try:
                 from chartbook.multi_store import with_dependencies
 
@@ -4423,7 +4700,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
     A pipeline that depends on this one keeps the snapshot it pinned,
     however many you make after it. It gets a newer one with
-    `chartbook pin --update`, and not before.
+    `chartbook lock inputs --update`, and not before.
 
     Where little has changed since an earlier snapshot, the store keeps
     this one in less room, as an increment: its folder there holds only
@@ -4787,6 +5064,11 @@ def lineage_command(project_dir, check, rehash, as_json):
 )
 @click.option("--no-gc-reminder", is_flag=True, help="After a snapshot, do not say what `chartbook store gc` would clear")
 @click.option(
+    "--no-output-lock",
+    is_flag=True,
+    help="Skip automatic locking of unlocked outputs after the build; still verifies already-locked outputs",
+)
+@click.option(
     "--check",
     "check_only",
     is_flag=True,
@@ -4813,7 +5095,7 @@ def lineage_command(project_dir, check, rehash, as_json):
     default=False,
     help="With --check: allow claim and table data files and included manifests that git does not track yet (for drafting before `git add`)",
 )
-def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path, allow_untracked):
+def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, no_output_lock, check_only, within_days, policy_path, allow_untracked):
     """Build this pipeline: pin what it reads, run its build, look for what it made.
 
     \b
@@ -4839,7 +5121,7 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         test = "pytest"
 
     A pin that exists is never moved: you are told what has changed, and
-    `chartbook pin --update` moves pins.
+    `chartbook lock inputs --update` moves pins.
 
     It never builds in a folder this pipeline depends on, unless you say
     --upstream (below). That folder is somebody's work, and this pipeline
@@ -4879,14 +5161,14 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     is listed and is no problem, since a checkout that has not been built
     is no mistake. For CI: what a run checks of its own build, a run
     checks; this asks for more (a policy, a license's date) and builds
-    nothing. Whether what is pinned is in the store is `chartbook pin
+    nothing. Whether what is pinned is in the store is `chartbook lock inputs
     --check`.
 
     --frozen pins nothing, and writes nothing before
     the build but, where the store can be written, its note that this
     machine reads these pins: not the lockfile, no object, and no git
     dependency is fetched or built. The build runs only if the lockfile is
-    complete and every pin is in the store (`chartbook pin --check` says
+    complete and every pin is in the store (`chartbook lock inputs --check` says
     the same without building). For CI, and for a store you may only read.
 
     An asset chartbook.toml marks `keep = true` cost something to make. If
@@ -4911,7 +5193,7 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
             name for name, given in (
                 (f"a script ({script})", script != "build"), ("--force", force), ("--snapshot", make_snapshot),
                 ("--frozen", frozen), ("--remake", remake), ("--upstream", upstream), ("--complete", complete),
-                ("--no-gc-reminder", no_gc_reminder),
+                ("--no-gc-reminder", no_gc_reminder), ("--no-output-lock", no_output_lock),
             ) if given
         ]
         if with_it:
@@ -4952,6 +5234,7 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         ) + " --remake",
         upstream=upstream,
         no_gc_reminder=no_gc_reminder,
+        no_output_lock=no_output_lock,
         complete=complete,
     )
 
@@ -5046,7 +5329,7 @@ def _echo_snapshot(report, upstream=False):
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
     elif report.made and not upstream:
-        click.echo("A pipeline that depends on this one gets it with `chartbook pin --update`.")
+        click.echo("A pipeline that depends on this one gets it with `chartbook lock inputs --update`.")
     for name, other in getattr(report, "kept_otherwise", ()):
         # Each store decides for itself: one that keeps it the other way is named
         how, sizes, rest = _kept_said(other)
@@ -5151,7 +5434,7 @@ def _in_its_folder(folder) -> str:
 
 def _run_script(
     project_dir, script, force=False, snapshot=False, frozen=False, remake=False, remake_command="chartbook run --remake",
-    upstream=False, no_gc_reminder=False, added=(), complete=False,
+    upstream=False, no_gc_reminder=False, no_output_lock=False, added=(), complete=False,
 ):
     """Run a named script as `chartbook run` does; exit with its code if it fails.
 
@@ -5202,6 +5485,7 @@ def _run_script(
             remake_command=remake_command,
             upstream=upstream,
             complete=complete,
+            no_output_lock=no_output_lock,
         )
     except (runner.RunError, lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e, snapshot=snapshot), err=True)
@@ -5215,7 +5499,7 @@ def _run_script(
             return _run_script(
                 project_dir, script, force=False, snapshot=snapshot, frozen=frozen, remake=remake,
                 remake_command=remake_command, upstream=upstream, no_gc_reminder=no_gc_reminder,
-                added=(*added, now_declared), complete=complete,
+                no_output_lock=no_output_lock, added=(*added, now_declared), complete=complete,
             )
         if report.not_in_store is not None:
             from chartbook import missing
@@ -6462,8 +6746,8 @@ def store_import(folder):
     complete or as an increment on a complete one that is whole here, a
     snapshot the store has already is left as it is, and
     nothing in the store is written over. A pipeline in this store then
-    pins the snapshots by the pipeline's ID, with `chartbook pin` and
-    `chartbook pin --update`.
+    pins the snapshots by the pipeline's ID, with `chartbook lock inputs` and
+    `chartbook lock inputs --update`.
 
     \b
     Examples:
@@ -6719,9 +7003,9 @@ def _when_it_goes(why: str) -> str:
     if "cannot be found" in why:
         return "with `chartbook store gc --forget-missing`, which lets go of what a lockfile that cannot be found pinned"
     if "another machine" in why or "not read here" in why:
-        return "once that machine's lockfile pins another (`chartbook pin --update` there), or its note is removed from the store"
+        return "once that machine's lockfile pins another (`chartbook lock inputs --update` there), or its note is removed from the store"
     if "lockfile" in why:
-        return "once no lockfile pins it: `chartbook pin --update` in the pipeline that does moves its pin to a newer snapshot"
+        return "once no lockfile pins it: `chartbook lock inputs --update` in the pipeline that does moves its pin to a newer snapshot"
     if "newest of its pipeline" in why:
         return "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it"
     if "branch or tag" in why or "label points" in why:
@@ -6805,7 +7089,7 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     is not listed, pinned or read.
 
     The store is shared by every project of yours. Two things keep what is
-    in it. A lockfile: each `chartbook pin` and `chartbook pin --update` notes
+    in it. A lockfile: each `chartbook lock inputs` and `chartbook lock inputs --update` notes
     its lockfile here, and every object one of them names is kept. And a
     snapshot: what `chartbook snapshot` kept of a pipeline at a commit.
 
@@ -6930,7 +7214,7 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         click.echo(
             f"Its lockfile, {_printable(pending.lockfile)}, is on this machine: what it pins now, on every branch "
             f"and tag of its repository, is kept. Only what the note kept beyond that goes. The next "
-            f"`chartbook pin` or read through it notes it again."
+            f"`chartbook lock inputs` or read through it notes it again."
         )
 
     def _why_with_note(taken, why: str) -> str:

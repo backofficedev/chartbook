@@ -283,7 +283,7 @@ def test_4_the_site_is_built_again_when_its_write_up_or_the_paper_changes(monkey
 
 @pytest.mark.parametrize("name", ["rates_paper", "rate_forecast"])
 def test_7_the_pin_step_is_up_to_date_while_pin_check_passes(monkeypatch, name):
-    """It ran `chartbook pin` on every doit, and printed it twice on the first `chartbook run`, which pins first."""
+    """It ran `chartbook lock inputs` on every doit, and printed it twice on the first `chartbook run`, which pins first."""
     import importlib.util
     import subprocess
     from types import SimpleNamespace
@@ -299,7 +299,7 @@ def test_7_the_pin_step_is_up_to_date_while_pin_check_passes(monkeypatch, name):
     for code in (0, 1):
         monkeypatch.setattr(subprocess, "run", lambda args, **kw: asked.append(args) or SimpleNamespace(returncode=code))
         assert check(SimpleNamespace(), {}) is (code == 0)
-    assert asked == [["/bin/chartbook", "pin", "--check"]] * 2
+    assert asked == [["/bin/chartbook", "lock", "inputs", "--check"]] * 2
 
 
 def test_7_a_snapshot_is_not_made_again_for_another_pipelines_snapshot(monkeypatch, tmp_path):

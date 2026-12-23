@@ -609,16 +609,19 @@ class AuditReport:
     #: Failures of the pipeline no audited asset owns: a \cbcheck citing no declared claim or table,
     #: one that cannot be read, a ``tex_files`` pattern refused
     problems: list[str] = field(default_factory=list)
+    #: Pipeline-level (and target-cone) output lock verification from ``chartbook.lock``
+    output_locks: Optional[dict[str, Any]] = None
 
     @property
     def ok(self) -> bool:
         claims_ok = all(c.ok for c in self.claims)
         policy_ok = not any(v.severity == "error" for v in self.policy_violations)
         plugins_ok = all(r.ok for r in self.plugin_results)
-        return claims_ok and policy_ok and plugins_ok and not self.problems
+        outputs_ok = True if self.output_locks is None else bool(self.output_locks.get("ok", True))
+        return claims_ok and policy_ok and plugins_ok and outputs_ok and not self.problems
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "root": self.root,
             "ok": self.ok,
             # Every claim and table audited, each by its "asset" ID and its "kind"
@@ -628,6 +631,9 @@ class AuditReport:
             "warnings": list(self.warnings),
             "problems": list(self.problems),
         }
+        if self.output_locks is not None:
+            out["output_locks"] = self.output_locks
+        return out
 
 
 @dataclass
@@ -767,7 +773,7 @@ def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[s
     if ref is not None and not ref.is_local:
         return (
             f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
-            f"its repository, or it could not be read. Correct the name, or run `chartbook pin --update {ref.pipeline}`."
+            f"its repository, or it could not be read. Correct the name, or run `chartbook lock inputs --update {ref.pipeline}`."
         )
     return f"{_shown(asset_id)}{by}: not declared in this pipeline."
 
@@ -1279,7 +1285,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                         if own is not None:
                             found[str(ref)] = {**own, "id": str(ref)}
                     break
-            except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `pin --check` says why
+            except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `chartbook lock inputs --check` says why
                 pass
         missing = [ref for ref in refs if str(ref) not in found]
         if not missing:
@@ -1767,6 +1773,57 @@ def _audit(
         )
         plugin_results.append(res)
 
+    output_locks_data: Optional[dict[str, Any]] = None
+    if is_pipeline:
+        req_outputs = bool((active_policy.get("locks") or {}).get("require_outputs", False))
+        try:
+            over = lock.verify_outputs(base, manifest=manifest, require_outputs=req_outputs)
+            cone_local: Optional[set[tuple[str, str]]] = None
+            if target is not None:
+                cone_local = set()
+                for c_rep in claim_reports:
+                    for ca in c_rep.cone_assets:
+                        try:
+                            cref = parse_asset_ref(ca.asset_id, require_kind=True)
+                        except ValueError:
+                            continue
+                        if cref.pipeline is None or f"{cref.scope}/{cref.pipeline}" == root_id or cref.pipeline == root_id:
+                            cone_local.add((cref.kind, cref.name))
+            outputs_ok = over.ok and not (req_outputs and bool(over.unlocked))
+            for chk in over.unbuilt_checks:
+                report_warnings.append(f"output {chk.name}: unbuilt (not verified against chartbook.lock)")
+            output_locks_data = {
+                "ok": outputs_ok,
+                "require_outputs": req_outputs,
+                "checks": [
+                    {
+                        "name": c.name,
+                        "kind": c.kind,
+                        "status": c.status,
+                        "detail": c.detail,
+                        "message": lock.format_output_check(c),
+                        **({"drift_source": c.drift_source} if c.drift_source else {}),
+                        **({"in_cone": (c.kind, c.name) in cone_local} if cone_local is not None else {}),
+                    }
+                    for c in over.checks
+                ],
+                "orphans": [{"kind": k, "name": n} for k, n in over.orphans],
+                "unlocked": [{"kind": k, "name": n} for k, n in over.unlocked],
+                "skipped_sources": list(over.skipped_sources),
+            }
+            if req_outputs and over.unlocked:
+                for k, n in over.unlocked:
+                    policy_violations.append(
+                        PolicyViolation(
+                            asset=f"{root_id}:{k}/{n}",
+                            rule="locks.require_outputs",
+                            message=f"{k}/{n} is not locked in chartbook.lock outputs ([policy.locks] require_outputs = true).",
+                            severity="error",
+                        )
+                    )
+        except Exception as err:  # noqa: BLE001
+            output_locks_data = {"ok": False, "error": str(err), "checks": [], "orphans": [], "unlocked": []}
+
     return AuditReport(
         root=root_id,
         claims=claim_reports,
@@ -1774,6 +1831,7 @@ def _audit(
         plugin_results=plugin_results,
         warnings=report_warnings,
         problems=report_problems,
+        output_locks=output_locks_data,
     )
 
 
@@ -2083,6 +2141,29 @@ def format_audit_report(report: AuditReport) -> str:
                 lines.append(f"  Lockfile:       ! {lerr}")
         for said in c.unresolved_upstream:
             lines.append(f"  Upstream:       ! {said}")
+
+    if report.output_locks is not None:
+        ol = report.output_locks
+        checks = ol.get("checks") or []
+        orphans = ol.get("orphans") or []
+        unlocked = ol.get("unlocked") or []
+        if ol.get("error") or checks or orphans or (ol.get("require_outputs") and unlocked):
+            lines.append("")
+            lines.append(f"Output locks: {'OK' if ol.get('ok', True) else 'FAILED'}")
+            if ol.get("error"):
+                lines.append(f"  ! {ol['error']}")
+            for item in checks:
+                mark = "✓" if item["status"] in ("EXACT", "MATCH", "APPENDED") else (
+                    "-" if item["status"] == "UNBUILT" else "!"
+                )
+                in_cone = " [in cone]" if item.get("in_cone") else ""
+                fallback = f"{mark} {item['name']}: {item['detail']}"
+                lines.append(f"  {item.get('message') or fallback}{in_cone}")
+            for orph in orphans:
+                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared")
+            if ol.get("require_outputs") and unlocked:
+                for u in unlocked:
+                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true)")
 
     if report.problems:
         lines.append("")

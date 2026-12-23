@@ -91,7 +91,7 @@ def test_a_declared_first_commit_is_named_as_declared(elsewhere, monkeypatch):  
     work, _, _ = elsewhere
     forecast = _forecast(work / "forecast", {"u": {"id": "acme/rates", "first_commit": "0" * 40}})
     monkeypatch.chdir(forecast)
-    result = CliRunner().invoke(main, ["pin"])
+    result = CliRunner().invoke(main, ["lock", "inputs"])
     assert result.exit_code == 1
     assert "the repository [dependencies] names (first commit 0000000)" in result.output, result.output
     assert "correct first_commit in its [dependencies] entry" in result.output
@@ -107,14 +107,14 @@ class TestWhatTheReviewFoundInAdd:
         work, _first, _second = elsewhere
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         monkeypatch.chdir(forecast)
-        assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
         manifest, lockfile = (forecast / "chartbook.toml").read_bytes(), (forecast / lock.LOCK_FILE).read_bytes()
         result = CliRunner().invoke(main, ["add", "acme/other", "--commit", "1234567", "--as", "q"])
         assert result.exit_code == 1
         assert "chartbook.lock is put back as it was too." in result.output
         assert (forecast / "chartbook.toml").read_bytes() == manifest
         assert (forecast / lock.LOCK_FILE).read_bytes() == lockfile
-        assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+        assert CliRunner().invoke(main, ["lock", "inputs", "--check"]).exit_code == 0
 
     def test_with_no_lockfile_before_none_is_left_and_the_floor_is_as_it_was(self, elsewhere, monkeypatch):
 

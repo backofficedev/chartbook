@@ -1,0 +1,721 @@
+"""End-to-end and unit tests for git-committed output locks (chartbook/lock/v4)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook import audit, built, config, data, lock, rowhash, run as runner, snapshot
+from chartbook.cli import main
+from chartbook.store import FolderStore
+
+
+def _git(cwd: Path, *args: str) -> str:
+    res = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return res.stdout
+
+
+def _init_git(repo: Path) -> None:
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test User")
+    (repo / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+
+
+def _commit_all(repo: Path, msg: str = "commit") -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", msg)
+
+
+def _write_standalone_repo(
+    repo: Path,
+    manifest: str,
+    build_py: str,
+    *,
+    init_git: bool = True,
+    commit: bool = True,
+) -> Path:
+    repo.mkdir(parents=True, exist_ok=True)
+    (repo / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    (repo / "build.py").write_text(build_py, encoding="utf-8", newline="\n")
+    (repo / "README.md").write_text("# Test repo\n", encoding="utf-8", newline="\n")
+    if init_git:
+        _init_git(repo)
+        if commit:
+            _commit_all(repo, "initial")
+        config.record_trust(repo, "run")
+    return repo
+
+
+def _py(script: str) -> str:
+    return f"{sys.executable} {script}"
+
+
+def test_standalone_auto_lock_zero_store_and_verify_cascade(tmp_path, monkeypatch):
+    def _boom():
+        raise AssertionError("default_store() must never be touched for output locks")
+
+    monkeypatch.setattr("chartbook.store.default_store", _boom)
+
+    repo = _write_standalone_repo(
+        tmp_path / "crsp",
+        manifest=f"""
+[project]
+id = "ftsfr/crsp_demo"
+name = "CRSP Demo"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.daily]
+path = "./_data/daily.parquet"
+date_col = "date"
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+
+Path("_data").mkdir(exist_ok=True)
+df = pl.DataFrame({
+    "date": [date(2024, 1, 2), date(2024, 6, 3), date(2024, 12, 31)],
+    "ret": [0.01, -0.02, 0.03],
+})
+df.write_parquet("_data/daily.parquet", compression="zstd")
+""",
+    )
+
+    cli = CliRunner()
+    res = cli.invoke(main, ["run", "--project-dir", str(repo)])
+    assert res.exit_code == 0, res.output
+    assert "Locked 1 output(s) in chartbook.lock:" in res.output
+
+    lock_path = repo / "chartbook.lock"
+    doc = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert doc["schema"] == "chartbook/lock/v4"
+    assert "inputs" not in doc
+    assert "outputs" in doc
+    assert len(doc["outputs"]["records"]) == 1
+    rec = doc["outputs"]["records"][0]
+    assert "files" not in rec
+    assert rec["column_kinds"] == {"date": "timestamp", "ret": "float"}
+    assert rec["date_col"] == "date"
+    assert rec["as_of"] == "2024-12-31"
+    assert rec["row_count"] == 3
+    assert "2024-01-02/2024-12-31" in rec["rows"]
+
+    # No store root note written for standalone pipeline
+    from chartbook.config import get_cache_path
+
+    store_roots = get_cache_path().parent / "store" / "_chartbook" / "roots"
+    assert not store_roots.exists() or not list(store_roots.iterdir())
+
+    # Exact match on second run
+    res2 = cli.invoke(main, ["run", "--project-dir", str(repo)])
+    assert res2.exit_code == 0, res2.output
+    assert "exact match" in res2.output
+
+    # Same rows, different compression/order -> MATCH
+    pl.DataFrame({
+        "ret": [0.03, 0.01, -0.02],
+        "date": [date(2024, 12, 31), date(2024, 1, 2), date(2024, 6, 3)],
+    }).write_parquet(repo / "_data/daily.parquet", compression="snappy")
+    ver_match = lock.verify_outputs(repo)
+    assert ver_match.ok
+    assert ver_match.checks[0].status == "MATCH"
+    assert not lock.verify_outputs(repo, strict_bytes=True).ok
+
+    # Appended newer row -> APPENDED (passes default, fails --strict-dates)
+    pl.DataFrame({
+        "date": [date(2024, 1, 2), date(2024, 6, 3), date(2024, 12, 31), date(2025, 1, 15)],
+        "ret": [0.01, -0.02, 0.03, 0.04],
+    }).write_parquet(repo / "_data/daily.parquet", compression="snappy")
+    ver_app = lock.verify_outputs(repo)
+    assert ver_app.ok
+    assert ver_app.checks[0].status == "APPENDED"
+    assert ver_app.checks[0].newer == 1
+    assert ver_app.checks[0].actual_as_of == "2025-01-15"
+    assert not lock.verify_outputs(repo, strict_dates=True).ok
+    assert cli.invoke(main, ["lock", "--check", "--strict-dates", "--project-dir", str(repo)]).exit_code == 1
+    assert cli.invoke(main, ["lock", "outputs", "--check", "--project-dir", str(repo)]).exit_code == 0
+
+    # Historical revision -> MISMATCH (plain run exits 0 with warning; --frozen / --check exit 1)
+    (repo / "build.py").write_text("""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({
+    "date": [date(2024, 1, 2), date(2024, 6, 3), date(2024, 12, 31)],
+    "ret": [0.01, -0.99, 0.03],
+}).write_parquet("_data/daily.parquet", compression="zstd")
+""", encoding="utf-8", newline="\n")
+    res_mis = cli.invoke(main, ["run", "--project-dir", str(repo)])
+    assert res_mis.exit_code == 0, res_mis.output
+    assert "Warning: 1 output(s) differ" in res_mis.output
+    assert "2024-01-02 to 2024-12-31 differ" in res_mis.output
+
+    res_froz = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
+    assert res_froz.exit_code == 1
+    assert cli.invoke(main, ["lock", "--check", "--project-dir", str(repo)]).exit_code == 1
+    assert cli.invoke(main, ["lock", "outputs", "--check", "--project-dir", str(repo)]).exit_code == 1
+
+
+def test_column_kinds_fast_fail_all_null_list_and_not_hashed(tmp_path):
+    repo = _write_standalone_repo(
+        tmp_path / "schema_cases",
+        manifest=f"""
+[project]
+id = "ftsfr/schema_cases"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.tbl]
+path = "./_data/tbl.parquet"
+
+[dataframes.wide]
+path = "./_data/wide.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({
+    "id": [1, 2],
+    "val": [1.5, 2.5],
+    "empty_col": pl.Series("empty_col", [None, None], dtype=pl.Float64),
+}).write_parquet("_data/tbl.parquet", compression="zstd")
+pl.DataFrame({f"c{i}": [i] for i in range(260)}).write_parquet("_data/wide.parquet", compression="zstd")
+""",
+    )
+    assert CliRunner().invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+
+    # All-null column written as String instead of Float64 still matches via rowhash
+    pl.DataFrame({
+        "id": [1, 2],
+        "val": [1.5, 2.5],
+        "empty_col": pl.Series("empty_col", [None, None], dtype=pl.String),
+    }).write_parquet(repo / "_data/tbl.parquet", compression="snappy")
+    # Wide (>256 cols) with different bytes -> UNVERIFIABLE
+    pl.DataFrame({f"c{i}": [i] for i in range(260)}).write_parquet(repo / "_data/wide.parquet", compression="snappy")
+    ver = lock.verify_outputs(repo)
+    by_name = {c.name: c for c in ver.checks}
+    assert by_name["tbl"].status == "MATCH"
+    assert by_name["wide"].status == "UNVERIFIABLE"
+
+    # Missing/extra column fast-fails with clear names
+    pl.DataFrame({
+        "id": [1, 2],
+        "val_renamed": [1.5, 2.5],
+        "empty_col": [None, None],
+    }).write_parquet(repo / "_data/tbl.parquet", compression="snappy")
+    chk_col = {c.name: c for c in lock.verify_outputs(repo).checks}["tbl"]
+    assert chk_col.status == "MISMATCH"
+    assert "missing column 'val'" in chk_col.detail
+    assert "extra column 'val_renamed'" in chk_col.detail
+
+    # Type change surfaced post-mismatch
+    pl.DataFrame({
+        "id": [1.0, 2.0],
+        "val": [1.5, 2.5],
+        "empty_col": [None, None],
+    }).write_parquet(repo / "_data/tbl.parquet", compression="snappy")
+    chk_type = {c.name: c for c in lock.verify_outputs(repo).checks}["tbl"]
+    assert chk_type.status == "MISMATCH"
+    assert "column 'id' is float, expected int" in chk_type.detail
+
+    # Existing column changed to unsupported List type -> MISMATCH (not UNVERIFIABLE)
+    pl.DataFrame({
+        "id": [[1], [2]],
+        "val": [1.5, 2.5],
+        "empty_col": [None, None],
+    }).write_parquet(repo / "_data/tbl.parquet", compression="snappy")
+    chk_list = {c.name: c for c in lock.verify_outputs(repo).checks}["tbl"]
+    assert chk_list.status == "MISMATCH"
+    assert "unsupported type" in chk_list.detail
+
+
+def test_zero_row_tables_and_hive_directory_no_files_array(tmp_path):
+    repo = _write_standalone_repo(
+        tmp_path / "zeros",
+        manifest=f"""
+[project]
+id = "ftsfr/zeros"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.undated_empty]
+path = "./_data/undated_empty.parquet"
+
+[dataframes.dated_empty]
+path = "./_data/dated_empty.parquet"
+date_col = "date"
+
+[dataframes.nonempty]
+path = "./_data/nonempty.parquet"
+
+[dataframes.partitioned]
+path = "./_data/parts"
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data/parts/year=2024").mkdir(parents=True, exist_ok=True)
+pl.DataFrame({"x": pl.Series([], dtype=pl.Int64)}).write_parquet("_data/undated_empty.parquet", compression="zstd")
+pl.DataFrame({"date": pl.Series([], dtype=pl.Date), "x": pl.Series([], dtype=pl.Int64)}).write_parquet("_data/dated_empty.parquet", compression="zstd")
+pl.DataFrame({"x": [1, 2]}).write_parquet("_data/nonempty.parquet", compression="zstd")
+pl.DataFrame({"x": [10]}).write_parquet("_data/parts/year=2024/part-0.parquet", compression="zstd")
+""",
+    )
+    assert CliRunner().invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+    doc = json.loads((repo / "chartbook.lock").read_text(encoding="utf-8"))
+    for rec in doc["outputs"]["records"]:
+        assert "files" not in rec
+
+    # Rewrite with different bytes (pyarrow metadata/compression differs from polars) & empty nonempty
+    pl.DataFrame({"x": pl.Series([], dtype=pl.Int64)}).write_parquet(
+        repo / "_data/undated_empty.parquet", compression="uncompressed", use_pyarrow=True
+    )
+    pl.DataFrame({"date": pl.Series([], dtype=pl.Date), "x": pl.Series([], dtype=pl.Int64)}).write_parquet(
+        repo / "_data/dated_empty.parquet", compression="uncompressed", use_pyarrow=True
+    )
+    pl.DataFrame({"x": pl.Series([], dtype=pl.Int64)}).write_parquet(repo / "_data/nonempty.parquet", compression="snappy")
+    by_name = {c.name: c for c in lock.verify_outputs(repo).checks}
+    assert by_name["undated_empty"].status == "MATCH"
+    assert by_name["dated_empty"].status == "UNVERIFIABLE"
+    assert by_name["nonempty"].status == "MISMATCH"
+
+
+def test_fork_safe_local_identity_and_no_local_data_load_slicing(tmp_path):
+    repo = _write_standalone_repo(
+        tmp_path / "original_repo",
+        manifest=f"""
+[project]
+name = "Forkable"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.raw]
+path = "./_data/raw.parquet"
+date_col = "date"
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({
+    "date": [date(2024, 1, 1), date(2024, 6, 1)],
+    "v": [1, 2],
+}).write_parquet("_data/raw.parquet")
+""",
+    )
+    assert CliRunner().invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+    original_lock = (repo / "chartbook.lock").read_text(encoding="utf-8")
+
+    # Simulate fork/ZIP clone (different folder name => different derived pipeline ID)
+    fork = tmp_path / "alice_fork_main"
+    fork.mkdir()
+    for name in ("chartbook.toml", "build.py", "README.md", "chartbook.lock"):
+        (fork / name).write_text((repo / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    (fork / "_data").mkdir()
+    pl.DataFrame({
+        "date": [date(2024, 1, 1), date(2024, 6, 1), date(2024, 12, 1)],
+        "v": [1, 2, 3],
+    }).write_parquet(fork / "_data/raw.parquet", compression="snappy")
+
+    ver = lock.verify_outputs(fork)
+    assert ver.ok
+    assert ver.checks[0].status == "APPENDED"
+    assert (fork / "chartbook.lock").read_text(encoding="utf-8") == original_lock
+
+    # Local data.load() never silently slices to chartbook.lock outputs.as_of
+    loaded = data.load("raw", project_dir=fork, format="polars_eager")
+    assert len(loaded) == 3
+    assert data.as_of("raw", project_dir=fork) is None
+
+
+def test_transitive_depends_on_sample_drift_and_cycle_safety(tmp_path):
+    repo = _write_standalone_repo(
+        tmp_path / "drift_repo",
+        manifest=f"""
+[project]
+id = "ftsfr/drift"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.raw_crsp]
+path = "./_data/raw_crsp.parquet"
+date_col = "date"
+
+[dataframes.mid]
+path = "./_data/mid.parquet"
+depends_on = ["dataframe/raw_crsp"]
+
+[dataframes.summary_stats]
+path = "./_data/summary_stats.parquet"
+depends_on = ["dataframe/mid"]
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"date": [date(2024, 1, 1), date(2024, 12, 31)], "x": [1.0, 2.0]}).write_parquet("_data/raw_crsp.parquet")
+pl.DataFrame({"mean_x": [1.5]}).write_parquet("_data/mid.parquet")
+pl.DataFrame({"total_mean": [1.5]}).write_parquet("_data/summary_stats.parquet")
+""",
+    )
+    assert CliRunner().invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+
+    pl.DataFrame({"date": [date(2024, 1, 1), date(2024, 12, 31), date(2025, 2, 1)], "x": [1.0, 2.0, 3.0]}).write_parquet(repo / "_data/raw_crsp.parquet")
+    pl.DataFrame({"mean_x": [2.0]}).write_parquet(repo / "_data/mid.parquet")
+    pl.DataFrame({"total_mean": [2.0]}).write_parquet(repo / "_data/summary_stats.parquet")
+
+    ver = lock.verify_outputs(repo)
+    assert not ver.ok
+    by_name = {c.name: c for c in ver.checks}
+    assert by_name["raw_crsp"].status == "APPENDED"
+    assert by_name["summary_stats"].status == "MISMATCH"
+    assert by_name["summary_stats"].drift_source == "raw_crsp"
+    assert by_name["summary_stats"].drift_newer == 1
+    msg = lock.format_output_check(by_name["summary_stats"])
+    assert "depends on raw_crsp" in msg
+    assert "after 2024-12-31" in msg
+
+
+def test_lock_outputs_mixed_prompt_no_churn_date_col_upgrade_partial_clear(tmp_path):
+    repo = _write_standalone_repo(
+        tmp_path / "ops",
+        manifest=f"""
+[project]
+id = "ftsfr/ops"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.a]
+path = "./_data/a.parquet"
+
+[dataframes.b]
+path = "./_data/b.parquet"
+""",
+        build_py="""
+from datetime import date
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"date": [date(2024, 1, 1), date(2024, 6, 1)], "x": [1, 2]}).write_parquet("_data/a.parquet", compression="zstd")
+pl.DataFrame({"y": [10, 20]}).write_parquet("_data/b.parquet", compression="zstd")
+""",
+    )
+    cli = CliRunner()
+    assert cli.invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+    a_hash_before = lock.read_lock(repo).outputs[("dataframe", "a")]["content_hash"]
+
+    # Cross-OS no-churn: rewrite a with different bytes, same rows -> unchanged
+    pl.DataFrame({"date": [date(2024, 1, 1), date(2024, 6, 1)], "x": [1, 2]}).write_parquet(repo / "_data/a.parquet", compression="snappy")
+    rep_same = lock.lock_outputs(repo, update=True, as_is=True)
+    assert rep_same.up_to_date
+    assert not rep_same.written
+    assert lock.read_lock(repo).outputs[("dataframe", "a")]["content_hash"] == a_hash_before
+
+    # Modify b AND add new c AND add date_col to a (metadata-change bypass)
+    (repo / "chartbook.toml").write_text("""
+[project]
+id = "ftsfr/ops"
+
+[scripts]
+build = """ + repr(_py("build.py")) + """
+
+[dataframes.a]
+path = "./_data/a.parquet"
+date_col = "date"
+
+[dataframes.b]
+path = "./_data/b.parquet"
+
+[dataframes.c]
+path = "./_data/c.parquet"
+""", encoding="utf-8", newline="\n")
+    pl.DataFrame({"y": [10, 99]}).write_parquet(repo / "_data/b.parquet")
+    pl.DataFrame({"z": [1]}).write_parquet(repo / "_data/c.parquet")
+
+    # Without --update (non-TTY): newly added c IS written; existing a & b stay untouched
+    res_new = cli.invoke(main, ["lock", "outputs", "--as-is", "--project-dir", str(repo)])
+    assert res_new.exit_code == 0, res_new.output
+    lk = lock.read_lock(repo)
+    assert ("dataframe", "c") in lk.outputs
+    assert "date_col" not in lk.outputs[("dataframe", "a")]
+    assert "Existing output locks were kept" in res_new.output
+
+    # With --update/-y: date_col upgrade on a and new rows on b are applied
+    res_upd = cli.invoke(main, ["lock", "outputs", "-y", "--as-is", "--project-dir", str(repo)])
+    assert res_upd.exit_code == 0, res_upd.output
+    lk2 = lock.read_lock(repo)
+    assert lk2.outputs[("dataframe", "a")]["date_col"] == "date"
+    assert lk2.outputs[("dataframe", "a")]["as_of"] == "2024-06-01"
+
+    # Partial build (--as-is with missing file) preserves existing lock
+    (repo / "_data/b.parquet").unlink()
+    res_part = cli.invoke(main, ["lock", "outputs", "-y", "--as-is", "--project-dir", str(repo)])
+    assert res_part.exit_code == 0, res_part.output
+    assert ("dataframe", "b") in lock.read_lock(repo).outputs
+
+    # Clear one output lock, then clear all -> removes chartbook.lock
+    assert cli.invoke(main, ["lock", "outputs", "--clear", "c", "--project-dir", str(repo)]).exit_code == 0
+    assert ("dataframe", "c") not in lock.read_lock(repo).outputs
+    assert cli.invoke(main, ["lock", "outputs", "--clear", "--project-dir", str(repo)]).exit_code == 0
+    assert not (repo / "chartbook.lock").exists()
+
+
+def test_built_snapshot_links_and_policy_enforcement(tmp_path):
+    store_dir = tmp_path / "store"
+    store = FolderStore(store_dir)
+    repo = _write_standalone_repo(
+        tmp_path / "snap_repo",
+        manifest=f"""
+[project]
+id = "ftsfr/snap_repo"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.x]
+path = "./_data/x.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"x": [1, 2, 3]}).write_parquet("_data/x.parquet")
+""",
+    )
+    cli = CliRunner()
+    # Standalone run creates chartbook.lock with outputs only; built.py omits it!
+    res = cli.invoke(main, ["run", "--project-dir", str(repo)])
+    assert res.exit_code == 0, res.output
+    assert "chartbook.lock" not in (built.source_files(repo) or {})
+    _commit_all(repo, "commit output lock")
+    # Snapshot succeeds cleanly (no chartbook.lock (new) refusal!)
+    made = snapshot.make(repo, store=store, built_by_run=True)
+    assert made.snapshot is not None
+
+    # Clearing output lock does not trigger chartbook.lock (gone) in built.py
+    assert cli.invoke(main, ["lock", "outputs", "--clear", "--project-dir", str(repo)]).exit_code == 0
+    note = built.read(repo)
+    assert note is not None
+    of_source, of_out = built._differences(repo, note)
+    assert of_source == []
+    assert of_out == []
+
+    # Policy require_outputs = true overrides lock_outputs = false in run --check, audit --check, snapshot
+    (repo / "chartbook.toml").write_text(f"""
+[project]
+id = "ftsfr/snap_repo"
+lock_outputs = false
+
+[scripts]
+build = "{_py('build.py')}"
+
+[policy.locks]
+require_outputs = true
+
+[dataframes.x]
+path = "./_data/x.parquet"
+
+[dataframes.ephemeral]
+path = "./_data/eph.parquet"
+lock_output = false
+""", encoding="utf-8", newline="\n")
+    (repo / "_data/eph.parquet").write_bytes(b"")
+    pl.DataFrame({"e": [1]}).write_parquet(repo / "_data/eph.parquet")
+    _commit_all(repo, "require outputs")
+    assert cli.invoke(main, ["run", "--check", "--project-dir", str(repo)]).exit_code == 1
+    aud_res = cli.invoke(main, ["audit", "--check", "--json", "--project-dir", str(repo)])
+    assert aud_res.exit_code == 1
+    aud_json = json.loads(aud_res.output)
+    assert aud_json["ok"] is False
+    assert aud_json["output_locks"]["ok"] is False
+    with pytest.raises(snapshot.SnapshotError, match="require_outputs"):
+        snapshot.make(repo, store=store)
+
+    # Active chartbook.links.toml hard-refuses lock outputs even with --as-is
+    (repo / "chartbook.links.toml").write_text('x = "../other"\n', encoding="utf-8", newline="\n")
+    rep_link = lock.lock_outputs(repo, as_is=True)
+    assert "chartbook.links.toml" in rep_link.refused
+    (repo / "chartbook.links.toml").unlink()
+
+    # Stale source edit refuses lock outputs without --as-is
+    (repo / "build.py").write_text((repo / "build.py").read_text(encoding="utf-8") + "\n# edit\n", encoding="utf-8", newline="\n")
+    rep_stale = lock.lock_outputs(repo, as_is=False)
+    assert "--as-is" in rep_stale.refused
+
+
+def test_run_flags_frozen_snapshot_no_output_lock_and_pin_redirect(tmp_path):
+    store = FolderStore(tmp_path / "store")
+    repo = _write_standalone_repo(
+        tmp_path / "flags_repo",
+        manifest=f"""
+[project]
+id = "ftsfr/flags_repo"
+
+[scripts]
+build = "{_py('build.py')}"
+test = "{_py('noop.py')}"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+
+[dataframes.opt_out]
+path = "./_data/opt.parquet"
+lock_output = false
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"a": [1, 2]}).write_parquet("_data/d.parquet")
+pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
+""",
+    )
+    (repo / "noop.py").write_text("print('ok')\n", encoding="utf-8", newline="\n")
+    _commit_all(repo, "add noop")
+    cli = CliRunner()
+
+    # Non-build script skips output locking
+    assert cli.invoke(main, ["run", "test", "--project-dir", str(repo)]).exit_code == 0
+    assert not (repo / "chartbook.lock").exists()
+
+    # --no-output-lock skips auto-lock and prints tip
+    res_no = cli.invoke(main, ["run", "--no-output-lock", "--project-dir", str(repo)])
+    assert res_no.exit_code == 0, res_no.output
+    assert not (repo / "chartbook.lock").exists()
+    assert "chartbook lock outputs" in res_no.output
+
+    # --frozen fails pre-build when verifiable output is unlocked
+    res_froz_pre = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
+    assert res_froz_pre.exit_code == 1
+    assert "unlocked output" in res_froz_pre.output
+
+    # --snapshot skips auto-locking
+    res_snap = cli.invoke(main, ["run", "--snapshot", "--project-dir", str(repo)])
+    assert res_snap.exit_code == 0, res_snap.output
+    assert not (repo / "chartbook.lock").exists()
+
+    # Lock outputs; opt_out is exempt; --frozen now passes
+    assert cli.invoke(main, ["lock", "outputs", "--project-dir", str(repo)]).exit_code == 0
+    assert ("dataframe", "opt_out") not in lock.read_lock(repo).outputs
+    _commit_all(repo, "commit lock")
+    assert cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)]).exit_code == 0
+
+    # `chartbook pin` redirects cleanly
+    redir = cli.invoke(main, ["pin", "--check"])
+    assert redir.exit_code == 2
+    assert "chartbook lock --check" in redir.output
+
+
+def test_rows_fields_cache_distinguishes_csv_and_tsv(tmp_path):
+    csv_file = tmp_path / "same.csv"
+    tsv_file = tmp_path / "same.tsv"
+    payload = b"a,b\n1,2\n"
+    csv_file.write_bytes(payload)
+    tsv_file.write_bytes(payload)
+    ch = "sha256:identicalbytesfortest"
+
+    csv_fields = rowhash.fields_of(rowhash.Table(csv_file), content_hash=ch)
+    tsv_fields = rowhash.fields_of(rowhash.Table(tsv_file), content_hash=ch)
+    assert csv_fields != tsv_fields
+    assert csv_fields["rows"]["all"] != tsv_fields["rows"]["all"]
+
+
+def test_lock_inputs_preserves_outputs_and_gc_ignores_outputs(tmp_path):
+    store = FolderStore(tmp_path / "store")
+    up = _write_standalone_repo(
+        tmp_path / "up",
+        manifest=f"""
+[project]
+id = "ftsfr/up"
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.u]
+path = "./_data/u.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"u": [1, 2]}).write_parquet("_data/u.parquet")
+""",
+    )
+    assert CliRunner().invoke(main, ["run", "--project-dir", str(up)]).exit_code == 0
+    _commit_all(up, "lock up")
+    snapshot.make(up, store=store, built_by_run=True)
+
+    down = _write_standalone_repo(
+        tmp_path / "down",
+        manifest=f"""
+[project]
+id = "ftsfr/down"
+
+[dependencies]
+up = {{ path = "../up" }}
+
+[scripts]
+build = "{_py('build.py')}"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+""",
+        build_py="""
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"d": [10, 20]}).write_parquet("_data/d.parquet")
+""",
+    )
+    # Run locks both inputs and outputs
+    rep = runner.run(down, store=store)
+    assert rep.exit_code == 0, rep.reason
+    lk = lock.read_lock(down)
+    assert lk.has_inputs and lk.has_outputs
+    assert ("dataframe", "d") in lk.outputs
+
+    # Re-running lock.pin / inputs preserves outputs verbatim
+    out_before = dict(lk.outputs)
+    lock.pin(down, store=store)
+    assert lock.read_lock(down).outputs == out_before
+
+    # Clearing outputs preserves inputs
+    lock.clear_outputs(down)
+    lk_after = lock.read_lock(down)
+    assert lk_after is not None and lk_after.has_inputs and not lk_after.has_outputs
+
+    # Lock.hashes() reads inputs only
+    out_only = lock.Lock(
+        root="x/y",
+        outputs={("dataframe", "d"): {"content_hash": "sha256:deadbeef"}},
+    )
+    assert out_only.hashes() == set()
+    assert out_only.snapshots() == set()

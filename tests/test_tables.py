@@ -437,9 +437,9 @@ class TestTheLockfile:
         reader = _reader(work, '{ path = "../paper" }')
         lock.pin(reader)
         document = json.loads((reader / "chartbook.lock").read_text(encoding="utf-8"))
-        assert document["schema"] == "chartbook/lock/v3"
+        assert document["schema"] == "chartbook/lock/v4"
         jsonschema.validate(document, json.loads(lock.schema_path().read_text(encoding="utf-8")))
-        held = {record["id"] for record in document["records"] if record.get("kind") == "Table"}
+        held = {record["id"] for record in document["inputs"]["records"] if record.get("kind") == "Table"}
         assert held == {"acme/paper:table/returns", "acme/paper:table/t2", "acme/paper:table/inline"}
 
     def test_in_lockfile_and_in_results_mode(self):
@@ -817,7 +817,7 @@ class TestResultsModeOnAFreshMachine:
         said = {problem.asset: problem.message for problem in checked.problems}
         assert set(said) == {"acme/shown:table/t", "acme/shown:claim/peak"}
         for message in said.values():
-            assert "is not in the store" in message and "`chartbook pin` fetches it from git at the pinned commit" in message
+            assert "is not in the store" in message and "`chartbook lock inputs` fetches it from git at the pinned commit" in message
             assert "sync" not in message
         # Offline, and nothing written: no clone in the git cache, no store
         assert not (work / "git-fresh").exists()
@@ -850,7 +850,7 @@ class TestResultsModeOnAFreshMachine:
         lock.pin(reader, store)
         fresh = self._fresh(work, monkeypatch, "fresh")
         gaps = snapshot.lineage_gaps(reader, fresh)
-        assert len(gaps) == 1 and "`chartbook pin` fetches it from git at the pinned commit" in gaps[0]
+        assert len(gaps) == 1 and "`chartbook lock inputs` fetches it from git at the pinned commit" in gaps[0]
         assert not (work / "git-fresh").exists()
         lock.verify(reader, fresh, fetch=True)  # as `run --frozen` does
         assert snapshot.lineage_gaps(reader, fresh) == []
@@ -859,7 +859,7 @@ class TestResultsModeOnAFreshMachine:
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
         lock.pin(reader, store)
         document = json.loads((reader / "chartbook.lock").read_text(encoding="utf-8"))
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             if record.get("id") == "acme/shown:table/t":
                 record["content_hash"] = "sha256:" + "0" * 64
         (reader / "chartbook.lock").write_text(json.dumps(document), encoding="utf-8")
@@ -936,7 +936,7 @@ class TestTheDisplayOfAPinnedCommit:
         # A warning, not a problem: a build that reads the data needs no display (`run --frozen` goes on)
         assert checked.problems == []
         said = [warned.message for warned in checked.warnings]
-        assert said and "display file ./paper/t.tex" in said[0] and "`chartbook pin`" in said[0]
+        assert said and "display file ./paper/t.tex" in said[0] and "`chartbook lock inputs`" in said[0]
         assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
         report = lock.pin(reader, FolderStore(store.root))
         assert _events(report, "kept") == {"acme/shown:table/t"}

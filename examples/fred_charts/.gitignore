@@ -255,3 +255,6 @@ _docs_src/
 
 # The notebook run_notebooks writes from the .py and deletes when it is done
 src/*_ipynb.ipynb
+
+# Example output lockfile (live data pull; regenerated locally on build)
+chartbook.lock

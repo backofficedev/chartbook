@@ -2,7 +2,7 @@
 
 A class with no shared store, a new laptop. The lockfile pins snapshots
 this machine's store does not have, and each of those was built from
-others it may not have either. ``chartbook run`` and ``chartbook pin``
+others it may not have either. ``chartbook run`` and ``chartbook lock inputs``
 say all that has to be built, each pipeline after everything it reads,
 with what to type; ``pin --check`` and ``run --frozen``, which fetch
 nothing, say what this pipeline lacks and where the list is.
@@ -289,10 +289,10 @@ class TestTheList:
         elsewhere = work / "elsewhere"
         monkeypatch.chdir(elsewhere)
         asked = ["--project-dir", os.path.join("..", "report")]
-        # Of `chartbook pin` too, and whatever folder it was typed in
-        pinned = CliRunner().invoke(main, ["pin", *asked])
+        # Of `chartbook lock inputs` too, and whatever folder it was typed in
+        pinned = CliRunner().invoke(main, ["lock", "inputs", *asked])
         assert pinned.exit_code == 1
-        assert _said(pinned)[-3:-1] == ["Then here again:", f"     chartbook pin --project-dir {_q(work / 'report')}"]
+        assert _said(pinned)[-3:-1] == ["Then here again:", f"     chartbook lock inputs --project-dir {_q(work / 'report')}"]
         result = CliRunner().invoke(main, ["run", *asked])
         assert _said(result)[-3:-1] == ["Then here again:", f"     chartbook run --project-dir {_q(work / 'report')}"]
         # Typed there, each of them, and then the last: the pipeline builds
@@ -428,7 +428,7 @@ class TestTheList:
         monkeypatch.setattr(GitCache, "fetch", lambda *a, **k: pytest.fail("fetched"))
         result = _run(work, monkeypatch, "run")
         assert result.exit_code == 0, result.output
-        assert _run(work, monkeypatch, "pin").exit_code == 0
+        assert _run(work, monkeypatch, "lock", "inputs").exit_code == 0
 
     def test_the_command_to_come_back_with_is_the_one_that_was_typed(self, work, theirs, mine, monkeypatch):
         """Found by review: `chartbook run --snapshot --force` was told to come back with `chartbook run`."""
@@ -564,7 +564,7 @@ class TestALine:
         assert said[8].endswith("); if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says.")
 
     def test_a_fetch_that_receives_nothing_is_given_up(self, work, theirs, mine, monkeypatch):
-        """Found by review: a server that answers nothing held `chartbook pin`, which used no network before, for ever."""
+        """Found by review: a server that answers nothing held `chartbook lock inputs`, which used no network before, for ever."""
         _chain(work, theirs)
         _away(work, "rates", "mid")
         mine()
@@ -577,7 +577,7 @@ class TestALine:
         monkeypatch.setattr(GitCache, "fetch", fetch)
         monkeypatch.delenv("GIT_HTTP_LOW_SPEED_TIME", raising=False)
         monkeypatch.setenv("GIT_HTTP_LOW_SPEED_LIMIT", "7")  # what the person has said is kept
-        assert _run(work, monkeypatch, "pin").exit_code == 1
+        assert _run(work, monkeypatch, "lock", "inputs").exit_code == 1
         assert told == [{"GIT_HTTP_LOW_SPEED_LIMIT": "7", "GIT_HTTP_LOW_SPEED_TIME": "30"}]
         assert "GIT_HTTP_LOW_SPEED_TIME" not in os.environ and os.environ["GIT_HTTP_LOW_SPEED_LIMIT"] == "7"
 
@@ -597,7 +597,7 @@ class TestALine:
         monkeypatch.setattr(GitCache, "fetch", fetch)
         for name in missing.SLOWEST_FETCH:
             monkeypatch.delenv(name, raising=False)
-        assert _run(work, monkeypatch, "pin").exit_code == 1 and told == [[]]
+        assert _run(work, monkeypatch, "lock", "inputs").exit_code == 1 and told == [[]]
 
     def test_an_address_the_stores_snapshots_do_not_agree_on_is_not_used(self, work, theirs, monkeypatch):
         mid = _pipeline(work, "mid")
@@ -1361,7 +1361,7 @@ class TestWhoseTextThisIs:
         report = _pipeline(work, "report", {"acme/mid": {}})
         _ready(report, theirs)
         document = json.loads((report / lock.LOCK_FILE).read_text(encoding="utf-8"))
-        change(document["records"][0]["dependencies"][0])
+        change(document["inputs"]["dependencies"][0])
         (report / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
         _away(work, "mid")
         return report
@@ -1457,8 +1457,8 @@ class TestWhoseTextThisIs:
 
     def test_a_command_a_message_prints_is_typed_for_this_systems_shells(self):
         """Found on Windows, 2026-11-20: `shlex.join` put a folder there in single quotes, and cmd.exe read `'C:\\work\\rates'`, quotes and all, as the folder's name."""
-        words = ["chartbook", "pin", "--update", "rates", "a b", "--project-dir", "C:\\my work\\report"]
-        assert missing.typed(words, windows=True) == 'chartbook pin --update rates "a b" --project-dir "C:\\my work\\report"'
+        words = ["chartbook", "lock", "inputs", "--update", "rates", "a b", "--project-dir", "C:\\my work\\report"]
+        assert missing.typed(words, windows=True) == 'chartbook lock inputs --update rates "a b" --project-dir "C:\\my work\\report"'
         assert missing.typed(["chartbook", "restore", "--project-dir", "C:\\work\\up"], windows=True) == 'chartbook restore --project-dir "C:\\work\\up"'
         # In a POSIX shell, as shlex has it
         for posix in (words, ["chartbook", "pin", "--project-dir", "/work/it's"], ["chartbook", "pin", ""]):
@@ -1966,7 +1966,7 @@ class TestWhatIsNotOnIt:
         result = _run(work, monkeypatch, "run")
         assert result.exit_code == 1
         assert "cannot be built yet" not in result.output and "does not match the pin" in result.output
-        assert "To read your build instead: chartbook pin --update acme/mid" in result.output
+        assert "To read your build instead: chartbook lock inputs --update acme/mid" in result.output
         assert _said(result)[-1] == "Error: acme/report: what it depends on could not be pinned. Nothing after it was run."
 
     def test_what_a_run_gets_from_its_repository_by_itself(self, work, theirs, mine, monkeypatch):
@@ -2073,8 +2073,8 @@ class TestWhatIsNotOnIt:
         mid = _pipeline(work, "mid", {"acme/rates": {}})
         _ready(mid, theirs)
         document = json.loads((mid / lock.LOCK_FILE).read_text(encoding="utf-8"))
-        document["records"] = [record for record in document["records"] if record.get("kind") == "Pipeline"]
-        document["records"][0]["dependencies"][0].pop("pinned_hash", None)
+        document["inputs"]["records"] = []
+        document["inputs"]["dependencies"][0].pop("pinned_hash", None)
         (mid / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
         _git(mid, "commit", "--quiet", "-am", "Pinned by its entry alone")
         (mid / "out.csv").write_text("a,b\nmid,1\n", encoding="utf-8", newline="\n")
@@ -2096,7 +2096,7 @@ class TestWhatIsNotOnIt:
         assert _head(work, "1 pipeline it reads is") in said
         assert any(line.startswith("acme/other: ") for line in said) and not any(line.startswith("acme/mid: ") for line in said)
         assert said[-1] == "Error: acme/report: what it depends on could not be pinned. Nothing after it was run."
-        pinned = _said(_run(work, monkeypatch, "pin"))
+        pinned = _said(_run(work, monkeypatch, "lock", "inputs"))
         assert _head(work, "1 pipeline it reads is", done="pinned") in pinned
         assert pinned[-1] == "1 other thing(s) could not be pinned."
 
@@ -2177,13 +2177,12 @@ class TestNoOrder:
         entry = json.loads((work / "mid" / lock.LOCK_FILE).read_text(encoding="utf-8"))
         mid = next(taken for taken in snapshot.readable_snapshots(theirs)[0] if taken.pipeline == "acme/mid")
         entry["root"] = "acme/report"
-        entry["records"][0]["id"] = "acme/report"
-        entry["records"][0]["dependencies"] = [{
+        entry["inputs"]["dependencies"] = [{
             "id": "acme/mid", "via": "store", "snapshot": mid.made_at, "pinned_from": "acme/mid",
             "location": {"kind": "store", "pipeline": "acme/mid", "commit": mid.commit, "repository": "https://example.org/acme/mid"},
         }]
-        entry["records"] = [entry["records"][0], {
-            **entry["records"][1], "id": "acme/mid:out", "pipeline": "acme/mid",
+        entry["inputs"]["records"] = [{
+            **entry["inputs"]["records"][0], "id": "acme/mid:out", "pipeline": "acme/mid",
             "ref": {"scope": "acme", "pipeline": "mid", "kind": "dataframe", "name": "out"},
         }]
         (report / lock.LOCK_FILE).write_text(json.dumps(entry), encoding="utf-8", newline="\n")
@@ -2202,7 +2201,7 @@ class TestNoOrder:
         assert f"  acme/report depends on acme/mid: declared in {report / 'chartbook.toml'}" in said
         assert any(line.startswith("  acme/mid depends on acme/report: declared in chartbook.toml of https://example.org/acme/mid at ") for line in said)
         assert "cannot be built yet" not in result.output and not (report / "build.log").exists()
-        pinned = _run(work, monkeypatch, "pin")
+        pinned = _run(work, monkeypatch, "lock", "inputs")
         assert pinned.exit_code == 1 and NO_ORDER in _said(pinned)
 
     def test_add_says_it_and_undoes_nothing(self, work, theirs, mine, monkeypatch):
@@ -2225,11 +2224,11 @@ class TestTheOtherCommands:
         commits = _chain(work, theirs)
         _away(work, "rates", "mid")
         mine()
-        result = _run(work, monkeypatch, "pin")
+        result = _run(work, monkeypatch, "lock", "inputs")
         assert result.exit_code == 1
         said = _said(result)
         assert said[2] == _head(work, "2 pipelines it reads are", done="pinned")
-        assert said[-3:] == ["Then here again:", f"     chartbook pin --project-dir {_q(work / 'report')}", SHARED.format("them")]
+        assert said[-3:] == ["Then here again:", f"     chartbook lock inputs --project-dir {_q(work / 'report')}", SHARED.format("them")]
         assert f"2. acme/mid at {commits['mid'][:7]}    https://example.org/acme/mid; reads 1 above" in said
         assert not any("could not be pinned" in line or line.startswith("acme/mid:") or "is unchanged" in line for line in said)
 
@@ -2244,7 +2243,7 @@ class TestTheOtherCommands:
         _git(report, "commit", "--quiet", "-am", "Admits a ChartBook that cannot read this lockfile")
         _away(work, "mid")
         mine()
-        result = _run(work, monkeypatch, "pin")
+        result = _run(work, monkeypatch, "lock", "inputs")
         assert _head(work, "1 pipeline it reads is", done="pinned") in _said(result)
         assert "requires_chartbook" in (report / "chartbook.toml").read_text(encoding="utf-8")
         assert any("requires_chartbook is now" in line and '(it was ">=0.3.0")' in line for line in _said(result))
@@ -2254,11 +2253,11 @@ class TestTheOtherCommands:
         _chain(work, theirs)
         _away(work, "rates", "mid")
         mine()
-        result = _run(work, monkeypatch, "pin", "--update")
+        result = _run(work, monkeypatch, "lock", "inputs", "--update")
         assert result.exit_code == 1 and "cannot be pinned yet" not in result.output and "Fetching" not in result.output
         assert "acme/mid: cannot be pinned: " in result.output
 
-    @pytest.mark.parametrize("words", [["pin", "--check"], ["run", "--frozen"]])
+    @pytest.mark.parametrize("words", [["lock", "inputs", "--check"], ["run", "--frozen"]])
     def test_the_checks_that_fetch_nothing_say_where_the_list_is(self, work, theirs, mine, monkeypatch, words):
         _chain(work, theirs)
         _away(work, "rates", "mid")

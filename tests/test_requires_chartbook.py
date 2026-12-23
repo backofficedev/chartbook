@@ -104,7 +104,7 @@ class TestEveryCommandStops:
 
     @pytest.mark.parametrize(
         "words",
-        [["docs", "build", "./site", "-f"], ["run"], ["run", "--check"], ["snapshot"], ["pin"]],
+        [["docs", "build", "./site", "-f"], ["run"], ["run", "--check"], ["snapshot"], ["lock", "inputs"]],
         ids=lambda w: " ".join(w),
     )
     def test_before_acting(self, newer, monkeypatch, words):

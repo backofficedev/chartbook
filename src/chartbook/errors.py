@@ -342,7 +342,7 @@ class DependencyNotDeclaredError(LookupError):
                 "    [dependencies]",
                 (f'    "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'    "{key}" = {{ path = "{where}" }}'),
                 "",
-                "    $ chartbook pin",
+                "    $ chartbook lock inputs",
             ]
         lines += ["", f"Declared dependencies: {', '.join(self.declared) or '(none)'}"]
         super().__init__("\n".join(lines))

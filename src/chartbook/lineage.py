@@ -302,7 +302,7 @@ class _Walker:
         if not held and not at:
             # The snapshot the lockfile names is not here. One of yours of
             # that commit that meets every pin of it stands in, as for
-            # `chartbook pin --check`: what is read is read from it
+            # `chartbook lock inputs --check`: what is read is read from it
             from chartbook import standins
 
             stood = standins.find(entry, hashed, self.store, self.found, folder)
@@ -447,7 +447,7 @@ class _Walker:
     def _pinned_hash(
         self, taken, key: str, expected: Optional[str] = None, *, claims_only: bool = False
     ) -> tuple[Optional[str], frozenset]:
-        """The hash over everything a pin of this snapshot under this key would hold, as ``chartbook pin`` makes it; and the label versions in it.
+        """The hash over everything a pin of this snapshot under this key would hold, as ``chartbook lock inputs`` makes it; and the label versions in it.
 
         When a label's version is named by more than one object (anyone who
         can write to the store can add one), each reading is tried, and the
@@ -711,7 +711,7 @@ def cycle(
     Nothing is said of what cannot be read here: a dependency with no pin
     and no folder, a ``git`` one not fetched, a folder whose manifest or
     lockfile cannot be read, or a record in the store that is not one
-    ChartBook wrote. ``chartbook run --check`` and ``chartbook pin`` say what is
+    ChartBook wrote. ``chartbook run --check`` and ``chartbook lock inputs`` say what is
     wrong with those.
 
     :param project_dir: The pipeline's folder.
@@ -840,7 +840,7 @@ def explain_cycle(found: Cycle) -> str:
     lines.append(
         "Dependencies between pipelines must form a graph with no cycles. Take one of these out of its "
         "[dependencies]; where a snapshot records it, that pipeline makes a new snapshot, and what pins "
-        "it runs `chartbook pin --update`."
+        "it runs `chartbook lock inputs --update`."
     )
     return "\n".join(lines)
 
@@ -898,7 +898,7 @@ class _Finder:
         try:
             on_file = lock.read_lock(folder / lock.LOCK_FILE)
         except lock.LockError:
-            on_file = None  # `chartbook pin` says so; its pins cannot be followed
+            on_file = None  # `chartbook lock inputs` says so; its pins cannot be followed
         would_be = self.lockfiles.get(folder.resolve())
 
         def by_key(locked) -> dict:

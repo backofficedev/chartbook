@@ -447,7 +447,7 @@ def test_pin_check_warns_of_a_pinned_display_no_snapshot_holds_and_passes(work, 
     lock.run_gc(lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0), FolderStore(store.root))
     monkeypatch.undo()
     monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
-    result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(reader)])
+    result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(reader)])
     assert result.exit_code == 0, result.output
     assert "warning: " in result.output and "display file ./paper/t.tex" in result.output
 

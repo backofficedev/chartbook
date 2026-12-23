@@ -112,7 +112,7 @@ def pinned(sit_at, rates, report):
     """The author's machine: the upstream snapshotted and the report pinned, each by its command."""
     stores = sit_at("author")
     made = _snapshot(rates)
-    pin = _run("pin")
+    pin = _run("lock", "inputs")
     assert pin.exit_code == 0, pin.output
     return stores, made, pin
 
@@ -137,7 +137,7 @@ class TestTheAuthor:
         _yields(48).write_parquet(rates / "_data" / "treasury.parquet")
         made = _snapshot(rates)
         assert "    acme/rates:treasury: 16 new rows, through 2026-01-17; earlier rows unchanged" in made.output.splitlines()
-        moved = _run("pin", "--update")
+        moved = _run("lock", "inputs", "--update")
         assert moved.exit_code == 0, moved.output
         assert "    16 new rows, through 2026-01-17; earlier rows unchanged" in moved.output.splitlines()
 
@@ -145,7 +145,7 @@ class TestTheAuthor:
         _yields(48, revised=date(2025, 12, 14)).write_parquet(rates / "_data" / "treasury.parquet")
         told = "earlier rows changed: the rows of 2025-12-01 to 2025-12-31 differ; 16 new rows, through 2026-01-17"
         assert f"    acme/rates:treasury: {told}" in _snapshot(rates).output.splitlines()
-        assert f"    {told}" in _run("pin", "--update").output.splitlines()
+        assert f"    {told}" in _run("lock", "inputs", "--update").output.splitlines()
 
 
 class TestAStudentWithACatalogOfTheirOwn:
@@ -153,7 +153,7 @@ class TestAStudentWithACatalogOfTheirOwn:
 
     def test_before_they_build_it_the_check_names_every_store_it_looked_in(self, pinned, sit_at, work):
         sit_at("student")
-        result = _run("pin", "--check")
+        result = _run("lock", "inputs", "--check")
         assert result.exit_code == 1, result.output
         first, *_ = result.output.splitlines()
         assert first.startswith("acme/rates: 3 of its 3 pins are not in the store at ") and "no build of yours" in first
@@ -163,7 +163,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         stores = sit_at("student")
         _rebuild(rates, _yields(48))
         (built,) = snapshot.all_snapshots(stores["second"])  # routed, as the author's was
-        result = _run("pin", "--check")
+        result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             f"acme/rates: read from your own build of {standins.build_said(built)}",
@@ -171,7 +171,7 @@ class TestAStudentWithACatalogOfTheirOwn:
             "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written.",
         ]
         before = (report / lock.LOCK_FILE).read_bytes()
-        pin = _run("pin")
+        pin = _run("lock", "inputs")
         assert pin.exit_code == 0 and "acme/rates: 2 already pinned, 1 met by your own build" in pin.output
         assert (report / lock.LOCK_FILE).read_bytes() == before
 
@@ -193,10 +193,10 @@ class TestAStudentWithACatalogOfTheirOwn:
     def test_a_value_changed_in_the_past_is_not_met(self, pinned, sit_at, rates):
         sit_at("student")
         _rebuild(rates, _yields(48, revised=date(2025, 12, 14)))
-        result = _run("pin", "--check")
+        result = _run("lock", "inputs", "--check")
         assert result.exit_code == 1, result.output
         assert "  treasury: the rows of 2025-12-01 to 2025-12-31 differ" in result.output.splitlines()
-        assert "  To read your build instead: chartbook pin --update acme/rates" in result.output.splitlines()
+        assert "  To read your build instead: chartbook lock inputs --update acme/rates" in result.output.splitlines()
 
     def test_the_build_is_found_in_whichever_store_holds_it(self, pinned, sit_at, rates, work):
         """Their catalog lists the upstream under no store, so their build goes to the first: a read finds it there."""
@@ -207,7 +207,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         made = _rebuild(rates, _yields(48))
         assert made.output.splitlines()[-1] == "Stores: first"
         assert len(snapshot.all_snapshots(stores["first"])) == 1 and snapshot.all_snapshots(stores["second"]) == []
-        result = _run("pin", "--check")
+        result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-1] == "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written."
 
@@ -216,7 +216,7 @@ class TestAStudentWithACatalogOfTheirOwn:
 
         sit_at("student")
         _rebuild(rates, _yields(48))
-        assert _run("pin", "--check").exit_code == 0
+        assert _run("lock", "inputs", "--check").exit_code == 0
         assert list((work / "student-cache" / "rows" / "met").glob("*.json"))
         # The next command, a process of its own, hashes no table
         standins._compared.clear()
@@ -225,7 +225,7 @@ class TestAStudentWithACatalogOfTheirOwn:
             raise AssertionError("a table was hashed again")
 
         monkeypatch.setattr(rowhash, "hash_rows", never)
-        assert _run("pin", "--check").exit_code == 0
+        assert _run("lock", "inputs", "--check").exit_code == 0
 
 
 class TestWhereAStoreOfTheCatalogHasThePinnedSnapshot:
@@ -237,7 +237,7 @@ class TestWhereAStoreOfTheCatalogHasThePinnedSnapshot:
             "team": {"url": str(work / "author-second"), "read_only": True},
         })
         _rebuild(rates, _yields(48, revised=date(2025, 12, 14)))  # a build of theirs that would not meet the pin
-        result = _run("pin", "--check")
+        result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == ["3 pin(s) of 1 dependency, all in the store. Nothing written."]
         assert data.load("acme/rates:treasury").collect().height == 80

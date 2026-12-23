@@ -6,7 +6,7 @@
   "couldn't find remote ref HEAD", even for a dependency at a tag.
 - ``pin --check`` and a read offered ``chartbook run --snapshot`` to build a
   dependency yourself, and a pipeline with no ``build`` script stops at
-  that for the script it lacks. ``chartbook pin``'s own list said
+  that for the script it lacks. ``chartbook lock inputs``'s own list said
   ``chartbook snapshot``.
 - A lockfile that is JSON of another shape (``[]``) was said in Python's
   words: ``'list' object has no attribute 'get'``.
@@ -93,7 +93,7 @@ class TestARemoteWhoseHeadNamesNoBranch:
             "dependencies": {"acme/ref": {"git": remote.as_uri(), "rev": "v1"}},
         }))
         monkeypatch.chdir(consumer)
-        result = CliRunner().invoke(main, ["pin"])
+        result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 0, result.output
         assert "acme/ref: 1 pinned" in result.output
 
@@ -126,7 +126,7 @@ def _consumer_on_another_store(work: Path, monkeypatch) -> Path:
         "dependencies": {"acme/rates": {"path": "../rates"}},
     }))
     monkeypatch.chdir(consumer)
-    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
     monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "another-store"))
     return consumer
 
@@ -135,7 +135,7 @@ class TestBuildingItYourselfWithNoBuildScript:
     def test_pin_check_says_chartbook_snapshot(self, work, store, monkeypatch):
         _scriptless_upstream(work, store)
         _consumer_on_another_store(work, monkeypatch)
-        result = CliRunner().invoke(main, ["pin", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 1
         assert "`git checkout " in result.output
         assert "` and `chartbook snapshot --as-is`: a build of yours" in result.output
@@ -152,7 +152,7 @@ class TestBuildingItYourselfWithNoBuildScript:
     def test_one_with_a_build_script_is_still_told_to_run_it(self, work, store, monkeypatch):
         _scriptless_upstream(work, store, build=True)
         _consumer_on_another_store(work, monkeypatch)
-        result = CliRunner().invoke(main, ["pin", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 1
         assert "` and `chartbook run --snapshot`: a build of yours" in result.output
 
@@ -166,7 +166,7 @@ class TestALockfileOfAnotherShape:
             lock.read_lock(path)
         said = str(raised.value)
         assert "it is JSON, and not a lockfile as ChartBook writes it" in said
-        assert "remove it and run `chartbook pin`" in said
+        assert "remove it and run `chartbook lock`" in said
         assert "object has no attribute" not in said
 
     def test_a_field_left_out_is_named(self, work):

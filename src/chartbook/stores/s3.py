@@ -50,7 +50,7 @@ is, for a bucket that is not at AWS::
     s3://bucket/prefix?endpoint=https://minio.example.org&region=us-east-1
 
 A store that is read-only for this machine (``s3:ListBucket`` and
-``s3:GetObject``) serves ``chartbook pin``, ``chartbook run --frozen`` and
+``s3:GetObject``) serves ``chartbook lock inputs``, ``chartbook run --frozen`` and
 ``data.load()``; what would write raises :class:`~chartbook.store.ReadOnlyStoreError`
 and says what was refused. Writing needs ``s3:PutObject`` (and
 ``s3:DeleteObject`` to tidy after itself, which it does without if it
@@ -73,7 +73,7 @@ that is no snapshot, and ``store gc`` clears it a day after anything in
 it last changed. A record whose files are not all there (some removed
 since, or a copy of a folder store into the bucket that has not finished)
 is said by :meth:`S3Store.incomplete`, which compares the sizes in a
-listing with the record's, so ``pin``, ``pin --update``, ``pin --check`` and a
+listing with the record's, so ``pin``, ``chartbook lock inputs --update``, ``chartbook lock inputs --check`` and a
 read all say the snapshot is not fully uploaded yet. Making the snapshot
 again puts back what is missing.
 """
@@ -512,7 +512,7 @@ class S3Store(Store):
     def _refusal(self, what: str, code: str) -> ReadOnlyStoreError:
         return ReadOnlyStoreError(
             f"The store {self} refused to {what}: {code}. If this store is read-only "
-            f"for you, that is as it should be; chartbook pin and run --frozen read "
+            f"for you, that is as it should be; chartbook lock inputs and run --frozen read "
             f"only, and whoever owns the store writes to it."
         )
 

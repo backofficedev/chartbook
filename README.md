@@ -9,7 +9,7 @@
 
 Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and its own pulled dataframe hashes (`outputs`), so anyone who clones a repo can verify their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
 pip install chartbook
@@ -19,7 +19,8 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 
 ## What it lets you do
 
-- **Depend:** read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook pin --update`.
+- **Depend:** read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
+- **Verify:** `chartbook.lock` also records canonical row-period hashes for this pipeline's own dataframes, so anyone who clones a repo and pulls licensed data can check it with `chartbook lock --check` — no shared store required.
 - **Reproduce:** every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
 - **Trace:** `chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
 - **Find:** one catalog covers every project, asset and version in your stores, with schemas and docs.
@@ -31,9 +32,10 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 

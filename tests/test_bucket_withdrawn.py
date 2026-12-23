@@ -60,7 +60,7 @@ class TestWhereAUrlBecomesAStore:
 
 
 class TestThroughTheEnvironment:
-    @pytest.mark.parametrize("typed", [["pin"], ["pin", "--check"], ["store", "info"], ["store", "ls"], ["store", "verify"], ["store", "gc", "--dry-run"], ["ls", "versions"], ["store", "migrate", "--dry-run"]])
+    @pytest.mark.parametrize("typed", [["lock", "inputs"], ["lock", "inputs", "--check"], ["store", "info"], ["store", "ls"], ["store", "verify"], ["store", "gc", "--dry-run"], ["ls", "versions"], ["store", "migrate", "--dry-run"]])
     def test_a_command_says_the_line_and_exits_1(self, reader, monkeypatch, typed):
         monkeypatch.setenv(config.STORE_ENV_VAR, URL)
         result = CliRunner().invoke(main, typed)
@@ -113,7 +113,7 @@ class TestThroughTheSettingsFile:
         settings.write_text(tomli_w.dumps({"store": {"url": URL}}), encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
-        result = CliRunner().invoke(main, ["pin"])
+        result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
 
 
@@ -230,7 +230,7 @@ class TestADependencyThatNamesItsOwnStore:
             f"set to use."
         )
 
-    @pytest.mark.parametrize("typed", [["pin"], ["pin", "--check"], ["path", "acme/rates:dataframe/treasury"], ["lineage"]])
+    @pytest.mark.parametrize("typed", [["lock", "inputs"], ["lock", "inputs", "--check"], ["path", "acme/rates:dataframe/treasury"], ["lineage"]])
     def test_a_command_says_the_line_and_where_that_url_is(self, project, typed):
         result = CliRunner().invoke(main, typed)
         assert result.exception is None or isinstance(result.exception, SystemExit), (typed, repr(result.exception))
@@ -246,7 +246,7 @@ class TestADependencyThatNamesItsOwnStore:
         (project / "chartbook.toml").write_text(
             tomli_w.dumps({"project": {"id": "acme/reads"}, "dependencies": {"acme/rates": {}}}), encoding="utf-8", newline="\n"
         )
-        for typed in (["pin"], ["pin", "--check"], ["lineage"]):
+        for typed in (["lock", "inputs"], ["lock", "inputs", "--check"], ["lineage"]):
             result = CliRunner().invoke(main, typed)
             assert result.exception is None or isinstance(result.exception, SystemExit), (typed, repr(result.exception))
             assert "bucket" not in result.output, (typed, result.output)

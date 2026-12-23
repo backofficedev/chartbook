@@ -1224,7 +1224,7 @@ class TestAudit21ASnapshotOfARepositoryTheCatalogDoesNotName:
         assert loud.exit_code == 0, loud.output
         said = " ".join(loud.output.split())
         assert f'says that acme/upstream is the repository named by first_commit = "{first}", and this snapshot was made in another' in said
-        assert "nothing shows it or takes it" in said and "stays on them at `chartbook pin --update`" in said
+        assert "nothing shows it or takes it" in said and "stays on them at `chartbook lock inputs --update`" in said
         assert f'change the line under [pipelines."acme/upstream"] in {catalog} to: first_commit = "{second}"' in said
         assert "[dependencies] entry of each pipeline that reads it by its ID" in said
 

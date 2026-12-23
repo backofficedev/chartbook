@@ -30,7 +30,7 @@ def _consumer(work: Path, store, dependency: dict, monkeypatch) -> Path:  # noqa
     _snapshot(upstream, store, "1,2")
     directory = _pipeline(work / "consumer", {"project": {"id": "acme/consumer"}, "dependencies": {"a": dependency}})
     monkeypatch.chdir(directory)
-    result = CliRunner().invoke(main, ["pin"])
+    result = CliRunner().invoke(main, ["lock", "inputs"])
     assert result.exit_code == 0, result.output
     return directory
 
@@ -45,10 +45,10 @@ def test_one_folder_written_another_way_is_one_dependency(work, store, monkeypat
     directory = _consumer(work, store, {"path": "../rates"}, monkeypatch)
     for written in ("../rates/", "./../rates"):
         _declare(directory, {"path": written})
-        result = CliRunner().invoke(main, ["pin", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 0, result.output
     _declare(directory, {"path": "../elsewhere"})
-    assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 1
+    assert CliRunner().invoke(main, ["lock", "inputs", "--check"]).exit_code == 1
 
 
 def test_a_short_and_a_full_commit_are_one():
@@ -66,14 +66,14 @@ def test_a_folder_behind_the_pin_is_said_and_an_update_says_it_went_back(work, s
     _git(upstream, "add", "-A")
     _git(upstream, "commit", "--quiet", "-m", "Newer")
     _snapshot(upstream, store, "3,4")
-    assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs", "--update"]).exit_code == 0
     pinned = (directory / lock.LOCK_FILE).read_text(encoding="utf-8")
     _git(upstream, "checkout", "--quiet", older)
-    result = CliRunner().invoke(main, ["pin"])
+    result = CliRunner().invoke(main, ["lock", "inputs"])
     assert result.exit_code == 0, result.output
     assert "older than the one pinned" in result.output and "changed upstream since" not in result.output
     assert (directory / lock.LOCK_FILE).read_text(encoding="utf-8") == pinned
-    result = CliRunner().invoke(main, ["pin", "--update"])
+    result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
     assert result.exit_code == 0, result.output
     assert "Moved back to the snapshot at" in result.output
 
@@ -98,9 +98,9 @@ def test_a_lockfile_that_lost_an_asset_record_fails_the_check(work, store, monke
     directory = _consumer(work, store, {"path": "../rates"}, monkeypatch)
     path = directory / lock.LOCK_FILE
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["records"] = [record for record in data["records"] if record.get("kind") == "Pipeline" or record.get("pipeline") != "a"]
+    data["inputs"]["records"] = [record for record in data["inputs"]["records"] if record.get("pipeline") != "a"]
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    result = CliRunner().invoke(main, ["pin", "--check"])
+    result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
     assert result.exit_code == 1, result.output
     assert "has no record of a:out" in result.output
 
@@ -124,16 +124,16 @@ def test_behind_is_by_history_and_not_by_when_a_snapshot_was_made(work, store, m
     _git(upstream, "add", "-A")
     _git(upstream, "commit", "--quiet", "-m", "Newer")
     _snapshot(upstream, store, "3,4")
-    assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs", "--update"]).exit_code == 0
     # A snapshot made later, of the older commit: behind, though newer by its time
     _git(upstream, "checkout", "--quiet", older)
     _snapshot(upstream, store, "9,9")
-    assert "Moved back" in CliRunner().invoke(main, ["pin", "--update"]).output
+    assert "Moved back" in CliRunner().invoke(main, ["lock", "inputs", "--update"]).output
     # Back on the newer commit, whose snapshot was made before: ahead, and not said to be behind
     _git(upstream, "checkout", "--quiet", "main")
-    result = CliRunner().invoke(main, ["pin"])
+    result = CliRunner().invoke(main, ["lock", "inputs"])
     assert "older than the one pinned" not in result.output, result.output
-    result = CliRunner().invoke(main, ["pin", "--update"])
+    result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
     assert "Moved back" not in result.output, result.output
 
 
@@ -173,7 +173,7 @@ def test_one_spelling_keeps_a_share_and_an_empty_path():
 def test_a_results_pin_of_a_folder_below_its_repositorys_top_is_where_the_manifest_says():
     """Found building examples/rates_paper, 2026-12-12: a `path` dependency with `mode = "results"` in a folder
     below its repository's top is pinned with that folder (`subdirectory`), which no manifest writes. Every
-    later `chartbook pin` and `chartbook run` said "[dependencies] now says ../rate_forecast", and `pin --check`
+    later `chartbook lock inputs` and `chartbook run` said "[dependencies] now says ../rate_forecast", and `pin --check`
     refused the pipeline it had just pinned."""
     listed = {"id": "acme/rates", "via": "path", "location": {"kind": "path", "path": "../rates"}, "mode": "results"}
     pinned = {**listed, "location": {**listed["location"], "commit": "a" * 40, "subdirectory": "examples/rates"}}
@@ -207,8 +207,8 @@ def test_a_results_path_that_now_names_another_folder_is_said_by_the_check_and_r
 
     repo = _a_repository_whose_paper_moves(work)
     monkeypatch.chdir(repo / "paper")
-    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
-    assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs", "--check"]).exit_code == 0
     pinned = (repo / "paper" / "chartbook.lock").read_bytes()
     monkeypatch.chdir(repo)
     (repo / "other").mkdir()
@@ -218,19 +218,19 @@ def test_a_results_path_that_now_names_another_folder_is_said_by_the_check_and_r
     monkeypatch.chdir(repo / "other" / "paper")
     assert (repo / "other" / "paper" / "chartbook.lock").read_bytes() == pinned
 
-    checked = CliRunner().invoke(main, ["pin", "--check"])
+    checked = CliRunner().invoke(main, ["lock", "inputs", "--check"])
     assert checked.exit_code == 1, checked.output
     assert "acme/dep" in checked.output and "other/dep" in checked.output, checked.output
 
-    kept = CliRunner().invoke(main, ["pin"])
-    assert "other/dep" in kept.output and "pin --update" in kept.output, kept.output
+    kept = CliRunner().invoke(main, ["lock", "inputs"])
+    assert "other/dep" in kept.output and "lock inputs --update" in kept.output, kept.output
     assert (repo / "other" / "paper" / "chartbook.lock").read_bytes() == pinned
 
-    updated = CliRunner().invoke(main, ["pin", "--update"])
+    updated = CliRunner().invoke(main, ["lock", "inputs", "--update"])
     assert "acme/otherdep" in updated.output, updated.output
     assert updated.exit_code == 1 and "is unchanged" in updated.output, updated.output
     after = json.loads((repo / "other" / "paper" / "chartbook.lock").read_text(encoding="utf-8"))
-    (entry,) = [r for r in after["records"] if r.get("kind") == "Pipeline"][0]["dependencies"]
+    (entry,) = after["inputs"]["dependencies"]
     assert entry.get("pinned_from", "acme/dep") == "acme/dep", entry
     assert entry["location"]["subdirectory"] == "dep", entry
 
@@ -241,15 +241,15 @@ def test_a_results_path_whose_folder_moved_with_its_pipeline_is_moved_by_an_upda
 
     repo = _a_repository_whose_paper_moves(work)
     monkeypatch.chdir(repo / "paper")
-    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs"]).exit_code == 0
     monkeypatch.chdir(repo)
     (repo / "other").mkdir()
     _git(repo, "mv", "paper", "other/paper")
     _git(repo, "mv", "dep", "other/dep")
     _commit(repo, "move both")
     monkeypatch.chdir(repo / "other" / "paper")
-    checked = CliRunner().invoke(main, ["pin", "--check"])
+    checked = CliRunner().invoke(main, ["lock", "inputs", "--check"])
     assert checked.exit_code == 1 and "other/dep" in checked.output, checked.output
-    updated = CliRunner().invoke(main, ["pin", "--update"])
+    updated = CliRunner().invoke(main, ["lock", "inputs", "--update"])
     assert updated.exit_code == 0, updated.output
-    assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "inputs", "--check"]).exit_code == 0

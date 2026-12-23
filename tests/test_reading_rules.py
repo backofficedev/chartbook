@@ -52,7 +52,7 @@ class TestADeclaredDependencyNotPinned:
             assert _value("acme/rates:treasury") == [4.0]
         said = capsys.readouterr().err
         assert f"acme/rates: pinned to its newest snapshot, {taken.commit[:7]}" in said
-        assert "`chartbook pin --update acme/rates` moves it" in said
+        assert "`chartbook lock inputs --update acme/rates` moves it" in said
         (entry,) = lock.read_lock(forecast / lock.LOCK_FILE).dependencies
         assert entry["location"]["commit"] == taken.commit
         # The working file changes; the pin does not
@@ -81,7 +81,7 @@ class TestADeclaredDependencyNotPinned:
     def test_a_git_dependency_is_not_fetched_to_read_it(self, tmp_path, monkeypatch):
         forecast = _forecast(tmp_path / "forecast", {"crsp": {"git": "https://example.invalid/acme/crsp.git"}})
         monkeypatch.chdir(forecast)
-        with pytest.raises(AssetNotPinnedError, match="Run `chartbook pin`") as raised:
+        with pytest.raises(AssetNotPinnedError, match="Run `chartbook lock inputs`") as raised:
             data.load("crsp:returns")
         assert raised.value.reason == "no_lockfile" and not (forecast / lock.LOCK_FILE).exists()
 
@@ -89,7 +89,7 @@ class TestADeclaredDependencyNotPinned:
         work, forecast, taken = together
         monkeypatch.setenv("CHARTBOOK_BATCH", "1")
         monkeypatch.chdir(forecast)
-        with pytest.raises(AssetNotPinnedError, match="Run `chartbook pin`"):
+        with pytest.raises(AssetNotPinnedError, match="Run `chartbook lock inputs`"):
             data.load("acme/rates:treasury")
         assert not (forecast / lock.LOCK_FILE).exists()
 
@@ -959,8 +959,7 @@ class TestWhatTheSeventhReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        (pipeline,) = [r for r in document["records"] if r.get("kind") == "Pipeline"]
-        pipeline["dependencies"].append({"id": ["not", "a", "name"], "location": {"kind": "path"}})
+        document["inputs"]["dependencies"].append({"id": ["not", "a", "name"], "location": {"kind": "path"}})
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         # acme/rates no longer declared; a folder not on this machine sends the read to the lockfile
         _forecast(forecast, {"gone": {"path": "../gone"}})
@@ -1066,7 +1065,7 @@ class TestWhatTheReleaseReviewFound:
             "data.get_data_path('acme/rates', 'treasury')",
             "data.load('acme/rates:treasury')",
         ):
-            with pytest.raises(AssetNotPinnedError, match="Run `chartbook pin`") as raised:
+            with pytest.raises(AssetNotPinnedError, match="Run `chartbook lock inputs`") as raised:
                 runpy.run_path(str(self._script(forecast, body)))
             assert raised.value.reason == "no_lockfile", body
         assert not (forecast / lock.LOCK_FILE).exists()
@@ -1108,7 +1107,7 @@ class TestWhatTheReleaseReviewFound:
         command = ["data", "get-path", "--pipeline", "acme/rates", "--dataframe", "treasury"]
         result = CliRunner().invoke(main, command)
         assert result.exit_code == 1, result.output
-        assert "is not pinned" in result.output and f"Run `chartbook pin` in {forecast}" in result.output
+        assert "is not pinned" in result.output and f"Run `chartbook lock inputs` in {forecast}" in result.output
         assert "acme/other" not in result.output
         monkeypatch.delenv("CHARTBOOK_BATCH")
         result = CliRunner().invoke(main, command)

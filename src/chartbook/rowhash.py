@@ -57,11 +57,13 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import re
 import shutil
 import struct
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -70,6 +72,14 @@ from typing import Iterable, Iterator, Optional, Union
 #: What every rows hash begins with: the name of the form. A change to the
 #: form takes another name here and another prefix on the hash.
 FORM = b"chartbook/rows/v1\n"
+
+#: The form of what is remembered of a single table's period hashes
+#: (``~/.chartbook/cache/rows/fields/``), paired with ChartBook's version so
+#: an earlier release's cache is never mistaken for this one's.
+REMEMBERED_AS_FIELDS = "chartbook/rows-fields/v1"
+
+#: In-process memo for :func:`fields_of` when a caller supplies ``content_hash``.
+_fields_memo: dict[str, dict] = {}
 
 #: The most a period's rows count for, in bytes (:func:`row_bytes`): a year
 #: over this is split into months, and a month over it into days. Sorting
@@ -2127,8 +2137,124 @@ def dated_by(table: "Table", date_col: Optional[str]) -> Optional[str]:
     return date_col if _dated_by(table.schema(), date_col) else None
 
 
-def fields_of(table: "Table", date_col: Optional[str] = None) -> dict:
-    """What a record says of a dataframe's rows (:data:`FIELDS`), hashing them now.
+def infer_date_columns(table: "Table") -> list[str]:
+    """Column names whose polars type is Date or Datetime; empty if unreadable."""
+    pl = _polars()
+    try:
+        schema = table.schema()
+    except (NotHashed, ValueError, OSError, RuntimeError):
+        return []
+    except BaseException as error:  # noqa: BLE001 - polars panic
+        if type(error).__name__ != "PanicException":
+            raise
+        return []
+    return [
+        name for name, kind in schema.items()
+        if kind == pl.Date or isinstance(kind, pl.Datetime)
+    ]
+
+
+def _fields_key(table: "Table", content_hash: str, date_col: Optional[str], location: object = None) -> str:
+    """Content-addressed cache key for :func:`fields_of`, including format, read_options, and location/ending."""
+    from chartbook import __version__, formats
+
+    read = formats.reading(table.path, table.format, table.read_options)
+    ending = formats.ending_of(Path(str(table.path)).name)
+    tab_sep = bool(formats._tab_separated(str(table.path))) if read.format == "csv" else False
+    loc_key = location if location is not None else Path(str(table.path)).name
+    asked = json.dumps(
+        [
+            REMEMBERED_AS_FIELDS,
+            __version__,
+            FORM.decode("ascii"),
+            content_hash,
+            date_col,
+            read.format,
+            read.options,
+            ending,
+            tab_sep,
+            loc_key,
+            MOST_BYTES,
+            PERIOD_BYTES,
+            FOOTER_MOST,
+        ],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(asked.encode("utf-8")).hexdigest()
+
+
+def _fields_cache_path(key: str) -> Optional[Path]:
+    try:
+        from chartbook.config import get_cache_path
+
+        return Path(get_cache_path()) / "rows" / "fields" / f"{key}.json"
+    except Exception:  # noqa: BLE001 - no cache folder available
+        return None
+
+
+def _valid_fields_payload(value: object) -> bool:
+    if not isinstance(value, dict) or not value:
+        return False
+    if "not_hashed" in value:
+        return isinstance(value["not_hashed"], str) and bool(value["not_hashed"]) and "rows" not in value
+    rows = value.get("rows")
+    count = value.get("row_count")
+    if not isinstance(rows, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in rows.items()):
+        return False
+    if type(count) is not int or count < 0:
+        return False
+    for opt in ("date_col", "as_of"):
+        if opt in value and not isinstance(value[opt], str):
+            return False
+    return True
+
+
+def _read_fields_cache(path: Optional[Path], key: str) -> Optional[dict]:
+    if path is None:
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            payload = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(payload, dict) or payload.get("key") != key:
+        return None
+    value = payload.get("fields")
+    return dict(value) if _valid_fields_payload(value) else None
+
+
+def _write_fields_cache(path: Optional[Path], key: str, value: dict) -> None:
+    if path is None or not _valid_fields_payload(value):
+        return
+    from chartbook.replacing import replace_when_let
+
+    temporary = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"key": key, "fields": value}, f, sort_keys=True)
+        replace_when_let(temporary, path)
+    except OSError:
+        if temporary is not None:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+
+
+def fields_of(
+    table: "Table",
+    date_col: Optional[str] = None,
+    *,
+    content_hash: Optional[str] = None,
+    location: object = None,
+    verify: Optional[Callable[[], None]] = None,
+) -> dict:
+    """What a record says of a dataframe's rows (:data:`FIELDS`), hashing them now or reusing ``rows/fields/`` cache.
+
+    When *content_hash* is provided, the result is memoized in-process and under
+    ``~/.chartbook/cache/rows/fields/<key>.json`` keyed by version, form, bytes,
+    ``date_col``, resolved format, ``read_options``, and location/extension.
 
     :returns: Its rows by period; or ``not_hashed``, why its rows have no
         hash, with the ``date_col`` they would be dated by; or nothing at
@@ -2137,38 +2263,68 @@ def fields_of(table: "Table", date_col: Optional[str] = None) -> dict:
     :raises NotNow: If they could not be hashed this time, for no fault of
         the table's.
     """
+    cache_key: Optional[str] = None
+    cache_path: Optional[Path] = None
+    if isinstance(content_hash, str) and content_hash:
+        try:
+            cache_key = _fields_key(table, content_hash, date_col, location=location)
+        except Exception:  # noqa: BLE001 - fall back to computing uncached
+            cache_key = None
+        if cache_key is not None:
+            cache_path = _fields_cache_path(cache_key)
+            memo_key = (str(cache_path), cache_key)
+            memo = _fields_memo.get(memo_key)
+            if memo is not None:
+                return dict(memo)
+            cached = _read_fields_cache(cache_path, cache_key)
+            if cached is not None:
+                _fields_memo[memo_key] = dict(cached)
+                return cached
     try:
         dated = dated_by(table, date_col)
     except NotRead:
         return {}
     except NotHashed as error:
-        return {"not_hashed": _first_line(error)}  # a file written so that it is not read: its footer too large
+        result = {"not_hashed": _first_line(error)}  # a file written so that it is not read: its footer too large
+        if verify is not None:
+            verify()
+        if cache_key is not None:
+            _fields_memo[(str(cache_path), cache_key)] = dict(result)
+            _write_fields_cache(cache_path, cache_key, result)
+        return result
     except (OSError, MemoryError, RuntimeError) as error:
         if _this_machines(error) is None:
             return {}  # no table the reader reads: nothing to say of one
         raise NotNow(f"{type(error).__name__}: {_first_line(error)}") from None
     try:
-        return hash_rows(table, date_col).fields()
+        result = hash_rows(table, date_col).fields()
     except NotHashed as error:
         # One the reader reads, so there is something to say: why no rebuild can meet a pin of it
-        return {**({"date_col": dated} if dated else {}), "not_hashed": _first_line(error)}
+        result = {**({"date_col": dated} if dated else {}), "not_hashed": _first_line(error)}
     except (OSError, MemoryError, RuntimeError) as error:
         if _this_machines(error) is None:
             # A library's word for bytes that are not what they should be: the same at every try
-            return {
+            result = {
                 **({"date_col": dated} if dated else {}),
                 "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
             }
-        # A full disk, a folder that cannot be written, a file that could not be read just
-        # now, no memory: this machine's, this time, and nothing to say of the table
-        raise NotNow(f"{type(error).__name__}: {_first_line(error)}") from None
+        else:
+            # A full disk, a folder that cannot be written, a file that could not be read just
+            # now, no memory: this machine's, this time, and nothing to say of the table
+            raise NotNow(f"{type(error).__name__}: {_first_line(error)}") from None
     except (KeyboardInterrupt, SystemExit, GeneratorExit):
         raise
     except BaseException as error:  # noqa: BLE001 - whatever else, a panic of polars among them: the same at every try, so it is the table's
-        return {
+        result = {
             **({"date_col": dated} if dated else {}),
             "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
         }
+    if verify is not None:
+        verify()
+    if cache_key is not None:
+        _fields_memo[(str(cache_path), cache_key)] = dict(result)
+        _write_fields_cache(cache_path, cache_key, result)
+    return result
 
 
 @dataclass

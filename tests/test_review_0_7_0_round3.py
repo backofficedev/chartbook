@@ -228,8 +228,9 @@ def test_ls_tree_lists_tables_and_claims_and_run_check_counts_tables(tmp_path, m
 
 
 def test_help_texts_say_0_7_0():
-    pin_help = CliRunner().invoke(main, ["pin", "--help"]).output
-    assert "claims" in pin_help and "table with data" in pin_help
+    pin_help = CliRunner().invoke(main, ["lock", "inputs", "--help"]).output
+    pin_help = " ".join(CliRunner().invoke(main, ["lock", "inputs", "--help"]).output.split())
+    assert "claims" in pin_help and "tables with data" in pin_help
     audit_help = CliRunner().invoke(main, ["audit", "--help"]).output
     assert "strict policy" not in audit_help and "claim and table data files" in audit_help
 

@@ -714,7 +714,7 @@ class TestAMoveCutShortWhoseJournalWasRemoved:
         cut_at(root, lambda step: step.op == "write")
         (root / migrate_0_5.JOURNAL).unlink()  # as the mover's own line says may be done
         before = tree_of(root)
-        for words in (["store", "verify"], ["store", "info"], ["pin"], ["store", "gc", "--dry-run"], ["store", "ls"], ["ls", "versions"]):
+        for words in (["store", "verify"], ["store", "info"], ["lock", "inputs"], ["store", "gc", "--dry-run"], ["store", "ls"], ["ls", "versions"]):
             result, said = typed(*words)
             assert result.exit_code == 1 and self.GOES_ON in said, (words, said)
             assert "If a move may still be arriving by a sync, wait for the sync to finish." in said

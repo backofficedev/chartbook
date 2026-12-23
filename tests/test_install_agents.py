@@ -49,7 +49,7 @@ def _install(*words: str, input: str = None):
 
 def _of(version: str) -> str:
     """The section as another ChartBook wrote it: text of its own, and its own version and hash in the marker."""
-    return agents.section(version, agents.body().replace("`chartbook pin --update`", "`chartbook update`"))
+    return agents.section(version, agents.body().replace("`chartbook lock inputs --update`", "`chartbook update`"))
 
 
 def _written_in(section: str) -> str:

@@ -44,7 +44,7 @@ A coauthor who edits the prose should not need the Fed's data, a licence for it,
 "backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
 ```
 
-`mode = "results"` reads only what those pipelines committed, their claims and tables, from git at the commit `chartbook.lock` pins. Nothing of theirs is built, and no snapshot of theirs is needed: `chartbook pin` reads what the paper cites from git and keeps a copy in your store.
+`mode = "results"` reads only what those pipelines committed, their claims and tables, from git at the commit `chartbook.lock` pins. Nothing of theirs is built, and no snapshot of theirs is needed: `chartbook lock inputs` reads what the paper cites from git and keeps a copy in your store.
 
 ## What to try
 
@@ -94,7 +94,7 @@ A definition review holds while the claim's text, inputs and units stay the same
 The paper reads `yield_curve` and `rate_forecast` at the commit `chartbook.lock` pins. After they commit new results, nothing here moves until:
 
 ```bash
-chartbook pin --update
+chartbook lock inputs --update
 chartbook run
 ```
 

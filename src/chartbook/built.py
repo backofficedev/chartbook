@@ -234,6 +234,49 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
+def _lock_inputs_digest(path: Path) -> Optional[str]:
+    """Canonical SHA-256 of ``chartbook.lock``'s ``inputs`` section only; None when ``inputs`` is empty.
+
+    Omitting ``chartbook.lock`` when ``inputs`` is empty prevents standalone
+    first ``chartbook run`` (creating ``outputs``) or ``lock outputs --clear``
+    (removing ``chartbook.lock``) from breaking ``built.py`` / ``snapshot``.
+    """
+    from chartbook import tomlfile
+
+    try:
+        raw = tomlfile.text_of(path.read_bytes(), path)
+        doc = json.loads(raw)
+    except Exception:  # noqa: BLE001 - corrupt/unparseable lockfile still invalidates build note
+        try:
+            return _hash(path)
+        except OSError:
+            return None
+    if not isinstance(doc, dict):
+        return _hash(path)
+    if doc.get("schema") == "chartbook/lock/v4":
+        inputs = doc.get("inputs")
+        if not isinstance(inputs, dict):
+            return None
+        deps = inputs.get("dependencies")
+        recs = inputs.get("records")
+        if not deps and not recs:
+            return None
+        canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    # Legacy v1/v2/v3 flat records format
+    records = doc.get("records")
+    if not isinstance(records, list):
+        return _hash(path)
+    has_any = any(
+        isinstance(r, dict) and (r.get("kind") != "Pipeline" or bool(r.get("dependencies")))
+        for r in records
+    )
+    if not has_any:
+        return None
+    canonical = json.dumps(records, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> Optional[dict]:
     """The source files of a pipeline's folder that are on disk, by their paths in it; None where that cannot be asked.
 
@@ -264,6 +307,11 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
         path = directory / name
         if name in reviews:
             continue  # a review is read by no build: recording one never asks for the build again
+        if name == LOCK_FILE:
+            if not path.is_file() or _lock_inputs_digest(path) is None:
+                continue  # omit lockfile from build note when inputs is absent/empty
+            found[name] = path
+            continue
         if (
             name in built
             or (name.casefold() in built_by_case and _same_file(path, built_by_case[name.casefold()]))
@@ -332,7 +380,15 @@ def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = 
     if _is_submodule(path):
         # A submodule is the commit it has checked out; what it has not committed, `chartbook snapshot` refuses as uncommitted
         return {"hash": f"commit:{_submodule_commit(path)}", "size": 0, "time": 0}
+    from chartbook.lock import LOCK_FILE
+
     stat = path.stat()
+    if path.name == LOCK_FILE:
+        digest = _lock_inputs_digest(path) or ""
+        return {
+            "hash": digest, "size": stat.st_size, "time": stat.st_mtime_ns,
+            "ctime": stat.st_ctime_ns, "inode": stat.st_ino,
+        }
     # Its inode and its time of last change of status too, as git's index has them: a copy that keeps
     # the time of last change and the size (cp -p, rsync -a, unzip, a sync) writes a new status time
     # On Windows st_ctime is the time the file was made, and a rewrite in place keeps it and its file ID: nothing there
@@ -657,7 +713,12 @@ def changed_by_the_build(building: Building) -> list:
                 changed.append(name)
         except OSError:
             changed.append(f"{name} (gone)")
-    changed += [f"{name} (gone)" for name in sorted(building.source) if name not in source and not (building.directory / name).exists()]
+    from chartbook.lock import LOCK_FILE
+
+    changed += [
+        f"{name} (gone)" for name in sorted(building.source)
+        if name not in source and (name == LOCK_FILE or not (building.directory / name).exists())
+    ]
     return changed
 
 
@@ -680,9 +741,11 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
                 of_source.append(name)
         except OSError:
             of_source.append(f"{name} (gone)")
+    from chartbook.lock import LOCK_FILE
+
     for name in sorted(was):
-        # Only what is gone from disk: one that is ignored now, or declared as built now, is not source now
-        if name not in source and not ((directory / name).is_file() or _is_submodule(directory / name)):
+        # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
+        if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
     left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
     of_outputs = []
@@ -867,7 +930,7 @@ def linked_said(refusal: NotHeld, here: str = "") -> tuple[str, str]:
         )
         return (
             f"read working files in place of pins, {by}, so what it left is not what chartbook.lock says it read",
-            f"Delete chartbook.links.toml if it is still there, run `chartbook pin --update{here}`, and {again}.{first}",
+            f"Delete chartbook.links.toml if it is still there, run `chartbook lock inputs --update{here}`, and {again}.{first}",
         )
     return (
         f"these were made by a build that read working files in place of pins, {by}, and no build since has made "

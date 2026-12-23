@@ -596,11 +596,11 @@ class TestWorkingOutAPin:
         fred, rates, forecast = chain
         path = forecast / "chartbook.lock"
         document = json.loads(path.read_text(encoding="utf-8"))
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             record.pop("content_hash", None)
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         assert lock.would_pin(forecast) is None
-        for entry in document["records"][0]["dependencies"]:
+        for entry in document["inputs"]["dependencies"]:
             entry.pop("snapshot", None)
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         assert [entry["id"] for entry in lock.would_pin(forecast).dependencies] == ["rates"]
@@ -748,7 +748,7 @@ class TestWhatTheFifthReviewFound:
 
 @posix
 class TestEveryPinRefusesACycle:
-    """`chartbook pin`, `update` and `add`, and a first read, never write a lockfile that would leave the pipeline in a cycle."""
+    """`chartbook lock inputs`, `update` and `add`, and a first read, never write a lockfile that would leave the pipeline in a cycle."""
 
     def test_pin(self, would_be):
         fred, rates, forecast = would_be
@@ -762,7 +762,7 @@ class TestEveryPinRefusesACycle:
     def test_the_pin_command(self, would_be, monkeypatch):
         fred, rates, forecast = would_be
         monkeypatch.chdir(fred)
-        result = CliRunner().invoke(main, ["pin"])
+        result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 1, result.output
         assert result.output.startswith("Error: acme/fred: these pipelines depend on each other")
         assert "Wrote chartbook.lock" not in result.output and "pinned" not in result.output.split("\n")[0]
@@ -801,7 +801,7 @@ class TestEveryPinRefusesACycle:
         assert "these pipelines depend on each other" in report.refused
         assert (_lockfile(fred), _store_state()) == before
         monkeypatch.chdir(fred)
-        result = CliRunner().invoke(main, ["pin", "--update"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
         assert result.exit_code == 1 and "Error: acme/fred: these pipelines depend on each other" in result.output
         assert _lockfile(fred) == before[0]
 
@@ -954,7 +954,7 @@ class TestWhatTheGuardsReviewFound:
         fred, rates, forecast = would_be
         _pin_anyway(fred)
         monkeypatch.chdir(fred)
-        result = CliRunner().invoke(main, ["pin", "--check"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 1, result.output
         assert "Error: acme/fred: these pipelines depend on each other, so there is no order to build in." in result.output
 

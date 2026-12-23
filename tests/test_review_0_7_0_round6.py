@@ -36,15 +36,15 @@ class TestC1AResultsCommitNotFetchedIsAWarningInACheck:
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(fresh))
         result = _cli("run", "--check", "--project-dir", str(downstream))
         assert result.exit_code == 0, result.output
-        assert "warning" in result.output.lower() and "chartbook pin" in result.output
+        assert "warning" in result.output.lower() and "chartbook lock inputs" in result.output
         assert "run --frozen" not in result.output
         tex = _cli("claims", "check-tex", "--project-dir", str(downstream))
         assert tex.exit_code == 0, tex.output
-        assert "not checked (not fetched here)" in tex.output and "`chartbook pin` fetches it" in tex.output
+        assert "not checked (not fetched here)" in tex.output and "`chartbook lock inputs` fetches it" in tex.output
         assert not any(fresh.rglob("objects")) if fresh.exists() else True
-        # What the message names works: `chartbook pin` fetches it and moves no pin
+        # What the message names works: `chartbook lock inputs` fetches it and moves no pin
         before = (downstream / lock.LOCK_FILE).read_bytes()
-        assert _cli("pin", "--project-dir", str(downstream)).exit_code == 0
+        assert _cli("lock", "inputs", "--project-dir", str(downstream)).exit_code == 0
         assert (downstream / lock.LOCK_FILE).read_bytes() == before
         tex = _cli("claims", "check-tex", "--project-dir", str(downstream))
         assert tex.exit_code == 0 and "not checked" not in tex.output, tex.output

@@ -331,7 +331,7 @@ class TestTheSchemas:
 
     def _refused(self, document: dict, change) -> bool:
         changed = json.loads(json.dumps(document))
-        (record,) = [record for record in changed["records"] if record.get("id") == "acme/rates:treasury"]
+        (record,) = [record for record in changed["inputs"]["records"] if record.get("id") == "acme/rates:treasury"]
         change(record)
         try:
             jsonschema.validate(changed, json.loads(lock.schema_path().read_text(encoding="utf-8")))
@@ -422,7 +422,7 @@ class TestALockfile:
         assert len(was) == len(now) == 2
         assert now[0] == was[0]  # December is as it was
         assert now[1] != was[1] and now[1].startswith('"2026-01-01/2026-01-17"')  # January grew
-        assert '      "as_of": "2026-01-17",' in after and '      "row_count": 96' in after
+        assert '        "as_of": "2026-01-17",' in after and '        "row_count": 96' in after
 
     def test_what_says_why_rows_are_not_hashed_is_copied_too(self, rates, report, store):
         pl.DataFrame({"code": ["a"], "vector": [[0.1, 0.2]]}).write_parquet(rates / "_data" / "codes.parquet")

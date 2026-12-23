@@ -32,7 +32,7 @@ from tests.test_lock_by_kind import _git
 #: A build that writes the one table the manifest declares, the same bytes every time, and says that it ran
 BUILD = "echo a,b > out.csv && echo ran >> build.log"
 DEMO = {
-    "project": {"id": "acme/demo"},
+    "project": {"id": "acme/demo", "lock_outputs": False},
     "scripts": {"build": BUILD, "test": "echo tested >> build.log"},
     "dataframes": {"out": {"path": "./out.csv", "docs": "d"}},
 }
@@ -187,7 +187,7 @@ class TestARunMakesNoSnapshot:
 
     def test_of_work_that_is_not_committed(self, demo, store):
         (demo / "notes.txt").write_text("to do\n", encoding="utf-8", newline="\n")
-        _write(demo, {**DEMO, "project": {"id": "acme/demo", "name": "Demo"}})
+        _write(demo, {**DEMO, "project": {"id": "acme/demo", "lock_outputs": False, "name": "Demo"}})
         result = _run()
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == ["acme/demo: build", "Ran build in 1 pipeline(s).", *_closing()]
@@ -1025,7 +1025,7 @@ class TestNothingSaysARunMakesASnapshot:
             found += [f"{path.relative_to(ROOT).as_posix()}: {phrase}" for phrase in self.SAID_SO if re.search(phrase, joined)]
         assert found == []
 
-    @pytest.mark.parametrize("arguments", [["--help"], ["run", "--help"], ["snapshot", "--help"], ["pin", "--help"]])
+    @pytest.mark.parametrize("arguments", [["--help"], ["run", "--help"], ["snapshot", "--help"], ["lock", "inputs", "--help"]])
     def test_in_no_help(self, arguments):
         import re
 

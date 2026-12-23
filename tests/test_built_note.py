@@ -301,7 +301,7 @@ class TestWhatDiffers:
     def test_the_code_was_changed_after_the_build(self, demo, store):
         assert _run().exit_code == 0
         _change(demo / "load.py", "x = 1\n")
-        _write(demo, {**DEMO, "project": {"id": "acme/demo", "description": "Fixed"}})
+        _write(demo, {**DEMO, "project": {"id": "acme/demo", "lock_outputs": False, "description": "Fixed"}})
         _committed(demo)
         result = _snapshot()
         assert result.exit_code == 1 and _snapshots(store) == []
@@ -414,7 +414,7 @@ class TestWhatDiffers:
         os.utime(directory / "out.csv", ns=(old.st_atime_ns, old.st_mtime_ns + 90 * 10**9))
         assert _snapshot().exit_code == 0
         # One that git does not track has its size and its time, and no more: touched, it is not the build's
-        ignored = _committed(_folder(work / "q", {**DEMO, "project": {"id": "acme/q"}}))
+        ignored = _committed(_folder(work / "q", {**DEMO, "project": {"id": "acme/q", "lock_outputs": False}}))
         monkeypatch.chdir(ignored)
         assert _run().exit_code == 0 and "hash" not in _note(ignored)["outputs"]["out.csv"]
         old = os.stat(ignored / "out.csv")
@@ -534,7 +534,7 @@ class TestWhatTheReviewOfTheCodeFound:
     def test_a_note_whose_folder_is_only_away_is_kept_and_so_is_another_machines(self, demo, store, work, monkeypatch):
         """A drive that is unplugged, a share that is not connected: the folder is away, and its files are as the build left them."""
         parent = work / "drive"
-        other = _committed(_folder(parent / "other", {**DEMO, "project": {"id": "acme/other"}}))
+        other = _committed(_folder(parent / "other", {**DEMO, "project": {"id": "acme/other", "lock_outputs": False}}))
         monkeypatch.chdir(other)
         assert _run().exit_code == 0
         kept = built.note_path(other)

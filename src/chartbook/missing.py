@@ -3,7 +3,7 @@
 ``docs_src/design/one-command.md``, "What is not in your store". A class
 with no shared store, a new laptop: the lockfile pins snapshots this
 machine's store does not have, and each of those was built from others
-it may not have either. ``chartbook run`` and ``chartbook pin`` say all
+it may not have either. ``chartbook run`` and ``chartbook lock inputs`` say all
 that has to be built, each pipeline after everything it reads, with what
 to type. Nothing here builds, and nothing here writes but a fetch into
 the git cache.
@@ -305,7 +305,7 @@ class _Walk:
         try:
             locked = lock.read_lock(place.files / lock.LOCK_FILE)
         except lock.LockError:
-            locked = None  # read as none: its own `chartbook pin` says what is wrong with it
+            locked = None  # read as none: its own `chartbook lock inputs` says what is wrong with it
         listed = {
             entry["id"]: entry for entry in (locked.dependencies if locked is not None else [])
             if isinstance(entry, dict) and isinstance(entry.get("id"), str)
@@ -791,7 +791,7 @@ def find(
 ) -> Listing:
     """What the pipeline in a folder reads that is not in the store, each after everything it reads.
 
-    The lockfile is read as it is on disk: ``chartbook pin`` and ``chartbook
+    The lockfile is read as it is on disk: ``chartbook lock inputs`` and ``chartbook
     run`` ask this after their pin, of what it could not pin.
 
     :param project_dir: The pipeline's folder.

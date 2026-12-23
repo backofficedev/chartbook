@@ -283,7 +283,7 @@ class TestWhatTheReviewFound:
         _upstream(host, 4.0)
         forecast = _forecast(host / "forecast", {"acme/rates": {}})
         monkeypatch.chdir(forecast)
-        with pytest.raises(AssetNotPinnedError, match="`chartbook pin` gets it from its repository"):
+        with pytest.raises(AssetNotPinnedError, match="`chartbook lock inputs` gets it from its repository"):
             data.load("acme/rates:treasury")
 
     def test_the_index_says_it_came_from_its_repository(self, host):
@@ -529,8 +529,8 @@ class TestWhatTheFifthReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        (pipeline,) = [r for r in document["records"] if r.get("kind") == "Pipeline"]
-        del pipeline["dependencies"][0]["location"]["first_commit"]  # as an older pin has it
+        (dependency,) = document["inputs"]["dependencies"]
+        del dependency["location"]["first_commit"]  # as an older pin has it
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         _mallory(host)
         lock.update(forecast)
@@ -754,12 +754,12 @@ class TestWhatTheEighthReviewFound:
         marker = tmp_path / "MARKER"
         document = {
             "schema": lock.SCHEMA, "root": "acme/forecast",
-            "records": [{
-                "kind": "Pipeline", "version": lock.RECORD_VERSION, "id": "acme/forecast",
+            "inputs": {
                 "dependencies": [{"id": "acme/rates", "via": "store", "location": {
                     "kind": "store", "pipeline": "acme/rates", "commit": f"--upload-pack=touch {marker};",
                 }}],
-            }],
+                "records": [],
+            },
         }
         (forecast / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
         lock.update(forecast)

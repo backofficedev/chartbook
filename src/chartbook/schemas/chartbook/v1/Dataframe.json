@@ -299,6 +299,26 @@
         }
       }
     },
+    "column_kinds": {
+      "type": "object",
+      "description": "The canonical rowhash kind of each column by name (`chartbook.rowhash.kinds_of`), used in `chartbook.lock` outputs for column-name pre-checks and post-mismatch type diagnostics.",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "int",
+          "uint64",
+          "float",
+          "bool",
+          "text",
+          "binary",
+          "timestamp",
+          "duration",
+          "time",
+          "decimal",
+          "null"
+        ]
+      }
+    },
     "inputs": {
       "type": "array",
       "items": {

@@ -974,7 +974,7 @@ class TestClearingOldSnapshots:
         store.delete(content_hash)
         (problem,) = lock.verify(user, store).problems
         # The store has the snapshot it was pinned from: that one is the pin, and no other build stands in for it
-        assert "`chartbook pin --update acme/maker` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
+        assert "`chartbook lock inputs --update acme/maker` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
         assert "build it yourself" not in problem.message
 
     @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs a store this user cannot write")
@@ -1277,7 +1277,7 @@ class TestCommands:
             f"acme/maker at {commit[:7]}: 2 asset(s) in the store",
             # The first of a pipeline is complete: its two assets, its manifest and its index
             f"Snapshot made: 4 files, {_format_bytes(size)}.",
-            "A pipeline that depends on this one gets it with `chartbook pin --update`.",
+            "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
@@ -1313,7 +1313,7 @@ class TestCommands:
         commit = _git(work, "rev-parse", "HEAD")
         snapshot.make(maker, made_at="2026-10-13T18:22:05.000000Z")
         monkeypatch.chdir(user)
-        result = self._run("pin")
+        result = self._run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             "acme/maker: 2 pinned",
@@ -1328,7 +1328,7 @@ class TestCommands:
 
         # A word of a command, as this system's shells take it
         typed = f'"{maker}"' if os.name == "nt" else shlex.quote(str(maker))
-        result = self._run("pin")
+        result = self._run("lock", "inputs")
         assert result.exit_code == 1 and commit
         # The list of what is not in the store (tests/test_not_in_your_store.py). Its files are there and
         # committed, and no run of ChartBook's left them, so a snapshot of them would be refused: the list
@@ -1348,18 +1348,18 @@ class TestCommands:
     def test_pin_then_update(self, user, maker, monkeypatch):
         snapshot.make(maker)
         monkeypatch.chdir(user)
-        self._run("pin")
+        self._run("lock", "inputs")
         _build(maker, rates=b"rates-2")
         snapshot.make(maker)
 
-        stays = self._run("pin")
+        stays = self._run("lock", "inputs")
         assert "acme/maker: 1 already pinned, 1 changed upstream since it was pinned" in (
             stays.output
         )
         assert "chartbook.lock is unchanged." in stays.output
-        assert "`chartbook pin --update` moves the pins." in stays.output
+        assert "`chartbook lock inputs --update` moves the pins." in stays.output
 
-        moves = self._run("pin", "--update")
+        moves = self._run("lock", "inputs", "--update")
         assert moves.exit_code == 0, moves.output
         assert "acme/maker: 1 moved, 1 already pinned" in moves.output
         assert "Wrote chartbook.lock." in moves.output
@@ -1367,11 +1367,11 @@ class TestCommands:
     def test_update_says_what_was_let_go(self, user, maker, monkeypatch):
         snapshot.make(maker)
         monkeypatch.chdir(user)
-        self._run("pin")
+        self._run("lock", "inputs")
         (maker / "_output" / "curve.html").unlink()
         (maker / "_data" / "rates.parquet").write_bytes(b"rates-2")
         snapshot.make(maker)
-        result = self._run("pin", "--update")
+        result = self._run("lock", "inputs", "--update")
         assert "  let go: acme/maker:chart/curve (./_output/curve.html)" in result.output
         assert "  What was let go is not built in the snapshot this moved to." in result.output
 

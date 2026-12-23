@@ -56,26 +56,26 @@ build = "doit"
 The same by hand:
 
 ```bash
-chartbook pin      # pin yield_curve's snapshot; writes chartbook.lock
-doit               # train the model on the pinned copy, and build the site
+chartbook lock inputs      # pin yield_curve's snapshot; writes chartbook.lock
+doit                       # train the model on the pinned copy, and build the site
 ```
 
-`doit` runs `chartbook pin` itself, so the second command alone is enough.
+`doit` runs `chartbook lock inputs` itself, so the second command alone is enough.
 
 ## What a snapshot and a pin do here
 
 `chartbook snapshot`, run in `yield_curve`, copies what it has built into the store (`examples/_store/` when `examples/dodo.py` runs it; your machine's store, `~/.chartbook/store/` by default, when you type it yourself) and labels it with the commit `yield_curve` is at. It needs everything in that folder to be committed.
 
-`chartbook pin`, run here, writes the hash of each of those files to `chartbook.lock`, with the commit. From then on, `data.load("yield_curve:fed_yield_curve")` reads that copy, not `../yield_curve/_data/`.
+`chartbook lock inputs`, run here, writes the hash of each of those files to `chartbook.lock`, with the commit. From then on, `data.load("yield_curve:fed_yield_curve")` reads that copy, not `../yield_curve/_data/`.
 
-So if `yield_curve` is rebuilt tomorrow with a newer download, this model is **not** retrained on it. Nothing here is even told, until `yield_curve`'s owner runs `chartbook snapshot` again. After that, `chartbook pin` says so, and still does not move:
+So if `yield_curve` is rebuilt tomorrow with a newer download, this model is **not** retrained on it. Nothing here is even told, until `yield_curve`'s owner runs `chartbook snapshot` again. After that, `chartbook lock inputs` says so, and still does not move:
 
 ```console
-$ chartbook pin
+$ chartbook lock inputs
 backofficedev/yield_curve: 12 already pinned, 1 changed upstream since it was pinned
   changed upstream: backofficedev/yield_curve:fed_yield_curve
 chartbook.lock is unchanged.
-1 pinned asset(s) have changed upstream. `chartbook pin --update` moves the pins.
+1 pinned asset(s) have changed upstream. `chartbook lock inputs --update` moves the pins.
 ```
 
 `chartbook run` says the same: it never moves a pin.
@@ -83,7 +83,7 @@ chartbook.lock is unchanged.
 To train on the newer snapshot, move the pin and build again:
 
 ```bash
-chartbook pin --update
+chartbook lock inputs --update
 doit
 ```
 

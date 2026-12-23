@@ -157,7 +157,7 @@ class TestA2AResultsPinIsCheckedWithNoStore:
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(fresh))
         result = _cli("run", "--check", "--project-dir", str(downstream))
         assert result.exit_code == 0  # not checked, with a warning (round 6, C1)
-        assert "fetched here" in result.output and "chartbook pin" in result.output
+        assert "fetched here" in result.output and "chartbook lock inputs" in result.output
         assert "sync" not in result.output
         assert not any(fresh.rglob("objects")) if fresh.exists() else True
 
@@ -397,14 +397,14 @@ class TestU3ReviewsFromBefore070:
         # As a lockfile of an earlier ChartBook: the same commit, its claim hashed another way
         lock_file = downstream / lock.LOCK_FILE
         data = json.loads(lock_file.read_text(encoding="utf-8"))
-        for record in data["records"]:
+        for record in data["inputs"]["records"]:
             if record.get("id") == "finm/wrds:claim/credit_spreads":
                 record["content_hash"] = "sha256:" + "e" * 64
         lock_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
         report = lock.update(downstream, store=store)
         statuses = {e.asset: e.status for e in report.events if e.asset}
         assert statuses["finm/wrds:claim/credit_spreads"] == "rehashed", statuses
-        out = _cli("pin", "--update", "--project-dir", str(downstream)).output
+        out = _cli("lock", "inputs", "--update", "--project-dir", str(downstream)).output
         assert "moved" not in out
 
 
@@ -451,7 +451,7 @@ def test_u5_the_table_path_refusal_says_to_rewrite_the_links(work):
 
 
 def test_u6_rows_are_said_to_have_begun_in_060():
-    assert lock.ROWS_SINCE == "0.6.0" and lock.SINCE == "0.7.0"
+    assert lock.ROWS_SINCE == "0.6.0" and lock.SINCE == "0.8.0.dev0"
     assert "from before ChartBook 0.6.0, which recorded no rows" in lock.without_rows_said(["acme/rates:x"])
 
     class Taken:

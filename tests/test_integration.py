@@ -444,7 +444,7 @@ class TestExampleProjects:
         This is the "Done when" of step 3 in docs_src/design/overview.md: it
         builds with no catalog configured, its model's index record names
         the exact bytes it was trained on, and editing the upstream's data
-        does not change what it reads until `chartbook pin --update`.
+        does not change what it reads until `chartbook lock inputs --update`.
 
         And of the snapshot model of step 4: what it pins is the build
         yield_curve's owner declared ready. A rebuild of yield_curve is not
@@ -488,19 +488,19 @@ class TestExampleProjects:
 
             # Nothing here is told: the folder is not read, and its owner
             # has not declared the new data ready. Not even an update moves.
-            pin = run("chartbook", "pin")
+            pin = run("chartbook", "lock", "inputs")
             assert "changed upstream" not in pin.stdout, pin.stdout + pin.stderr
-            assert "chartbook.lock is unchanged." in run("chartbook", "pin", "--update").stdout
+            assert "chartbook.lock is unchanged." in run("chartbook", "lock", "inputs", "--update").stdout
 
             # Its owner makes a snapshot. Now this pipeline is told, and stays put.
             # One table of it was rewritten and the rest is as it was: kept as an increment
             assert said_made(self._snapshot(yield_curve_path, env, as_is=True).stdout, INCREMENT)
-            pin = run("chartbook", "pin")
+            pin = run("chartbook", "lock", "inputs")
             assert "changed upstream" in pin.stdout, pin.stdout + pin.stderr
             assert Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip()) == pinned_path
 
-            # Until `chartbook pin --update`
-            update = run("chartbook", "pin", "--update")
+            # Until `chartbook lock inputs --update`
+            update = run("chartbook", "lock", "inputs", "--update")
             assert update.returncode == 0, update.stdout + update.stderr
             moved = Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip())
             assert moved != pinned_path
@@ -642,7 +642,7 @@ class TestExampleProjects:
                     encoding="utf-8", errors="replace",
                 )
 
-            for command in (["run", "--check"], ["audit", "--check"], ["claims", "check-tex"], ["pin", "--check"]):
+            for command in (["run", "--check"], ["audit", "--check"], ["claims", "check-tex"], ["lock", "inputs", "--check"]):
                 done = run(*command)
                 assert done.returncode == 0, f"chartbook {' '.join(command)}: {done.stdout}\n{done.stderr}"
 

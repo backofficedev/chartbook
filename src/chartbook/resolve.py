@@ -26,7 +26,7 @@ Three forms of reference resolve today:
 - a **cross-pipeline** reference — ``pipeline:name`` — to an asset of a
   pipeline that ``[dependencies]`` declares. It resolves *pinned*: through
   ``chartbook.lock`` to the copy in the store. So what a pipeline reads
-  from another one does not change until it runs ``chartbook pin --update``.
+  from another one does not change until it runs ``chartbook lock inputs --update``.
   Before a pin, interactively, a read pins on first use, reads the newest
   snapshot of a pipeline not declared, each with what it did said, and
   reads a working folder only through an explicit ``chartbook link``; a
@@ -1024,7 +1024,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{asset_id!r} cannot be read from {dependency.id!r}: [dependencies] declares "
             f'{dependency.id!r} with mode = "results", which pins only claims and tables (not {KIND_TABLES[pinned.kind]}). '
             f'Remove mode = "results" from [dependencies] in {manifest_path} and run '
-            f"`chartbook pin --update {dependency.id}` to pin a full snapshot.",
+            f"`chartbook lock inputs --update {dependency.id}` to pin a full snapshot.",
         )
     # Pinned with nothing of it in the lockfile: one whose assets are all
     # drawn anew by every build, by the snapshot its entry names; or, in a
@@ -1039,7 +1039,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 UserWarning(
                     f"{dependency.id!r} is pinned as {pinned_as}, and [dependencies] now names "
                     f"{dependency.pipeline}: reading {pinned_as}'s pinned copy until "
-                    f"`chartbook pin --update {dependency.id}` follows it."
+                    f"`chartbook lock inputs --update {dependency.id}` follows it."
                 )
             )
     if not of_dependency and not by_its_entry:
@@ -1048,7 +1048,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             "no_lockfile",
             f"{asset_id!r} is not pinned: {manifest_dir / 'chartbook.lock'} "
             f"{'does not list' if locked else 'does not exist, so nothing lists'} "
-            f"the dependency {dependency.id!r}. Run `chartbook pin` in "
+            f"the dependency {dependency.id!r}. Run `chartbook lock inputs` in "
             f"{manifest_dir}. A reference to another pipeline's asset resolves "
             f"to its pinned copy, not to that pipeline's working directory.",
         )
@@ -1069,7 +1069,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{asset_id!r} is not pinned: [dependencies] declares {dependency.id!r} with mode = \"results\", which "
             f"pins a table with structured data (a .csv or .toml), and a display-only table only when its owner marks "
             f"it lock = true. Remove mode = \"results\" from [dependencies] in {manifest_path} and run "
-            f"`chartbook pin --update {dependency.id}` to pin a full snapshot.",
+            f"`chartbook lock inputs --update {dependency.id}` to pin a full snapshot.",
         )
     if record is None and not results_mode and pinned.kind not in locks.LOCKED_KINDS and locks.from_a_snapshot(entry):
         # A chart, a notebook, a note or a plain file of a dependency pinned
@@ -1087,7 +1087,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 f"{dependency.id!r}, and the snapshot that is pinned was made before "
                 f"it was declared, or before tables were written out as parquet. "
                 f"`chartbook snapshot` in that pipeline's folder writes it out; then "
-                f"`chartbook pin --update` in {manifest_dir} pins it.",
+                f"`chartbook lock inputs --update` in {manifest_dir} pins it.",
             )
         same_kind = sorted(
             AssetRef.from_dict(other["ref"]).name
@@ -1103,7 +1103,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{f' Did you mean {close[0]!r}?' if close else ''} Its "
             f"{KIND_TABLES[pinned.kind]} in {manifest_dir / 'chartbook.lock'} "
             f"are: {', '.join(same_kind) or '(none)'}. If it has declared "
-            f"one since, `chartbook pin --update` pins it.",
+            f"one since, `chartbook lock inputs --update` pins it.",
         )
     content_hash = record.get("content_hash")
     if not content_hash and record.get("label"):
@@ -1125,7 +1125,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{dependency.id!r} and has no pinned copy: a pin from a repository takes no table, "
             f"and a snapshot writes one out only from a DuckDB file (`chartbook snapshot` "
             f"there says what it could not). `chartbook snapshot` in that pipeline's folder, "
-            f"then `chartbook pin --update` in {manifest_dir}, pins it.",
+            f"then `chartbook lock inputs --update` in {manifest_dir}, pins it.",
         )
     if not content_hash:
         raise AssetNotPinnedError(
@@ -1135,14 +1135,14 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"declares it, and had not built it when it was pinned. Build it "
             f"there and declare the build ready (`chartbook snapshot` in its "
             f"folder; for a git repository, `chartbook run` here). Then "
-            f"`chartbook pin --update` in {manifest_dir} pins it.",
+            f"`chartbook lock inputs --update` in {manifest_dir} pins it.",
         )
     from chartbook.multi_store import with_dependencies
     store = with_dependencies(manifest_dir)
     listed = next((e for e in locked.dependencies if e.get("id") == dependency.id), {}) if locked else {}
     # Of that pipeline's own snapshots, and no other's: what a read is handed, and what `store gc` keeps for it. As the
     # entry itself names it: one that names none (written before 0.3.0) is asked of the whole store, as
-    # `pin --check` asks it, and never by a guess from the folder, whose ID may have changed since
+    # `chartbook lock inputs --check` asks it, and never by a guess from the folder, whose ID may have changed since
     pipeline = locks.pinned_pipeline(listed)
     if not store.has(content_hash, pipeline) and reading_only() and locks.results_pinned_at_a_commit(listed):
         # A check writes nothing: the pinned results are read from git at their commit into a
@@ -1161,7 +1161,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 "not_in_store",
                 f"{asset_id!r} is pinned at {content_hash} from {strip_url_credentials(location.get('url') or dependency.id)} at "
                 f"{str(location.get('commit'))[:7]} (mode = \"results\"), and could not be read from there: {why}. "
-                f"Where the repository cannot be reached, run `chartbook pin` in {manifest_dir} once it can.",
+                f"Where the repository cannot be reached, run `chartbook lock inputs` in {manifest_dir} once it can.",
             )
     elif not store.has(content_hash, pipeline) and locks.results_from_path(listed):
         # A results pin of a folder needs no store either: read from that folder's git at the commit pinned
@@ -1197,7 +1197,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{asset_id!r} is pinned at {content_hash}, and the store at "
             f"{store} does not have it. In a store shared through a synced folder, "
             f"the likeliest cause is a sync that has not finished: wait for it, and "
-            f"read again. Otherwise run `chartbook pin` in {manifest_dir}: it puts it "
+            f"read again. Otherwise run `chartbook lock inputs` in {manifest_dir}: it puts it "
             f"back if it can, and says what to do if it cannot."
             + (f" Or build {dependency.id!r} yourself, {build}." if build else ""),
         )
@@ -1248,7 +1248,7 @@ def _your_build_differs(asset_id: str, dependency: str, stood, manifest_dir: Pat
     with_index = [unmet.asset.split(":", 1)[-1] for unmet in stood.unmet if unmet.index_column]
     index = f". {locks.index_column_said(with_index)}" if with_index else ""
     yours = (
-        f" To read your build instead: `chartbook pin --update {dependency}` in {manifest_dir}."
+        f" To read your build instead: `chartbook lock inputs --update {dependency}` in {manifest_dir}."
         if locks.read_yours_said(dependency, stood) else ""
     )
     return (
@@ -1338,20 +1338,20 @@ def _results_not_read(asset_id: str, dependency, listed: dict, why: str, manifes
     if why == locks.COMMIT_NOT_HERE and locks.results_from_path(listed):
         return (
             f"{asset_id!r} is pinned from {folder} at {commit} (mode = \"results\"), and git there does not have that "
-            f"commit. `git -C {_quoted(folder, batch=False)} fetch` gets it, or `chartbook pin --update {dependency.id}` "
+            f"commit. `git -C {_quoted(folder, batch=False)} fetch` gets it, or `chartbook lock inputs --update {dependency.id}` "
             f"pins the commit it is at."
         )
     if why == locks.COMMIT_NOT_HERE:
         shown = strip_url_credentials(location.get("url") or dependency.id)
         return (
             f"{asset_id!r} is pinned from {shown} at {commit} (mode = \"results\"), and ChartBook's clone of it on this "
-            f"machine does not have that commit; a check fetches nothing. `chartbook pin` fetches it, and moves no pin, "
+            f"machine does not have that commit; a check fetches nothing. `chartbook lock inputs` fetches it, and moves no pin, "
             f"in {manifest_dir}."
         )
     source = folder if locks.results_from_path(listed) else strip_url_credentials(location.get("url") or dependency.id)
     return (
         f"{asset_id!r} is pinned from {source} at {commit} (mode = \"results\"), and could not be read from git there: "
-        f"{why}. `chartbook pin --update {dependency.id}` pins it again from what is committed."
+        f"{why}. `chartbook lock inputs --update {dependency.id}` pins it again from what is committed."
     )
 
 
@@ -1415,7 +1415,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         raise AssetNotPinnedError(
             asset_id, "not_in_lockfile",
             f"{not_pinned}. It is read at the commit the lockfile names, and the lockfile names none of "
-            f"{dependency.id!r}: `chartbook pin --update {dependency.id}` in {manifest_dir} pins one.",
+            f"{dependency.id!r}: `chartbook lock inputs --update {dependency.id}` in {manifest_dir} pins one.",
         )
     # The pipeline whose snapshots these are, by its own ID: never another's of the same commit
     folder = _folder_of(dependency)
@@ -1427,7 +1427,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         raise AssetNotPinnedError(
             asset_id, "not_in_lockfile",
             f"{not_pinned}. It is read from a snapshot of {dependency.id!r}, and the lockfile, written by an "
-            f"earlier ChartBook, does not say which pipeline that is: `chartbook pin --update {dependency.id}` in "
+            f"earlier ChartBook, does not say which pipeline that is: `chartbook lock inputs --update {dependency.id}` in "
             f"{manifest_dir} pins it again.",
         )
     # The one the lockfile names, whatever its date, and no other where the store has
@@ -1515,7 +1515,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             f"The pipeline {dependency.id!r} had no {pinned.kind} named {pinned.name!r} when it was pinned."
             f"{f' Did you mean {close[0]!r}?' if close else ''} Its {KIND_TABLES[pinned.kind]} in its "
             f"snapshot at {commit[:7]} are: {', '.join(same_kind) or '(none)'}. If it has declared one "
-            f"since, `chartbook pin --update` pins it.",
+            f"since, `chartbook lock inputs --update` pins it.",
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make
@@ -1538,7 +1538,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         raise AssetNotPinnedError(
             asset_id, "not_built",
             f"{not_pinned}. It is read from the snapshot the lockfile names, of {pipeline} at {commit[:7]}, and "
-            f"{not_built}. Build it there and make a snapshot again ({build_it}); then `chartbook pin --update "
+            f"{not_built}. Build it there and make a snapshot again ({build_it}); then `chartbook lock inputs --update "
             f"{dependency.id}` in {manifest_dir} moves the pin to it.",
         )
     raise AssetNotPinnedError(
@@ -1874,7 +1874,7 @@ def _resolve_pinned_version(
     by the name the dependency gives itself, which the pinned snapshot
     says. Nothing of the other pipeline's folder is read. A label the
     lockfile does not have is a label the owner had not given when this
-    pipeline pinned; ``chartbook pin --update`` pins it.
+    pipeline pinned; ``chartbook lock inputs --update`` pins it.
     """
     from chartbook import snapshot
     from chartbook.multi_store import with_dependencies
@@ -1909,7 +1909,7 @@ def _resolve_pinned_version(
             f"{pinned.rev!r} was not a label of {without} when the pipeline "
             f"{dependency.id!r} was pinned. Its labels then: "
             f"{', '.join(labels) or '(none)'}. If its owner has given the label "
-            f"since, and made a snapshot, `chartbook pin --update {dependency.id}` pins it.",
+            f"since, and made a snapshot, `chartbook lock inputs --update {dependency.id}` pins it.",
         )
     store = with_dependencies(manifest_dir)
     local = str(AssetRef(kind=pinned.kind, name=pinned.name))
@@ -1937,7 +1937,7 @@ def _resolve_pinned_version(
             "not_in_store",
             f"{asset_id!r} names a version by its hash, and the pin of "
             f"{dependency.id!r} in the lockfile names no snapshot, so its "
-            f"versions cannot be looked up in the store. `chartbook pin --update "
+            f"versions cannot be looked up in the store. `chartbook lock inputs --update "
             f"{dependency.id}` pins it from a snapshot.",
         )
     every = _snapshots_in(store)
@@ -1951,7 +1951,7 @@ def _resolve_pinned_version(
             "not_in_store",
             f"{asset_id!r} names a version by its hash, and the snapshot that "
             f"{dependency.id!r} is pinned to is not in the store, so its versions "
-            f"cannot be looked up there. `chartbook pin --update {dependency.id}` pins "
+            f"cannot be looked up there. `chartbook lock inputs --update {dependency.id}` pins "
             f"one that is.",
         )
     of_it = [t for t in every if t.pipeline == pinned_snapshot.pipeline and t.subdirectory == pinned_snapshot.subdirectory]
@@ -2527,7 +2527,7 @@ def _this_pipeline_error(asset: AssetRef, manifest_dir: Path, own: str, unknown=
     named = asset.local_name + (f"@{asset.rev}" if asset.rev else "")
     perhaps = (
         f" If you mean {', '.join(unknown)} in [dependencies], whose ID cannot be known here, read it "
-        f"by that key (`chartbook pin` may settle which pipeline it is)."
+        f"by that key (`chartbook lock inputs` may settle which pipeline it is)."
         if unknown else ""
     )
     return ValueError(
@@ -3052,17 +3052,17 @@ def _pinned_now(report, key: str) -> None:
         sys.stderr.write(
             f"{key}: pinned to its newest snapshot, {taken.commit[:7]}, made "
             f"{taken.made_at[:16].replace('T', ' ')} UTC ({report.lockfile.name}). "
-            f"`chartbook pin --update {key}` moves it.\n"
+            f"`chartbook lock inputs --update {key}` moves it.\n"
         )
     from chartbook import lock
 
     if report.earlier and report.written:
-        # The lockfile was of an earlier version, and this pin wrote it again: said here as `chartbook pin` says it
+        # The lockfile was of an earlier version, and this pin wrote it again: said here as `chartbook lock inputs` says it
         sys.stderr.write(lock.written_again_said(report.lockfile.name, report.left_out, report.kept_earlier) + "\n")
     if report.written:
-        # And what `chartbook pin` says of the rows of what it pins, when it writes a lockfile: a read
+        # And what `chartbook lock inputs` says of the rows of what it pins, when it writes a lockfile: a read
         # that writes one says it too, since the pin after it finds nothing changed and says nothing
-        # (A read moves no pin, so none of them gains its rows here: that is `chartbook pin --update`'s to say)
+        # (A read moves no pin, so none of them gains its rows here: that is `chartbook lock inputs --update`'s to say)
         if getattr(report, "without_rows", None):
             sys.stderr.write(lock.without_rows_said(report.without_rows) + "\n")
     if getattr(report, "floor", None) is not None:
@@ -3085,7 +3085,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     - Declared and pinned: the pinned copy.
     - Declared and not pinned, a folder or an ID: pinned now, to its newest
       snapshot, and said (as ``uv`` writes its lockfile on first use). A
-      ``git`` dependency is not fetched to read it: ``chartbook pin`` does.
+      ``git`` dependency is not fetched to read it: ``chartbook lock inputs`` does.
     - Not declared: its newest snapshot, with a warning that nothing records
       the read.
     - No snapshot to read, and a folder of it here (a ``path`` dependency,
@@ -3153,7 +3153,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     )
     dependency = locate_pipeline(asset.pipeline_id, dependencies=dependencies)
     if dependency.kind not in ("path", "store"):
-        raise not_pinned  # a repository is fetched by `chartbook pin`, never by a read
+        raise not_pinned  # a repository is fetched by `chartbook lock inputs`, never by a read
     entry = dependencies[dependency.id]
     # The pipeline by its own ID, which its snapshots carry, whatever key it is declared under
     if dependency.kind == "store":
@@ -3164,7 +3164,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     if (dependency.kind == "store" and real_id == _own_id(manifest_dir)) or (
         dependency.kind == "path" and dependency.path is not None and _same_directory(dependency.path, manifest_dir)
     ):
-        # As `chartbook pin` refuses a store one and `chartbook run --check` a folder one
+        # As `chartbook lock inputs` refuses a store one and `chartbook run --check` a folder one
         raise AssetNotPinnedError(
             not_pinned.asset, "no_snapshot", f"{dependency.id!r} is this pipeline itself: a pipeline cannot depend on itself."
         )
@@ -3257,7 +3257,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
             rev = entry.get("rev") or converted.get("rev")
             at = f" at {rev}" if rev else ""
             clone = (
-                f" `chartbook pin` gets it from its repository{at}, {strip_url_credentials(converted['git'])} "
+                f" `chartbook lock inputs` gets it from its repository{at}, {strip_url_credentials(converted['git'])} "
                 f"({converted['_from']}); a read never fetches."
             )
     if has_snapshots:
@@ -3300,7 +3300,7 @@ def _as_a_pin_would_take(asset: AssetRef, entry: dict, store, found: list):
     from chartbook import lock, snapshot
 
     if entry.get("rev"):
-        return None, None, f"rev = {entry['rev']!r} is resolved by `chartbook pin`, which asks its repository"
+        return None, None, f"rev = {entry['rev']!r} is resolved by `chartbook lock inputs`, which asks its repository"
     try:
         if entry.get("_store"):
             newest, why, _ = lock._newest_in_store(

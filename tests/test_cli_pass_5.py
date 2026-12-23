@@ -31,7 +31,7 @@ def test_a_run_lets_go_of_the_pins_of_the_last_dependency_dropped(consumer):  # 
 
 
 def test_an_add_whose_commit_has_no_snapshot_names_the_add_to_come_back_with(consumer, work):  # noqa: F811
-    """Found: it named `chartbook pin`, which adds nothing, after it had taken the entry out again."""
+    """Found: it named `chartbook lock inputs`, which adds nothing, after it had taken the entry out again."""
     rates = work / "rates"
     (rates / "note.txt").write_text("x", encoding="utf-8")
     _git(rates, "add", "-A")
@@ -45,7 +45,7 @@ def test_an_add_whose_commit_has_no_snapshot_names_the_add_to_come_back_with(con
     assert result.exit_code == 1, result.output
     assert "was not added" in result.output
     assert f"chartbook add acme/rates --commit {commit}" in result.output
-    assert "Then here again: chartbook pin" not in result.output
+    assert "Then here again: chartbook lock inputs" not in result.output
 
 
 def test_a_reader_that_stops_reading_is_no_error(consumer, monkeypatch):  # noqa: F811

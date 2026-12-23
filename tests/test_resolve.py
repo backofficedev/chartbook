@@ -735,7 +735,7 @@ class TestPathCommand:
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "which is not declared in [dependencies]" in result.stderr
-        assert "$ chartbook pin" in result.stderr
+        assert "$ chartbook lock inputs" in result.stderr
 
     def test_outside_any_project(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)

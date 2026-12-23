@@ -1716,7 +1716,7 @@ class TestReviewsOfDependencies:
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
-        with pytest.raises(ValueError, match="Run `chartbook pin` first"):
+        with pytest.raises(ValueError, match="Run `chartbook lock inputs` first"):
             reviews.add_review(report, "rates", extra_fields=_APPROVED)
 
     def test_the_command_says_what_a_review_of_a_whole_dependency_covers(self, isolated_env):

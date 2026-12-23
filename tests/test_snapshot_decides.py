@@ -34,7 +34,7 @@ from tests.increments import with_increments
 #: One of the design page's units, in bytes: a pipeline "of size 100" is a hundred files of this size
 UNIT = 8
 COMMIT = "a" * 40
-PIN_LINE = "A pipeline that depends on this one gets it with `chartbook pin --update`."
+PIN_LINE = "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
 
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
@@ -1475,15 +1475,15 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         assert held["acme/rates"][0] == Path(made[2].snapshot.path) and "_data/history.parquet" in FolderStore(store.root).holes_of(made[2].snapshot.path)
 
     def test_pin_names_pin_update_only_where_the_newest_snapshot_is_whole(self, steady, work, store):
-        """A reader of an increment whose complete snapshot lost a file was told "`chartbook pin --update` moves to the newest one"; the newest is an increment on the same snapshot, and lacks the file too. The way is named once a snapshot that is whole is there to move to."""
+        """A reader of an increment whose complete snapshot lost a file was told "`chartbook lock inputs --update` moves to the newest one"; the newest is an increment on the same snapshot, and lacks the file too. The way is named once a snapshot that is whole is there to move to."""
         reader = _a_reader(work / "reader")
         made = _three(steady, store, reader)
         good = (steady / "_data" / "history.parquet").read_bytes()
         _lose(made[0].kept.folder / "_data" / "history.parquet")
-        pin = lambda *arguments: CliRunner().invoke(main, ["pin", *arguments, "--project-dir", str(reader)])  # noqa: E731
+        pin = lambda *arguments: CliRunner().invoke(main, ["lock", "inputs", *arguments, "--project-dir", str(reader)])  # noqa: E731
         told = pin()
         assert told.exit_code == 1 and "acme/rates:history" in told.output
-        assert "chartbook pin --update` moves to the newest one" not in told.output
+        assert "chartbook lock inputs --update` moves to the newest one" not in told.output
         assert pin("--update").exit_code == 1  # and nothing moves: the newest lacks it too
         # Its owner builds the table anew and makes a snapshot: nothing is built on one with a hole, so it is complete, and whole
         _history().head(19000).write_parquet(steady / "_data" / "history.parquet")
@@ -1492,7 +1492,7 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and FolderStore(store.root).holes_of(newest.path) == []
         told = pin()  # the pinned bytes are still lost, and now there is a whole one to move to
-        assert told.exit_code == 1 and "Otherwise a snapshot puts it there: `chartbook pin --update` moves to the newest one" in told.output
+        assert told.exit_code == 1 and "Otherwise a snapshot puts it there: `chartbook lock inputs --update` moves to the newest one" in told.output
         moved = pin("--update")
         assert moved.exit_code == 0, moved.output
         assert data.path("acme/rates:history", project_dir=reader).read_bytes() == (steady / "_data" / "history.parquet").read_bytes() != good
@@ -1625,17 +1625,20 @@ class TestWhatThePagesSay:
             "increments keep in a complete snapshot"
         )
         never = (
-            "A lockfile never says how a snapshot is kept, and nothing that `chartbook pin`, a read or the catalog prints says it "
+            "A lockfile never says how a snapshot is kept, and nothing that `chartbook lock`, a read or the catalog prints says it "
             "of a snapshot; the pages of a read say only where its files may sit"
         )
-        for page in (_page("docs_src", "reference", "vocabulary.md"), " ".join(_page("docs_src", "design", "snapshots-and-increments.md").split())):
-            assert met in page and never in page and "nowhere else" not in page
+        for page, word in (
+            (_page("docs_src", "reference", "vocabulary.md"), "`chartbook lock`"),
+            (" ".join(_page("docs_src", "design", "snapshots-and-increments.md").split()), "`chartbook pin`"),
+        ):
+            assert met in page and never.replace("`chartbook lock`", word) in page and "nowhere else" not in page
             assert "never in a lockfile, a pin, a read or the catalog" not in page  # the reference of a read names an increment, rightly
         # Each command named there says the word, in its help or in what it prints
         for command in (("snapshot",), ("store", "ls"), ("store", "migrate"), ("store", "export"), ("store", "import"), ("store", "gc"), ("store", "verify")):
             assert re.search(r"\bincrements?\b", _help(*command)), command
         # And no command that pins, reads or shows a catalog says it in its help (a build that is "incremental" is another word)
-        for command in (("pin",), ("path",), ("add",), ("lineage",), ("catalog", "build"), ("docs", "build")):
+        for command in (("lock", "inputs",), ("path",), ("add",), ("lineage",), ("catalog", "build"), ("docs", "build")):
             assert not re.search(r"\bincrements?\b", _help(*command)), command
         # A lockfile that pins one kept as an increment says nothing of how it is kept
         reader = _a_reader(work / "reader")
@@ -1643,7 +1646,7 @@ class TestWhatThePagesSay:
         pinned = (reader / lock.LOCK_FILE).read_text(encoding="utf-8")
         assert "acme/rates" in pinned and not re.search(r"increment|builds_on|kept_in|kept_as|stored", pinned)
         # And what `pin` prints as it moves to one says nothing of it either
-        moved = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(reader)])
+        moved = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(reader)])
         assert moved.exit_code == 0 and "acme/rates" in moved.output and not re.search(r"increment|builds on|complete", moved.output), moved.output
 
     def test_complete_says_where_the_folder_is_by_its_whole_path_as_the_pages_have_it(self, steady, work, monkeypatch):

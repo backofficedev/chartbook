@@ -447,11 +447,11 @@ class TestNothingReadsTheTrash:
             encoding="utf-8", newline="\n",
         )
         _git(rates, "checkout", "--quiet", first.commit)  # the folder at the commit of the snapshot that went
-        pinned = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+        pinned = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         assert pinned.exit_code != 0 and "1 pipeline it reads is not in the store at" in pinned.output, pinned.output
         assert first.made_at[:10] not in ((reader / "chartbook.lock").read_text(encoding="utf-8") if (reader / "chartbook.lock").exists() else "")
         _git(rates, "checkout", "--quiet", second.commit)
-        pinned = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+        pinned = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         assert pinned.exit_code == 0 and second.made_at in (reader / "chartbook.lock").read_text(encoding="utf-8"), pinned.output
 
 

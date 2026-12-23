@@ -324,7 +324,7 @@ class TestThePipelinePage:
         rates, forecast = trained
         unpinned = _built(forecast, monkeypatch)
         page = SphinxWriter(unpinned, theme="pipeline", docs_src_dir=forecast / "_docs_src").pipeline_page("acme/forecast")
-        assert "- `rates` (path `../rates`): not pinned yet; `chartbook pin` pins it" in page
+        assert "- `rates` (path `../rates`): not pinned yet; `chartbook lock inputs` pins it" in page
 
         taken = snapshot.make(rates).snapshot
         lock.pin(forecast)

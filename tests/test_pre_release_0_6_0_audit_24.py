@@ -271,7 +271,7 @@ class TestAudit24AFileAsAnEditorSavedIt:
     def test_a_manifest_that_is_not_utf8_is_refused_in_one_line_that_names_it(self, tmp_path, monkeypatch, encoded):
         folder = _pipeline(tmp_path / "saved", PLAIN.replace("Saved", "Zür").encode(encoded))
         monkeypatch.chdir(folder)
-        for arguments in (["run", "--check"], ["run"], ["path", "dataframe/out"], ["snapshot"], ["pin"], ["install", "agents"]):
+        for arguments in (["run", "--check"], ["run"], ["path", "dataframe/out"], ["snapshot"], ["lock", "inputs"], ["install", "agents"]):
             result = CliRunner().invoke(main, arguments)
             said = [line for line in result.output.splitlines() if "is not UTF-8 text" in line]
             assert result.exit_code == 1 and len(said) == 1, (arguments, result.output)

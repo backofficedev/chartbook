@@ -234,7 +234,7 @@ class TestAfterAMove:
             found = {}
             for name, reader in readers.items():
                 monkeypatch.chdir(reader)
-                result = CliRunner().invoke(main, ["pin", "--check"])
+                result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
                 found[name] = (result.exit_code, result.output.replace(str(root), "STORE"))
             return found
 
@@ -325,7 +325,7 @@ class TestCutShortAndRunAgain:
             FolderStore(root).records()
         assert str(refused.value) == said
         monkeypatch.chdir(readers["rates3"])
-        for typed in (["pin", "--check"], ["store", "ls"], ["store", "verify"], ["store", "gc", "--dry-run"], ["ls", "versions"]):
+        for typed in (["lock", "inputs", "--check"], ["store", "ls"], ["store", "verify"], ["store", "gc", "--dry-run"], ["ls", "versions"]):
             result = CliRunner().invoke(main, typed)
             assert result.exit_code == 1 and "was cut short, or is still running" in result.output, (typed, result.output)
         with pytest.raises(Exception) as read:
@@ -344,7 +344,7 @@ class TestCutShortAndRunAgain:
         (root / migrate_0_5.JOURNAL).unlink()
         store_module._read_records.clear()
         monkeypatch.chdir(readers["rates3"])
-        for typed in (["pin", "--check"], ["store", "ls"], ["store", "verify"], ["store", "info"], ["store", "gc", "--dry-run"], ["ls", "versions"]):
+        for typed in (["lock", "inputs", "--check"], ["store", "ls"], ["store", "verify"], ["store", "info"], ["store", "gc", "--dry-run"], ["ls", "versions"]):
             result = CliRunner().invoke(main, typed)
             said = result.output.replace("\n", " ")
             assert result.exit_code == 1 and "Then run `chartbook store migrate`, which goes on from the folders as they are." in said, (typed, said)
@@ -354,7 +354,7 @@ class TestCutShortAndRunAgain:
         assert "which goes on from the folders as they are" in str(read.value)
         assert CliRunner().invoke(main, ["store", "migrate", "--yes"]).exit_code == 0
         store_module._read_records.clear()
-        assert FolderStore(root).verify() == [] and CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+        assert FolderStore(root).verify() == [] and CliRunner().invoke(main, ["lock", "inputs", "--check"]).exit_code == 0
         assert FolderStore(root).verify() == [] and data.path("acme/rates:treasury", project_dir=readers["rates3"])
 
     def test_a_journal_another_machine_started_stops_this_ones_move(self, of_0_5, monkeypatch):
@@ -874,7 +874,7 @@ class TestOnAMovedStore:
         root, was, readers = moved
         (root / "roots").mkdir()
         monkeypatch.chdir(readers["rates3"])
-        for typed in (["pin", "--check"], ["store", "gc", "--dry-run"], ["store", "verify"], ["ls", "versions"]):
+        for typed in (["lock", "inputs", "--check"], ["store", "gc", "--dry-run"], ["store", "verify"], ["ls", "versions"]):
             result = CliRunner().invoke(main, typed)
             assert result.exit_code == 1 and "Then run `chartbook store migrate`, which moves it in." in result.output.replace("\n", ""), typed
 

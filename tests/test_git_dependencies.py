@@ -522,7 +522,7 @@ class TestPinning:
         lock.pin(downstream, git_cache=cache)
         text = (downstream / LOCK_FILE).read_text(encoding="utf-8")
         assert str(work) not in text
-        assert json.loads(text)["records"][0]["dependencies"][0]["location"]["url"] == "../upstream"
+        assert json.loads(text)["inputs"]["dependencies"][0]["location"]["url"] == "../upstream"
 
     def test_pinning_again_does_not_use_the_network(self, downstream, cache, monkeypatch):
         lock.pin(downstream, git_cache=cache)
@@ -696,7 +696,7 @@ class TestPinning:
         assert not lock.verify(downstream).problems
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(work / "fresh_cache"))
         monkeypatch.chdir(downstream)
-        for command in (["pin", "--check"], ["run", "--frozen"]):
+        for command in (["lock", "inputs", "--check"], ["run", "--frozen"]):
             result = CliRunner().invoke(main, command)
             assert result.exit_code == 0, result.output
         assert (downstream / LOCK_FILE).read_bytes() == before
@@ -926,7 +926,7 @@ class TestCommands:
     ):
         monkeypatch.chdir(downstream)
         commit = _git(upstream, "rev-parse", "HEAD")
-        result = self._run("pin")
+        result = self._run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             f"acme/upstream: fetched ../upstream at {commit[:7]}",
@@ -938,9 +938,9 @@ class TestCommands:
 
     def test_update_follows_the_branch(self, downstream, upstream, monkeypatch):
         monkeypatch.chdir(downstream)
-        self._run("pin")
+        self._run("lock", "inputs")
         second = _change(upstream)
-        result = self._run("pin", "--update")
+        result = self._run("lock", "inputs", "--update")
         assert result.exit_code == 0, result.output
         assert f"acme/upstream: fetched ../upstream at {second[:7]}" in result.output
         assert "acme/upstream: 1 moved, 1 not built" in result.output
@@ -948,13 +948,13 @@ class TestCommands:
     def test_a_changed_rev_is_pointed_out(self, downstream, upstream, monkeypatch):
         monkeypatch.chdir(downstream)
         _depend(downstream, {"git": "../upstream", "rev": "v1"})
-        self._run("pin")
+        self._run("lock", "inputs")
         _depend(downstream, {"git": "../upstream", "rev": "main"})
-        result = self._run("pin")
+        result = self._run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert (
             "  [dependencies] now says ../upstream at main. It stays pinned where "
-            "it was: `chartbook pin --update acme/upstream` follows it."
+            "it was: `chartbook lock inputs --update acme/upstream` follows it."
         ) in result.output
 
     def test_a_repository_that_cannot_be_reached_fails_without_its_token(
@@ -962,7 +962,7 @@ class TestCommands:
     ):
         monkeypatch.chdir(downstream)
         _depend(downstream, {"git": UNREACHABLE}, key="crsp")
-        result = self._run("pin")
+        result = self._run("lock", "inputs")
         assert result.exit_code == 1
         assert "crsp: cannot be pinned: could not fetch https://localhost:1/acme/crsp.git" in (
             result.output
@@ -971,7 +971,7 @@ class TestCommands:
 
     def test_path_prints_the_pinned_copy(self, downstream, monkeypatch):
         monkeypatch.chdir(downstream)
-        self._run("pin")
+        self._run("lock", "inputs")
         result = self._run("path", "upstream:dataframe/committed")
         assert result.exit_code == 0, result.output
         assert result.stdout.strip() == str(default_store().files(HELLO, name="committed.parquet").one.location)
@@ -1030,7 +1030,7 @@ class TestWhatTheSecondReviewOfPuttingBackFound:
         _commit(upstream, "Parts")
         lock.pin(downstream, git_cache=cache)
         document = json.loads((downstream / LOCK_FILE).read_text(encoding="utf-8"))
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             if str(record.get("id", "")).endswith(":parts"):
                 record.pop("files", None)
         (downstream / LOCK_FILE).write_text(json.dumps(document, indent=2), encoding="utf-8", newline="\n")
@@ -1096,7 +1096,7 @@ class TestPuttingBackInAnS3Store:
         store_module._found_whole.clear()
         return key
 
-    @pytest.mark.parametrize("guarded", [False, True], ids=["pin", "guarded"])
+    @pytest.mark.parametrize("guarded", [False, True], ids=["plain", "guarded"])
     def test_a_key_the_bucket_lost_is_uploaded_where_its_record_says(self, work, upstream, downstream, cache, client, guarded):
         from tests.mocked_s3 import BUCKET, URL
         from chartbook.stores.s3 import S3Store
@@ -1109,7 +1109,7 @@ class TestPuttingBackInAnS3Store:
         for name in ("committed.parquet", "twin.parquet"):
             assert store.files(HELLO, name=name).one.location.read_bytes() == b"hello"
 
-    @pytest.mark.parametrize("guarded", [False, True], ids=["pin", "guarded"])
+    @pytest.mark.parametrize("guarded", [False, True], ids=["plain", "guarded"])
     def test_a_bucket_this_user_cannot_write_says_so(self, work, upstream, downstream, cache, client, guarded):
         from tests.mocked_s3 import URL
         from tests.test_store_s3 import _refusing

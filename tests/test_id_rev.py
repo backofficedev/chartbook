@@ -191,7 +191,7 @@ class TestWhatTheReviewFound:
         lock.pin(forecast)
         path = forecast / lock.LOCK_FILE
         document = json.loads(path.read_text(encoding="utf-8"))
-        document["records"] = [r for r in document["records"] if r.get("kind") == "Pipeline"]  # as a hand edit leaves it
+        document["inputs"]["records"] = []  # as a hand edit leaves it
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         lock.pin(forecast)
         assert _entry(forecast)["location"]["commit"] == main.commit

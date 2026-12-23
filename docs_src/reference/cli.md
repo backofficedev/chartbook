@@ -7,9 +7,10 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
@@ -34,17 +35,17 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook link` | Temporarily read a dependency's local working folder while developing two pipelines together. |
 | `chartbook ls` | List pipelines, dataframes, charts, tables, and claims in your stores. |
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
-| `chartbook pin` | Freeze, check, or update upstream snapshot pins in `chartbook.lock`. |
+| `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Restore `keep = true` or missing outputs on disk from this pipeline's snapshots. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset. |
-| `chartbook run` | Pin dependencies, run the build script, and verify declared outputs (add `--check` for strict checks). |
+| `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
 | `chartbook store` | Add, list, inspect, or garbage-collect stores (`store gc`). |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |
 | `chartbook trust` | Mark a pipeline folder as trusted so its build scripts can run as yours. |
-| `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in 0.7.0's grammar. |
+| `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in current grammar. |
 
 ```{click} chartbook.cli:main
 :prog: chartbook

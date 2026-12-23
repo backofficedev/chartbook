@@ -40,7 +40,7 @@ is shown without its credentials in every message.
 usually git-ignored, so a pipeline fetched this way has its code and its
 manifest and, typically, none of its data. What a ``git`` dependency
 declares and does not commit is "not built", exactly as for a ``path``
-dependency that has not been run. ``chartbook pin`` does not run it.
+dependency that has not been run. ``chartbook lock inputs`` does not run it.
 
 ``chartbook run`` does. It makes a **working copy** of the commit, which
 is the same files and writable, and runs the dependency's ``build`` there

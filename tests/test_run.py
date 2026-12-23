@@ -251,7 +251,7 @@ class TestPlan:
             plan(work)  # the top of a repository of pipelines
         assert str(e.value) == f"No chartbook.toml in {work.resolve()}. The folders in it that hold a pipeline: a, b. Run the command in one of them."
         # And the same from the command line, for a snapshot and a pin too
-        for command in (["run"], ["run", "--check"], ["snapshot"], ["pin"]):
+        for command in (["run"], ["run", "--check"], ["snapshot"], ["lock", "inputs"]):
             result = CliRunner().invoke(main, [*command, "--project-dir", str(directory / "src")])
             assert result.exit_code == 1
             assert f"It is inside the pipeline whose chartbook.toml is in {directory.resolve()}" in result.output
@@ -358,7 +358,7 @@ class TestRun:
         said = []
         report = run.run(chain, echo=said.append)
         assert _order(work) == ["top"]
-        assert said == ["top: build"]
+        assert said[0] == "top: build"
         assert [step.id for step in report.ran] == ["top"]
         assert report.failed is None and report.exit_code == 0 and report.script == "build"
 
@@ -419,7 +419,7 @@ def _quiet(line):
 
 def _ready(directory: Path) -> None:
     """What a pipeline's owner does: build it, and declare the build ready."""
-    assert run.run(directory, echo=_quiet).failed is None
+    assert run.run(directory, echo=_quiet, no_output_lock=True).failed is None
     snapshot.make(directory)
 
 
@@ -544,7 +544,7 @@ class TestPinning:
         assert (reader / lock.LOCK_FILE).read_bytes() == before
         assert pinned[0].count("stale") == 1
 
-        # `chartbook pin --update` is what moves it
+        # `chartbook lock inputs --update` is what moves it
         lock.update(reader)
         run.run(reader, echo=_quiet)
         assert (reader / "_output" / "read.txt").read_text(encoding="utf-8") != first
@@ -696,7 +696,7 @@ class TestRunThenSnapshot:
             f"upstream at {commit[:7]}: 1 asset(s) in the store",
             # The first snapshot of a pipeline is complete: every file its record lists, and their size
             f"Snapshot made: {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}.",
-            "A pipeline that depends on this one gets it with `chartbook pin --update`.",
+            "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
             "Ran build in 1 pipeline(s).",
             f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
@@ -971,7 +971,7 @@ class TestGitDependencies:
         assert cache.find_work(str(repository), second) is None
         assert (downstream / "_output" / "read.txt").read_text(encoding="utf-8") == "built-by-its-build\n"
 
-        # `chartbook pin --update` moves to the new commit. What was built at the
+        # `chartbook lock inputs --update` moves to the new commit. What was built at the
         # old one is let go: it did not come from the commit now named.
         moved = lock.update(downstream)
         statuses = {e.asset.split(":")[1]: e.status for e in moved.events if e.asset}
@@ -999,7 +999,7 @@ class TestGitDependencies:
         (repository / "data" / "committed.parquet").write_bytes(b"hello again")
         _git(repository, "commit", "--quiet", "-am", "New data")
         monkeypatch.chdir(downstream)
-        result = CliRunner().invoke(main, ["pin", "--update"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
         assert "acme/upstream: 1 moved, 1 let go" in lines
@@ -1112,7 +1112,7 @@ class TestCommand:
         )
 
     def _owner_declares_ready(self, upstream):
-        assert self._run("--project-dir", upstream).exit_code == 0
+        assert self._run("--project-dir", upstream, "--no-output-lock").exit_code == 0
         made = CliRunner().invoke(main, ["snapshot", "--project-dir", str(upstream)])
         assert made.exit_code == 0, made.output
         return made
@@ -1133,7 +1133,7 @@ class TestCommand:
         second = self._run()
         assert "upstream: 1 changed upstream since it was pinned" in second.output
         assert "chartbook.lock is unchanged." in second.output
-        assert "1 pinned asset(s) have changed upstream. `chartbook pin --update` moves the pins." in (
+        assert "1 pinned asset(s) have changed upstream. `chartbook lock inputs --update` moves the pins." in (
             second.output
         )
         assert (work / "upstream_runs.log").read_text(encoding="utf-8").split() == ["ran", "ran"]

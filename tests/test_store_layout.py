@@ -1245,7 +1245,7 @@ class TestAStoreOf05IsNotWritten:
 
 #: A build that writes the one table the manifest declares, the same bytes every time
 DEMO = {
-    "project": {"id": "acme/demo"},
+    "project": {"id": "acme/demo", "lock_outputs": False},
     "scripts": {"build": "echo a,b > out.csv"},
     "dataframes": {"out": {"path": "./out.csv", "docs": "d"}},
 }
@@ -1387,7 +1387,7 @@ class TestAFolderWithPipelinesAndNoMarker:
     def test_a_pin_there_writes_the_lockfile_and_its_note_where_0_5_kept_them(self, unmarked, reader):
         store, second, cleared = unmarked
         before = _tree(store.root)
-        result = CliRunner().invoke(main, ["pin", "--project-dir", str(reader)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         assert "Error" not in result.output and (reader / "chartbook.lock").is_file()
         (note,) = (store.root / "roots").iterdir()
@@ -1512,7 +1512,7 @@ class TestAPinWhoseNoteTheStoreDidNotTake:
             lock.pin(reader, FolderStore(store.root))
         assert str(failed.value) == (
             f"{reader / 'chartbook.lock'} was written, and the store's note of it for `gc` could not be: The store "
-            f"takes no note today. The pins are in the store and the lockfile names them; `chartbook pin` again, once "
+            f"takes no note today. The pins are in the store and the lockfile names them; `chartbook lock inputs` again, once "
             f"the store can be written, leaves the note."
         )
         assert (reader / "chartbook.lock").is_file()
@@ -1607,7 +1607,7 @@ class TestAFolderWithBothLayoutsInIt:
         both = "at its top what ChartBook 0.5 keeps there (pipelines/" if marker.endswith("v3") else "and folders laid out as this version lays them out"
         for arguments in (
             ["store", "verify"], ["store", "info"], ["store", "ls"], ["store", "gc", "--dry-run"],
-            ["pin", "--project-dir", str(reader)], ["snapshot", "--as-is", "--project-dir", str(rates)],
+            ["lock", "inputs", "--project-dir", str(reader)], ["snapshot", "--as-is", "--project-dir", str(rates)],
             ["path", "acme/rates:dataframe/treasury", "--project-dir", str(reader)], ["lineage", "--project-dir", str(reader)],
             ["store", "export", "acme/rates", "--to", str(work / "out")],  # (`restore` here has nothing to restore, and asks the store nothing)
         ):

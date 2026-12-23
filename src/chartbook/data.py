@@ -404,14 +404,14 @@ def load(
     runs it and the frame is fetched whole when it is collected. A
     dataframe of another pipeline is loaded from the copy that
     ``chartbook.lock`` pins, so it does not change until you run
-    ``chartbook pin --update``:
+    ``chartbook lock inputs --update``:
 
     >>> from chartbook import data
     >>> mine = data.load("term_premium")  # doctest: +SKIP
     >>> theirs = data.load("yield_curve:fed_yield_curve")  # doctest: +SKIP
 
     The other pipeline is declared in ``[dependencies]`` and pinned with
-    ``chartbook pin``, or by the first read: one declared and not pinned
+    ``chartbook lock inputs``, or by the first read: one declared and not pinned
     is pinned then, to its newest snapshot, and stderr says so. One not
     declared is read from its newest snapshot with an
     :class:`~chartbook.resolve.UnrecordedReadWarning`, and one with no
@@ -594,7 +594,7 @@ def _cut(location) -> Optional[tuple]:
     A build that stands in holds the pinned rows and whatever has come
     since (``docs_src/design/pins-and-rebuilds.md``, "Reads"). A read
     through a pin gives the pinned rows, on every machine, so the rows
-    after the pin's last date are left out; only ``chartbook pin --update``
+    after the pin's last date are left out; only ``chartbook lock inputs --update``
     brings later rows. The pinned file itself is read as it is.
     """
     if not getattr(location, "stands_in", False) or not getattr(location, "date_col", None):

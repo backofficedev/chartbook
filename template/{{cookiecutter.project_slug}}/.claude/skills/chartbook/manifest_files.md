@@ -60,7 +60,8 @@ All keys are optional:
 | `favicon` | string (path) | bundled default asset |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
-| `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook pin` and `pin --update` raise it in place (`">=0.5.0"` to `">=0.6.0"`) when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook pin` does) | `""` (any) |
+| `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook lock inputs` and `lock inputs --update` raise it in place when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook lock inputs` does) | `""` (any) |
+| `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half | `true` |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
@@ -255,14 +256,14 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   so a setting that changes results (a data window, a cutoff date) lives in a
   committed file, never in `.env`: two people with different `.env` files who
   build the same commit must get the same bytes.
-- `chartbook pin` pins each dependency's newest snapshot (the newest at the
+- `chartbook lock inputs` pins each dependency's newest snapshot (the newest at the
   commit its folder is on, else at the nearest earlier commit that has one) and
   writes the content hashes and the commit to `chartbook.lock`, which is
   committed. With no snapshot it fails and says so. It never moves an existing
-  pin; `chartbook pin --update [dep...]` does, to the newest snapshot. A rebuild with
+  pin; `chartbook lock inputs --update [dep...]` does, to the newest snapshot. A rebuild with
   no new snapshot is not seen at all.
 - To see a change in a pipeline you are changing too: commit it, run
-  `chartbook snapshot` there, then `chartbook pin --update` here. A lockfile never
+  `chartbook snapshot` there, then `chartbook lock inputs --update` here. A lockfile never
   records a read of a working folder. For local development, `chartbook link ID FOLDER` makes
   reads follow an explicit working copy and warn that pins are not in use.
   Snapshots refuse links; CI and `--frozen` ignore them.
@@ -276,17 +277,17 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   `chartbook path REF --files` list the files where they are kept, `data.load`/`data.sql`
   read them, and `assets.gathered(...)` lays them out in a temporary folder for a loader.
 - A `git` dependency (`{ git = "https://…", rev = "v1.2" }`; `rev` optional) is
-  cloned by `chartbook pin` into `~/.chartbook/git/` and pinned like a directory.
+  cloned by `chartbook lock inputs` into `~/.chartbook/git/` and pinned like a directory.
   It has ONLY what its repository commits: git-ignored, built data is "not built".
-  The lockfile records the commit; `chartbook pin --update` re-fetches and follows a branch.
+  The lockfile records the commit; `chartbook lock inputs --update` re-fetches and follows a branch.
   A catalog cannot have this table.
 - `chartbook run` pins whatever has no pin yet and then runs THIS pipeline's
-  `build`. It never moves a pin (`chartbook pin --update` does). It NEVER builds in a
+  `build`. It never moves a pin (`chartbook lock inputs --update` does). It NEVER builds in a
   `path` dependency's folder: that folder is somebody's work, and is its owner's
   to build (run `chartbook run` there). It builds a `git` dependency once per
   commit, in a clean writable copy of its checkout (`~/.chartbook/git/work/`),
   so its built data can be pinned; `chartbook run --force` builds it again.
-  To move a git dependency to a newer commit: `chartbook pin --update`, then
+  To move a git dependency to a newer commit: `chartbook lock inputs --update`, then
   `chartbook run` (update lets go of data built at the old commit).
 
 A minimal — but complete and valid — pipeline manifest:
@@ -325,7 +326,7 @@ folder's name. An SSH host alias (`git@github.com-work:acme/rates.git`) gives
 the same ID and counts as another repository's address. `repo_url` comes before the remote, and `chartbook run --check` warns
 when the two name different repositories. Adding a remote to a pipeline that
 had none changes its ID (`first_pipeline` becomes `testorg/first_pipeline`),
-and its snapshots are made under the new one; `chartbook pin`/`pin --update` say
+and its snapshots are made under the new one; `chartbook lock inputs`/`lock inputs --update` say
 when a dependency named by the old ID has newer snapshots of the same
 repository under another, and name the entry to write
 (`"first_pipeline" = { id = "testorg/first_pipeline" }`); `chartbook run --check`
@@ -443,7 +444,7 @@ path = "_output/my_notebook.ipynb"
 |-------|-------------|
 | `name` | Human-readable chart name |
 | `description` | Brief description |
-| `dataframe` | Links to the dataframe definition (key in `[dataframes]`) |
+| `depends_on` | Assets this chart depends on, e.g. `["dataframe/sales_data"]` |
 | `tags` | List of topic tags |
 | `frequency` | Daily, Weekly, Monthly, Quarterly, Annual |
 | `observation_period` | When measurement taken |
@@ -485,6 +486,7 @@ path = "_output/my_notebook.ipynb"
 | `date_col` | Date column name |
 | `path` | Path to Parquet file or glob pattern (e.g., `_data/**/*.parquet` for hive-partitioned data) |
 | `keep` | `true` for an output that cost money or compute to make: every version stays in the store, `chartbook restore` puts it back on disk, and `chartbook run` stops before remaking it. Also on notebooks, notes, models (a trained model's weights) and files assets |
+| `lock_output` | `true`/`false` to opt this dataframe in or out of `chartbook.lock`'s `outputs` half, or `"bytes"` to require an exact byte-for-byte `content_hash` match |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |
 | `docs` | Inline markdown documentation (mutually exclusive with `docs_path`) |

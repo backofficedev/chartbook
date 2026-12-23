@@ -29,9 +29,10 @@ KNOWN = [words for words, _ in cli.TO_KNOW]
 #: the code: what each line says is held, and not only which command it names
 HELP = [
     "  chartbook init            Start a project from the template",
-    "  chartbook run             Build this pipeline, pinning what it reads",
+    "  chartbook run             Build pipeline, lock inputs & outputs",
+    "  chartbook lock inputs     Move upstream dependency locks forward",
+    "  chartbook lock outputs    Update locked output data hashes",
     "  chartbook snapshot        Make this build what other pipelines read",
-    "  chartbook pin --update    Take newer snapshots of what this one reads",
     "  chartbook catalog open    Browse every snapshot in your stores",
     "  chartbook install agents  Teach your coding agent ChartBook",
 ]
@@ -40,9 +41,10 @@ TABLE = """\
 | You type | It does |
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
+| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
-| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 """
@@ -98,8 +100,8 @@ def _section(lines: list[str], heading: str) -> list[str]:
 class TestTheHelp:
     def test_they_are_what_they_are(self):
         assert KNOWN == [
-            "chartbook init", "chartbook run", "chartbook snapshot", "chartbook pin --update", "chartbook catalog open",
-            "chartbook install agents",
+            "chartbook init", "chartbook run", "chartbook lock inputs", "chartbook lock outputs",
+            "chartbook snapshot", "chartbook catalog open", "chartbook install agents",
         ]
 
     def test_no_line_says_that_a_run_makes_a_snapshot(self):
@@ -118,14 +120,14 @@ class TestTheHelp:
         assert all(len(line) <= 72 for line in HELP)
         assert _section(_help_in_a_terminal_of(80), "Start with these:") == HELP
         assert _section(_help_in_a_terminal_of(200), "Start with these:") == HELP
-        assert len(_section(_help_in_a_terminal_of(60), "Start with these:")) > 6  # and this does see a narrower one
+        assert len(_section(_help_in_a_terminal_of(60), "Start with these:")) > 7  # and this does see a narrower one
 
     def test_the_rest_are_all_there_by_name(self):
         """`init`, `run` and `snapshot` are whole in the first list; a command with more to it than its form there is listed again."""
         more = [line.split()[0] for line in _section(_help(), "More:")]
         listed = sorted(name for name, command in main.commands.items() if not command.hidden)
         assert more == [name for name in listed if name not in ("init", "run", "snapshot")]
-        assert {"pin", "catalog", "install"} <= set(more)
+        assert {"lock", "catalog", "install"} <= set(more)
 
     def test_a_command_that_is_hidden_stays_hidden(self):
         hidden = [name for name, command in main.commands.items() if command.hidden]
@@ -144,8 +146,10 @@ class TestTheHelp:
         assert not group.hidden
 
     def test_a_commands_own_help_is_as_it_was(self):
-        result = CliRunner().invoke(main, ["pin", "--help"], prog_name="chartbook")
-        assert result.exit_code == 0 and "Start with these" not in result.output and "--update" in result.output
+        result = CliRunner().invoke(main, ["lock", "--help"], prog_name="chartbook")
+        assert result.exit_code == 0 and "Start with these" not in result.output and "Commands:" in result.output
+        inputs = CliRunner().invoke(main, ["lock", "inputs", "--help"], prog_name="chartbook")
+        assert inputs.exit_code == 0 and "Start with these" not in inputs.output and "--update" in inputs.output
         group = CliRunner().invoke(main, ["catalog", "--help"], prog_name="chartbook")
         assert "Commands:" in group.output and "Start with these" not in group.output
 
@@ -177,11 +181,11 @@ class TestThePagesReadFirst:
 
     @pytest.mark.parametrize("page", FIRST_PAGES)
     def test_no_page_counts_them_wrong(self, page):
-        """No page keeps the stale five-command wording; skill pages hold the six-command sentence."""
+        """No page keeps the stale five- or six-command wording; skill pages hold the seven-command sentence."""
         text = (ROOT / page).read_text(encoding="utf-8")
-        assert "The five commands" not in text and "Five commands cover" not in text
+        assert "The five commands" not in text and "Five commands cover" not in text and "Six commands cover" not in text
         if page in SKILL_PAGES:
-            assert "Six commands cover most of what people do" in text
+            assert "Seven commands cover most of what people do" in text
 
     @pytest.mark.parametrize("page", [p for p in FIRST_PAGES if p != "docs_src/getting-started.md"])
     def test_that_section_comes_before_the_long_list(self, page):

@@ -8,7 +8,7 @@ This pipeline has no data. It reads what two other pipelines committed:
   10-year yield, and its errors, at 1, 5 and 20 trading days.
 
 Both are declared in chartbook.toml with `mode = "results"`, so `chartbook
-pin` reads them from git at a commit, with no build and no snapshot, and
+lock inputs` reads them from git at a commit, with no build and no snapshot, and
 `chartbook.lock` says which commit. They are read by name:
 
     tables.get("rate_forecast:table/forecast_eval#h20/slope")

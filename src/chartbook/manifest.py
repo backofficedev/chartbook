@@ -75,6 +75,8 @@ PROJECT_DEFAULTS = {
     # Where data.scratch() puts throwaway files: _data/_scratch by default
     "scratch": "",
     "enable_data_download": False,
+    # Lock this pipeline's own file-backed dataframes in chartbook.lock outputs by default
+    "lock_outputs": True,
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
     # Optional relative paths or globs of extra manifest TOML files (any of the 8 asset kinds)
@@ -203,7 +205,7 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
 def later_form_said(found, reads: str) -> str:
     """What to add where a file is in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
 
-    ``chartbook/lock/v3`` beside the ``chartbook/lock/v2`` this one reads
+    ``chartbook/lock/v4`` beside the ``chartbook/lock/v3`` this one reads
     is a later one's file. Anything else (another kind of file, an earlier
     form no longer read, no form at all) gets no advice: empty.
     """
@@ -2294,6 +2296,21 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"{where}: lock = {entry['lock']!r} is {_toml_word(entry['lock'])}, and lock is true, or "
                     f"left out. {advice}"
                 )
+            if "lock_output" in entry:
+                if table in ("claims", "tables"):
+                    raise ValueError(
+                        f"{where}: lock_output is not used on {table}; they are already git-tracked plain text."
+                    )
+                lo = entry["lock_output"]
+                if table == "dataframes":
+                    if lo not in (True, False, "bytes"):
+                        raise ValueError(
+                            f"{where}: lock_output = {lo!r} is invalid; write true, false, or \"bytes\"."
+                        )
+                elif not isinstance(lo, bool):
+                    raise ValueError(
+                        f"{where}: lock_output = {lo!r} is {_toml_word(lo)}; write true or false."
+                    )
             for field in _ENTITY_LIST_KEYS[table]:
                 if field in entry:
                     _require_list_of_strings(entry[field], where, field, _LIST_EXAMPLES[field])
@@ -3578,11 +3595,11 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             f"{source}: [policy] must be a table, with `[policy.required]` and "
             f"`[policy.recommended]` under it; it is {policy_raw!r}."
         )
-    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies"})
+    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies", "locks"})
     if unknown:
         raise ValueError(
             f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
-            f"Allowed: required, recommended, reviews, units, dependencies."
+            f"Allowed: required, recommended, reviews, units, dependencies, locks."
         )
     if "mode" in policy_raw:
         warnings.warn(
@@ -3707,7 +3724,57 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 )
         resolved["units"] = {"require_units": req_u}
 
+    if "locks" in policy_raw:
+        locks_raw = policy_raw["locks"]
+        if not isinstance(locks_raw, dict):
+            raise ValueError(f"{source}: [policy.locks] must be a table.")
+        unknown_l = sorted(set(locks_raw) - {"require_outputs"})
+        if unknown_l:
+            raise ValueError(
+                f"{source}: [policy.locks] has unknown key(s) {', '.join(unknown_l)}. Allowed: require_outputs."
+            )
+        req_o = locks_raw.get("require_outputs", False)
+        if not isinstance(req_o, bool):
+            raise ValueError(
+                f"{source}: [policy.locks] require_outputs = {req_o!r} must be true or false."
+            )
+        resolved["locks"] = {"require_outputs": req_o}
+
     return resolved
+
+
+def effective_lock_output(
+    project: dict,
+    table: str,
+    entry: dict,
+    *,
+    require_outputs: bool = False,
+    auto: bool = False,
+) -> Union[bool, str]:
+    """Whether and how an asset entry is locked in ``chartbook.lock`` ``outputs``.
+
+    Returns ``True``, ``False``, or ``"bytes"`` (for dataframes pinned byte-for-byte).
+    Claims, structured tables, and DuckDB ``table``/``query`` dataframes without ``path``
+    return ``False``. Per-asset ``lock_output = false`` always exempts even when
+    ``[policy.locks] require_outputs = true``.
+
+    When *auto* is True (auto-locking in ``chartbook run`` and requiredness checks),
+    ``[project] lock_outputs = false`` exempts dataframes unless ``require_outputs = true``.
+    When *auto* is False (explicit ``chartbook lock outputs`` and orphan checks),
+    dataframes remain eligible so explicit locking works and locked entries are never
+    falsely flagged as orphans.
+    """
+    if table in ("claims", "tables"):
+        return False
+    if table == "dataframes" and (entry.get("table") or entry.get("query")) and not entry.get("path"):
+        return False
+    if "lock_output" in entry:
+        return entry["lock_output"]
+    if table == "dataframes":
+        if auto:
+            return True if (project.get("lock_outputs", True) or require_outputs) else False
+        return True
+    return True if entry.get("lock") is True else False
 
 
 #: Keys inside [pipelines] that configure the registry itself rather than

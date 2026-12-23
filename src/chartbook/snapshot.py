@@ -11,7 +11,7 @@ build is ready for others::
     $ chartbook snapshot
     ftsfr/fed_yield_curve at 4f2a91c: 3 asset(s) in the store
     Snapshot made: 6 files, 23.0 MB.
-    A pipeline that depends on this one gets it with `chartbook pin --update`.
+    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 
 Three rules, decided by the maintainer on 2026-10-13
 (``docs_src/design/overview.md``, "The snapshot model"):
@@ -2492,7 +2492,7 @@ def label_records(
     with the content hash of the version the label names, so that a
     pipeline that depends on this one gets the labelled version through
     its lockfile and the store, as it gets anything else, and a build
-    stays repeatable until ``chartbook pin --update`` moves the label.
+    stays repeatable until ``chartbook lock inputs --update`` moves the label.
 
     :param newest: The snapshot being pinned from, whose ``labels`` say
         what the owner's manifest said when it was made.
@@ -3190,7 +3190,7 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
 
     A snapshot records what its pipeline was pinned to (``inputs``: each
     dependency's commit and the hash over its pins), and the assets it holds
-    were made from those bytes. So first the check ``chartbook pin --check``
+    were made from those bytes. So first the check ``chartbook lock inputs --check``
     makes (:func:`chartbook.lock.verify`): a lockfile, every dependency in
     it, pinned from where the manifest says, its bytes in the store. Then,
     for a ``path`` dependency something was pinned from: that its pin names
@@ -3275,7 +3275,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
         if not (commit and made_at):
             gaps.append(
                 f"{key}: its pin names no snapshot, so nothing says which commit its bytes "
-                f"came from. `chartbook pin --update {key}` pins its newest snapshot "
+                f"came from. `chartbook lock inputs --update {key}` pins its newest snapshot "
                 f"(its owner makes one with `chartbook snapshot`)."
             )
             continue
@@ -3294,7 +3294,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
         if not at_moment:
             # A snapshot of yours of that commit that meets every pin of it, by
             # the same file or by the same rows, stands in for the one named: the
-            # same question `chartbook pin --check` asks, with the same answer
+            # same question `chartbook lock inputs --check` asks, with the same answer
             stood = standins.find(entry, locked.assets_of(key), store, found, folders.get(key))
             if stood.stands_in:
                 stood_in[key] = stood.snapshot
@@ -3306,7 +3306,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
             gaps.append(
                 f"{key}: the lockfile pins its snapshot at {commit[:7]}, made {made_at}, and the store at "
                 f"{store} has no such snapshot{unread}, so nothing says what it was made from. "
-                f"`chartbook pin --update {key}` pins one the store has."
+                f"`chartbook lock inputs --update {key}` pins one the store has."
             )
             continue
         if not held:
@@ -3316,12 +3316,12 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
                     gaps.append(
                         f"{asset_id}: is pinned at {record['content_hash'][:19]}…, which its snapshot at "
                         f"{commit[:7]} does not hold as {local_name(record)}: the lockfile was changed by hand, "
-                        f"or came from another store. `chartbook pin --update {key}` pins it again."
+                        f"or came from another store. `chartbook lock inputs --update {key}` pins it again."
                     )
             if len(gaps) == before:
                 gaps.append(
                     f"{key}: what is pinned from it is not all from one snapshot at {commit[:7]}: the lockfile "
-                    f"was changed by hand. `chartbook pin --update {key}` pins it again."
+                    f"was changed by hand. `chartbook lock inputs --update {key}` pins it again."
                 )
             continue
         # What the lockfile says of each table's rows is what that snapshot says
@@ -3331,7 +3331,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
                 gaps.append(
                     f"{asset_id}: what the lockfile records of its rows is not what its snapshot at {commit[:7]} "
                     f"records: the lockfile was changed by hand, or merged from two. Restore it from git, or "
-                    f"`chartbook pin --update {key}` pins it again."
+                    f"`chartbook lock inputs --update {key}` pins it again."
                 )
         # A label names a version: some snapshot of that pipeline must hold it
         pipelines = {t.pipeline for t in held}
@@ -3341,7 +3341,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
                 gaps.append(
                     f"{asset_id}: is pinned at {record['content_hash'][:19]}…, a version of {name} that no "
                     f"snapshot of it in the store holds: the lockfile was changed by hand, or came from "
-                    f"another store. `chartbook pin --update {key}` pins it again."
+                    f"another store. `chartbook lock inputs --update {key}` pins it again."
                 )
     return gaps, stood_in
 
@@ -3610,19 +3610,28 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
     try:
         from chartbook import tomlfile
 
-        # As lock.read_lock reads it: a byte-order mark an editor began it with is read past
+        # Read raw JSON so legacy v1 lockfiles preserve their original pinned_hash verbatim
         with open(lockfile, "rb") as f:
-            records = json.loads(tomlfile.text_of(f.read(), lockfile))["records"]
-        for record in records:
-            if record.get("kind") == "Pipeline":
-                return [
-                    {**entry, "stood_in": stood_in[entry["id"]].made_at}
-                    if stood_in and isinstance(entry, dict) and entry.get("id") in stood_in else entry
-                    for entry in record.get("dependencies") or []
-                ]
+            document = json.loads(tomlfile.text_of(f.read(), lockfile))
+        if isinstance(document.get("inputs"), dict):
+            deps = document["inputs"].get("dependencies") or []
+            return [
+                {**entry, "stood_in": stood_in[entry["id"]].made_at}
+                if stood_in and isinstance(entry, dict) and entry.get("id") in stood_in else entry
+                for entry in deps
+            ]
+        records = document.get("records")
+        if isinstance(records, list):
+            for record in records:
+                if isinstance(record, dict) and record.get("kind") == "Pipeline":
+                    return [
+                        {**entry, "stood_in": stood_in[entry["id"]].made_at}
+                        if stood_in and isinstance(entry, dict) and entry.get("id") in stood_in else entry
+                        for entry in record.get("dependencies") or []
+                    ]
+        return []
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise SnapshotError(f"Cannot read {lockfile}: {error}") from None
-    return []
 
 
 def _inputs_key(inputs: object) -> list:
@@ -3689,7 +3698,7 @@ def unportable_id_said(directory: Union[str, Path], pipeline: str) -> Optional[s
     """Why a pipeline's ID can name no folder on every system, where it can't, with what to write; None where it can.
 
     A pipeline that already has snapshots by such an ID is another pipeline in the store under the ID it is
-    given instead, and what pins it is moved to it with `chartbook pin --update`.
+    given instead, and what pins it is moved to it with `chartbook lock inputs --update`.
     """
     from chartbook.manifest import _refuse_an_unportable_id
 
@@ -3702,7 +3711,7 @@ def unportable_id_said(directory: Union[str, Path], pipeline: str) -> Optional[s
     except ValueError as error:
         return (
             f"{error} Snapshots made by this ID before stay in the store as they are; under another ID it is "
-            f"another pipeline there, and a pipeline that reads it pins the new ID with `chartbook pin --update`."
+            f"another pipeline there, and a pipeline that reads it pins the new ID with `chartbook lock inputs --update`."
         )
     return None
 
@@ -3979,7 +3988,7 @@ def make(
     directory = Path(project_dir).resolve()
     if os.path.lexists(directory / "chartbook.links.toml"):
         raise SnapshotError(
-            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook lock inputs --update`, "
             "build again with `chartbook run`, then snapshot."
         )
     pipeline = pipeline_in(directory)
@@ -4004,6 +4013,7 @@ def make(
         # before anything is put there, and on every system, since a snapshot is read on other machines
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
     code = require_committed(directory, pipeline, ignoring)
+    _check_output_locks_for_snapshot(directory, merged_for_check)
     no_readme = readme_missing(directory)
     if no_readme:
         # Said, not refused: a snapshot is still the pipeline's data, which other pipelines read
@@ -4108,6 +4118,34 @@ def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, stor
             f"letters), and the store has snapshots under {old_id!r}. To keep the old ID, set "
             f'`id = "{old_id}"` under [project] in {MANIFEST_NAME}.',
             stacklevel=3,
+        )
+
+
+def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
+    """Refuse snapshot if locked outputs mismatch, are unverifiable, orphaned, or missing under policy."""
+    from chartbook import lock
+
+    try:
+        report = lock.verify_outputs(directory, manifest=manifest)
+    except lock.LockError as error:
+        raise SnapshotError(f"Cannot verify output locks before snapshot: {error}") from None
+    req_outputs = lock._effective_require_outputs(manifest, None)
+    problems = []
+    for check in report.mismatches:
+        problems.append(lock.format_output_check(check))
+    for check in report.unverifiable:
+        problems.append(lock.format_output_check(check))
+    for kind, name in report.orphans:
+        problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible")
+    if req_outputs and report.unlocked:
+        joined = ", ".join(name for _, name in report.unlocked)
+        problems.append(f"unlocked output(s) required by [policy.locks] require_outputs = true: {joined}")
+    if problems:
+        summary = "\n  ".join(problems[:10])
+        more = f"\n  and {len(problems) - 10} more" if len(problems) > 10 else ""
+        raise SnapshotError(
+            f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
+            f"Run `chartbook lock outputs`, commit chartbook.lock, and snapshot again."
         )
 
 
@@ -4802,7 +4840,14 @@ def _rows_of(name: str, record: dict, path: Path, entry, reading: Optional[dict]
         said = {key: before[key] for key in rowhash.FIELDS if key in before}
         if ("rows" in said or "not_hashed" in said) and said.get("date_col") == dated:
             return said
-    said = rowhash.fields_of(table, declared)
+    folder_changed()
+    said = rowhash.fields_of(
+        table,
+        declared,
+        content_hash=record.get("content_hash"),
+        location=record.get("location"),
+        verify=folder_changed,
+    )
     folder_changed()
     return said
 

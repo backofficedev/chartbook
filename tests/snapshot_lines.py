@@ -6,13 +6,13 @@ line says so, in one of three forms, with a count of files and a size that
 are not the same from one test to the next::
 
     Snapshot made: 5 files, 23.0 MB.
-    A pipeline that depends on this one gets it with `chartbook pin --update`.
+    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 
     Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.
-    A pipeline that depends on this one gets it with `chartbook pin --update`.
+    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 
     Snapshot made: 5 files, 23.0 MB. The increments since the last complete one had added up to its size.
-    A pipeline that depends on this one gets it with `chartbook pin --update`.
+    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 
 ``tests/test_snapshot_decides.py`` holds each of them to the byte. What is
 here tells a test whose subject is something else that a snapshot was said
@@ -28,7 +28,7 @@ import re
 from typing import Optional
 
 #: The line that follows, whichever way the snapshot is kept
-PIN_UPDATE = "A pipeline that depends on this one gets it with `chartbook pin --update`."
+PIN_UPDATE = "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
 
 #: How many files a snapshot's record lists: at least one, and "1 file" for one
 _FILES = r"(?P<files>1 file|(?:[2-9]|[1-9]\d+) files)"

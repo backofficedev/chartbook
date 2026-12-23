@@ -23,21 +23,24 @@ ROOT = Path(__file__).parent.parent
 
 #: What is gone, as it would be written, and what it is now
 GONE = {
-    r"chartbook update\b": "chartbook pin --update",
+    r"chartbook update\b": "chartbook lock inputs --update",
+    r"chartbook pin\b": "chartbook lock",
     r"chartbook check\b": "chartbook run --check",
     r"chartbook build\b": "chartbook run, or chartbook docs build",
-    r"pin --frozen\b": "chartbook pin --check, or chartbook run --frozen",
+    r"pin --frozen\b": "chartbook lock --check, or chartbook run --frozen",
     r"--skip-outputs\b": "nothing: chartbook run --check is so always",
 }
 
 #: A sentence may name one to say what became of it
-SAYS_SO = ("is gone", "are gone", "gone too", "which is gone", "until 0.6.0", "through 0.5.1", "now says where it went", "used to mean")
+SAYS_SO = ("is gone", "are gone", "gone too", "which is gone", "is now", "until 0.6.0", "through 0.5.1", "now says where it went", "used to mean")
 
 #: And the code that finds a build file still calling a removed command, and says so, names it; so does the roadmap, of what was done when
 FINDS_IT = {
     ("src/chartbook/run.py", r"chartbook build\b"),
     ("src/chartbook/check.py", r"chartbook build\b"),
     ("docs_src/roadmap.md", r"chartbook build\b"),
+    ("docs_src/roadmap.md", r"chartbook pin\b"),
+    ("docs_src/upgrading-to-0.7.0.md", r"chartbook pin\b"),
 }
 
 
@@ -52,6 +55,8 @@ def _taught() -> list:
     for path in _tracked("src", "docs_src", "llm", "llms.txt", "README.md", "template", "examples", ".claude/skills", "dodo.py"):
         relative = path.relative_to(ROOT).as_posix()
         if relative.startswith("docs_src/design/") or relative == "docs_src/changelog.md":
+            continue
+        if re.match(r"src/chartbook/schemas/chartbook/(?:lock|snapshot)/v[123]\.json$", relative):
             continue
         if path.suffix in (".py", ".md", ".txt", ".toml", ".yml", ".yaml", ".json", ".svg", ".tape", ".j2", ".cfg", ".sh"):
             found.append(path)

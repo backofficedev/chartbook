@@ -3,7 +3,7 @@
 A pipeline's data is read by other pipelines from the store, never from
 its folder. What a pipeline has built is put there by ``chartbook
 snapshot``, and what a pin takes from another repository by ``chartbook
-pin``. The store's layout is made to be read by a person as well::
+lock inputs``. The store's layout is made to be read by a person as well::
 
     ~/.chartbook/store/
       snapshots/
@@ -1468,15 +1468,15 @@ def _unreadable_note_remedy(name: str, error: Optional[Exception] = None, folder
     """
     if is_root_name(name) and error is not None and not isinstance(error, (OSError, json.JSONDecodeError)):
         return (
-            f" It is not a note this version of ChartBook reads: remove {folder}/{name}; the next `chartbook pin`, "
-            f"`chartbook pin --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
+            f" It is not a note this version of ChartBook reads: remove {folder}/{name}; the next `chartbook lock inputs`, "
+            f"`chartbook lock inputs --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
             f"from the store until it is read or gone"
         )
     if is_root_name(name):
         return (
             f" A sync that has not finished is the likeliest cause (a file there before its bytes): run this "
-            f"again once it has finished. If it stays unreadable, remove {folder}/{name}; the next `chartbook pin`, "
-            f"`chartbook pin --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
+            f"again once it has finished. If it stays unreadable, remove {folder}/{name}; the next `chartbook lock inputs`, "
+            f"`chartbook lock inputs --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
             f"from the store until it is read or gone"
         )
     return (

@@ -2338,7 +2338,7 @@ def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
     if getattr(error, "reason", None) == "not_fetched":
         return f"not checked: {error}", "not fetched here"
     return (
-        f"not checked: {asset.pipeline_id} is not pinned yet, and a check pins nothing. `chartbook pin` pins it.",
+        f"not checked: {asset.pipeline_id} is not pinned yet, and a check pins nothing. `chartbook lock inputs` pins it.",
         "not pinned yet",
     )
 

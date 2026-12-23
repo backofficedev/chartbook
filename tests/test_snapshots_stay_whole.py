@@ -45,7 +45,7 @@ OLDER, OLD, NOW, LATER, LAST = (
 )
 #: When a snapshot gc keeps as the newest of its pipeline goes, and one a lockfile pins: the way out gc names for each
 NEWEST = "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it"
-PINNED = "once no lockfile pins it: `chartbook pin --update` in the pipeline that does moves its pin to a newer snapshot"
+PINNED = "once no lockfile pins it: `chartbook lock inputs --update` in the pipeline that does moves its pin to a newer snapshot"
 
 
 def what_to_do(way: str) -> str:
@@ -360,7 +360,7 @@ class TestASnapshotsFolderIsNotChangedOnceItsRecordIsWritten:
         # The older one is whole, so the new one is an increment on it: its chart and its index are its own
         assert lines[2].startswith("Snapshot made, kept as an increment: 2 of 5 files, ")
         assert lines[2].endswith(". The rest is in the snapshot made 2026-01-01 09:15 UTC.")
-        assert lines[3] == "A pipeline that depends on this one gets it with `chartbook pin --update`."
+        assert lines[3] == "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
         assert not lost.exists()
 
     def test_the_run_after_it_stands_on_the_new_one(self, holed, rates, store):

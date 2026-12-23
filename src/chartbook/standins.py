@@ -86,7 +86,7 @@ class Unmet:
             the very file the pin does, which the store does not have; or
             the store has the pinned file in part, as a sync leaves it.
         label: Whether the pin is of a version named by a label, which no
-            build of this commit gives, and ``chartbook pin --update`` does not
+            build of this commit gives, and ``chartbook lock inputs --update`` does not
             find in yours.
     """
 
@@ -311,7 +311,7 @@ def since(before: Mapping, after: Mapping, taken, store, read: bool = True, at_h
 
     ``24 new rows, through 2026-11-11; earlier rows unchanged``, or
     ``earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 24
-    new rows, through 2026-11-11``. For a pin that moves (``chartbook pin
+    new rows, through 2026-11-11``. For a pin that moves (``chartbook lock inputs
     --update``), beside the pin it had; and for a snapshot (``chartbook
     snapshot``), beside the snapshot before it. The earlier record's
     periods are what is compared, up to its last date, as a check
@@ -589,3 +589,310 @@ def _write(path: Optional[Path], answers: str, compared: "rowhash.Compared") -> 
             with contextlib.suppress(OSError):
                 temporary.unlink(missing_ok=True)
         return
+
+
+# --- Local output verification (zero-store) ------------------------------------
+
+
+@dataclass
+class OutputCheck:
+    """Verification verdict for a single locked local output asset.
+
+    Statuses: ``EXACT``, ``MATCH``, ``APPENDED``, ``MISMATCH``, ``UNVERIFIABLE``, ``UNBUILT``.
+    """
+
+    name: str
+    kind: str
+    status: str
+    expected: dict
+    actual_content_hash: Optional[str] = None
+    actual_size_bytes: Optional[int] = None
+    as_of: Optional[str] = None
+    actual_as_of: Optional[str] = None
+    newer: int = 0
+    detail: str = ""
+    compared: Optional["rowhash.Compared"] = None
+    column_changes: list[str] = field(default_factory=list)
+    index_column: bool = False
+    drift_source: Optional[str] = None
+    drift_newer: int = 0
+    drift_as_of: Optional[str] = None
+
+
+def _max_date_text(table: "rowhash.Table", date_col: Optional[str]) -> Optional[str]:
+    """Best-effort maximum timestamp string in *date_col* for APPENDED messages."""
+    if not date_col:
+        return None
+    try:
+        pl = rowhash._polars()
+        schema = table.schema()
+        if not rowhash._dated_by(schema, date_col):
+            return None
+        col = pl.nth(schema.names().index(date_col))
+        kind = schema[date_col]
+        if kind != pl.Date and not isinstance(kind, pl.Datetime):
+            col = rowhash._text_dates(col.cast(pl.String))
+        val = table.scan().select(col.max().alias("max_d")).collect().item()
+        if val is None:
+            return None
+        micro, left, _ = rowhash._stamps(pl.Series("max_d", [val]))
+        return rowhash.stamp_text(int(micro[0]), int(left[0]) if left is not None else 0)
+    except Exception:  # noqa: BLE001 - purely informational
+        return None
+
+
+def _local_location_key(expected: Mapping, table: "rowhash.Table") -> dict:
+    """Collision-free, clone-portable cache descriptor for a local table."""
+    from chartbook import formats
+
+    read = formats.reading(table.path, table.format, table.read_options)
+    ending = formats.ending_of(Path(str(table.path)).name)
+    tab_sep = bool(formats._tab_separated(str(table.path))) if read.format == "csv" else False
+    return {
+        "location": expected.get("location"),
+        "format": read.format,
+        "options": read.options,
+        "ending": ending,
+        "tab_sep": tab_sep,
+    }
+
+
+def _describe_column_changes(expected_kinds: Mapping, actual_schema) -> list[str]:
+    """Human-readable canonical type changes for shared columns after a mismatch."""
+    changes: list[str] = []
+    for col in sorted(set(expected_kinds) & set(actual_schema.keys())):
+        exp = expected_kinds[col]
+        try:
+            act = rowhash._kind_of(col, actual_schema[col])
+        except rowhash.NotHashed:
+            act = rowhash._type_said(actual_schema[col])
+        if act == exp or act == "null" or exp == "null":
+            continue
+        if {act, exp} == {"int", "uint64"}:
+            continue
+        changes.append(f"column {col!r} is {act}, expected {exp}")
+    return changes
+
+
+def compare_local_table(
+    expected: Mapping,
+    table: Optional["rowhash.Table"],
+    actual_content_hash: Optional[str],
+    *,
+    strict_dates: bool = False,
+    strict_bytes: bool = False,
+    lock_output: object = True,
+    name: str = "",
+    kind: str = "dataframe",
+    actual_size_bytes: Optional[int] = None,
+) -> OutputCheck:
+    """Verify a local output file/table against its locked record without touching any store.
+
+    Follows the cheapest-first cascade:
+    1. Existence (``UNBUILT``)
+    2. Exact bytes via ``content_hash`` (``EXACT``)
+    3. ``lock_output = "bytes"`` / ``--strict-bytes`` / non-dataframe (``MISMATCH``),
+       or ``not_hashed`` / missing ``rows`` / dated 0-row table (``UNVERIFIABLE``)
+    4. Logical column-name set pre-check via ``table.schema()`` (never fast-fails on
+       raw Parquet dtypes or ``column_kinds`` before ``hash_in``)
+    5. Canonical period ``rows`` check via ``rowhash.hash_in`` (cached in ``rows/met/``)
+    """
+    ref = expected.get("ref") if isinstance(expected.get("ref"), dict) else {}
+    name = name or str(ref.get("name") or expected.get("id") or "")
+    kind = kind or str(ref.get("kind") or "dataframe")
+    as_of = expected.get("as_of")
+    expected_dict = dict(expected)
+
+    # 1. Existence
+    if table is None or actual_content_hash is None:
+        return OutputCheck(
+            name=name, kind=kind, status="UNBUILT", expected=expected_dict,
+            as_of=as_of, detail="not built yet",
+        )
+
+    # 2. Exact bytes
+    if actual_content_hash == expected.get("content_hash"):
+        return OutputCheck(
+            name=name, kind=kind, status="EXACT", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail="exact match",
+        )
+
+    # 3. Strict bytes / non-dataframe / unhashable
+    if lock_output == "bytes":
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail="file bytes differ (lock_output = \"bytes\" requires exact bytes)",
+        )
+    if strict_bytes:
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail="file bytes differ (--strict-bytes)",
+        )
+    if kind != "dataframe":
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"a {kind} is verified by exact bytes only, and the file bytes differ",
+        )
+    if isinstance(expected.get("not_hashed"), str):
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of,
+            detail=f"rows cannot be verified ({expected['not_hashed']}), and file bytes differ",
+        )
+    rows = expected.get("rows")
+    if not isinstance(rows, dict):
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of,
+            detail="lockfile records no row hashes for this output, and file bytes differ",
+        )
+    if not rows:
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of,
+            detail="the locked dated table had no rows, and file bytes differ",
+        )
+
+    # 4. Logical column-name pre-check (never fast-fail on dtype/column_kinds)
+    try:
+        actual_schema = table.schema()
+    except rowhash.NotRead as error:
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"cannot read file as a table ({error})",
+        )
+    except rowhash.NotHashed as error:
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"cannot verify rows ({error})",
+        )
+
+    expected_kinds = expected.get("column_kinds")
+    if isinstance(expected_kinds, dict):
+        exp_cols = set(expected_kinds.keys())
+        act_cols = set(actual_schema.keys())
+        if exp_cols != act_cols:
+            missing = sorted(exp_cols - act_cols)
+            extra = sorted(act_cols - exp_cols)
+            parts = []
+            if missing:
+                noun = "column" if len(missing) == 1 else "columns"
+                parts.append(f"missing {noun} {', '.join(repr(c) for c in missing[:5])}" + (f" (+{len(missing) - 5} more)" if len(missing) > 5 else ""))
+            if extra:
+                noun = "column" if len(extra) == 1 else "columns"
+                parts.append(f"extra {noun} {', '.join(repr(c) for c in extra[:5])}" + (f" (+{len(extra) - 5} more)" if len(extra) > 5 else ""))
+            idx_cols = rowhash.index_columns(extra)
+            detail = "; ".join(parts)
+            if idx_cols:
+                detail += f". {rowhash.index_column_said(idx_cols)}"
+            return OutputCheck(
+                name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+                actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+                as_of=as_of, detail=detail, index_column=bool(idx_cols),
+            )
+
+    # 5. Canonical period rows check (cached in rows/met/)
+    date_col = expected.get("date_col")
+    try:
+        if not isinstance(date_col, (str, type(None))) or not all(isinstance(k, str) for k in rows):
+            raise ValueError("a period of its rows is not named by text")
+        rowhash.periods_of(rows)
+        loc_key = _local_location_key(expected, table)
+        answers = _answers(expected, {"content_hash": actual_content_hash, "location": loc_key})
+        compared = _compared.get(answers)
+        if compared is None:
+            remembered = _remembered(answers)
+            compared = _read(remembered, answers)
+            if compared is None:
+                compared = rowhash.hash_in(table, date_col, rows, as_of)
+                _write(remembered, answers, compared)
+            _compared[answers] = compared
+    except rowhash.NotRead as error:
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"cannot read file as a table ({error})",
+        )
+    except rowhash.NotHashed as error:
+        unsupported = False
+        try:
+            rowhash.kinds_of(actual_schema)
+        except rowhash.NotHashed:
+            unsupported = True
+        if unsupported:
+            return OutputCheck(
+                name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+                actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+                as_of=as_of, detail=f"column changed to an unsupported type ({error})",
+            )
+        return OutputCheck(
+            name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, detail=f"the rows cannot be verified ({error})",
+        )
+    except ValueError as error:
+        return OutputCheck(
+            name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of,
+            detail=f"chartbook.lock's record of its rows is invalid ({error}): restore the lockfile from git",
+        )
+
+    if compared.same:
+        if compared.newer > 0:
+            actual_as_of = _max_date_text(table, date_col)
+            one = compared.newer == 1
+            through = f" through {actual_as_of}" if actual_as_of else ""
+            if strict_dates:
+                return OutputCheck(
+                    name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+                    actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+                    as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
+                    compared=compared,
+                    detail=f"{compared.newer:,} newer row{'' if one else 's'}{through} after {as_of} (--strict-dates)",
+                )
+            label = f"rows match through {as_of}" if as_of else "rows match"
+            return OutputCheck(
+                name=name, kind=kind, status="APPENDED", expected=expected_dict,
+                actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+                as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
+                compared=compared,
+                detail=f"{label} (+{compared.newer:,} newer row{'' if one else 's'}{through})",
+            )
+        label = f"rows match through {as_of} (different file bytes)" if as_of else "rows match (different file bytes)"
+        return OutputCheck(
+            name=name, kind=kind, status="MATCH", expected=expected_dict,
+            actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+            as_of=as_of, compared=compared, detail=label,
+        )
+
+    detail = said(compared, expected, "chartbook.lock", "it")
+    if compared.newer > 0:
+        one = compared.newer == 1
+        actual_as_of = _max_date_text(table, date_col)
+        through = f" through {actual_as_of}" if actual_as_of else ""
+        detail += f"; {compared.newer:,} newer row{'' if one else 's'}{through}"
+    else:
+        actual_as_of = None
+    col_changes = _describe_column_changes(expected_kinds, actual_schema) if isinstance(expected_kinds, dict) else []
+    if col_changes:
+        detail += f" ({'; '.join(col_changes[:3])}" + (f"; +{len(col_changes) - 3} more" if len(col_changes) > 3 else "") + ")"
+    idx_cols = rowhash.index_columns_of(table) if compared.index_column else []
+    if compared.index_column:
+        detail += f". {rowhash.index_column_said(idx_cols or (rowhash.INDEX_COLUMN,))}"
+    return OutputCheck(
+        name=name, kind=kind, status="MISMATCH", expected=expected_dict,
+        actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
+        as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
+        detail=detail, compared=compared, column_changes=col_changes,
+        index_column=bool(compared.index_column),
+    )

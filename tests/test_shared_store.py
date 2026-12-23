@@ -174,15 +174,15 @@ class TestAFileThereBeforeAllOfItsBytes:
 
     def test_the_commands_say_it(self, half):
         forecast, first, second, held, whole = half
-        updated = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
+        updated = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert updated.exit_code == 1
         assert "not fully synced: acme/rates:treasury: nothing was moved" in updated.output
-        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 0  # still pinned to the first snapshot, which is whole
         held.write_bytes(whole)
         lock.update(forecast)
         _cut(held, whole[:10])
-        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 1 and "not fully synced yet" in frozen.output
 
 
@@ -204,7 +204,7 @@ class TestAFileThereBeforeAllOfItsBytes:
         _cut(held, whole[:10])
         (problem,) = lock.update(forecast).problems
         assert problem.status == "unsynced" and "nothing was moved" not in problem.detail
-        result = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert "acme/rates: 1 not fully synced\n" in result.output and "1 thing(s) could not be pinned" in result.output
 
 
@@ -301,7 +301,7 @@ class TestAnObjectNotThereYet:
         second = _snapshot_again(rates, 4.2)
         machine("b")
         default_store().delete(second.assets["treasury"]["content_hash"])  # not synced to B at all
-        result = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert result.exit_code == 1
         assert "lost: acme/rates:treasury: the snapshot at" in result.output
         assert "(None)" not in result.output
@@ -839,7 +839,7 @@ class TestAMachineThatOnlyReads:
         work, machine, rates, old, project, clone = reader
         roots = default_store().root / "_chartbook" / "roots"
         before = sorted(p.name for p in roots.iterdir())
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(clone)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(clone)])
         assert result.exit_code == 0
         assert "all in the store. Nothing written." in result.output
         assert sorted(p.name for p in roots.iterdir()) == before
@@ -855,29 +855,30 @@ class TestAMachineThatOnlyReads:
             )
 
         before = listing()
-        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(clone)])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(clone)])
         assert result.exit_code == 0 and listing() == before
 
     @pytest.mark.parametrize("words", [["pin", "--frozen"], ["pin", "--check", "--frozen"]])
     def test_the_old_name_is_refused_and_leaves_no_note(self, reader, words):
-        """`pin --frozen` was this check through 0.5.1, and also left the note. It is gone: `pin --check` checks, and `run --frozen` and a read leave the note."""
+        """`pin --frozen` was this check through 0.5.1, and also left the note. It is now `chartbook lock --check`."""
         work, machine, rates, old, project, clone = reader
         roots = default_store().root / "_chartbook" / "roots"
         before = sorted(p.name for p in roots.iterdir())
         result = CliRunner().invoke(main, [*words, "--project-dir", str(clone)])
         assert result.exit_code == 2
-        assert "`chartbook pin --frozen` is gone. `chartbook pin --check` says whether everything pinned can be read here" in result.output
+        assert "`chartbook pin` is now `chartbook lock`" in result.output and "Try: chartbook lock --check" in result.output
         assert sorted(p.name for p in roots.iterdir()) == before
 
     def test_the_old_name_is_not_in_help(self):
-        result = CliRunner().invoke(main, ["pin", "--help"])
+        result = CliRunner().invoke(main, ["lock", "inputs", "--help"])
         options = [line.split()[0] for line in result.output.split("Options:", 1)[1].splitlines() if line.strip()]
         assert result.exit_code == 0 and "--check" in options and "--frozen" not in options
 
     def test_run_frozen_keeps_its_pins(self, reader):
-        """`run --frozen` builds from the lockfile, and is what leaves the note now that `pin --check` does not."""
+        """`run --frozen` builds from the lockfile, and is what leaves the note now that `lock inputs --check` does not."""
         work, machine, rates, old, project, clone = reader
         _with_a_build(clone)
+        assert not lock.lock_outputs(clone, as_is=True).refused
         result = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert result.exit_code == 0, result.output
         assert "Nothing written but the store's note that this machine reads these pins." in result.output
@@ -891,6 +892,7 @@ class TestAMachineThatOnlyReads:
     def test_run_frozen_says_when_the_note_cannot_be_written_and_builds(self, reader):
         work, machine, rates, old, project, clone = reader
         _with_a_build(clone)
+        assert not lock.lock_outputs(clone, as_is=True).refused
         roots = default_store().root / "_chartbook" / "roots"
         roots.chmod(0o555)  # a store this machine may only read
         try:
@@ -1231,7 +1233,7 @@ class TestADirectorysListedFiles:
         assert lock.pin(forecast).problems == []
         lockfile = forecast / lock.LOCK_FILE
         document = json.loads(lockfile.read_text(encoding="utf-8"))
-        for record in document["records"]:
+        for record in document["inputs"]["records"]:
             if (record.get("location") or {}).get("path", "").endswith("parts"):
                 del record["files"]  # as pinned before records listed a directory's files
         lockfile.write_text(json.dumps(document, indent=1), encoding="utf-8", newline="\n")
@@ -1461,7 +1463,7 @@ class TestRunnersThatShareAName:
         roots.mkdir(parents=True, exist_ok=True)
         roots.chmod(0o555)
         try:
-            result = CliRunner().invoke(main, ["pin", "--project-dir", str(project)])
+            result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(project)])
         finally:
             roots.chmod(0o755)
         assert "The store's note of this lockfile, for `store gc`, could not be written" in result.output
@@ -1527,9 +1529,9 @@ class TestAStoreAtAPathWithAPassword:
         _git(rates, "commit", "--allow-empty", "--quiet", "-m", "Again")
         monkeypatch.setenv("CHARTBOOK_STORE", "//alice:s3cr3tpw@fileserver/share/store")
         for args in (
-            ["pin", "--project-dir", str(project)],
-            ["pin", "--check", "--project-dir", str(project)],
-            ["pin", "--update", "--project-dir", str(project)],
+            ["lock", "inputs", "--project-dir", str(project)],
+            ["lock", "inputs", "--check", "--project-dir", str(project)],
+            ["lock", "inputs", "--update", "--project-dir", str(project)],
             ["snapshot", "--project-dir", str(rates)],
             ["store", "info"],
             ["store", "gc", "--dry-run"],

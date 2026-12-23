@@ -835,7 +835,7 @@ def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Proble
     A lockfile of this version (:data:`chartbook.lock.SCHEMA`) is read
     by ChartBook :data:`chartbook.lock.SINCE` and later. An earlier one
     says only which version it reads, unless the manifest tells it that it
-    is too old: then it says what to install. ``chartbook pin`` raises the
+    is too old: then it says what to install. ``chartbook lock inputs`` raises the
     line when it writes such a lockfile; this is for one that was put back,
     merged, or could not be written. A manifest without the key says
     nothing of versions, and is not held to any; nor is one whose lockfile
@@ -853,12 +853,12 @@ def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Proble
     if found is None:
         return None
     text, was, now = found
-    # Only where `chartbook pin` can: a line it cannot rewrite in place, or a file it cannot write, is the user's
-    by_pin = "" if lock.cannot_be_raised(toml_file, text, now) else " (`chartbook pin` does)"
+    # Only where `chartbook lock` can: a line it cannot rewrite in place, or a file it cannot write, is the user's
+    by_lock = "" if lock.cannot_be_raised(toml_file, text, now) else " (`chartbook lock` does)"
     return Problem(
         toml_file, "project", "requires_chartbook",
         f'"{was}" admits a ChartBook that cannot read {lock.LOCK_FILE}, which is of a version that began with '
-        f'{lock.SINCE}: such a one says only which version it reads. Write "{now}"{by_pin}, and it '
+        f'{lock.SINCE}: such a one says only which version it reads. Write "{now}"{by_lock}, and it '
         f"is told to upgrade, and how",
     )
 
@@ -870,7 +870,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     every pin whole (``chartbook run --frozen`` reads nothing else). The
     store is looked in only when it is a folder: a check uses no network,
     and with a bucket the lockfile is taken at its word, which ``chartbook
-    pin --check`` checks.
+    lock inputs --check`` checks.
     """
     from chartbook import lock, snapshot
     from chartbook.config import without_credentials
@@ -930,7 +930,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
             # Pinned by its entry alone: what is read of it is read from a snapshot, as a read finds one
             whole = bool(lock.read_from(pinned, snapshot.readable_snapshots(folder)[0]))
         elif not whole:
-            # A snapshot of yours of the pinned commit that meets every pin stands in, as for `pin --check`
+            # A snapshot of yours of the pinned commit that meets every pin stands in, as for `chartbook lock inputs --check`
             stood = lock.your_build(pinned, {r["id"]: r for r in records}, folder, lambda: snapshot.readable_snapshots(folder)[0])
             whole = stood is not None and stood.stands_in
     except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:  # a store that cannot be read, a half-synced store.json
@@ -944,13 +944,13 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     if not whole:
         return (
             f"directory not found: {directory}, and the store does not have all that the lockfile "
-            f"pins of it (`chartbook pin --check` says what). {advice}",
+            f"pins of it (`chartbook lock inputs --check` says what). {advice}",
             False,
         )
     return (
         f"there is no folder at {directory} on this machine (another machine's folder, or one that has "
         f"moved). It is pinned from there, with its pins in the store, so this pipeline builds here "
-        f"(`chartbook run --frozen`), and only `chartbook pin --update` needs the folder. {advice}",
+        f"(`chartbook run --frozen`), and only `chartbook lock inputs --update` needs the folder. {advice}",
         True,
     )
 
@@ -961,7 +961,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
     A ``path`` dependency must be a directory with a pipeline's
     ``chartbook.toml`` in it, and not the pipeline's own. Nothing in it is
     built, read or copied. A ``git`` dependency is looked at where
-    ``chartbook pin`` has fetched it, at the commit the lockfile names. A
+    ``chartbook lock inputs`` has fetched it, at the commit the lockfile names. A
     check never uses the network, so one that has not been fetched draws a
     warning that says so, not a problem.
 
@@ -971,10 +971,10 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
 
     A dependency named by its ID, or a ``path`` dependency that is there,
     with no pin in ``chartbook.lock`` draws a warning too: it is not pinned
-    yet, and ``chartbook pin`` (or ``chartbook run``) pins its newest
+    yet, and ``chartbook lock inputs`` (or ``chartbook run``) pins its newest
     snapshot, as the first read of it does. That is a warning and not a
     problem because a fresh clone is in that state on purpose, and
-    ``pin --check`` and ``run --frozen`` are the gates that fail on it.
+    ``chartbook lock inputs --check`` and ``run --frozen`` are the gates that fail on it.
     """
     problems = []
     in_build = get_pipeline_dirs(manifest)
@@ -999,7 +999,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     continue
                 if pinned is not None and key not in pinned:
                     warnings.warn(
-                        f"{toml_file}: [{table}] not pinned yet. `chartbook pin` pins the newest "
+                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs` pins the newest "
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
                         f"and so does `chartbook run` (the build). With a rev, `pin` takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
@@ -1016,7 +1016,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     warnings.warn(
                         f"{toml_file}: [{table}] git: not checked. "
                         f"{strip_url_credentials(location.url)} has not been "
-                        f"fetched here; `chartbook pin` fetches it.",
+                        f"fetched here; `chartbook lock inputs` fetches it.",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1089,7 +1089,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     if entry.get("mode") == "results" else "pins its newest snapshot"
                 )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook pin` {what}, "
+                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs` {what}, "
                     f"as the first read of it does, and so does `chartbook run` (the build).",
                     UserWarning,
                     stacklevel=2,
@@ -1121,7 +1121,7 @@ def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path) -> Opti
     return (
         f"Its results are pinned at {commit[:7]}, and git in {folder} does not have that commit; a check fetches "
         f"nothing. `git -C {_quoted(str(folder), batch=False)} fetch` gets it, or "
-        f"`chartbook pin --update {_quoted(key)}` pins the commit it is at."
+        f"`chartbook lock inputs --update {_quoted(key)}` pins the commit it is at."
     )
 
 
@@ -1438,7 +1438,7 @@ def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{pipeline_dir / 'chartbook.toml'}: [{_dependency_table(key)}] {named} is the pipeline in "
                 f"{folder}, which calls itself {current} now: its new snapshots are made under that ID, and "
                 f"this dependency stays at the last one made as {named}. Write {line} to follow it, then "
-                f"`chartbook pin --update {key}`.",
+                f"`chartbook lock inputs --update {key}`.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -1775,7 +1775,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
     The model file's bytes are a version; the snapshot that first held them
     recorded what each ``trained_on`` input was then. An input that is
     something else now, a local dataframe rebuilt or another pipeline's
-    pinned elsewhere by ``chartbook pin --update``, makes the model out of date.
+    pinned elsewhere by ``chartbook lock inputs --update``, makes the model out of date.
     That is a warning and not a problem: a model may be kept on purpose,
     and retraining is the pipeline's build to run.
     """
@@ -2970,6 +2970,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),
+        *check_output_locks(manifest, base_dir, allow_untracked=allow_untracked, not_built=not_built),
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
         *check_site_text(manifest, base_dir),
@@ -2982,6 +2983,96 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_licenses(manifest, base_dir, within_days=within_days, today=today),
     ]
     return sorted(problems, key=lambda p: (str(p.file), p.table, p.field))
+
+
+def check_output_locks(
+    manifest: dict,
+    base_dir: Union[str, Path],
+    *,
+    allow_untracked: bool = False,
+    not_built: Optional[list] = None,
+) -> list[Problem]:
+    """Validate ``chartbook.lock`` ``outputs``, git-tracked status, policy, and built files."""
+    if manifest["project"]["type"] != "pipeline":
+        return []
+    import subprocess
+
+    from chartbook import lock
+    from chartbook.identity import _git_environment
+
+    base_dir = Path(base_dir)
+    lock_path = base_dir / lock.LOCK_FILE
+    toml_file = base_dir / "chartbook.toml"
+    try:
+        locked = lock.read_lock(lock_path)
+    except lock.LockError:
+        return []  # already reported by _pinned_keys
+    problems: list[Problem] = []
+    if locked is not None and locked.outputs and not allow_untracked:
+        from chartbook import snapshot as snapshots_mod
+
+        if _repository_top(str(base_dir.resolve())) is not None and snapshots_mod.ignored_by_git(lock_path) is not True:
+            try:
+                tracked = subprocess.run(
+                    ["git", "ls-files", "--error-unmatch", "--", lock.LOCK_FILE],
+                    cwd=base_dir,
+                    capture_output=True,
+                    env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+                ).returncode == 0
+            except OSError:
+                tracked = True
+            if not tracked:
+                problems.append(
+                    Problem(
+                        lock_path, "lock.outputs", "",
+                        "chartbook.lock has locked outputs but is not tracked by git. "
+                        "Run `git add chartbook.lock` and commit it (or pass --allow-untracked while drafting).",
+                    )
+                )
+    try:
+        report = lock.verify_outputs(base_dir, manifest=manifest)
+    except lock.LockError as error:
+        problems.append(Problem(lock_path, "lock.outputs", "", str(error)))
+        return problems
+    for kind, name in report.orphans:
+        problems.append(
+            Problem(
+                lock_path, f"{kind}s.{name}", "lock_output",
+                f"locked in chartbook.lock outputs but no longer declared or eligible. "
+                f"Run `chartbook lock outputs` to update chartbook.lock.",
+            )
+        )
+    for kind, name, lock_dc, man_dc in report.date_col_drift:
+        problems.append(
+            Problem(
+                toml_file, f"{kind}s.{name}", "date_col",
+                f"date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock. "
+                f"Run `chartbook lock outputs {name}` to update chartbook.lock.",
+            )
+        )
+    req_outputs = lock._effective_require_outputs(manifest, None)
+    if req_outputs and report.unlocked:
+        for kind, name in report.unlocked:
+            problems.append(
+                Problem(
+                    toml_file, f"{kind}s.{name}", "lock_output",
+                    "not locked in chartbook.lock outputs, and [policy.locks] require_outputs = true. "
+                    "Build it and run `chartbook lock outputs`.",
+                )
+            )
+    for check in report.checks:
+        if check.status == "UNBUILT":
+            if not_built is not None:
+                not_built.append(f"{check.kind}/{check.name} (output lock)")
+            continue
+        if check.status in ("MISMATCH", "UNVERIFIABLE"):
+            problems.append(
+                Problem(
+                    lock_path, f"{check.kind}s.{check.name}", "outputs",
+                    lock.format_output_check(check),
+                )
+            )
+    return problems
 
 
 def check_links(manifest, base_dir):

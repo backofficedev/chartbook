@@ -315,7 +315,7 @@ class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
         before = (consumer / "chartbook.lock").read_bytes()
         team.root.rename(team.root.with_name("team.away"))
         try:
-            result = _run("pin", "--update", "acme/prodb")
+            result = _run("lock", "inputs", "--update", "acme/prodb")
         finally:
             team.root.with_name("team.away").rename(team.root)
         said = " ".join(result.output.split())
@@ -331,7 +331,7 @@ class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
         before = (consumer / "chartbook.lock").read_bytes()
         local.root.rename(local.root.with_name("local.away"))
         try:
-            result = _run("pin", "--update", "acme/proda")
+            result = _run("lock", "inputs", "--update", "acme/proda")
         finally:
             local.root.with_name("local.away").rename(local.root)
         said = " ".join(result.output.split())

@@ -112,8 +112,10 @@ Decided by the maintainer, 2026-10-12.
   gradual dimensional units ({doc}`units-and-types`), universal `cb:` cross-linking and backlinks
   ({doc}`cross-links`), first-class `[claims.*]` with `mode = "claims"` git dependencies
   ({doc}`claims`), and append-only free-form `[[review]]` logs with Layer 1 pedigree auditing and
-  the `chartbook.auditors` plugin seam ({doc}`reviews-and-audit`). *Design settled; ready for
-  multi-agent review.*
+  the `chartbook.auditors` plugin seam ({doc}`reviews-and-audit`). *Released 2026-12-21.*
+- **0.8.0.dev0** ({doc}`output-locks`): single `chartbook.lock` (`chartbook/lock/v4`) with separate
+  `inputs` and `outputs` halves so standalone pipelines verify their own pulled dataframes without a
+  store, unified `chartbook lock` CLI replacing `chartbook pin`, and auto-lock/verify on `chartbook run`.
 - **1.0 is a long way off**, on purpose: there is room for many more changes before any promise
   of stability. Nothing here should be planned as "the last thing before 1.0".
 
@@ -144,6 +146,7 @@ Decided by the maintainer, 2026-10-12.
 | 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07 for 0.7.0 (Slice 4) |
 | 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Reviewed 2026-12-07; implementing |
 | 23 | {doc}`tables-and-unified-grammar-0.7.0` | `[tables.*]` in three tiers, zero-TeX `.tex` IR, `![caption](cb:...)` live embeds, `chartbook export tex`, top-level `chartbook audit`, one asset grammar (`depends_on`, `publish`, `[project] includes`), snapshot/v3 and lock/v3 with `mode = "results"` (its review is {doc}`tables-and-unified-grammar-0.7.0-review`) | Rev 3 decided 2026-12-10; built on the 0.7.0 branch 2026-12-11 |
+| 24 | {doc}`output-locks` | `chartbook/lock/v4` (`inputs` and `outputs` halves), unified `chartbook lock` CLI replacing `chartbook pin`, zero-store verification of a pipeline's own pulled dataframes, auto-lock/verify in `chartbook run`, `[project] lock_outputs`, `lock_output`, and `[policy.locks] require_outputs` | Implemented in 0.8.0.dev0 (2026-12-23) |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.

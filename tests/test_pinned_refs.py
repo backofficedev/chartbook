@@ -231,7 +231,7 @@ class TestWhatIsMissing:
         message = str(error)
         assert "names an asset of the pipeline 'macro', which is not declared" in message
         assert '    "macro" = { path = "../macro" }' in message
-        assert "    $ chartbook pin" in message
+        assert "    $ chartbook lock inputs" in message
         assert "Declared dependencies: acme/rates" in message
         assert isinstance(error, LookupError)
 
@@ -260,7 +260,7 @@ class TestWhatIsMissing:
         assert e.value.reason == "no_lockfile" and e.value.asset == "acme/rates:treasury"
         message = str(e.value)
         assert "'acme/rates:treasury' is not pinned" in message
-        assert f"Run `chartbook pin` in {downstream}" in message
+        assert f"Run `chartbook lock inputs` in {downstream}" in message
         assert "not to that pipeline's working directory" in message
         assert not store.root.exists()
 
@@ -289,7 +289,7 @@ class TestWhatIsMissing:
         assert "had no dataframe named 'treasuri' when it was pinned" in message
         assert "Did you mean 'treasury'?" in message
         assert "are: by_year, not_built, treasury." in message
-        assert "If it has declared one since, `chartbook pin --update` pins it." in message
+        assert "If it has declared one since, `chartbook lock inputs --update` pins it." in message
 
     def test_it_looks_among_assets_of_the_kind_asked_for(self, pinned):
         with pytest.raises(AssetNotPinnedError, match="had no chart named 'treasury'") as e:
@@ -323,7 +323,7 @@ class TestWhatIsMissing:
             downstream,
             {"dependencies": {"crsp": {"git": "https://example.org/acme/crsp.git"}}},
         )
-        with pytest.raises(AssetNotPinnedError, match="Run `chartbook pin`") as e:
+        with pytest.raises(AssetNotPinnedError, match="Run `chartbook lock inputs`") as e:
             data.path("crsp:returns", project_dir=downstream)
         assert e.value.reason == "no_lockfile"
 
@@ -405,7 +405,7 @@ class TestPathCommand:
         result = self._path("rates:dataframe/treasury")
         assert result.exit_code == 1 and result.stdout == ""
         assert "Error: 'acme/rates:treasury' is not pinned" in result.stderr
-        assert "Run `chartbook pin`" in result.stderr
+        assert "Run `chartbook lock inputs`" in result.stderr
 
 
 @pytest.fixture
@@ -474,7 +474,7 @@ class TestLoad:
 
     def test_an_undeclared_pipeline_says_what_to_add(self, with_data):
         reader, _ = with_data
-        with pytest.raises(DependencyNotDeclaredError, match="\\$ chartbook pin"):
+        with pytest.raises(DependencyNotDeclaredError, match="\\$ chartbook lock inputs"):
             data.load("macro:gdp", project_dir=reader)
 
     @pytest.mark.parametrize(

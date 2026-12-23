@@ -190,8 +190,8 @@ def lockfiles():
     """What each pipeline has pinned, as its lockfile says.
 
     A lockfile is written by the pipeline's own build (so it is no
-    file_dep: there is none before the first build) and moved by `chartbook pin
-    --update`, which rebuilds nothing.
+    file_dep: there is none before the first build) and moved by `chartbook lock
+    inputs --update`, which rebuilds nothing.
     """
     digests = []
     for pipeline_dir in PIPELINE_DIRS:
@@ -281,12 +281,20 @@ def pinned_elsewhere(pipeline_dir):
     from chartbook.store import FolderStore
 
     try:
-        records = json.loads((pipeline_dir / "chartbook.lock").read_text(encoding="utf-8"))["records"]
-    except (OSError, ValueError, KeyError, TypeError):
+        doc = json.loads((pipeline_dir / "chartbook.lock").read_text(encoding="utf-8"))
+        if isinstance(doc.get("inputs"), dict):
+            dependencies_lists = [doc["inputs"].get("dependencies") or []]
+        else:
+            records = doc["records"]
+            dependencies_lists = [
+                record.get("dependencies")
+                for record in (records if isinstance(records, list) else [])
+                if isinstance(record, dict) and record.get("kind") == "Pipeline"
+            ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None  # none yet, or one the run itself will speak of
     held = {(taken.pipeline, taken.commit, taken.made_at) for taken in snapshot.readable_snapshots(FolderStore(STORE_DIR))[0]}
-    for record in records if isinstance(records, list) else []:
-        dependencies = record.get("dependencies") if isinstance(record, dict) and record.get("kind") == "Pipeline" else None
+    for dependencies in dependencies_lists:
         for entry in dependencies if isinstance(dependencies, list) else []:
             if not isinstance(entry, dict) or not entry.get("snapshot"):
                 continue
@@ -425,7 +433,7 @@ def task_build_rate_forecast():
     return {
         # `chartbook run` pins yield_curve's snapshot the first time and
         # leaves the pin alone after that, and then runs rate_forecast's
-        # `build` script, which is `doit`; a pin `chartbook pin --update`
+        # `build` script, which is `doit`; a pin `chartbook lock inputs --update`
         # moved is what its model is trained on next
         "actions": [
             (forget_a_pin_of_another_store, [RATE_FORECAST_DIR]),
