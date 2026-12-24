@@ -33,7 +33,7 @@ claims.write("forecast_band", {
 })
 ```
 
-`chartbook run --check` checks `[4.26%](#ten_year)` against the stored `4.2568 pct` to the two decimals written in the prose. If a data refresh moves the value, the build stops immediately:
+`chartbook run --check` checks `[4.26%](#ten_year)` against the stored `4.2568 pct` to the two decimals written in the prose. If a data refresh moves the value, the run fails:
 
 ```console
 $ chartbook run

@@ -166,7 +166,9 @@ chartbook lock outputs
 git add chartbook.lock
 ```
 
-Resolve any conflicts in your code first, since `chartbook run` builds from it.
+Resolve any conflicts in your code first, since `chartbook run` builds from it. What the other side had updated is dropped: `chartbook lock inputs --update` takes it again.
+
+git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs` all the same.
 
 ## When the build changes `uv.lock`
 

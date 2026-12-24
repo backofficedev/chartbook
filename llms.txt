@@ -92,7 +92,7 @@ chartbook lock outputs        # Record this pipeline's own dataframe hashes in c
 chartbook lock outputs --update  # Update changed output hashes without prompting
 chartbook lock outputs --clear   # Remove the `outputs` half of chartbook.lock (or the entries named) without touching `inputs`
 chartbook lock outputs --check   # Verify outputs on disk against `chartbook.lock`; here a locked output that is not built exits 1 too
-# A git merge conflict in chartbook.lock: take one side (git checkout --ours chartbook.lock, or --theirs), then chartbook lock inputs, chartbook run, chartbook lock outputs, git add chartbook.lock
+# A git merge conflict in chartbook.lock: take one side (git checkout --ours chartbook.lock, or --theirs), then chartbook lock inputs, chartbook run, chartbook lock outputs, git add chartbook.lock. Where git merged it with no conflict and both sides had updated a dependency: chartbook run, chartbook lock outputs
 chartbook run [script]        # Run a [scripts] entry here (default: build). For build: lock unlocked inputs and outputs, run it, verify already-locked outputs (warn without failing; --no-output-lock skips auto-locking), exit 1 if a declared output is missing. Makes no snapshot; --upstream builds and snapshots one with no snapshot
 chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store and every output is locked; exit 1 if one then differs
 chartbook run --remake       # Build even though a `keep = true` asset is missing while the store has it; without it, run stops and says `chartbook restore`

@@ -109,10 +109,6 @@ A store has an owner, and its notes say who uses it, which project and when last
 `chartbook store gc` looks at every store in the catalog and asks once, and moves things only out of
 the stores you own ({design}`store-owners-and-gc`).
 
-## Coming soon: SQL warehouses
-
-Support for reading and pinning tables from SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) is untested and coming soon. The engine behind a source is a plugin seam (`chartbook.backends`), as a kind of store is (`chartbook.stores`).
-
 ## Next: ideas, each with the question that holds it
 
 None of these is promised. Each says what it would do, why it would help, and what has to be
@@ -122,7 +118,7 @@ decided or found out first. They are roughly in order of how soon they could sta
 
 - **Today:** `chartbook run` in a pipeline that reads another pipeline your store does not have
   stops with a list: which pipelines to build, in order, and the commands for each (`git clone`,
-  `chartbook run`, `chartbook snapshot`). You type them.
+  `git checkout`, `chartbook run --snapshot`). You type them.
 - **The idea:** `chartbook run` does it itself. It clones each missing pipeline into a folder of
   ChartBook's own, shows you its repository, asks whether you trust it, and builds it there.
 - **Why:** a new collaborator could clone one project and run one command, without a shared store.
@@ -133,15 +129,14 @@ decided or found out first. They are roughly in order of how soon they could sta
   packages differ from yours (easy when it brings its own environment, as `uv run doit` does;
   hard when it assumes yours). Design: {design}`one-command`, "Later".
 
-### Share snapshots with one command: `chartbook publish`
+### Share snapshots with a shorter command
 
-- **Today:** a snapshot goes into your own store. To put a pipeline's snapshots in a store your team
-  shares, you type `chartbook store move PIPELINE --to NAME --keep`.
-- **The idea:** `chartbook publish` asks which shared store, moves the snapshots there, and keeps
-  sending new ones there.
-- **Why:** "published" would mean what it says. Making a snapshot puts it in your store, where no
-  one else sees it.
-- **The open question:** only the command's shape; nothing blocks it.
+- **Today:** a snapshot goes into your own store, where no one else sees it. To put a pipeline's
+  snapshots in a store your team shares, you type `chartbook store move PIPELINE --to NAME --keep`
+  once. New snapshots of it go there from then on.
+- **The idea:** one command with nothing to remember, which asks which shared store.
+- **The open question:** its name. `chartbook publish` already copies the files a pipeline may show
+  into a folder.
 
 ### Prove a snapshot came from the commit alone: `chartbook run --clean`
 
@@ -189,7 +184,7 @@ decided or found out first. They are roughly in order of how soon they could sta
 ### A build command that names its commit
 
 - **Today:** the list of missing pipelines (above) gives each one's commands on separate lines:
-  `git checkout <commit>`, then `chartbook run`. Typed one at a time, a failed checkout is seen. If
+  `git checkout <commit>`, then `chartbook run --snapshot`. Typed one at a time, a failed checkout is seen. If
   someone pastes all the lines at once and the checkout fails, the build still runs, on whatever
   commit the folder was on. Pins protect the reads, since a pin only accepts the same data.
 - **The idea:** `chartbook run --snapshot --commit 7802799a41c2`, refused unless the folder is on that

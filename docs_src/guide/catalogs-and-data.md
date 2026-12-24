@@ -80,6 +80,14 @@ chartbook docs build --project-dir ~/public-site/acme/rates
 
 `publish` copies the declared files, the README and the manifest into `~/public-site/<pipeline ID>`, and leaves out every asset marked `publish = false`. `docs build` then makes the site in the `docs/` folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command.
 
+To send someone the snapshots themselves, write them into a folder:
+
+```bash
+chartbook store export acme/rates --latest --to ~/for-lee
+```
+
+It holds everything the snapshot does, assets marked `publish = false` too. The last line says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
+
 :::{warning} Never delete snapshot folders by hand
 Another project may still use an old snapshot. `chartbook store gc` knows which ones are in use, and it can be undone.
 :::

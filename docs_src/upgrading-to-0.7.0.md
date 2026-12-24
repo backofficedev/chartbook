@@ -32,4 +32,4 @@ chartbook upgrade --write --publish-notebooks   # writes publish = true on each 
 - **`depends_on` replaces `dataframe`, `dataframes`, `inputs`, `trained_on`, and `derived_from`:** Dependencies on local or upstream assets use explicit kinds: `depends_on = ["dataframe/yields"]` or `depends_on = ["acme/rates:dataframe/yields"]`.
 - **`mode = "results"` replaces `mode = "claims"`:** In `[dependencies]`, pin another pipeline's committed claims and tables with `mode = "results"`.
 - **Reviews move to `./reviews/*.toml`:** If you used a pre-0.7.0 development build that wrote `./claims/reviews/*.toml`, move them with `git mv claims/reviews/*.toml reviews/` and re-record any review whose `definition_hash` was replaced by `spec_hash`.
-- **Stores:** Stores from 0.6 work unchanged. See {doc}`changelog` for the full list of changes.
+- **Stores:** Stores from 0.6 work unchanged. A store from 0.5 must be moved once, or `chartbook snapshot` stops: when everyone who uses it has upgraded, type `chartbook store migrate --dry-run` and then `chartbook store migrate`, on one computer. See {doc}`changelog` for the full list of changes.
