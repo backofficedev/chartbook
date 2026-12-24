@@ -114,7 +114,7 @@ In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
 - `\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
 
-Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and any file it `\input`s (or run `chartbook claims check-tex` directly):
+Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and in the files it reads in, with `\input`, `\include`, `\subfile` or `\import` (or run `chartbook claims check-tex` directly):
 
 ```console
 $ chartbook claims check-tex

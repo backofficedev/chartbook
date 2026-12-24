@@ -109,7 +109,7 @@ ftsfr/crsp_treasury: built.
 Verified against chartbook.lock:
   ✓ crsp_treasury_monthly: exact match
   ✗ crsp_treasury_daily:   the rows of 2022-01-03 to 2022-12-30 differ; 412 newer rows through 2025-03-14
-Warning: 1 output differs from chartbook.lock.
+Warning: 1 output(s) differ from or could not be verified against chartbook.lock.
   If this change is intended, run `chartbook lock outputs` to update chartbook.lock.
 ```
 
@@ -486,7 +486,7 @@ and its `"all"` hash changes.
     require_outputs = true` and outputs are unlocked).
   - Non-`build` scripts (`chartbook run test`): skip output locking and output verification
     entirely.
-  - `git` dependencies (`step.source == "git"` built inside `~/.chartbook/git_cache`): never
+  - `git` dependencies (`step.source == "git"` built inside `~/.chartbook/git`): never
     auto-lock outputs into the git cache; if the cloned repo commits `outputs` in its
     `chartbook.lock`, run post-build verification and warn on drift.
   - `--upstream`: if building an upstream local path dependency auto-locks outputs in its
@@ -562,7 +562,7 @@ Four concrete rules make `built.py` completely consistent across all flows:
 
 - `chartbook snapshot` checks locked `outputs` against disk before copying files into the store:
   `EXACT`, `MATCH`, and `APPENDED` pass; `MISMATCH`, `UNVERIFIABLE`, and orphaned outputs refuse
-  with a clear message telling the author to run `chartbook lock outputs` and commit first.
+  with a clear message telling the author to run `chartbook lock outputs --update` and commit first.
 - `snapshot.document_paths()` continues to bundle git-tracked `chartbook.lock` into
   `snapshot.documents`.
 - When `chartbook run --snapshot` builds a dependency or local checkout, post-build output
@@ -605,9 +605,8 @@ effective_read_options, location)` (including the resolved format and location p
 Following ChartBook's *"policy owns requiredness"* rule and existing `[policy.<subtable>]`
 nesting (`manifest._resolve_policy()`):
 
-- **Zero-config nudge:** When `lock_outputs = false` or outputs are unlocked (e.g., after
-  `--no-output-lock` or `--clear`), `chartbook run` prints a 1-line hint naming
-  `chartbook lock outputs`. Once locked, every `chartbook run` displays the live `✓ Verified`
+- **Zero-config nudge:** When outputs are unlocked after a run (with `--no-output-lock`), `chartbook
+  run` prints a 1-line hint naming `chartbook lock outputs`; with `lock_outputs = false` it says nothing. Once locked, every `chartbook run` displays the live `✓ Verified`
   summary.
 - **Optional org/catalog CI gate:**
   ```toml

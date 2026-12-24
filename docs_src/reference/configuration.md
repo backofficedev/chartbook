@@ -419,7 +419,7 @@ A parquet or Arrow IPC file keeps its own schema and takes none. Polars' `commen
 
 `keep = true` marks a dataframe that cost something to make, the output of a paid API run over a corpus, say: every version of it is kept in the store, `chartbook restore` puts it back on disk (the newest version that passes `chartbook.lock`, else the newest), and a build that would make it again stops first ({doc}`../guide/keeping-costly-outputs`). It is the one value the key takes.
 
-`date_col` must be the column's name exactly as it is in the data, capitals included. The build warns when the data has no such column.
+`date_col` must be the column's name exactly as it is in the data, capitals included. The build warns when the data has no such column. A column of text is read as dates for the page's date range where the year comes first (`2020-01-31`), or comes last in four digits and the column shows which number is the month (`01/31/2020`). Otherwise no range is shown, nor for a number such as `20200131`. Store dates as dates where you can.
 
 (sources)=
 ## `[sources]` — Where Data Lives Besides a File

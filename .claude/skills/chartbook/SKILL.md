@@ -339,7 +339,7 @@ docs_path = data.get_docs_path(pipeline="crsp_treasury", dataframe="my_data")
 from chartbook import assets
 chart_docs = assets.get_docs("crsp_treasury", "chart/my_chart")
 readme = assets.get_docs("crsp_treasury")
-page = assets.get_docs_page("crsp_treasury", "my_data")  # what `chartbook get-docs` prints
+page = assets.get_docs_page("crsp_treasury", "dataframe/my_data")  # what `chartbook get-docs` prints
 
 # Claims API: read/write git-committed claims and convert dimensional units.
 # Keep LaTeX tabular formatting in your own Python scripts reading claims.load().

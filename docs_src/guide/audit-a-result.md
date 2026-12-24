@@ -30,6 +30,7 @@ backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f8
 ```
 
 If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
+The audit reports, and exits 0 whatever it finds. In CI, type `chartbook audit --check`, which exits 1 where a check or a policy fails.
 The audit prints one such entry for each claim and table. If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
 
 ```console

@@ -43,13 +43,12 @@ path = "./_models/forecaster.pt"
 keep = true
 ```
 
-`keep = true` goes on any entry of `[dataframes]`, `[charts]`, `[notebooks]`, `[notes]` and
-`[models]`. It takes `true`, or is left out; anything else is an error naming the entry. It means:
+`keep = true` goes on an asset of any kind. It takes `true`, or is left out; anything else is an error naming the entry. It means:
 **every version of this asset's bytes is kept in the store.**
 
 The mark is in the manifest, not in the store, because the author knows what their outputs cost and
 the store does not; because it belongs beside `path` and `description`, versioned with the code; and
-because it travels with the snapshot, so that on a store a team shares a colleague's `gc` honours it.
+because it travels with the snapshot, so that in a store a team shares its owner's `gc` honours it.
 *Decided 2026-10-18.*
 
 ## What the store keeps
@@ -82,22 +81,24 @@ flag lifts a mark; the manifest does.
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
 pipeline, and every kept version.
 
-`gc` shows the bill, one line per marked asset among its "Kept" lines, in a dry run too:
+`gc --verbose` shows the bill, one line per marked asset under its "Kept" lines, in a dry run too:
 
 ```text
-Kept for `keep = true`: 3 version(s) of acme/docs:embeddings, 4.2 GB, in 3 snapshot(s)
+  `keep = true` keeps 3 versions of acme/docs:embeddings in default, 4.2 GB
 ```
 
 ## Getting the bytes back
 
 ```console
-chartbook restore                   # every kept asset that is not on disk
-chartbook restore embeddings        # one asset, kept or not
+chartbook restore                        # every kept asset that is not on disk
+chartbook restore dataframe/embeddings   # one asset, kept or not
 chartbook restore model/forecaster
 ```
 
-`chartbook restore` copies an asset from the pipeline's newest snapshot that holds it, built and
-whole in the store, to the path the manifest declares, and says which commit and date it came from.
+`chartbook restore` copies an asset from a snapshot of the pipeline to the path the manifest
+declares, and says which commit and date it came from. Of an asset that `chartbook.lock` locks it
+takes the newest version that passes the lock and is whole in the store, and says so where it went
+past a newer one; of any other, and where none passes, the newest version (*since 0.8.0*).
 It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
 whole or not at all: a file is copied beside its path under a name of that restore's own
 (`.cb-restoring-<machine>-<process>-<twelve hex digits at random>`) and put in place once all of it is there, a
@@ -125,8 +126,8 @@ has seen nothing and runs the task anyway. The guide gives the recipe for a cost
 
 ## The stop before a build
 
-`chartbook run` and `chartbook build`, before they run the build script, look at each kept asset of
-the pipeline about to be built. One that is not on disk while the store has a version of it stops
+`chartbook run`, before it runs the build script, looks at each kept asset of the pipeline about to
+be built. One that is not on disk while the store has a version of it stops
 the command:
 
 ```text
@@ -147,15 +148,14 @@ restoring by itself before the build (after a change to the code the old bytes w
 build would skip the step, and the output would be stale with nothing said); and a doit helper that
 asks the store (ChartBook logic in dodo.py, for one build tool).*
 
-In a catalog, `chartbook run` looks at each member it is about to build, before any member's build
-runs. `--frozen` is unaffected: the stop is about the folder, not the store. The stop and
-`restore` agree on which snapshot holds an asset: the newest holding it built, with its bytes in
-the store and whole (`snapshot.newest_holder`); a newer version whose bytes are gone is refused,
-never quietly replaced by an older one, and then there is nothing to stop for either. A
+`--frozen` stops the same way: the stop is about the folder, not the store. The stop and `restore`
+agree on which snapshot an asset comes from (`snapshot.version_to_restore`). Where the asset is not
+locked, a newest version whose bytes are gone is refused, never quietly replaced by an older one,
+and then there is nothing to stop for either. A
 snapshot dated after now is no holder, as it is not "the newest" elsewhere in gc. Snapshots are
 found through the commits the clone has, so a shallow clone sees none.
 
-`chartbook check` says the same of a kept asset that is missing, on its "file not found" line, so
+`chartbook run --check` says the same of a kept asset that is missing, on its "not built yet" line, so
 that a CI job, or a person who runs doit directly, hears of it.
 
 ## The record

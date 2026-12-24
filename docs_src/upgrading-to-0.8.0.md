@@ -44,7 +44,7 @@ With only one store, `chartbook store own` needs no name. A store made before 0.
 
 `store own` may list old notes it could not change, because their projects are not on this computer or have no `chartbook.lock` there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
 
-Everyone who uses a shared store should upgrade. ChartBook 0.7 knows nothing of owners, and its `store gc` stops at the new notes: do not remove a note because it says so.
+Everyone who uses a shared store should upgrade, and run their own projects once, before its owner's first gc. ChartBook 0.7 knows nothing of owners, and its `store gc` stops at the new notes: do not remove a note because it says so.
 
 A mistake can be put back with `chartbook store gc --undo` for 30 days. See {ref}`clean-up-stores`.
 
