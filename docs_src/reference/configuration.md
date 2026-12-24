@@ -854,6 +854,7 @@ The **key** is the name this pipeline knows the other one by. It is a pipeline I
 | `commit` | With neither `path` nor `git`: the start of a commit (7 to 40 hex digits); the newest snapshot at that commit is pinned, rather than the newest of all |
 | `repository` | With neither `path` nor `git`: the repository its snapshots must have been made in, as a web address (`https://github.com/acme/rates`, or the `git@github.com:acme/rates` form of it), when more than one repository claims the ID. A path on disk is not taken: it is not the same on another machine |
 | `first_commit` | With neither `path` nor `git`: the same for a repository with no remote, which only its first commit tells from another: that commit in full (40 hex digits), as `git rev-list --max-parents=0 HEAD` prints it there, and as `chartbook lock inputs` prints it when it asks which is meant. Not with `repository` |
+| `store` | The URL of a store to look in besides your own, for a kind of store that a plugin supplies. A folder is refused (add it with `chartbook store add`), and an S3 bucket is not available in 0.8.0 |
 | `path` | A directory holding the other pipeline's `chartbook.toml`. Relative to this pipeline's root, or absolute |
 | `git` | A git repository holding it. Any host: an `https://` or `ssh://` URL, `git@host:owner/name`, or a path on disk (relative to this pipeline's root) |
 | `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/numbers-in-a-paper` |
@@ -1062,7 +1063,7 @@ A pipeline's build script runs only after you trust its folder (`chartbook trust
 
 ### Child process environment variables
 
-ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
+ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, `CHARTBOOK_FROZEN=1` (under `--frozen`, where links are not followed), and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
 
 ### Default git host: `[resolve]`
 

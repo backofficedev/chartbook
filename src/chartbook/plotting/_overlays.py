@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -9,6 +10,11 @@ import numpy as np
 import pandas as pd
 
 from chartbook.plotting._exceptions import FREDAPIError
+
+
+def _warn_no_recessions(error: FREDAPIError) -> None:
+    """Say that a chart is drawn without the recession shading it was asked for."""
+    warnings.warn(f"The chart has no recession shading: its dates could not be downloaded ({error}).", UserWarning, stacklevel=2)
 
 
 def _datetime_series_to_seconds(dt: pd.Series) -> np.ndarray:
@@ -267,9 +273,8 @@ def apply_overlays_plotly(
                         layer="below",
                         line_width=0,
                     )
-        except FREDAPIError:
-            # Skip recession shading if API fails
-            pass
+        except FREDAPIError as error:
+            _warn_no_recessions(error)
 
     # Custom shaded regions
     for region in overlay.shaded_regions:
@@ -485,9 +490,8 @@ def apply_overlays_matplotlib(
                         color="gray",
                         zorder=0,
                     )
-        except FREDAPIError:
-            # Skip recession shading if API fails
-            pass
+        except FREDAPIError as error:
+            _warn_no_recessions(error)
 
     # Custom shaded regions
     for region in overlay.shaded_regions:

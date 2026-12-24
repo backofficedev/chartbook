@@ -67,6 +67,9 @@ def rmdir_when_let(folder) -> None:
             time.sleep(0.05)
 
 
+#: The home folder of whoever runs the tests, read before any test has another (:func:`kept_out_of_home`)
+REAL_HOME = Path.home()
+
 #: Who the user of a test is, as git's own settings say (:func:`kept_out_of_home`)
 PERSON = "tester@example.edu"
 
@@ -89,6 +92,11 @@ def kept_out_of_home(scratch: Path):
     and around the whole run.
     """
     with pytest.MonkeyPatch.context() as monkeypatch:
+        # The home folder itself, so that nothing a test or a command it runs writes under `~` is the real one's
+        home = scratch / "user"
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
         monkeypatch.setenv("CHARTBOOK_STORE", str(scratch / "store"))
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(scratch / "git"))
         monkeypatch.setenv("CHARTBOOK_CACHE", str(scratch / "cache"))
@@ -128,7 +136,7 @@ def kept_out_of_home(scratch: Path):
         # git's own settings for the user: this one's here, never the real one's
         settings = scratch / "gitconfig"
         settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(f"[user]\n\temail = {PERSON}\n", encoding="utf-8", newline="\n")
+        settings.write_text(f"[user]\n\temail = {PERSON}\n\tuseConfigOnly = true\n", encoding="utf-8", newline="\n")
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
         # Nor does the user's own ~/.chartbook (their catalog and settings) reach
         # a test; a test that moves HOME gets the one under it

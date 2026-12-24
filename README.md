@@ -20,7 +20,7 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 ## What it lets you do
 
 - **Depend:** read another project's dataset by name with `data.load("us_treasury_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
-- **Verify:** `chartbook.lock` also records canonical row-period hashes for this pipeline's own dataframes, so anyone who clones a repo and pulls licensed data can check it with `chartbook lock --check` — no shared store required.
+- **Verify:** `chartbook.lock` also holds hashes of this pipeline's own dataframes, never the data itself, so anyone who clones the repo and pulls the same licensed data can check that the rows match with `chartbook lock --check`. No shared store is needed.
 - **Reproduce:** every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
 - **Trace:** `chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
 - **Find:** one catalog covers every project, asset and version in your stores, with schemas and docs.

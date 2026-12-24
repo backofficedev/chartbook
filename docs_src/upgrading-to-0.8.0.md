@@ -4,7 +4,7 @@ ChartBook 0.8.0 locks what your project makes as well as what it reads, and give
 
 ## Once in each project
 
-Install 0.8.0 in the project's environment, build, and commit:
+Install 0.8.0 in the project's environment (`uv sync --upgrade-package chartbook`, or `pip install -U chartbook`), build, and commit:
 
 ```bash
 chartbook run
@@ -16,9 +16,19 @@ chartbook snapshot
 
 - `chartbook run` writes `chartbook.lock` in the new format, adds the hashes of your dataframes to it, and tells each store you read from that this project uses it.
 - `chartbook lock inputs` moves no pin unless you say yes. If your `chartbook.toml` has a `requires_chartbook` line, it raises it, so that an older ChartBook says to upgrade and does not stumble on the lockfile.
-- Everyone who works on the project needs 0.8.0 from then on.
+- Everyone who works on the project needs 0.8.0 from then on, since 0.7 cannot read the new lockfile. If the `chartbook` you type is not the one in the project's environment (one installed with `uv tool`, say), upgrade both.
 
-If you ran `chartbook install agents` in the project, run it again, so that your agent learns the new commands.
+If a build takes hours, or the project has no build script, lock what is on disk instead of running it. This tells the stores too:
+
+```bash
+chartbook lock inputs
+chartbook lock outputs --as-is
+git add chartbook.lock chartbook.toml
+git commit -m "Move to ChartBook 0.8"
+chartbook snapshot --as-is
+```
+
+If you ran `chartbook install agents` in the project, run it again, so that your agent learns the new commands. A project made by `chartbook init` also has its own copy of the Claude skill: `chartbook install claude-skill --project` brings that one up to date. Commit what they change.
 
 ## Once for each store
 
@@ -30,7 +40,7 @@ chartbook store own default     # this one is mine: use its name from the list
 chartbook store gc              # shows what can go, and asks
 ```
 
-A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that has not run with 0.8.0 may have no note yet.
+With only one store, `chartbook store own` needs no name. A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.
 
 `store own` may list old notes it could not change, because their projects are not on this computer or have no `chartbook.lock` there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
 

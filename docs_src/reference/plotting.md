@@ -20,7 +20,7 @@ All chart functions return a `ChartResult`:
 
 `line` takes them all. `bar`, `area` and `dual` take `nber_recessions`, `hlines` and `shaded_regions`; `scatter` takes `hlines` and `vlines`; `pie` takes none.
 
-- `nber_recessions=True`: shades U.S. NBER recessions (fetched from FRED `USREC` via `pandas-datareader`; requires network access).
+- `nber_recessions=True`: shades U.S. NBER recessions (fetched from FRED `USREC` via `pandas-datareader`; requires network access; when they cannot be fetched, the chart is drawn without them, with a warning).
 - `hlines=[{"y": ..., "color": ..., "dash": ..., "width": ..., "label": ...}]`
 - `vlines=[{"x": ..., "color": ..., "dash": ..., "width": ..., "label": ...}]`
 - `shaded_regions=[{"x0": ..., "x1": ..., "color": ..., "alpha": ..., "label": ...}]`

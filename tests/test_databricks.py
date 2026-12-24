@@ -22,6 +22,7 @@ from chartbook.manifest import load_manifest, validate_sources
 from chartbook.resolve import QueryLocation, TableLocation
 from tests import mocked_databricks
 from tests.mocked_databricks import Warehouse
+from tests.fixtures import REAL_HOME
 
 HOST = "dbc-test.cloud.databricks.com"
 HTTP_PATH = "/sql/1.0/warehouses/abc"
@@ -197,7 +198,7 @@ class TestWhereTheTokenGoes:
 
     def test_the_machines_url_from_sources_toml(self, tmp_path):
         settings = backends.get_global_config_dir() / backends.SOURCES_FILE
-        assert not settings.is_relative_to(Path.home() / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
+        assert not settings.is_relative_to(REAL_HOME / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(tomli_w.dumps({"warehouse": {"url": f"databricks://token:{TOKEN}@{HOST}"}}), encoding="utf-8", newline="\n")
         connection = connection_for("warehouse", PUBLIC_URL)

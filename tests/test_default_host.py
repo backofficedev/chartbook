@@ -14,7 +14,7 @@ from chartbook.store import default_store
 from chartbook import config, data, lock, snapshot
 from chartbook.errors import AssetNotPinnedError
 from tests.test_dependencies_by_id import _commit, _forecast, _git
-from tests.fixtures import clear_keeping_its_bytes, remove_tree
+from tests.fixtures import REAL_HOME, clear_keeping_its_bytes, remove_tree
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def host(tmp_path, monkeypatch):
     work = tmp_path.resolve()
     monkeypatch.setattr(config, "get_global_config_dir", lambda: work / "user" / ".chartbook")
     settings = config.get_global_settings_path()
-    assert not settings.is_relative_to(Path.home() / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
+    assert not settings.is_relative_to(REAL_HOME / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
     settings.parent.mkdir(parents=True)
     settings.write_text(tomli_w.dumps({"resolve": {"default_host": str(work / "host")}}), encoding="utf-8", newline="\n")
     return work

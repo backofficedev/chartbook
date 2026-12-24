@@ -5182,7 +5182,7 @@ def lineage_command(project_dir, check, rehash, as_json):
     help="With --check: allow claim and table data files and included manifests that git does not track yet (for drafting before `git add`)",
 )
 def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, no_output_lock, check_only, within_days, policy_path, allow_untracked):
-    """Build this pipeline: pin what it reads, run its build, look for what it made.
+    """Build this pipeline: lock what it reads, run its build, look for what it made.
 
     \b
     What `chartbook run` does, in order:

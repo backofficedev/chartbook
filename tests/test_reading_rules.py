@@ -16,6 +16,7 @@ from chartbook import data, lock, snapshot
 from chartbook.errors import AssetNotPinnedError, DependencyNotDeclaredError
 from chartbook.resolve import UnrecordedReadWarning, WorkingVersionWarning
 from tests.test_dependencies_by_id import _commit, _forecast, _git, _rates, elsewhere  # noqa: F401 - a fixture
+from tests.fixtures import REAL_HOME
 
 
 @pytest.fixture(autouse=True)
@@ -586,7 +587,7 @@ class TestWhatTheSecondReviewFound:
         # This test's own settings, whatever else isolates the user's
         monkeypatch.setattr(config, "get_global_config_dir", lambda: tmp_path / "user" / ".chartbook")
         settings = config.get_global_settings_path()
-        assert not settings.is_relative_to(Path.home() / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
+        assert not settings.is_relative_to(REAL_HOME / ".chartbook")  # not the real one; a temporary folder may be under home (Windows)
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text("[cache]\npath = 5\n", encoding="utf-8", newline="\n")
         lock.pin(forecast)
@@ -595,7 +596,7 @@ class TestWhatTheSecondReviewFound:
     def test_no_test_reads_the_users_own_chartbook_folder(self):
         from chartbook import config
 
-        assert config.get_global_config_dir() != Path.home() / ".chartbook"
+        assert config.get_global_config_dir() != REAL_HOME / ".chartbook"
 
     def test_a_missing_catalog_file_still_reads_the_store(self, elsewhere, monkeypatch):
         work, first, second = elsewhere
@@ -711,7 +712,7 @@ class TestWhatTheThirdReviewFound:
     def test_no_test_reads_the_users_sources(self):
         from chartbook import backends
 
-        assert backends.get_global_config_dir() != Path.home() / ".chartbook"
+        assert backends.get_global_config_dir() != REAL_HOME / ".chartbook"
 
     def test_a_snapshot_without_the_asset_is_an_error_everywhere(self, together, monkeypatch):
         work, forecast, taken = together

@@ -35,6 +35,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from chartbook import rowhash
+from tests.fixtures import REAL_HOME
 
 #: The target: the most memory hashing any table may take, in bytes.
 LIMIT = 2 * 1024**3
@@ -331,11 +332,16 @@ class TestTablesMadeHere:
         assert done.returncode == 3 and "over the limit" in done.stderr
 
 
+def _in_the_real_home(path: str) -> str:
+    """A path as whoever runs the tests wrote it: their own home for its ``~``, which is another folder in a test."""
+    return str(REAL_HOME) + path[1:] if path.startswith("~") else path
+
+
 def _named() -> dict:
     listed = os.environ.get("CHARTBOOK_ROWS_TABLES", "").strip()
     if not listed:
         return {}
-    with open(os.path.expanduser(listed), encoding="utf-8") as f:
+    with open(_in_the_real_home(listed), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -346,7 +352,7 @@ class TestTheFourTablesTheDesignNames:
     @pytest.mark.parametrize("name", sorted(_named()))
     def test_under_two_gigabytes(self, name, tmp_path, capsys):
         entry = _named()[name]
-        path = Path(os.path.expanduser(entry["path"]))
+        path = Path(_in_the_real_home(entry["path"]))
         if not path.exists():
             pytest.skip(f"{path} is not on this disk")
         said = _hashed_under(LIMIT, path, entry.get("date_col"), tmp_path)

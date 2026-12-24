@@ -17,7 +17,7 @@ def _say(*arguments, code: int = 0) -> str:
 
 
 def _git(folder, *arguments) -> None:
-    subprocess.run(["git", "-C", str(folder), "-c", "commit.gpgsign=false", *arguments], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(folder), "-c", "commit.gpgsign=false", "-c", "user.name=Tester", *arguments], check=True, capture_output=True)
 
 
 def _pipeline(folder, text: str) -> None:
@@ -125,3 +125,12 @@ def test_adding_a_store_keeps_the_catalogs_mode_and_link(catalog, tmp_path):
         assert "ermission denied" in _say("store", "remove", "two", "--catalog", str(catalog), code=1)
     finally:
         catalog.chmod(0o644)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="asks POSIX for the real home folder")
+def test_no_test_has_the_real_home_folder():
+    """One wrote into the real catalog of whoever ran it."""
+    import pwd
+    from pathlib import Path
+
+    assert Path.home() != Path(pwd.getpwuid(os.getuid()).pw_dir)

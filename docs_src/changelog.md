@@ -37,7 +37,9 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 
 - After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
 - `chartbook run --frozen` checks numbers and `cb:` links against what is pinned; it followed `chartbook.links.toml`, so a number could be checked against a linked folder.
-- Two `claims write --set` (or `tables write`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
+- Two `claims write --set` (or `tables write`, `add`, `link`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
+- `store add` and `store move` keep the permissions of `catalog.toml`, and a symbolic link to it; a shared catalog became unreadable to others.
+- A chart asked for with `nber_recessions=True` warns where the dates cannot be downloaded; it was drawn without them, in silence.
 - `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
 - `chartbook restore` puts no file back under a name of another format: a parquet file as `.csv`, say.
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.

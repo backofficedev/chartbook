@@ -29,7 +29,7 @@ from chartbook.cli import main
 from chartbook.errors import AssetNotPinnedError
 from chartbook.manifest import load_manifest
 from chartbook.store import FolderStore
-from tests.fixtures import commit_pipeline, pin_from_snapshots, snapshot_dependencies, update_from_snapshots
+from tests.fixtures import REAL_HOME, commit_pipeline, pin_from_snapshots, snapshot_dependencies, update_from_snapshots
 
 
 def _write_manifest(directory: Path, table: dict) -> None:
@@ -1176,7 +1176,7 @@ class TestADependencyNamedByItsIdAndGotFromItsRepository:
     def test_pin_does_not_move_one_of_charts_only_when_the_store_gets_a_snapshot(self, work, store, monkeypatch):
         monkeypatch.setattr(config, "get_global_config_dir", lambda: work / "user" / ".chartbook")
         settings = config.get_global_settings_path()
-        assert not settings.is_relative_to(Path.home() / ".chartbook")
+        assert not settings.is_relative_to(REAL_HOME / ".chartbook")
         settings.parent.mkdir(parents=True)
         settings.write_text(tomli_w.dumps({"resolve": {"default_host": str(work / "host")}}), encoding="utf-8", newline="\n")
         repository = work / "host" / "acme" / "charts"
