@@ -330,7 +330,7 @@ def files(
     others operating systems write by themselves. Of another pipeline's
     asset they are the files of the pinned copy, as its record lists them,
     each where the store keeps it: a store may keep each file once (a
-    bucket does, a store that ChartBook 0.5 laid out, and a snapshot kept
+    store that ChartBook 0.5 laid out, and a snapshot kept
     as an increment, which keeps an unchanged file in the complete
     snapshot it builds on, under the name it has there), so they may
     sit in several snapshots' folders, and this is the call to read

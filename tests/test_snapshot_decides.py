@@ -1695,7 +1695,7 @@ class TestWhatThePagesSay:
         assert sorted(kinds) == ["complete", "increment"] and not re.search(r"standalone|shared", listed.output)
 
     def test_a_file_an_increment_keeps_in_the_complete_one_may_be_handed_out_under_the_name_it_has_there(self, steady, work, store):
-        """`assets.files`, `assets.path`, `data.files`, `data.path` and `models.path` say where an asset's files may sit: in other snapshots' folders, or under another's name, in a bucket, in a store that ChartBook 0.5 laid out, and for a snapshot kept as an increment.
+        """`assets.files`, `assets.path`, `data.files`, `data.path` and `models.path` say where an asset's files may sit: in other snapshots' folders, or under another's name, in a store that ChartBook 0.5 laid out, and for a snapshot kept as an increment.
 
         The upstream renames one file of a files asset between two
         snapshots, its bytes the same. Complete, the second snapshot would
