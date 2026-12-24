@@ -428,9 +428,10 @@ class TestWhatTheReviewFound:
             return real_open(path, flags, *args, **kwargs)
 
         monkeypatch.setattr(snapshot.os, "open", swap_then_open)
-        taken = snapshot.make(pipeline).snapshot
+        with pytest.raises(snapshot.SnapshotError, match="changes that are not committed"):
+            snapshot.make(pipeline)  # what it holds is no longer what the commit has
         assert (pipeline / "docs_src" / "treasury.md").is_symlink()  # the swap happened
-        assert "docs_src/treasury.md" not in taken.documents["files"]
+        assert snapshot.all_snapshots(default_store()) == []
         for file in Path(str(default_store())).rglob("*"):
             if file.is_file():
                 assert b"OUTSIDE SECRET" not in file.read_bytes(), file

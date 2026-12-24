@@ -540,10 +540,12 @@ def _check_dependency_entries(dependencies: list, text, *, strict_v4: bool = Fal
         if "mode" in entry and entry["mode"] not in allowed_modes:
             return f"its entry of {name!r} has an unknown mode {entry['mode']!r}"
         location = entry.get("location")
+        if "location" not in entry:
+            return f"its entry of {name!r} has no location"
         if isinstance(location, dict):
             if location.get("kind") not in _LOCATION_KINDS:
                 return f"its entry of {name!r} has a location of kind {location.get('kind')!r}, which is none of {', '.join(_LOCATION_KINDS)}"
-            for field_name in ("commit", "path", "url", "ref"):
+            for field_name in ("commit", "path", "url", "ref", "pipeline", "first_commit", "repository", "subdirectory"):
                 if field_name in location and not text(location[field_name]):
                     return f"its entry of {name!r} has a location.{field_name} that is not text"
     return None
@@ -579,6 +581,9 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
         return f"its record of {name!r} must have both rows and row_count together"
     if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
         return f"its record of {name!r} has as_of without rows and date_col"
+    ref = record.get("ref")
+    if isinstance(ref, dict) and not (text(ref.get("kind")) and text(ref.get("name"))):
+        return f"its record of {name!r} has a ref without a kind and a name"
     location = record.get("location")
     if isinstance(location, dict):
         for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
@@ -1301,6 +1306,24 @@ def pinned_hash(records: Iterable[dict]) -> Optional[str]:
     return hashing.format_hash(hashlib.sha256(listing.encode("utf-8")).hexdigest())
 
 
+def mixed_said(entry: dict, records: Iterable[dict]) -> str:
+    """What is wrong with a dependency's pins in a lockfile where they are not all of the snapshot its entry names, as a git merge can leave them; empty where nothing is.
+
+    git joins two changed lockfiles line by line: the entry of one branch,
+    and a record of the other. The entry's hash over its pins tells.
+    """
+    expected, made = entry.get("pinned_hash"), pinned_hash(records)
+    if not expected or made is None or made == expected:
+        return ""  # with no bytes of it pinned at all, that is what is said
+    from chartbook.missing import _quoted
+
+    return (
+        f"has pins of more than one snapshot in {LOCK_FILE}, as a git merge can leave them. "
+        f"`chartbook lock inputs --update {_quoted(entry['id'])}` pins it whole from its newest snapshot; or take one "
+        f"branch's {LOCK_FILE} whole (`git checkout BRANCH -- {LOCK_FILE}`)"
+    )
+
+
 @dataclass(frozen=True)
 class PinEvent:
     """One thing pinning did, or found.
@@ -1544,6 +1567,7 @@ def choose_for_rev(
     project_dir: Path,
     *,
     pinned: bool,
+    store: Optional[Store] = None,
 ) -> tuple:
     """For a dependency named by its ID with a ``rev``: what to pin it from.
 
@@ -1627,11 +1651,25 @@ def choose_for_rev(
     by_commit: dict = {}
     for taken in mine:
         by_commit.setdefault(taken.commit, []).append(taken)
-    if by_commit:
+    # One whose record cannot be read, at that commit or nearer to what `rev` names, is not passed over
+    unread = snapshot.unreadable_newer(store, pipeline) if store is not None else ""
+    if by_commit or unread:
+        passed: set = set()
         for commit in _history(git_cache, local_url(url, project_dir), checkout.commit):
-            if commit in by_commit:
-                newest = max(by_commit[commit], key=lambda t: t.made_at)
+            newest = max(by_commit[commit], key=lambda t: t.made_at) if commit in by_commit else None
+            passed.add(commit[:12])
+            if newest is not None:
+                if unread:
+                    nearer = (
+                        snapshot.unreadable_newer(store, pipeline, commits=passed - {commit[:12]})
+                        or snapshot.unreadable_newer(store, pipeline, newest, commits={commit[:12]})
+                    )
+                    if nearer:
+                        return "none", nearer
                 return "snapshot", (newest, {"repository": newest.repository, "first_commit": first or newest.first_commit})
+        nearer = snapshot.unreadable_newer(store, pipeline, commits=passed) if unread else ""
+        if nearer:
+            return "none", nearer
     return "entry", converted
 
 
@@ -1664,6 +1702,7 @@ def clone_instead(
     built_here: Iterable[str] = (),
     *,
     pinned: bool,
+    store: Optional[Store] = None,
 ) -> dict:
     """The entry to pin a dependency by: for one named by its ID that is to be got from its repository, a ``git`` one.
 
@@ -1707,6 +1746,8 @@ def clone_instead(
     )
     if (may_move or not pinned_from_repository) and store_has_for(entry, snapshots, own_first, from_repository):
         return entry
+    if not from_repository and store is not None and snapshot.unreadable_newer(store, pipeline, at=entry.get("commit") or ""):
+        return entry  # the store has one that cannot be read, which the pin then says
     named = entry.get("_repository")
     # The repository the entry names, as it was written (an ssh address,
     # a port), or the pipeline's on the default host
@@ -2170,6 +2211,10 @@ def _sync_body(
         entry = dependencies[key]
         may_move = key in moving
         had = before.assets_of(key)
+        if key in locked and not may_move and (only is None or key in only):
+            mixed = mixed_said(locked[key], had.values())
+            if mixed:
+                raise LockError(f"{key} {mixed}. Nothing was pinned.")
         stays = {}
         if before.earlier:
             # What an earlier lockfile held of it that this one does not: one that
@@ -2219,7 +2264,7 @@ def _sync_body(
                     if git_cache is None:
                         git_cache = default_git_cache()
                     kind, value = choose_for_rev(
-                        entry, root, was, may_move, snapshots_in_store, host, git_cache, project_dir, pinned=has_bytes
+                        entry, root, was, may_move, snapshots_in_store, host, git_cache, project_dir, pinned=has_bytes, store=store
                     )
                     if kind == "entry":
                         entry = value
@@ -2228,7 +2273,7 @@ def _sync_body(
                     else:
                         rev_failure = value
             elif clone_missing:
-                entry = clone_instead(entry, root, was, may_move, snapshots_in_store, host, built_here, pinned=has_bytes)
+                entry = clone_instead(entry, root, was, may_move, snapshots_in_store, host, built_here, pinned=has_bytes, store=store)
             if from_repository and "git" not in entry and chosen is None and rev_failure is None and (
                 not may_move
                 or (not host and not store_has_for(entry, snapshots_in_store, was_location.get("first_commit"), True))
@@ -3456,6 +3501,9 @@ def verify(
                 )
             )
         assets = locked.assets_of(key)
+        mixed = mixed_said(entry, assets.values())
+        if mixed:
+            report.problems.append(FrozenProblem(key, None, f"{mixed}."))
         if locked.earlier:
             # Checked as this version would write it: what stays a pin then is one now
             stays = still_pinned(locked.earlier_of(key), entry, store, snapshots_in_store, dependencies[key].get("_resolved_path"))
@@ -5436,7 +5484,7 @@ def _pin_claims_from_tree(
 
         if missing_parts:
             detail = "; ".join(missing_parts)
-            if old is not None and not commit_moved and may_move:
+            if old is not None and not commit_moved:
                 _report_kept(before, key, store, report)
                 records[asset_id] = before
             else:
@@ -5567,7 +5615,7 @@ def _pin_table_from_tree(
         if payload is None:
             missing = f"path: {entry.get('path')}"
     if missing:
-        if old is not None and not commit_moved and may_move:
+        if old is not None and not commit_moved:
             _report_kept(before, key, store, report)
             return before
         status = "let_go" if (old is not None and commit_moved) else "not_built"
@@ -5953,6 +6001,14 @@ def _sync_results_only_path(
                     ),
                     f"{dep_dir}@{code.commit[:7]}",
                 )
+                if locked_commit != code.commit:
+                    # A claim or a table that is new there is not of the commit pinned: an update takes it
+                    held = {(record.get("ref") or {}).get("kind", "") + "/" + (record.get("ref") or {}).get("name", "") for record in had_assets.values() if record.get("content_hash")}
+                    new = sorted(set(head_merged) - held)
+                    head_merged = {name: entry for name, entry in head_merged.items() if name in held}
+                    if new:
+                        shown = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
+                        report.events.append(PinEvent("passed_over", key, detail=f"New there since it was pinned: {shown}. `chartbook lock inputs --update {key}` takes what is new"))
                 # If store is missing bytes, try restoring from locked_commit in the same git repo
                 of = report.pipelines.get(key)
                 needs_restore = any(
@@ -6222,7 +6278,7 @@ def _sync_dependency(
                 continue
             if missing_parts:
                 detail = "; ".join(missing_parts)
-                if old is not None and not commit_moved and may_move:
+                if old is not None and not commit_moved:
                     _report_kept(before, key, store, report)
                     records[asset_id] = before
                 else:
@@ -6363,7 +6419,7 @@ def _pin_table_from_checkout(
             if data_file is not None and not (directory / data_file).is_file()
             else f"docs_path: {docs_path} {NOT_IN_ITS_FILES}"
         )
-        if old is not None and not commit_moved and may_move:
+        if old is not None and not commit_moved:
             _report_kept(before, key, store, report)
             return before
         status = "let_go" if (old is not None and commit_moved) else "not_built"

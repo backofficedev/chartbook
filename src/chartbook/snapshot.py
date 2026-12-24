@@ -2227,7 +2227,9 @@ class CannotTell(str):
     """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read."""
 
 
-def unreadable_newer(store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "") -> str:
+def unreadable_newer(
+    store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "", commits: Optional[set] = None, holding: bool = False
+) -> str:
     """Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.
 
     A record that is there and cannot be read (cut short, while a sync is
@@ -2238,6 +2240,9 @@ def unreadable_newer(store: Store, pipeline_id: str, newest: Optional[Snapshot] 
 
     :param newest: The newest that can be read, if any can.
     :param at: The start of a commit, where only its snapshots are asked about.
+    :param commits: The first 12 digits of commits, where only theirs are.
+    :param holding: Asked of a snapshot that may hold an asset no readable
+        one does, whichever is the newest: said in those words.
     """
     from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _is_there, is_snapshot_folder
 
@@ -2260,6 +2265,8 @@ def unreadable_newer(store: Store, pipeline_id: str, newest: Optional[Snapshot] 
             for name in names:
                 if not is_snapshot_folder(name) or not after < name[:17] <= until or not name.rpartition("_")[2].startswith(at[:12]):
                     continue
+                if commits is not None and name.rpartition("_")[2] not in commits:
+                    continue
                 record = place / name / OWN_DIR / RECORD_FILE
                 if not _is_there(record):
                     continue
@@ -2267,8 +2274,8 @@ def unreadable_newer(store: Store, pipeline_id: str, newest: Optional[Snapshot] 
                     read(record)
                 except (SnapshotError, OSError, ValueError) as error:
                     return (
-                        f"the newest snapshot of {pipeline_id} in the store, {name}, cannot be read "
-                        f"({str(error).rstrip('.')}), and an older one is not read in its place. If a sync is still bringing it, "
+                        f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
+                        f"({str(error).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
                         f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
                     )
     return ""
@@ -4080,8 +4087,18 @@ def make(
         # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
         # before anything is put there, and on every system, since a snapshot is read on other machines
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
+    before = _outputs_as_they_are(directory, merged_for_check)
     code = require_committed(directory, pipeline, ignoring)
     _check_output_locks_for_snapshot(directory, merged_for_check)
+
+    def unchanged() -> None:
+        """Refuse a snapshot of a folder that changed while it was made: part of one build and part of the next, or text that is in no commit."""
+        if _outputs_as_they_are(directory, merged_for_check) != before or require_committed(directory, pipeline, ignoring).commit != code.commit:
+            raise SnapshotError(
+                f"{pipeline} changed while its snapshot was made (a build that is running, or a commit), so none was made. "
+                f"Once nothing changes it, `chartbook snapshot` again."
+            )
+
     no_readme = readme_missing(directory)
     if no_readme:
         # Said, not refused: a snapshot is still the pipeline's data, which other pipelines read
@@ -4114,6 +4131,7 @@ def make(
         _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
+            unchanged=unchanged,
         )
         if len(targets) > 1:
             from chartbook.transfer import NotWholeThere, copy_snapshot
@@ -4142,7 +4160,7 @@ def make(
     store = store if store is not None else default_store()
     stood_in = _check_lineage(directory, pipeline, store, deep)
     _warn_if_derived_id_changed(directory, pipeline, code, store)
-    return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete)
+    return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged)
 
 
 def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, store: Store) -> None:
@@ -4298,7 +4316,7 @@ def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None
 
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
-             complete: bool = False) -> SnapshotReport:
+             complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
     """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
     raw, _ = read_merged_manifest(directory)
     check_within(directory, pipeline)
@@ -4319,7 +4337,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
         try:
             report = _make(
                 directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep, stood_in, staging=Path(staging), also=also,
-                complete=complete,
+                complete=complete, unchanged=unchanged,
             )
             report.stores = [str(store)]
             return report
@@ -4412,7 +4430,7 @@ def _complete_and_reads_right(taken: Snapshot, store: Store) -> bool:
 
 def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store, pending, made_at: str,
           built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, staging: Optional[Path] = None,
-          also: tuple = (), complete: bool = False) -> SnapshotReport:
+          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
     """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written.
 
     :param staging: A folder for what is staged for the snapshot, which the
@@ -4420,6 +4438,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     :param also: The other stores this run sends the snapshot to: the one
         it stands on must be whole in each that has a record of it.
     :param complete: As for :func:`make`.
+    :param unchanged: Raises where the folder is no longer as it was when
+        the snapshot was begun; asked just before the record is written.
     """
     assets: dict[str, dict] = {}
     held: dict[str, dict] = {}
@@ -4714,6 +4734,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     decided = to_be_kept(store, snapshot, complete, listed=listed)
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
+    unchanged()
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)
@@ -4741,6 +4762,25 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         asked_complete=complete,
         repositories=repositories_under(snapshot, store, listed.get("records")),
     )
+
+
+def _outputs_as_they_are(directory: Path, manifest: Mapping) -> dict:
+    """Each file in the pipeline's folder that its snapshot takes, with its size and time as the disk has them now; None for a path with nothing there."""
+    paths = [absolute for _, _, absolute in declared_files(directory)]
+    for section in ("tables", "claims", "sources"):
+        entries = manifest.get(section)
+        for entry in entries.values() if isinstance(entries, Mapping) else ():
+            for key, value in entry.items() if isinstance(entry, Mapping) else ():
+                if (key == "path" or key.endswith("_path")) and isinstance(value, str) and value.strip() and safe_relative(value) is not None:
+                    paths.append(directory / value)
+    seen = {}
+    for path in paths:
+        try:
+            found = hashing.find_files(path)
+        except (OSError, ValueError):
+            found = None  # said by what takes it
+        seen[str(path)] = None if found is None else _as_they_are(found.files)
+    return seen
 
 
 def _as_they_are(files) -> Optional[dict]:
@@ -6257,7 +6297,7 @@ def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") 
     :returns: The snapshot and ``""``, or None and the reason.
     """
     def cannot_tell(newest: Optional[Snapshot]) -> str:
-        return unreadable_newer(store, pipeline, newest) if pipeline else ""
+        return unreadable_newer(store, pipeline, newest, holding=newest is None) if pipeline else ""
 
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}

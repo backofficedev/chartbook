@@ -1778,11 +1778,14 @@ def set_default_catalog_path(catalog_path: Path) -> None:
             f"The config command requires a catalog project, not a pipeline."
         )
 
-    settings = read_global_settings()
-    if not isinstance(settings.get("catalog"), dict):
-        settings["catalog"] = {}
-    settings["catalog"]["path"] = str(catalog_path)
-    write_global_settings(settings)
+    from chartbook.lock import _one_at_a_time
+
+    with _one_at_a_time(get_global_settings_path()):  # two at once would each keep only its own
+        settings = read_global_settings()
+        if not isinstance(settings.get("catalog"), dict):
+            settings["catalog"] = {}
+        settings["catalog"]["path"] = str(catalog_path)
+        write_global_settings(settings)
 
 
 def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:

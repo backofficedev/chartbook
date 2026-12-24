@@ -1694,79 +1694,34 @@ class TestTheRecordsOwnRows:
         assert first.made and first.not_hashed_now == []
         assert (record.get("row_count"), record.get("as_of")) == (15, "2019-01-05")
 
-    def test_one_written_again_as_its_rows_are_hashed_has_none_said_this_time(self, one_file, store, monkeypatch):
+    @pytest.mark.parametrize("change", ["written again", "removed", "replaced by what is no table"])
+    def test_one_changed_as_its_rows_are_hashed_makes_no_snapshot(self, one_file, store, monkeypatch, change):
+        """It would hold a file of one build beside those of the next, under a commit whose lockfile may lock other data."""
         from chartbook import snapshot
 
         file = one_file / "_data" / "daily.parquet"
         real, done = snapshot._rows_of, []
 
-        def a_build_writes_it_again(name, *arguments, **options):
+        def a_build_changes_it(name, *arguments, **options):
             if name == "daily" and not done:
-                done.append(self._days(9).write_parquet(file))  # between the put and the hashing of its rows
+                done.append(True)
+                if change == "written again":
+                    self._days(9).write_parquet(file)
+                elif change == "removed":
+                    file.unlink()
+                else:
+                    file.write_text("not a table\n", encoding="utf-8")
             return real(name, *arguments, **options)
 
-        monkeypatch.setattr(snapshot, "_rows_of", a_build_writes_it_again)
-        first = snapshot.make(one_file, store=store, made_at=LONG_AGO.format(0))
-        assert done and first.made
-        record = first.snapshot.assets["daily"]
-        held = pl.read_parquet(FolderStore(store.root).files(record["content_hash"], "acme/daily").one.location)
-        assert held.height == 15, "the snapshot holds the file that was put"
-        # The rows hashed were those of nine days, which the snapshot does not hold: the record says none
-        assert not any(key in record for key in rowhash.FIELDS)
-        assert first.not_hashed_now == [("acme/daily:daily", "its files in the pipeline's folder changed while the snapshot was made")]
+        monkeypatch.setattr(snapshot, "_rows_of", a_build_changes_it)
+        with pytest.raises(snapshot.SnapshotError, match="changed while its snapshot was made"):
+            snapshot.make(one_file, store=store, made_at=LONG_AGO.format(0))
+        assert done and snapshot.all_snapshots(FolderStore(store.root)) == []
+        assert not [path for path in store.root.rglob("*.parquet")], "what was put is let go"
 
-        # The same bytes built again, and a snapshot made again: it is made for what the first does not say
         self._days(5).write_parquet(file)
         again = snapshot.make(one_file, store=FolderStore(store.root), made_at=LONG_AGO.format(1))
-        said = again.snapshot.assets["daily"]
-        assert again.made and again.not_hashed_now == [] and said["content_hash"] == record["content_hash"]
-        assert (said.get("row_count"), said.get("as_of")) == (15, "2019-01-05")
-
-    def test_one_removed_as_its_rows_are_hashed_has_none_said_this_time(self, one_file, store, monkeypatch):
-        """A file that is gone, or no longer a table, before its rows are read is the same miss.
-
-        The read fails, so it used to return nothing and say nothing. The
-        snapshot still holds the file that was put, and the command says why
-        the record has no rows.
-        """
-        from chartbook import snapshot
-
-        file = one_file / "_data" / "daily.parquet"
-        real, done = snapshot._rows_of, []
-
-        def a_build_takes_it(name, *arguments, **options):
-            if name == "daily" and not done:
-                file.unlink()
-                done.append(True)
-            return real(name, *arguments, **options)
-
-        monkeypatch.setattr(snapshot, "_rows_of", a_build_takes_it)
-        first = snapshot.make(one_file, store=store, made_at=LONG_AGO.format(0))
-        assert done and first.made
-        record = first.snapshot.assets["daily"]
-        held = pl.read_parquet(FolderStore(store.root).files(record["content_hash"], "acme/daily").one.location)
-        assert held.height == 15, "the snapshot holds the file that was put"
-        assert not any(key in record for key in rowhash.FIELDS)
-        assert first.not_hashed_now == [("acme/daily:daily", "its files in the pipeline's folder changed while the snapshot was made")]
-
-    def test_one_replaced_by_what_is_no_table_has_none_said_this_time(self, one_file, store, monkeypatch):
-        from chartbook import snapshot
-
-        file = one_file / "_data" / "daily.parquet"
-        real, done = snapshot._rows_of, []
-
-        def a_build_replaces_it(name, *arguments, **options):
-            if name == "daily" and not done:
-                file.write_text("not a table\n", encoding="utf-8")
-                done.append(True)
-            return real(name, *arguments, **options)
-
-        monkeypatch.setattr(snapshot, "_rows_of", a_build_replaces_it)
-        first = snapshot.make(one_file, store=store, made_at=LONG_AGO.format(0))
-        assert done and first.made
-        record = first.snapshot.assets["daily"]
-        assert not any(key in record for key in rowhash.FIELDS)
-        assert first.not_hashed_now == [("acme/daily:daily", "its files in the pipeline's folder changed while the snapshot was made")]
+        assert again.made and again.not_hashed_now == [] and again.snapshot.assets["daily"]["row_count"] == 15
 
     def test_a_file_that_is_no_table_and_did_not_change_says_nothing(self, tmp_path, store):
         """A dataframe that was never a table still has nothing said of its rows, and no warning."""
@@ -1779,25 +1734,6 @@ class TestTheRecordsOwnRows:
         record = made.snapshot.assets["notes"]
         assert made.made and made.not_hashed_now == []
         assert record.get("content_hash") and not any(key in record for key in rowhash.FIELDS)
-
-    def test_the_command_says_why(self, one_file, store, monkeypatch):
-        from chartbook import snapshot
-
-        file = one_file / "_data" / "daily.parquet"
-        real, done = snapshot._rows_of, []
-
-        def a_build_writes_it_again(name, *arguments, **options):
-            if name == "daily" and not done:
-                done.append(self._days(9).write_parquet(file))
-            return real(name, *arguments, **options)
-
-        monkeypatch.setattr(snapshot, "_rows_of", a_build_writes_it_again)
-        result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(one_file)])
-        assert result.exit_code == 0, result.output
-        assert (
-            "rows not hashed this time: acme/daily:daily (its files in the pipeline's folder changed while the snapshot was made). "
-            "Its bytes are in the snapshot; `chartbook snapshot` again hashes its rows." in result.output
-        )
 
 
 @pytest.fixture

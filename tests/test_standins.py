@@ -751,7 +751,8 @@ class TestWhereTheStoreHasThePinnedSnapshot:
                 record["content_hash"] = "sha256:" + "ab" * 32
 
         _change_lockfile(report, another)
-        (problem,) = lock.verify(report, author).problems
+        mixed, problem = lock.verify(report, author).problems
+        assert "pins of more than one snapshot" in mixed.message
         assert problem.kind == "not_in_store" and problem.asset == "acme/rates:treasury"
 
     def test_rows_changed_by_hand_are_a_gap_in_the_lineage(self, report, author):

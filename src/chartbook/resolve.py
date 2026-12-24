@@ -2674,6 +2674,11 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
         if len(ending) > 1:
             return None, f"the store has snapshots of {', '.join(ending)}; name one by its ID", None, True
         if not ending:
+            from chartbook.snapshot import unreadable_newer
+
+            unread = unreadable_newer(store, pipeline_id)
+            if unread:
+                return None, unread, None, True
             other = in_another_case(ids, pipeline_id)
             hint = f" (did you mean {other!r}? A scope derived from a remote is in lowercase)" if other else ""
             return None, f"the store at {store} has no snapshot of {pipeline_id}{hint}", None, False
@@ -3205,7 +3210,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         # The address pin would clone, if it would: the repository the
         # entry names, or the default host's
         converted = lock.clone_instead(
-            entry, _own_id(manifest_dir) or "", None, True, lambda: found, get_default_host(), pinned=False
+            entry, _own_id(manifest_dir) or "", None, True, lambda: found, get_default_host(), pinned=False, store=store
         )
         if "git" in converted:
             rev = entry.get("rev") or converted.get("rev")
