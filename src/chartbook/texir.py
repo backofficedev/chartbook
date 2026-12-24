@@ -139,6 +139,17 @@ def _group(text: str, i: int) -> tuple[Optional[str], int]:
 MAX_OPTIONAL = 256
 
 
+def _group_or_character(text: str, i: int) -> tuple[Optional[str], int]:
+    """An argument as TeX takes one: a ``{...}``, or with no brace the next character (``\\frac12``)."""
+    arg, j = _group(text, i)
+    if arg is not None:
+        return arg, j
+    j = _skip_ws(text, i)
+    if j < len(text) and text[j].isalnum():
+        return text[j], j + 1
+    return None, i
+
+
 def _optional(text: str, i: int, open_: str = "[", close: str = "]") -> tuple[Optional[str], int]:
     """The inside of an optional ``[...]`` (or ``(...)``) at *i*, braces inside skipped; ``(None, i)`` when there is none."""
     j = _skip_ws(text, i)
@@ -269,6 +280,7 @@ _UNWRAP = frozenset({
     "textbf", "textit", "textsl", "textsc", "textup", "textmd", "textrm", "textsf", "texttt", "textnormal",
     "emph", "underline", "text", "mbox", "hbox", "makebox", "fbox", "num", "makecell", "shortstack",
     "thead", "mathrm", "mathbf", "mathit", "parbox", "raisebox", "si", "SI", "tablenum", "unit", "qty",
+    "ensuremath",
 })
 #: Commands whose text is their last argument, by how many come before it: \rotatebox{90}{2020}
 _LAST_ARGUMENT = {
@@ -288,7 +300,7 @@ _DROP = {
     "footnote": (1, 1), "footnotetext": (1, 1), "setlength": (0, 2), "addtolength": (0, 2),
     "renewcommand": (0, 2), "arraybackslash": (0, 0), "centering": (0, 0), "raggedright": (0, 0),
     "raggedleft": (0, 0), "footnotemark": (1, 0), "linebreak": (1, 0), "nopagebreak": (1, 0),
-    "fontsize": (0, 2), "selectfont": (0, 0), "bgroup": (0, 0), "egroup": (0, 0), "begingroup": (0, 0),
+    "setstretch": (0, 1), "sisetup": (0, 1), "fontsize": (0, 2), "selectfont": (0, 0), "bgroup": (0, 0), "egroup": (0, 0), "begingroup": (0, 0),
     "endgroup": (0, 0), "tablefootnote": (1, 1), "footnotetextsuperscript": (0, 1),
     "strut": (0, 0), "bigstrut": (1, 0), "relax": (0, 0), "noindent": (0, 0), "vfill": (0, 0), "hfill": (0, 0),
 }
@@ -494,8 +506,10 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         return j
     if name in _BETWEEN:
         _, j = _optional(text, i)
-        first, j = _group(text, j)
-        second, j = _group(text, j)
+        first, j = _group_or_character(text, j)
+        second, j = _group_or_character(text, j)
+        if _BETWEEN[name] == "/" and cell.runs and cell.runs[-1]["v"][-1:].isdigit():
+            cell.add(kind, " ")  # 1\\nicefrac{1}{2} is one and a half, not 11/2
         _inline(first or "", cell, depth + 1, kind)
         cell.add(kind, _BETWEEN[name])
         _inline(second or "", cell, depth + 1, kind)
@@ -564,14 +578,42 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         return i
     # Anything else: the command is markup, and whatever follows it is read as text. Of two arguments, which is
     # the text is not known, and both run together would be a number nobody wrote: \cbval{claim/fit}{r2}
-    first, j = _group(text, _optional(text, i)[1])
+    options_end = _optional(text, i)[1]
+    first, j = _group(text, options_end)
     if first is not None and first.strip() and (_group(text, j)[0] or "").strip():
         raise TexTableError(f"\\{name} takes several arguments, and ChartBook does not know which is its text")
-    return i
+    return i if first is None else options_end  # its options are no text either
+
+
+#: siunitx's names, as they are drawn: the prefixes join what follows them
+_SI_PREFIXES = {
+    "nano": "n", "micro": "µ", "milli": "m", "centi": "c", "deci": "d", "hecto": "h", "kilo": "k", "mega": "M",
+    "giga": "G", "tera": "T", "per": "/",
+}
+_SI_UNITS = {
+    "percent": "%", "metre": "m", "meter": "m", "second": "s", "gram": "g", "kilogram": "kg", "kelvin": "K",
+    "ampere": "A", "mole": "mol", "hertz": "Hz", "newton": "N", "pascal": "Pa", "joule": "J", "watt": "W", "volt": "V",
+    "litre": "L", "liter": "L", "tonne": "t", "hectare": "ha", "minute": "min", "hour": "h", "day": "d", "degree": "°",
+    "celsius": "°C", "degreeCelsius": "°C", "squared": "²", "cubed": "³", "tothe": "^", "of": "",
+}
 
 
 def _si_unit(unit: str) -> str:
-    return {"\\percent": "%", "\\%": "%"}.get(unit.strip(), re.sub(r"\\[A-Za-z]+", "", unit).strip())
+    """A unit of siunitx's as text: ``\\kilo\\metre\\per\\hour`` is ``km/h``; one it does not know is its own name, never nothing."""
+    out = ""
+    joins = True
+    for found in re.finditer(r"\\([A-Za-z]+)\s*|\\(.)|([^\\]+)", unit.strip()):
+        name, escaped, plain = found.groups()
+        if name is None:
+            out += escaped or re.sub(r"[{}]", "", plain)
+            joins = False
+            continue
+        known = _SI_PREFIXES.get(name, _SI_UNITS.get(name))
+        if not joins and name not in ("per", "squared", "cubed", "tothe", "of") and out[-1:].isalnum():
+            out += " "
+        out += name if known is None else known
+        joins = name in _SI_PREFIXES
+    return out.strip()
 
 
 def _finish_runs(cell: _Cell) -> list[dict]:

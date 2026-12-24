@@ -96,8 +96,12 @@ def _pipeline_folders(source: Path) -> list[Path]:
     held = [source / name for name in (V3_LAYOUT.pipelines, INCREMENTS_DIR, V2_LAYOUT.pipelines) if (source / name).is_dir()]
     if held:
         return sorted(p for folder in held for p in folder.iterdir() if p.is_dir() and not p.name.startswith("+"))
+    if source.name == V3_LAYOUT.pipelines and (source.parent / INCREMENTS_DIR).is_dir():
+        return _pipeline_folders(source.parent)
     if any(p.is_dir() and is_snapshot_folder(p.name) for p in source.iterdir()):
-        return [source]
+        # One pipeline's folder in a store: the snapshots that build on these are beside it, under increments/
+        increments = source.parent.parent / INCREMENTS_DIR / source.name
+        return [source, increments] if source.parent.name == V3_LAYOUT.pipelines and increments.is_dir() else [source]
     return sorted(p for p in source.iterdir() if p.is_dir() and any(q.is_dir() and is_snapshot_folder(q.name) for q in p.iterdir()))
 
 
@@ -361,7 +365,8 @@ def export(
         the newest; or a list of the ones to write, each a commit (or the
         start of one) or ``commit@made_at``.
     :raises SharingError: If the store has no snapshot of the pipeline, or
-        none of those asked for; or if the folder is the store or inside
+        none of those asked for; if one that would be exported, or may be
+        the newest, cannot be read; or if the folder is the store or inside
         it, holds an export of the pipeline already, or holds one laid out
         as ChartBook 0.5 laid one out.
     """
@@ -369,8 +374,14 @@ def export(
     records = [r for r in store.records() if r.readable and r.made_by == "snapshot" and r.pipeline == pipeline]
     if not records:
         raise SharingError(f"The store at {store} has no snapshot of {pipeline} (its folder would be {folder.name}).")
+    from chartbook.snapshot import unreadable_newer
+    from chartbook.transfer import _unread_of
+
     if which == "latest":
         records = [max(records, key=lambda r: (r.made_at, r.folder.name))]
+        unread = unreadable_newer(store, pipeline, records[0])
+        if unread:
+            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
     elif which:
         chosen = []
         for asked in which:
@@ -380,6 +391,13 @@ def export(
                 raise SharingError(f"The store at {store} has no snapshot of {pipeline} at {asked}.")
             chosen += [r for r in matched if r not in chosen]
         records = chosen
+    else:
+        unread = _unread_of(store, pipeline)
+        if unread:
+            raise SharingError(
+                f"A snapshot of {pipeline} cannot be read, so nothing was exported: {str(unread[0][1]).rstrip('.')}. If a sync "
+                f"is still bringing it, export again once it has finished; or name the snapshots to export, with --snapshot."
+            )
     to = Path(to).expanduser().resolve()
     # Not into the store it comes from, as an import refuses the store it goes into: a second store written
     # under this one's folders is one that no command lists, checks or clears

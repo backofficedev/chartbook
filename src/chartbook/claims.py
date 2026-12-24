@@ -640,7 +640,7 @@ class ClaimData:
 
     Indexing (``claim[key]``) and :meth:`get_part` ALWAYS address the claim's
     data payload and NEVER built-in metadata (``body``, ``name``,
-    ``description``, ``derived_from``). Metadata is exposed on :attr:`meta`.
+    ``description``, ``depends_on``). Metadata is exposed on :attr:`meta`.
     """
 
     ref: str
@@ -1472,7 +1472,7 @@ def meta(
     *,
     project_dir: Optional[Union[str, Path]] = None,
 ) -> dict[str, Any]:
-    """Return metadata for a claim (``body``, ``name``, ``description``, ``derived_from``, hashes)."""
+    """Return metadata for a claim (``body``, ``name``, ``description``, ``depends_on``, hashes)."""
     start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
     asset, loc = _resolve_claim(ref, start_dirs)
     return dict(load_from_location(str(asset), loc).meta)
@@ -1637,7 +1637,11 @@ class TexCheckResult:
     unchecked_why: str = ""
 
 
-_VERBATIM_ENVS = frozenset({"verbatim", "verbatim*", "lstlisting", "minted", "comment"})
+_VERBATIM_ENVS = frozenset({
+    "verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*",
+})
+#: Commands that typeset what follows between two marks as it is: \\verb|...|, \\lstinline[...]|...|
+_VERBATIM_COMMANDS = frozenset({"verb", "lstinline"})
 _DEF_MACROS = frozenset({
     "newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef", "DeclareRobustCommand",
     "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand",
@@ -1747,16 +1751,53 @@ def _after_address(text: str, pos: int) -> int:
 _ADDRESS_OPTIONS = re.compile(r"[ \t]*(?:\[[^\]\n]*\][ \t]*)?")
 #: A brace, or a blank line, which ends any argument
 _ADDRESS_ENDS = re.compile(r"[{}]|\n[ \t]*\n")
-#: What follows an \endinput that is said only on a condition: the rest of the file may be read
-_ON_A_CONDITION = re.compile(r"\s*(?:\\(?:fi|else|or)(?![A-Za-z@])|\})")
+_COMMENT_TO_LINE_END = re.compile(r"(?<!\\)((?:\\\\)*)%[^\n]*")
+#: A conditional's name where it is made or set, and not used: \\newif\\ifdraft
+_NEW_CONDITIONAL = re.compile(r"\\newif\s*\\if[A-Za-z@]*")
+
+
+def _on_a_condition(text: str, at: int) -> bool:
+    """Whether what is at *at* is inside a ``\\if…`` that is still open, or a group: LaTeX may pass over it.
+
+    Counted roughly, and to the safe side: a ``{`` in a ``\\verb`` makes it
+    so, and what follows is then read, and checked, for nothing.
+    """
+    before = _NEW_CONDITIONAL.sub("", _COMMENT_TO_LINE_END.sub(r"\1", text[:at]))
+    depth = 0
+    for found in _TEX_CONDITIONAL.finditer(before):
+        if _is_escaped(before, found.start()):
+            continue
+        if found.group(1) == "fi":
+            depth = max(0, depth - 1)
+        # \ifthenelse{...}, \iftoggle{...}: their branches are groups, and they have no \fi
+        elif found.group(1) not in _NOT_CONDITIONALS and before[found.end():found.end() + 1] != "{":
+            depth += 1
+    groups = sum((1 if m.group(0) == "{" else -1) for m in re.finditer(r"[{}]", before) if not _is_escaped(before, m.start()))
+    return depth > 0 or groups > 0
 
 
 def _ends_the_file(text: str, cmd: str, start: int, cmd_end: int) -> bool:
     """Whether the command *cmd* at *start* is one LaTeX reads nothing after: ``\\end{document}``, or ``\\endinput`` on no condition."""
-    if cmd == "endinput":
-        line = text[text.rfind("\n", 0, start) + 1:start]
-        return "\\if" not in line and _ON_A_CONDITION.match(text, cmd_end) is None
-    return cmd == "end" and re.compile(r"\s*\{\s*document\s*\}").match(text, cmd_end) is not None
+    if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
+        return False
+    return not _on_a_condition(text, start)
+
+
+_END_DOCUMENT = re.compile(r"\s*\{\s*document\s*\}")
+
+
+def _after_verbatim(text: str, cmd: str, pos: int) -> int:
+    """Past what ``\\verb`` or ``\\lstinline``, whose name ends at *pos*, typesets as it is."""
+    n = len(text)
+    if cmd == "lstinline":
+        options = _ADDRESS_OPTIONS.match(text, pos)
+        pos = options.end() if options else pos
+        if text[pos:pos + 1] == "{":
+            return _after_address(text, pos)
+    if pos >= n:
+        return pos
+    close = text.find(text[pos], pos + 1)
+    return n if close == -1 else close + 1
 
 
 #: Commands that read another file in, by how many arguments name it: \import{folder/}{file} takes two
@@ -1778,6 +1819,13 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
         for k, v in parse_qsl(qstr, keep_blank_values=True):
             query[k] = v
     return ref_part.strip(), query
+
+
+def _plain_name(name: str) -> str:
+    """A file as LaTeX is asked for it, one way: ``./gen/v.tex`` and ``gen/v`` are one."""
+    import posixpath
+
+    return posixpath.normpath(name.strip()).removesuffix(".tex")
 
 
 @dataclass(frozen=True)
@@ -1841,13 +1889,8 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
         cmd_end = i + len(m.group(0))
 
         # Skip \verb|...| / \verb*|...|
-        if cmd == "verb":
-            if cmd_end < n:
-                delim = text[cmd_end]
-                close = text.find(delim, cmd_end + 1)
-                i = n if close == -1 else close + 1
-            else:
-                i = cmd_end
+        if cmd in _VERBATIM_COMMANDS:
+            i = _after_verbatim(text, cmd, cmd_end)
             continue
 
         if _ends_the_file(text, cmd, i, cmd_end):
@@ -1857,7 +1900,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
         if cmd == "IfFileExists":
             asked, _ = _read_brace_group(text, _skip_ws_and_comments(text, cmd_end))
             if asked is not None:
-                may_be_absent.add(asked.strip().removesuffix(".tex"))
+                may_be_absent.add(_plain_name(asked))
             i = cmd_end
             continue
 
@@ -1951,7 +1994,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 if folder:
                     name = f"{folder.rstrip('/')}/{name}"
                 # \InputIfFileExists says itself that the file may not be there
-                absent = cmd == "InputIfFileExists" or name.removesuffix(".tex") in may_be_absent
+                absent = cmd == "InputIfFileExists" or _plain_name(name) in may_be_absent
                 events.append(("input", TexInput(name, _line_at(i), absent, cmd)))
                 i = after
                 continue
@@ -2013,10 +2056,10 @@ def _resolve_tex_include(target: str, current_file: Path, root_dir: Path, folder
     candidates = []
     bases = [*folders, current_file.parent, root_dir]
     for base in dict.fromkeys(bases):
-        p = base / target
-        candidates.append(p)
-        if p.suffix == "":
-            candidates.append(p.with_suffix(".tex"))
+        # LaTeX's order: `name.tex`, then `name`, and a dot in the name (res_v1.2) is no ending
+        if not target.lower().endswith(".tex"):
+            candidates.append(base / f"{target}.tex")
+        candidates.append(base / target)
     for cand in candidates:
         if cand.is_file():
             resolved = cand.resolve()
@@ -2065,6 +2108,14 @@ def _who_writes_it(shown: str) -> str:
     )
 
 
+def _as_written(path: Path) -> list[Path]:
+    """The files a name in an ``\\input`` may be of: the name with ``.tex``, and as it is where it has an ending."""
+    if path.suffix.lower() == ".tex":
+        return [path]
+    with_tex = path.with_name(f"{path.name}.tex")
+    return [path, with_tex] if path.suffix else [with_tex]
+
+
 def _ignored(root_dir: Path, written: Path) -> bool:
     """Whether git ignores *written*, a file of the project that is not there."""
     from chartbook.identity import git_ignores
@@ -2102,14 +2153,19 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
             f"\\input{{{target}}} has a path made of a macro, which is not followed, so its citations are unchecked. "
             f"List the file in [project] tex_files to have them checked.",
         )
-    looked_in = [folder for folder in dict.fromkeys([*folders, including.parent]) if _a_project_file(target, folder, root_dir)]
-    if looked_in:
-        places = [folder / text for folder in looked_in]
-        places = [place if place.suffix else place.with_suffix(".tex") for place in places]
-        in_git = in_git_work_tree(root_dir)
-        # Where the build writes it, by what git ignores, may be beside the file that reads it in
-        ignored = next((place for place in places if _ignored(root_dir, place)), None) if in_git else None
-        written = ignored or places[0]
+    if text.startswith("|"):
+        return None  # a command's output, \\input{|"date"}: no file
+    looked_in = [folder for folder in dict.fromkeys(folders) if _a_project_file(target, folder, root_dir)]
+    if len(looked_in) < len(dict.fromkeys(folders)):
+        looked_in = []  # one of the places LaTeX looks is outside the project: it may be there
+    # Where the build writes it, by what git ignores, may be beside the file that reads it in
+    beside = [folder for folder in [including.parent] if folder not in folders and _a_project_file(target, folder, root_dir)]
+    in_git = in_git_work_tree(root_dir) if looked_in or beside else False
+    ignored = next(
+        (place for folder in [*looked_in, *beside] for place in _as_written(folder / text) if _ignored(root_dir, place)), None
+    ) if in_git else None
+    if looked_in or ignored is not None:
+        written = ignored or _as_written(looked_in[0] / text)[0]
         try:
             shown = written.resolve().relative_to(root_dir.resolve()).as_posix()
         except ValueError:
@@ -2312,9 +2368,8 @@ def _blank_tex_non_code(text: str) -> str:
             i += 2
             continue
         cmd, cmd_end = m.group(1), i + len(m.group(0))
-        if cmd == "verb" and cmd_end < n:
-            close = text.find(text[cmd_end], cmd_end + 1)
-            end = n if close == -1 else close + 1
+        if cmd in _VERBATIM_COMMANDS and cmd_end < n:
+            end = _after_verbatim(text, cmd, cmd_end)
             blank(i, end)
             i = end
             continue

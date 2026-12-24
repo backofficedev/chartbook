@@ -1785,7 +1785,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
     """Warn about a model trained on inputs that have since moved.
 
     The model file's bytes are a version; the snapshot that first held them
-    recorded what each ``trained_on`` input was then. An input that is
+    recorded what each input in its ``depends_on`` was then. An input that is
     something else now, a local dataframe rebuilt or another pipeline's
     pinned elsewhere by ``chartbook lock inputs --update``, makes the model out of date.
     That is a warning and not a problem: a model may be kept on purpose,
@@ -1804,7 +1804,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
                 _withdrawn(error)
                 warnings.warn(
                     f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
-                    f"trained_on: not checked. {without_credentials(str(error))}",
+                    f"depends_on: not checked. {without_credentials(str(error))}",
                     stacklevel=2,
                 )
                 continue
@@ -1816,7 +1816,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
             )
             warnings.warn(
                 f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
-                f"trained_on: out of date: version {found.version} was trained on inputs that "
+                f"depends_on: out of date: version {found.version} was trained on inputs that "
                 f"have since moved ({moved}). `chartbook run` retrains it; if that gives the same "
                 f"bytes, the version keeps the inputs it was first made with.",
                 stacklevel=2,

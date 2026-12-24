@@ -2362,7 +2362,7 @@ def run(
                             report.failed, report.exit_code = step, 1
                             report.reason = (
                                 f"output verification failed against {lock.LOCK_FILE}, so no snapshot was made. "
-                                f"If the change is intended, run `{lock_command}` and commit {lock.LOCK_FILE}"
+                                f"If the change is intended, run `{lock_command} --update` and commit {lock.LOCK_FILE}"
                             )
                             break
                         bad_count = len({
@@ -2372,7 +2372,7 @@ def run(
                         })
                         echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
                         if step.source != "git" and not is_linked_build:
-                            echo(f"  If this change is intended, run `{lock_command}` to update {lock.LOCK_FILE}.")
+                            echo(f"  If this change is intended, run `{lock_command} --update` to update {lock.LOCK_FILE}.")
                     elif (
                         out_ver.unlocked
                         and not newly_locked

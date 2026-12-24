@@ -9359,7 +9359,7 @@ def tables_write(name, sets, from_json, project_dir):
 @click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
 @click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
-@click.option("--no-follow-inputs", is_flag=True, default=False, help="Do not recursively follow \\input / \\include files")
+@click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
@@ -9473,7 +9473,9 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
             except ValueError:
                 rel = str(r.hit.file)
             cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
-            if not r.ok:
+            if not r.ok and not r.hit.written and not r.hit.raw_ref:  # an \input of a file that is not there
+                click.echo(f"FAIL {rel}:{r.hit.line}: {r.message}")
+            elif not r.ok:
                 click.echo(f"FAIL {cited}: {r.message}")
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
@@ -9494,7 +9496,13 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
                 + (f", {unchecked} not checked ({'; '.join(whys)})." if unchecked else ".")
             )
         else:
-            click.echo(f"\n{len(failures)} of {len(results)} \\cbcheck citation(s) failed.", err=True)
+            missing = [r for r in failures if not r.hit.written and not r.hit.raw_ref]
+            if missing:
+                click.echo(f"\n{len(missing)} file(s) the paper reads in not found.", err=True)
+            if len(failures) > len(missing):
+                click.echo(
+                    f"\n{len(failures) - len(missing)} of {len(results) - len(missing)} \\cbcheck citation(s) failed.", err=True
+                )
     if failures or macro_problems:
         raise SystemExit(1)
 

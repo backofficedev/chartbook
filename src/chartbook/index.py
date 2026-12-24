@@ -1293,7 +1293,7 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
     The tip says what the checked value is and whether the number written
     matches it, as ``chartbook run --check`` would. A file past the IR's
     bounds, or with no table in it, is recorded with no IR: its page shows
-    the file as it shows any other.
+    its ``preview_path``, if it has one.
     """
     from chartbook import texir
 

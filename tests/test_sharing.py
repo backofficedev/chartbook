@@ -89,6 +89,17 @@ class TestExport:
         with pytest.raises(sharing.SharingError, match="no snapshot of acme/rates at 0000000"):
             sharing.export(store, "acme/rates", tmp_path / "out2", ["0000000"])
 
+    def test_one_whose_newest_record_cannot_be_read_sends_no_older_one_in_its_place(self, two_snapshots, tmp_path):
+        store, first, second, rates = two_snapshots
+        Path(second.path).write_bytes(b"")  # a sync is still bringing it
+        with pytest.raises(sharing.SharingError, match="cannot be read.*an older one is not read in its place.*Nothing was exported"):
+            sharing.export(store, "acme/rates", tmp_path / "out", "latest")
+        with pytest.raises(sharing.SharingError, match="cannot be read, so nothing was exported"):
+            sharing.export(store, "acme/rates", tmp_path / "out")
+        assert not (tmp_path / "out").exists()
+        # The one asked for by name is there, and is sent
+        assert len(sharing.export(store, "acme/rates", tmp_path / "out", [f"{first.commit[:7]}@{first.made_at}"]).copied) == 1
+
     def test_a_pipeline_the_store_has_none_of(self, two_snapshots, tmp_path):
         store, *_ = two_snapshots
         with pytest.raises(sharing.SharingError, match="no snapshot of acme/other"):
@@ -114,6 +125,12 @@ class TestImport:
         assert report.problems == []
         (entry,) = lock.read_lock(forecast).dependencies
         assert entry["location"]["commit"] == second.commit and entry["pinned_from"] == "acme/rates"
+
+    def test_one_pipelines_folder_brings_the_increments_that_are_beside_it(self, two_snapshots, tmp_path):
+        store, first, second, rates = two_snapshots
+        for n, folder in enumerate((store.pipeline_path("acme/rates"), store.pipeline_path("acme/rates").parent)):
+            done = sharing.import_snapshots(FolderStore(tmp_path / f"theirs{n}"), folder)
+            assert [moment[2] for moment in done.copied] == [first.made_at, second.made_at] and done.refused == []
 
     def test_a_snapshot_the_store_has_is_not_copied_again_and_a_new_one_is_written_complete(self, two_complete, tmp_path):
         store, first, second, rates = two_complete

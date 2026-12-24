@@ -232,6 +232,13 @@ def _blank_fences(text: str) -> str:
     return "".join(_blank_preserving_newlines(line) if blank[k] else line for k, line in enumerate(lines))
 
 
+def _on_its_own_lines(found: "re.Match") -> bool:
+    text = found.string
+    before = text[text.rfind("\n", 0, found.start()) + 1:found.start()]
+    end = text.find("\n", found.end())
+    return not before.strip() and not text[found.end():len(text) if end == -1 else end].strip()
+
+
 def blank_non_prose(markdown: str, *, fill: str = " ") -> str:
     """Return a same-length string with comments, code, and math blanked out.
 
@@ -247,7 +254,8 @@ def blank_non_prose(markdown: str, *, fill: str = " ") -> str:
     s = _COMMENT_OR_CODE_RE.sub(
         lambda m: _filled(m.group(0), " " if m.group(0).startswith("<!--") else fill), s
     )
-    s = _DISPLAY_MATH_RE.sub(lambda m: _filled(m.group(0), fill), s)
+    # Display math on lines of its own is a block, as a fence is; in a line of text it is part of the text
+    s = _DISPLAY_MATH_RE.sub(lambda m: _filled(m.group(0), " " if _on_its_own_lines(m) else fill), s)
     s = _INLINE_MATH_RE.sub(lambda m: _filled(m.group(0), fill), s)
     return s
 

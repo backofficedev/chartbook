@@ -167,7 +167,8 @@ def _cited(tex_files: list[Path]) -> list[str]:
     written: dict[str, None] = {}
     for text in _paper_text(tex_files):
         for m in _CBVAL_RE.finditer(text):
-            written.setdefault(unescape_ref(m.group(1)), None)
+            if not claims_mod._TEX_PARAMETER.search(m.group(1)):  # in a macro's definition: it names nothing yet
+                written.setdefault(unescape_ref(m.group(1)), None)
     for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):  # already with every file they read in
         if hit.raw_ref:
             written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)

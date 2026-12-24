@@ -203,7 +203,7 @@ def path(
     folder dataset's own folder when it writes with ``partition_by``.
 
     Each kind of asset has its own names: ``[dataframes.gdp]`` and
-    ``[charts.gdp]`` are two assets, ``gdp`` and ``chart/gdp``. Asking for a
+    ``[charts.gdp]`` are two assets, ``dataframe/gdp`` and ``chart/gdp``. Asking for a
     name its table does not declare raises immediately, naming the table to
     add, or saying what kind of asset the name is declared as.
 
@@ -878,7 +878,7 @@ def get_docs_path(
         repository URL.
     :param asset: The asset within the pipeline, as ``kind/name``
         (``"chart/gdp"``, ``"model/forecaster"``, ``"file/filings"``,
-        ``"note/methodology"``) or a bare name for a dataframe; None for the
+        ``"note/methodology"``, ``"dataframe/gdp"``); None for the
         pipeline's README.
     :param catalog_path: The catalog to look in; the default one if None.
     :raises KeyError: If the pipeline, the asset or its write-up is not there.
@@ -947,7 +947,7 @@ def get_docs_page(
     snapshot it is from; then its write-up, and a table of its columns and
     their types::
 
-        print(assets.get_docs_page("yield_curve", "repo_public"))
+        print(assets.get_docs_page("yield_curve", "dataframe/repo_public"))
 
     Any other asset, and the README with no asset, is its write-up, as
     :func:`get_docs` gives it. So is a dataframe whose snapshot's index

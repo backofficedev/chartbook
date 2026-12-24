@@ -361,3 +361,79 @@ def test_a_snapshot_during_a_merge_names_the_way_out_and_not_a_commit(tmp_path, 
     result = CliRunner().invoke(main, ["snapshot"])
     assert result.exit_code == 1
     assert "git checkout --ours chartbook.lock" in result.output and "is not committed: commit it" not in result.output
+
+
+class TestWhatIsSaid:
+    @pytest.mark.parametrize(
+        ("cell", "drawn"),
+        [
+            ("1\\nicefrac{1}{2}", "1 1/2"), ("\\SI{3.2}{\\kilo\\metre}", "3.2 km"), ("\\qty{3.2}{\\milli\\second}", "3.2 ms"),
+            ("\\SI{90}{\\kilo\\metre\\per\\hour}", "90 km/h"), ("\\SI{2}{\\metre\\squared}", "2 m²"), ("\\SI{5}{\\%}", "5 %"),
+            ("\\SI{3}{\\USD\\per\\hour}", "3 USD/h"), ("\\SI{3}{\\million\\USD}", "3 million USD"), ("\\SI{4}{km/h}", "4 km/h"),
+        ],
+    )
+    def test_a_unit_is_drawn_and_a_mixed_number_is_two(self, cell, drawn):
+        from chartbook import texir
+
+        assert "".join(run["v"] for run in texir._runs(cell)) == drawn
+
+    def test_a_file_that_is_not_there_is_no_citation(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        base = _pipeline(tmp_path, tex="\\input{sections/gone} \\cbcheck{4.98\\%}{claim/s#y}")
+        subprocess.run(["git", "init", "-q"], cwd=base, check=True)
+        monkeypatch.chdir(base)
+        result = CliRunner().invoke(main, ["claims", "check-tex"])
+        assert result.exit_code == 1 and "sections/gone.tex, which is not in the project" in result.output
+        assert "\\cbcheck{}{}" not in result.output and "citation(s) failed" not in result.output
+        assert "1 file(s) the paper reads in not found." in result.output
+
+
+class TestTheEndOfAPaper:
+    WRONG = "It is \\cbcheck{9.99\\%}{claim/s#y}."
+
+    @pytest.mark.parametrize(
+        "before",
+        [
+            "\\ifdefined\\alreadyread\n  \\endinput % read once\n\\fi", "\\ifdefined\\x\\endinput\\relax\n\\fi", "\\ifshort\\end{document}\\fi",
+            "\\begin{filecontents*}{a.tex}\n\\end{document}\n\\end{filecontents*}", "\\lstinline|\\end{document}| and",
+            "\\IfFileExists{x}{\\endinput % c\n}{}",
+        ],
+    )
+    def test_one_that_may_not_be_reached_ends_nothing(self, tmp_path, before):
+        assert len(_problems(_pipeline(tmp_path, tex=f"{before}\n{self.WRONG}"))) == 1
+
+    def test_a_switch_made_and_closed_before_it_is_no_condition(self, tmp_path):
+        tex = "\\newif\\ifdraft\n\\ifdraft a\\else b\\fi \\ifthenelse{a}{b}{c} % \\ifx {\n\\end{document}\n" + self.WRONG
+        assert _problems(_pipeline(tmp_path, tex=tex)) == []
+
+    @pytest.mark.parametrize("name", ["table_0.5", "sections/res_v1.2", "a.b.tex"])
+    def test_a_dot_in_a_files_name_is_no_ending(self, tmp_path, name):
+        base = _pipeline(tmp_path, tex=f"\\input{{{name}}}")
+        _write(base / f"{name.removesuffix('.tex')}.tex", self.WRONG)
+        assert len(_problems(base)) == 1
+
+    def test_a_file_outside_the_project_read_from_a_section_is_noted(self, tmp_path):
+        base = _pipeline(tmp_path)
+        subprocess.run(["git", "init", "-q"], cwd=base, check=True)
+        _write(base / "paper" / "main.tex", "\\input{sections/intro} \\input{|\"date\"}")
+        _write(base / "paper" / "sections" / "intro.tex", "\\input{../../shared/x.tex}")
+        notes = []
+        assert claims.check_tex_files([base / "paper" / "main.tex"], base, notes=notes) == []
+        assert len(notes) == 1 and "outside the project" in notes[0].message
+
+
+@pytest.mark.parametrize(
+    ("cell", "drawn"),
+    [("\\setstretch{1}0.5", "0.5"), ("\\sisetup{detect-all}0.5", "0.5"), ("\\frac12", "1/2"), ("\\minitab[c]{a}", "a"), ("\\ensuremath{0.5}{***}", "0.5***")],
+)
+def test_what_sets_a_cell_is_not_drawn_in_it(cell, drawn):
+    from chartbook import texir
+
+    assert "".join(run["v"] for run in texir._runs(cell)) == drawn
+
+
+def test_an_indented_block_after_display_math_is_code():
+    assert crosslinks.extract_links("$$\nx\n$$\n    [9.99%](cb:claim/s#y)\n") == []

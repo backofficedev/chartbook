@@ -461,7 +461,7 @@ class TestStaleness:
         assert set(record["trained_with"]) == {"d", "rates:treasury"}
         schema = json.loads(index.schema_path("Model").read_text(encoding="utf-8"))
         jsonschema.validate(record, schema)
-        with pytest.warns(UserWarning, match=r"^chartbook.toml: \[models.m\] trained_on: out of date: version [0-9a-f]{12} was trained on inputs that have since moved .*rates:treasury was sha256:.*chartbook run. retrains it"):
+        with pytest.warns(UserWarning, match=r"^chartbook.toml: \[models.m\] depends_on: out of date: version [0-9a-f]{12} was trained on inputs that have since moved .*rates:treasury was sha256:.*chartbook run. retrains it"):
             check.check_model_staleness(load_manifest(forecast), forecast)
         # Past versions say which data made them
         (version,) = models.versions_in(forecast, "m")
@@ -496,7 +496,7 @@ class TestStaleness:
         store = Path(os.environ["CHARTBOOK_STORE"])
         store.mkdir(parents=True, exist_ok=True)
         (store / "store.json").write_text('{"schema": "chartbook/store/v1"}', encoding="utf-8", newline="\n")
-        with pytest.warns(UserWarning, match=r"^chartbook.toml: \[models.m\] trained_on: not checked. The store at .* has the layout of ChartBook 0.2 .*chartbook store migrate"):
+        with pytest.warns(UserWarning, match=r"^chartbook.toml: \[models.m\] depends_on: not checked. The store at .* has the layout of ChartBook 0.2 .*chartbook store migrate"):
             check.check_model_staleness(load_manifest(forecast), forecast)
         # A model with labels is looked up in the store too, before its inputs are
         import tomli
