@@ -2532,6 +2532,8 @@ def _sync_body(
                 f"names them; `chartbook lock inputs` again, once the store can be written, "
                 f"leaves the note."
             ) from None
+    else:
+        _, report.unrooted = note_other_branches(project_dir, root, the_store)
     if lock_path.exists() and (report.written or before.read_as != EVERY_ASSET_SCHEMA):
         # The lockfile is of this version, which a ChartBook before SINCE cannot read: a manifest that
         # says which one it needs is to say so too, whether the lockfile was written just now or before.
@@ -2905,7 +2907,7 @@ def _noted_as(project: str) -> Optional[str]:
     return None
 
 
-def note_this_machine(lock_path: Path, locked: Lock, store: Store) -> tuple[bool, str]:
+def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optional[NotePins] = None) -> tuple[bool, str]:
     """Leave the store's note that this user's project uses what its lockfile pins, and when, as a pin does.
 
     A project that only reads (``run --frozen``, a read through the
@@ -2915,6 +2917,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store) -> tuple[bool
     the project's pulls; nothing is written where it says so already, but
     the day, once a day.
 
+    :param pins: What it pins, where that was asked already.
     :returns: Whether a note was written now, and, in a sentence for a
         person, what no note could be written of; empty where all were.
     """
@@ -2922,11 +2925,37 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store) -> tuple[bool
 
     unseen: list[str] = []
     try:
-        wrote = _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen)
+        wrote = _put_note(store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen)
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
         said = without_credentials(str(error)).rstrip(".")
         return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
     return wrote, _unseen_said(unseen, locked.root)
+
+
+def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None) -> tuple[bool, str]:
+    """Leave the store's note of a project whose lockfile pins nothing here, for what its other branches and tags pin.
+
+    A branch with no dependencies is used like any other, and ``store gc``
+    goes by the notes alone: with none, it would take what a tag pins. No
+    store is looked at where none of them pins anything.
+
+    :param project: The project's ID, for one with no lockfile here.
+    :returns: Whether a note was written now, and what none could be written of, as :func:`note_this_machine` says it.
+    """
+    from chartbook.multi_store import with_dependencies
+
+    lock_path = Path(project_dir) / LOCK_FILE
+    try:
+        locked = read_lock(lock_path) or Lock(root=project)
+        if locked.has_inputs:
+            return False, ""  # its own pins are noted where they are read
+        pins = pins_for_note(lock_path, locked)
+        if not pins.hashes and not pins.snapshots:
+            return False, ""
+        store = with_dependencies(project_dir, store)
+    except (LockError, StoreError, OSError, ValueError):
+        return False, ""  # said by what reads them
+    return note_this_machine(lock_path, locked, store, pins)
 
 
 def _unseen_said(unseen: list, project: str) -> str:
@@ -3292,11 +3321,13 @@ def verify(
     :raises ValueError: If its ``[dependencies]`` table is malformed.
     """
     project_dir = Path(project_dir).resolve()
-    _, dependencies = _read_pipeline(project_dir)
+    root, dependencies = _read_pipeline(project_dir)
     lock_path = project_dir / LOCK_FILE
     report = FrozenReport(lockfile=lock_path, dependencies=len(dependencies))
     locked = read_lock(lock_path)
     if not dependencies and (locked is None or not locked.has_inputs):
+        if note:
+            report.noted, report.unrooted = note_other_branches(project_dir, root, store)
         return report
     from chartbook.multi_store import with_dependencies
     store = with_dependencies(project_dir, store)
@@ -8187,8 +8218,39 @@ def _summarize_output_change(
     old_record: dict,
     new_record: dict,
     check: Optional[standins.OutputCheck],
+    table: Optional["rowhash.Table"] = None,
 ) -> str:
-    """Short human-readable diff line for ``chartbook lock outputs``."""
+    """Short human-readable diff line for ``chartbook lock outputs``.
+
+    Where how it is locked or read has changed, the data may have changed
+    too: that is said beside it, held against what was locked before.
+    """
+    how = _how_it_is_locked_changed(old_record, new_record)
+    if how is not None:
+        if table is None:
+            return how
+        beside = standins.compare_local_table(old_record, table, new_record.get("content_hash"), kind="dataframe")
+        return how if beside.status in ("EXACT", "MATCH") else f"{how}; and its data changed: {_data_change_said(old_record, new_record, beside)}"
+    return _data_change_said(old_record, new_record, check)
+
+
+def _data_change_said(old_record: dict, new_record: dict, check: Optional[standins.OutputCheck]) -> str:
+    """How an output's data differs from what was locked, in a few words."""
+    if check is not None:
+        if check.status == "APPENDED":
+            through = f", through {check.actual_as_of}" if check.actual_as_of else ""
+            one = check.newer == 1
+            return f"{check.newer:,} new row{'' if one else 's'}{through}; earlier rows unchanged"
+        if check.status in ("MISMATCH", "UNVERIFIABLE"):
+            return check.detail
+    old_rows, new_rows = old_record.get("row_count"), new_record.get("row_count")
+    if type(old_rows) is int and type(new_rows) is int and old_rows != new_rows:
+        return f"rows changed ({old_rows:,} before, {new_rows:,} now)"
+    return "file bytes changed"
+
+
+def _how_it_is_locked_changed(old_record: dict, new_record: dict) -> Optional[str]:
+    """What changed in how an output is locked or read, in a few words; None where nothing did."""
     if ("rows" in old_record or "not_hashed" in old_record) and "rows" not in new_record and "not_hashed" not in new_record:
         return 'switched to exact-bytes mode (lock_output = "bytes")'
     if "rows" not in old_record and "not_hashed" not in old_record and "rows" in new_record:
@@ -8204,17 +8266,7 @@ def _summarize_output_change(
         return "location/read settings changed"
     if ("not_hashed" in old_record) != ("not_hashed" in new_record):
         return "rows are now hashed" if "rows" in new_record else f"rows no longer hashed ({new_record.get('not_hashed')})"
-    if check is not None:
-        if check.status == "APPENDED":
-            through = f", through {check.actual_as_of}" if check.actual_as_of else ""
-            one = check.newer == 1
-            return f"{check.newer:,} new row{'' if one else 's'}{through}; earlier rows unchanged"
-        if check.status in ("MISMATCH", "UNVERIFIABLE"):
-            return check.detail
-    old_rows, new_rows = old_record.get("row_count"), new_record.get("row_count")
-    if type(old_rows) is int and type(new_rows) is int and old_rows != new_rows:
-        return f"rows changed ({old_rows:,} before, {new_rows:,} now)"
-    return "file bytes changed"
+    return None
 
 
 def _local_dep_keys(entry: dict) -> list[tuple[str, str]]:
@@ -8585,7 +8637,7 @@ def lock_outputs(
             if strict_dates and check is not None and check.status == "APPENDED":
                 detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.as_of}"
             else:
-                detail = _summarize_output_change(existing, record, check)
+                detail = _summarize_output_change(existing, record, check, table)
             pending.append(
                 OutputEvent(
                     kind=kind, name=name, status="updated",

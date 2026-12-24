@@ -208,6 +208,15 @@ decided or found out first. They are roughly in order of how soon they could sta
 
 ## Smaller things, noted so they are not lost
 
+Found by a review of 0.8.0:
+
+- A snapshot that a store no longer has can be built again from its commit, and then has today's
+  date. It is then the newest of its pipeline: `chartbook lock inputs --update` moves other
+  projects back to it, and `store gc` can take the version that was newest before. A build of a
+  commit that a newer snapshot's commit follows should not count as the newest.
+- Where a pinned snapshot is in the trash of a store that is yours, a run says how to build it
+  again, and not that `chartbook store gc --undo` brings it back.
+
 Found by reviews and by the first runs on Windows, and left for a later version:
 
 - The React writer ({design}`react-writer`) has no HTML per page for a reader without JavaScript.

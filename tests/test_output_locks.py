@@ -1266,6 +1266,16 @@ class TestFoundBeforeTheRelease:
         (repo / "chartbook.lock").write_text("<<<<<<< HEAD\n{}\n", encoding="utf-8")
         assert "Nothing was put back" in self._say("restore", code=1)
 
+    @pytest.mark.parametrize("by, said", [(1, False), (5, True)])
+    def test_a_new_date_col_does_not_hide_that_the_data_changed(self, tmp_path, monkeypatch, by, said):
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")], date_col=False)
+        (repo / "v.txt").write_text(f"3 {by} snappy", encoding="utf-8")
+        with open(repo / "chartbook.toml", "a", encoding="utf-8") as manifest:
+            manifest.write('date_col = "date"\n')
+        self._say("run", "--remake")
+        shown = self._say("lock", "outputs")
+        assert "date_col 'date' added" in shown and ("and its data changed: its rows differ" in shown) == said, shown
+
     def test_what_takes_an_output_out_of_the_lock_takes_no_other(self, tmp_path, monkeypatch):
         repo = self._pipeline(
             tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true\n\n[models.n]\npath = "./_data/n.bin"\nlock_output = true',

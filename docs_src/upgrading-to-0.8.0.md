@@ -32,7 +32,7 @@ chartbook store gc              # shows what can go, and asks
 
 A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that has not run with 0.8.0 may have no note yet.
 
-`store own` may list old notes it could not change, because their projects are not on this computer, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
+`store own` may list old notes it could not change, because their projects are not on this computer or have no `chartbook.lock` there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
 
 A mistake can be put back with `chartbook store gc --undo` for 30 days. See {ref}`clean-up-stores`.
 

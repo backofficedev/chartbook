@@ -296,7 +296,10 @@ class TestOldNotes:
             path.write_text(there, encoding="utf-8")
         self._old(personal, path, "a-test-machine", snapshot.all_snapshots(personal)[0])
         said = _say("own", "personal")
-        assert "1 old note was left as it is" in said and "Run the project once" in said and "Remove" not in said
+        if there is None:
+            assert "no chartbook.lock in its folder now (another branch, perhaps)" in said and "[y/N]" in said and "It stays" in said
+        else:
+            assert "1 old note was left as it is" in said and "Run `chartbook run` in the project" in said and "Remove" not in said
         assert [root.old for root in personal.roots()] == [True]
 
     def test_an_old_note_keeps_its_snapshots_until_then(self, stores):
@@ -830,3 +833,62 @@ def test_a_build_asks_nothing_of_another_projects_note(stores, which):
     with pytest.raises(StoreError, match="Cannot read"):
         lock._put_note(Stores.configured(), at, pins, "m", if_changed=True)
     assert mine.read_text(encoding="utf-8") == ""
+
+
+class TestABranchWithNoDependencies:
+    """gc goes by the notes alone, and such a branch left none: what a tag of the project pins was moved."""
+
+    @pytest.fixture
+    def tagged(self, stores, tmp_path):
+        """A project whose tag `paper` pins the oldest snapshot, and whose branch has no dependencies since."""
+        personal, _ = stores
+        oldest = snapshot.all_snapshots(personal)[0]
+        folder = _forecast(tmp_path / "forecast", {"acme/rates": {"commit": oldest.commit}}, scripts={"build": "echo built"})
+        _git(folder, "init", "--quiet", "-b", "main")
+        (folder / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(folder)]).exit_code == 0
+        _commit(folder, "with it")
+        _git(folder, "tag", "paper")
+        _forecast(folder, {}, scripts={"build": "echo built"})
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(folder)]).exit_code == 0
+        _commit(folder, "without it")
+        for root in personal.roots():
+            personal.remove_note(root.note)  # as in a fresh clone, or once forgotten
+        return personal, folder, oldest
+
+    @pytest.mark.parametrize("command", [["run"], ["lock", "inputs"], ["run", "--frozen"]])
+    def test_leaves_a_note_of_what_a_tag_pins(self, tagged, command):
+        personal, folder, oldest = tagged
+        if "--frozen" in command:
+            assert CliRunner().invoke(main, ["lock", "outputs", "--as-is", "--project-dir", str(folder)]).exit_code == 0
+            assert personal.roots() == []
+        result = CliRunner().invoke(main, [*command, "--project-dir", str(folder)])
+        assert result.exit_code == 0, result.output
+        (note,) = personal.roots()
+        assert (oldest.pipeline, oldest.commit, oldest.made_at) in note.snapshots
+        assert (note.person, note.project) == (PERSON, "acme/forecast")
+        _say("own", "personal")
+        _say("gc", "--yes", "--keep-days", "0")
+        assert oldest.made_at in _held(personal)
+
+    def test_asks_no_store_where_no_branch_pins_anything(self, tagged, monkeypatch):
+        personal, folder, _ = tagged
+        _git(folder, "tag", "-d", "paper")
+        _git(folder, "commit", "--quiet", "--amend", "-m", "alone")
+        _git(folder, "update-ref", "refs/heads/main", _git(folder, "commit-tree", "HEAD^{tree}", "-m", "alone").strip())
+        monkeypatch.setattr("chartbook.multi_store.with_dependencies", lambda *_: pytest.fail("a store was asked for"))
+        assert lock.note_other_branches(folder, "acme/forecast") == (False, "")
+        assert personal.roots() == []
+
+
+def test_an_old_note_whose_folder_has_no_lockfile_can_be_removed(stores, tmp_path):
+    """`store own` said to run the project, each time; in a folder with no project that cannot be done."""
+    personal, _ = stores
+    (tmp_path / "gone").mkdir()
+    oldest = snapshot.all_snapshots(personal)[0]
+    TestOldNotes()._old(personal, tmp_path / "gone" / "chartbook.lock", config.get_machine_id(), oldest)
+    assert [root.old for root in personal.roots()] == [True]
+    assert "It stays, and still keeps its snapshots" in _say("own", "personal")  # nobody to answer
+    said = _say("own", "personal", answer="y\n")
+    assert "1 old note could not be changed, as there is no chartbook.lock in its folder now (another branch, perhaps):" in said and "Removed." in said
+    assert personal.roots() == []

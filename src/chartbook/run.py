@@ -2036,6 +2036,9 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.reason = f"{str(error).rstrip('.')}. It was not built"
                     break
+                _, unnoted = lock.note_other_branches(step.directory, step.id, store)
+                if unnoted:
+                    echo(unnoted)
 
             if building and ((snapshot and step.source == "asked") or step.snapshot_first):
                 # Its snapshot will carry its lineage: found out now, with what
@@ -2321,13 +2324,11 @@ def run(
                                 f"If the change is intended, run `{lock_command}` and commit {lock.LOCK_FILE}"
                             )
                             break
-                        bad_count = (
-                            len(out_ver.mismatches)
-                            + len(out_ver.unverifiable)
-                            + len(out_ver.orphans)
-                            + len(out_ver.date_col_drift)
-                            + (len(out_ver.unlocked) if out_ver.require_outputs else 0)
-                        )
+                        bad_count = len({
+                            *((check.kind, check.name) for check in (*out_ver.mismatches, *out_ver.unverifiable)),
+                            *out_ver.orphans, *(tuple(drift[:2]) for drift in out_ver.date_col_drift),
+                            *(out_ver.unlocked if out_ver.require_outputs else ()),
+                        })
                         echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
                         if step.source != "git" and not is_linked_build:
                             echo(f"  If this change is intended, run `{lock_command}` to update {lock.LOCK_FILE}.")

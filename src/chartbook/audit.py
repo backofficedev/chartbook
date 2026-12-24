@@ -555,7 +555,9 @@ class ClaimAuditReport:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        kind = self.claim_id.rsplit(":", 1)[-1].split("/", 1)[0] if "/" in self.claim_id else "claim"
+        # An asset's ID names its kind, but a dataframe's: `acme/rates:treasury`
+        pipeline, _, local = self.claim_id.rpartition(":")
+        kind = local.split("/", 1)[0] if "/" in local else "dataframe" if pipeline else "claim"
         return {
             "asset": self.claim_id,
             "kind": kind,

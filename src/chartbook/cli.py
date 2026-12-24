@@ -3873,7 +3873,10 @@ def _echo_frozen_report(step, report):
     """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
-        click.echo(f"{who}no dependencies to check. Nothing written.")
+        written = "Nothing written but the store's note of what this project's other branches and tags pin." if report.noted else "Nothing written."
+        click.echo(f"{who}no dependencies to check. {written}")
+        if report.unrooted:
+            click.echo(report.unrooted, err=True)
         return
     if report.unrooted:
         click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
@@ -4202,6 +4205,8 @@ def lock_inputs(names, project_dir, moving, check_only):
     ]
     if not report.events and not report.written and not report.problems and not moved and not report.earlier and report.floor is None:
         click.echo("No dependencies to pin.")
+        if report.unrooted:
+            click.echo(report.unrooted, err=True)
         return
     _echo_pin_report(report, listed=listed)
     if report.unrooted:
@@ -7757,7 +7762,7 @@ def _convert_old_notes(entry, person: str) -> None:
     the_store = entry.store
     here = this_machine(create=False)
     old = [root for root in the_store.roots() if root.old]
-    unread, left, changed = [], [], {}
+    unread, gone, left, changed = [], [], [], {}
     for root in old:
         # This computer's: one that names no computer is this one's only in this user's own store. A path on a
         # network share is not opened, which would make this computer connect to whatever a note names
@@ -7774,7 +7779,7 @@ def _convert_old_notes(entry, person: str) -> None:
         except (lock.LockError, OSError, ValueError):
             locked = None
         if locked is None or not locked.root:
-            unread.append(root)
+            (unread if path.exists() else gone).append(root)
             continue
         # What the project uses now, beside all that the old note kept
         pins = lock.pins_for_note(path, locked)
@@ -7798,26 +7803,43 @@ def _convert_old_notes(entry, person: str) -> None:
         for name in were:
             if name != new.note:
                 the_store.remove_note(name)
-    plans = _plans_by_notes(person, _reached(_all_stores()[0])) if unread or left else []
+    plans = _plans_by_notes(person, _reached(_all_stores()[0])) if unread or gone or left else []
     converted = sum(len(were) for _, were in changed.values())
     if converted:
         click.echo(f"{_counted(converted, 'old note')} now {'names' if converted == 1 else 'name'} you and your project.")
     if unread:
         one = len(unread) == 1
-        click.echo(f"{_counted(len(unread), 'old note')} {'was' if one else 'were'} left as {'it is' if one else 'they are'}, as the project has no lockfile there that can be read (another branch, perhaps):")
+        click.echo(f"{_counted(len(unread), 'old note')} {'was' if one else 'were'} left as {'it is' if one else 'they are'}, as the lockfile there cannot be read:")
         for line in _table([(_printable(root.lockfile), _what_notes_keep(plans, [root])) for root in unread]):
             click.echo(line)
-        click.echo(f"{'It still keeps its' if one else 'They still keep their'} snapshots. Run {'the' if one else 'each'} project once, on the branch you use, and {'it is' if one else 'they are'} changed.")
+        click.echo(f"{'It still keeps its' if one else 'They still keep their'} snapshots. Run `chartbook run` in {'the' if one else 'each'} project, which says what is wrong with it, and then this again.")
+    _offer_to_remove(
+        the_store, gone, plans, ("as there is no chartbook.lock in its folder now (another branch, perhaps)", "as there is no chartbook.lock in their folders now (another branch, perhaps)"),
+        "If one is still in use, answer no, run its project once on the branch you use, and then this again.",
+    )
+    _offer_to_remove(
+        the_store, left, plans, ("as its project is not on this computer", "as their projects are not on this computer"),
+        "If one is still in use, answer no and run its project once on that computer.",
+    )
+
+
+def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], in_use: str) -> None:
+    """Show the old notes that could not be changed, with what each keeps, and ask whether to remove them."""
     if not left:
         return
     one = len(left) == 1
-    click.echo(f"{_counted(len(left), 'old note')} could not be changed, as {'its project is' if one else 'their projects are'} not on this computer:")
+    click.echo(f"{_counted(len(left), 'old note')} could not be changed, {why[0] if one else why[1]}:")
     for line in _table([
         (_printable(root.lockfile), f"on {_printable(root.host)}" if root.host else "", _what_notes_keep(plans, [root])) for root in left
     ]):
         click.echo(line)
-    click.echo("If one is still in use, answer no and run its project once on that computer.")
-    if not click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False):
+    click.echo(in_use)
+    try:
+        yes = click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
+    except click.Abort:  # nobody there to answer
+        click.echo("")
+        yes = False
+    if not yes:
         click.echo(f"{'It stays' if one else 'They stay'}, and still {'keeps its' if one else 'keep their'} snapshots.")
         return
     for root in left:
