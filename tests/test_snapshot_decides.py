@@ -1706,7 +1706,7 @@ class TestWhatThePagesSay:
 
         for function in (assets.files, assets.path, data.files, data.path, models.path):
             said = " ".join(function.__doc__.split())
-            assert "store may keep each file once (a bucket does, a store that ChartBook 0.5 laid out, and a snapshot kept as an increment" in said, function
+            assert "store may keep each file once (a store that ChartBook 0.5 laid out, and a snapshot kept as an increment" in said, function
         first = snapshot.make(steady, store=FolderStore(store.root), made_at=_at(0))
         (steady / "_data" / "raw" / "a.txt").rename(steady / "_data" / "raw" / "c.txt")
         (steady / "_data" / "raw" / "b.txt").write_bytes(b"beta 2\n")

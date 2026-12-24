@@ -47,7 +47,7 @@ Every output you declare has an explicit kind:
 | Claim | `[claims.<id>]` | Prose statement + optional `.toml` values |
 | Model | `[models.<id>]` | Trained model artifacts (`.pkl`, `.joblib`, …) |
 | Notebook | `[notebooks.<id>]` | `.ipynb` |
-| Note | `[notes.<id>]` | Markdown write-up (`docs_path`) |
+| Note | `[notes.<id>]` | `.md` or `.ipynb` page, at `path` |
 | File | `[files.<id>]` | Any other output |
 
 - Use `depends_on = ["dataframe/fred"]` on any asset to record what it was built from.
@@ -103,7 +103,7 @@ A warning is advice, and the check still passes. A broken link, a number that no
 
 ## Link and embed assets in Markdown
 
-In your `README.md` or any note (`docs_path`), link to assets with `cb:` links so ChartBook checks them and turns them into navigable links on the site:
+In your `README.md`, a note, or an asset's write-up (`docs` or `docs_path`), link to assets with `cb:` links so ChartBook checks them and turns them into navigable links on the site:
 
 ```markdown
 See the [FRED dataset](cb:dataframe/fred) for the underlying series.

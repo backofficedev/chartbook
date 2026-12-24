@@ -3277,7 +3277,7 @@ def data():
 @click.option("--dataframe", required=True, help="Dataframe ID")
 @click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
 def data_get_path(pipeline, dataframe, catalog):
-    """Get the path to a dataframe's parquet file.
+    """Get the path to a dataframe's file.
 
     \b
     Examples:
@@ -6056,7 +6056,7 @@ def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
 @store.command("info")
 @click.option("--store", "store_name", help="Show one named catalog store")
 def store_info(store_name):
-    """List configured stores, their reachability and snapshot counts.
+    """List your stores: where each is, whether it can be reached, whose it is, and how many snapshots it holds.
 
     CHARTBOOK_STORE overrides the catalog's [stores]. Without catalog
     stores, user and system settings supply the fallback, then the default.
@@ -8816,7 +8816,7 @@ def claims_group():
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_show(ref, as_json, project_dir):
-    """Display a claim's body, metadata, values/table, derived_from, and hashes."""
+    """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
 
     base = resolve_project_dir(project_dir)
@@ -9626,7 +9626,7 @@ def review_group():
 )
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
-    """Append one hash-bound [[review]] entry for ASSET_REF using tomlkit.
+    """Append one hash-bound [[review]] entry for ASSET_REF.
 
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.

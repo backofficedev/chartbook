@@ -131,7 +131,7 @@ def dual(
     import pandas as pd
 
     df = pd.DataFrame({
-        "date": pd.date_range("2020", periods=12, freq="M"),
+        "date": pd.date_range("2020", periods=12, freq="MS"),
         "gdp": range(100, 112),
         "growth_rate": [0.01, 0.02, 0.015, 0.025, 0.03, 0.02, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035]
     })

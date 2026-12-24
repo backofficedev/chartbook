@@ -42,7 +42,7 @@ TABLE = """\
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
 | `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
 | `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |

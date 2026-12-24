@@ -162,7 +162,7 @@ def line(
     ```python
     import chartbook
     import pandas as pd
-    df = pd.DataFrame({"date": pd.date_range("2020", periods=12, freq="M"), "gdp": range(12)})
+    df = pd.DataFrame({"date": pd.date_range("2020", periods=12, freq="MS"), "gdp": range(12)})
 
     # Display inline
     chartbook.plotting.line(df, x="date", y="gdp").show()

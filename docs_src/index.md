@@ -64,7 +64,7 @@ uv pip install chartbook
   const caption = document.getElementById("cb-showcase-caption");
   const captions = [
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
-    'Every snapshot builds a searchable, static site for your team—charts, datasets, models, tables, claims, and versions, with no server.',
+    'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
     'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
   ];

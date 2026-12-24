@@ -29,7 +29,7 @@ Calling `.save("treasury_yields")` writes five files into `_output/`:
 | `treasury_yields.png` / `_wide.png` | Static PNG (8×6" and 12×6") | Slides and previews |
 | `treasury_yields.pdf` / `_wide.pdf` | Static PDF (8×6" and 12×6") | LaTeX papers |
 
-Then declare the chart in `chartbook.toml` so `chartbook run` tracks it and the site displays it:
+Then declare the chart in `chartbook.toml` so `chartbook run` tracks it and the site displays it. The data here is another pipeline's, so that pipeline must be in `[dependencies]`; `chartbook add us_treasury_curve` puts it there ({doc}`depending-on-pipelines`):
 
 ```toml
 [charts.treasury_yields]

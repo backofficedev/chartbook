@@ -46,4 +46,17 @@ chartbook restore
 :align: center
 ```
 
-For integrating `keep = true` with `doit` `uptodate` checks, see {doc}`../reference/configuration`.
+## 3. Tell your build tool
+
+`chartbook restore` puts the file back, but your build tool decides whether to make it again. In `doit`, give the costly task its target and `uptodate`, and no `file_dep`. It then runs only when the file is missing:
+
+```python
+def task_extract_filings():
+    return {
+        "actions": ["python src/extract_filings.py"],
+        "targets": ["_data/filings_extracted.parquet"],
+        "uptodate": [True],
+    }
+```
+
+For everything else about `keep`, see {doc}`../reference/configuration`.

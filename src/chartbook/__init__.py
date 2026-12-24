@@ -18,8 +18,8 @@ For plotting:
     from chartbook import plotting
     plotting.line(df, x="date", y="value").save(chart_id="my_chart")
 
-For CLI (install via pipx):
-    pipx install chartbook
+For the command line:
+    uv tool install chartbook
     chartbook docs build
 """
 

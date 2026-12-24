@@ -180,6 +180,9 @@ if not include_ofr:
 if not (include_fred and include_ofr):
     remove_file("src/pull_public_repo_data.py")
     remove_file("src/chart_relative_repo_rates.py")
+    # The write-ups of what those two make, all there is in these folders
+    remove_dir("docs_src/charts")
+    remove_dir("docs_src/dataframes")
 
 if not include_bloomberg:
     remove_file("src/pull_bloomberg.py")

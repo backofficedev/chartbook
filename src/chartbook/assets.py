@@ -223,7 +223,7 @@ def path(
     (``chartbook lock inputs``), and is for reading: never write to it.
 
     **Another pipeline's folder or glob of files has no one path.** A
-    store may keep each file once (a bucket does, a store that ChartBook
+    store may keep each file once (a store that ChartBook
     0.5 laid out, and a snapshot kept as an increment), so a snapshot's
     files may sit in other snapshots' folders. Asking raises
     :class:`~chartbook.errors.NoSinglePathError`, whatever the folders

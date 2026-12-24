@@ -270,6 +270,5 @@ release_timing = "Weekday"
 seasonal_adjustment = "None"
 units = "Percent"
 path = "./_output/repo_rates.html"
-excel_path = "./src/repo_rates.xlsx"
 docs_path = "./docs_src/charts/repo_rates.md"
 {% endif %}

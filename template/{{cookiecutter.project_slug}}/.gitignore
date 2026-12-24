@@ -6,7 +6,7 @@
 # Exclude _data folder, since it should all be pulled automatically (unless in the manual folder)
 /_data/*
 
-# Exclude _output directory since it's should generated automatically
+# Exclude _output directory, since the build makes it
 /_output/*
 
 # Exclude PDFs generated from source LaTeX files, which are kept in the reports directory

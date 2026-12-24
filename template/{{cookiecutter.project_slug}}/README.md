@@ -54,6 +54,11 @@ Finally, run the project tasks:
 ```
 {% if cookiecutter.include_chartbook %}`chartbook run` runs `doit` (every task in `dodo.py` but the tests), whose final task renders
 the documentation site into `docs/`. Open it with `{{ run }}chartbook docs open`.
+
+If `chartbook.toml` declares dataframes, the run also writes `chartbook.lock`, a fingerprint of each one's data. Commit it, so that
+anyone who builds the project can check that they got the same rows. To let other projects read this build, commit everything and
+type `{{ run }}chartbook snapshot`.
+
 {% endif %}And that's it!
 {% if cookiecutter.include_r_scripts %}
 
@@ -162,9 +167,9 @@ Thus, data in the "_data" folder is excluded from Git (see the .gitignore file),
 while the "data_manual" folder is tracked by Git.
 
 Output is stored in the "_output" directory. This includes dataframes, charts, and
-rendered notebooks. When the output is small enough, I'll keep this under
-version control. I like this because I can keep track of how dataframes change as my
-analysis progresses, for example.
+rendered notebooks. The `.gitignore` file excludes it from Git too. When the output is
+small enough, you can take the `/_output/*` line out of `.gitignore` and keep it under
+version control, to see how the results change as the analysis progresses.
 
 Of course, the _data directory and _output directory can be kept elsewhere on the
 machine. To make this easy, I always include the ability to customize these
@@ -174,7 +179,7 @@ defined on the command line or elsewhere. The `settings.py` is responsible for
 loading these environment variables and doing some preprocessing on them.
 The `settings.py` file is the entry point for all other scripts to these
 definitions. That is, all code that references these variables and others are
-loaded by importing `config`.
+loaded with `from settings import config`.
 
 ### Naming Conventions
 

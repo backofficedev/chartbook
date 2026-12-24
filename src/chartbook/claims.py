@@ -2,8 +2,8 @@
 
 A claim lives in ``[claims.<name>]`` (in ``chartbook.toml`` or included via
 ``[project] claims = ["./claims/*.toml"]``) with optional git-committed
-plain-text data in TOML (``data_path`` / inline ``values``) or small keyed CSV
-(``table_path`` + ``key_col``).
+plain-text data in TOML: in a file (``data_path``) or inline (``data``). A keyed
+CSV is a ``[tables.<name>]`` entry.
 
 Public front door::
 
@@ -333,7 +333,7 @@ class ClaimVector:
                     raise ValueError(f"Vector keys must be non-empty strings, got {k!r}.")
                 if isinstance(v, (dict, list)):
                     raise ValueError(
-                        f"Nested structures are not allowed inside ClaimVector at key {k!r}; use table_path CSV for 2D data."
+                        f"Nested structures are not allowed inside ClaimVector at key {k!r}; a table of rows and columns is a [tables.*] entry."
                     )
                 _check_finite_if_number(v, f"values[{k!r}]")
                 _numbers_only_under(unit_spec, v, f"values[{k!r}]")
@@ -341,7 +341,7 @@ class ClaimVector:
             for idx, v in enumerate(self.values):
                 if isinstance(v, (dict, list)):
                     raise ValueError(
-                        f"Nested structures are not allowed inside ClaimVector at index {idx}; use table_path CSV for 2D data."
+                        f"Nested structures are not allowed inside ClaimVector at index {idx}; a table of rows and columns is a [tables.*] entry."
                     )
                 _check_finite_if_number(v, f"values[{idx}]")
                 _numbers_only_under(unit_spec, v, f"values[{idx}]")
@@ -1518,9 +1518,9 @@ def path(
     *,
     project_dir: Optional[Union[str, Path]] = None,
 ) -> Path:
-    """Return the path to a claim's ``data_path`` or ``table_path`` file.
+    """Return the path to a claim's ``data_path`` file.
 
-    Raises :class:`TypeError` for prose-only or inline-``values`` claims.
+    Raises :class:`TypeError` for a claim that is prose alone, or whose data is inline.
     """
     from chartbook.assets import _make_room
 
@@ -1542,11 +1542,11 @@ def write(
     *,
     project_dir: Optional[Union[str, Path]] = None,
 ) -> Path:
-    """Atomically write validated claim data to a local claim's declared ``data_path`` or ``table_path``.
+    """Atomically write validated claim data to a local claim's declared ``data_path``.
 
-    ChartBook never programmatically edits ``chartbook.toml``; prose-only or
-    inline-``values`` claims raise loudly instructing the user to declare
-    ``data_path`` or ``table_path``.
+    ChartBook never programmatically edits ``chartbook.toml``; a claim that
+    is prose alone, or whose data is inline, raises an error that says to
+    declare a ``data_path``.
     """
     from chartbook.assets import _make_room
 
@@ -1566,8 +1566,8 @@ def write(
         raise TypeError(f"Expected a claim location for {str(asset)!r}, got {type(loc).__name__}.")
     if loc.data_format not in ("toml", "csv") or loc.path is None:
         raise ValueError(
-            f"Claim {asset.name!r} is {loc.data_format}-backed and has no data_path or table_path. "
-            f'Declare data_path = "./claims/data/{asset.name}.toml" (or table_path + key_col) '
+            f"Claim {asset.name!r} is {loc.data_format}-backed and has no data_path. "
+            f'Declare data_path = "./claims/data/{asset.name}.toml" '
             f"in [claims.{asset.name}] before calling claims.write(); ChartBook never edits chartbook.toml."
         )
     where = f"[claims.{asset.name}]"

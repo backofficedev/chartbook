@@ -2788,7 +2788,7 @@ def expand_project_globs(
 
 
 #: Cache for :func:`read_merged_manifest_with_files`. Always re-expands include globs on disk
-#: before reusing a cached entry so ``chartbook docs watch`` sees newly created ``.toml`` files.
+#: before reusing a cached entry so ``chartbook docs build --watch`` sees newly created ``.toml`` files.
 _merged_manifest_cache: dict[tuple[Path, bool], tuple] = {}
 
 
@@ -2875,7 +2875,7 @@ def read_merged_manifest_with_files(
     - ``empty_include_patterns`` lists glob patterns in ``includes`` that matched zero files.
 
     Always re-expands ``[project] includes`` globs on disk before hitting the cache so
-    ``chartbook docs watch`` sees newly created ``.toml`` files immediately.
+    ``chartbook docs build --watch`` sees newly created ``.toml`` files immediately.
     """
     from chartbook.identity import read_version_file
 

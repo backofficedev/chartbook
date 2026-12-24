@@ -94,7 +94,7 @@ def path(
     ``chartbook.lock`` pins, in the store, not the other pipeline's working
     directory; see :func:`chartbook.assets.path`. Read it; never write to it.
     Another pipeline's dataframe of several files, a Hive folder or a glob,
-    has no one path: a store may keep each file once (a bucket does, a
+    has no one path: a store may keep each file once (a
     store that ChartBook 0.5 laid out, and a snapshot kept as an
     increment), so its files may sit in several snapshot folders. Asking raises
     :class:`~chartbook.errors.NoSinglePathError`; :func:`load` and
@@ -154,15 +154,14 @@ def files(
     This is :func:`chartbook.assets.files` with ``kind="dataframe"``. Of
     your own pipeline's dataframe, the files at its declared path. Of
     another pipeline's, the files of the pinned copy in the store, each
-    where the store keeps it: a store may keep each file once (a bucket
-    does, a store that ChartBook 0.5 laid out, and a snapshot kept as an
+    where the store keeps it: a store may keep each file once (a
+    store that ChartBook 0.5 laid out, and a snapshot kept as an
     increment, which keeps an unchanged file in the complete snapshot it
     builds on), so a dataset that grew over several snapshots may have
     files in several snapshot folders, and no one folder (:func:`path`
     says so). Where a file is kept need not say its Hive keys or its
-    name: a partition's file may sit at another partition's path, a file
-    renamed with the same bytes under the name it had, and an S3 store
-    names its copies by their hashes. Read the dataset with :func:`load` or
+    name: a partition's file may sit at another partition's path, and a file
+    renamed with the same bytes under the name it had. Read the dataset with :func:`load` or
     :func:`sql`, which take each file's keys from its path inside the
     dataset. A ``dodo.py`` names the files as ``file_dep``.
 
@@ -299,7 +298,7 @@ def get_data_path(
     :type pipeline: str
     :param dataframe: The dataframe identifier within the pipeline.
     :type dataframe: str
-    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent
+    :param catalog_path: Path to a ``catalog.toml`` or its parent
         directory.  If ``None``, the global default from
         ``~/.chartbook/settings.toml`` is used.
     :type catalog_path: Optional[Union[str, Path]]
@@ -313,7 +312,7 @@ def get_data_path(
         with :func:`load`, or list the files with :func:`files`.
     :raises AssetNotPinnedError: If the dataframe has no copy to read: no
         pin in a batch run, a batch run outside any pipeline, and otherwise
-        no snapshot and no folder here.
+        no snapshot.
     :raises KeyError: If the pipeline or dataframe is in neither the store
         nor the catalog.
     """
@@ -346,7 +345,7 @@ def get_docs_path(
     :type pipeline: str
     :param dataframe: The dataframe identifier within the pipeline.
     :type dataframe: str
-    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent
+    :param catalog_path: Path to a ``catalog.toml`` or its parent
         directory.  If ``None``, the global default from
         ``~/.chartbook/settings.toml`` is used.
     :type catalog_path: Optional[Union[str, Path]]
@@ -376,7 +375,7 @@ def get_docs(
     :type pipeline: str
     :param dataframe: The dataframe identifier within the pipeline.
     :type dataframe: str
-    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent
+    :param catalog_path: Path to a ``catalog.toml`` or its parent
         directory.  If ``None``, the global default from
         ``~/.chartbook/settings.toml`` is used.
     :type catalog_path: Optional[Union[str, Path]]
@@ -442,7 +441,7 @@ def load(
         This is what is returned, not what the file is: that is the entry's
         ``format``, or its path's ending (see below).
     :type format: str
-    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent
+    :param catalog_path: Path to a ``catalog.toml`` or its parent
         directory, to load through.  If ``None``, the global default from
         ``~/.chartbook/settings.toml`` is used.
     :type catalog_path: Optional[Union[str, Path]]
@@ -461,10 +460,10 @@ def load(
     :raises AssetNotDeclaredError: If the manifest declares no such dataframe.
     :raises DependencyNotDeclaredError: If a reference names a pipeline that
         ``[dependencies]`` does not declare, in a batch run, or when it has
-        neither a snapshot nor a folder here.
+        no snapshot.
     :raises AssetNotPinnedError: If another pipeline's dataframe has no
         copy to read: no pin in a batch run, a batch run outside any
-        pipeline, and otherwise no snapshot and no folder here.
+        pipeline, and otherwise no snapshot.
     :raises KeyError: If the pipeline or dataframe is in neither the store
         nor the catalog.
     :raises TypeError: If the arguments are neither one reference nor a
