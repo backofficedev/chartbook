@@ -356,6 +356,25 @@ class TestRestoringAChartWithAPreview:
         report = snapshot.restore(proj, names=["chart/html_fig"])
         assert chart.read_bytes() == _TINY_HTML and "the build draws it again" in report.remarks["chart/html_fig"]
 
+    def test_two_charts_that_share_a_file_are_both_put_back_in_either_order(self, tmp_path, monkeypatch):
+        """The second was said to be `not put back`, being on disk: this restore had just put it there."""
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        proj = _make_chart_project(tmp_path / "proj")
+        self._edit(
+            proj, '[charts.png_fig]\n',
+            '[charts.same]\nname = "The preview"\npath = "./_output/interactive_preview.png"\ndocs = "It."\n\n'
+            '[charts.png_too]\nname = "PNG again"\npath = "./_output/fig.png"\ndocs = "It."\n\n[charts.png_fig]\n',
+        )
+        _init_git(proj)
+        _commit_all(proj)
+        snapshot.make(proj)
+        for names in (["chart/html_fig", "chart/same"], ["chart/same", "chart/html_fig"], ["chart/png_too", "chart/png_fig"]):
+            for file in (proj / "_output").iterdir():
+                file.unlink()
+            result = CliRunner().invoke(cli, ["restore", *names, "--project-dir", str(proj)])
+            assert result.exit_code == 0 and "not put back" not in result.output, result.output
+            assert all(f"{name}: put back at" in result.output for name in names), result.output
+
     def test_jpeg_and_jpg_are_one_format_for_a_preview_too(self, tmp_path, monkeypatch):
         assert snapshot._preview_companion(
             {"content_hash": "sha256:" + "0" * 64, "preview": {"path": "_output/p.jpeg", "content_hash": "sha256:" + "1" * 64}}, "_output/p.jpg"

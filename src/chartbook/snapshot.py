@@ -6668,6 +6668,7 @@ def restore(
                 )
             wanted.append(str(ref))
     snapshots = locked = None  # read once, when an asset needs one
+    by_preview: dict = {}  # the snapshot each chart's preview was put back from, by the preview's path
     for name in wanted:
         table_entry = structured_table_entry(raw, name)
         if table_entry is not None:
@@ -6717,6 +6718,13 @@ def restore(
                     p_rel_to_restore = p_rel
         if found is not None and found.files and hashing.cut_short(absolute) is None:
             if p_rel_to_restore is None:
+                # Two charts may share a file, or one's file be another's preview: put back for the first, it is there for this one
+                here = next((h for _, there, h, _ in report.put_back if os.path.normpath(there) == os.path.normpath(path)), None) or by_preview.get(os.path.normpath(path))
+                record = (here.assets.get(name) if here is not None else None) or {}
+                if here is not None and isinstance(record.get("content_hash"), str) and _holds(absolute, record["content_hash"]):
+                    size = record.get("size_bytes")
+                    report.put_back.append((name, path, here, size if type(size) is int else 0))
+                    continue
                 if names is None:
                     continue  # a kept asset that is on disk needs nothing
                 report.left.append((name, f"on disk at {path}; nothing is written over"))
@@ -6792,7 +6800,10 @@ def restore(
                 why = f"{why} No snapshot of this version has its preview, {p_rel_to_restore}: the build makes it.".strip()
             elif c_why is not None and c_why != NOTHING_PLACED:
                 report.lost.append(name)
-                report.left.append((name, f"its preview file: {c_why}"))
+                report.left.append((name, f"its preview, {p_rel_to_restore}: {c_why}"))
+            elif drawn is not None:
+                by_preview[os.path.normpath(p_rel_to_restore)] = drawn[0]
+                why = f"{why} Its preview is back too, at {p_rel_to_restore}.".strip()
         elif p_on_disk is not None:
             drawn = _preview_companion(record, p_on_disk)
             if drawn is not None and not _holds(Path(os.path.normpath(directory / p_on_disk)), drawn["content_hash"]):
@@ -6857,7 +6868,7 @@ def _restore_preview(
         report.left.append((name, f"on disk at {path}, and no snapshot has its preview, {declared}, for the chart as it is there: the build makes it"))
     elif why != NOTHING_PLACED:
         report.lost.append(name)
-        report.left.append((name, f"its preview file: {why}"))
+        report.left.append((name, f"its preview, {declared}: {why}"))
 
 
 def locked_outputs(directory: Path, raw: Mapping) -> dict[str, LockedOutput]:

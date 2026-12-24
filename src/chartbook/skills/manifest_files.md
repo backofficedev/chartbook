@@ -78,7 +78,7 @@ for one shell or one CI job.
 
 ```toml
 [site]
-writer = "react"        # "react" (default), "sphinx" (pip install chartbook[sphinx]) or "mkdocs" (pip install chartbook[mkdocs])
+writer = "react"        # "react" (default), "sphinx" (pip install "chartbook[sphinx]") or "mkdocs" (pip install "chartbook[mkdocs]")
 theme = "navy"          # react: "mono" (default), "navy", "slate", "warm"; sphinx: "classic" (its default), "report"
 accent_color = "#1f6feb" # the React site's accent, a CSS hex colour; "" for the look's own
 ```
@@ -213,7 +213,7 @@ query = "select Date, SVENY10 - SVENY02 as slope from fed_yield_curve"
   then `~/.chartbook/sources.toml`, then the manifest URL. Connections are read-only and
   opened afresh per load; a `:memory:` source is one writable connection for the process.
   A DuckDB url is the file alone: no host, user or `?options`.
-- `backend = "databricks"` (EXPERIMENTAL; needs `pip install chartbook[databricks]`) is a SQL warehouse:
+- `backend = "databricks"` (EXPERIMENTAL; needs `pip install "chartbook[databricks]"`) is a SQL warehouse:
   `url = "databricks://<host>?http_path=<path>&catalog=<c>&schema=<s>"`, every part optional.
   The machine signs in with `DATABRICKS_HOST` + `DATABRICKS_TOKEN` (or the machine URL
   `databricks://token:<t>@<host>?http_path=…`, or `?auth=oauth` in the machine URL; never in the

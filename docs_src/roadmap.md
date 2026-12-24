@@ -221,6 +221,9 @@ Found by a review of 0.8.0:
   snapshot, says so and exits 0, and `lock --check` does not mention it.
 - `chartbook ls` says nothing of a newest snapshot whose record cannot be read.
 - Git LFS files are not fetched for a `git` dependency. They are refused, by name.
+- `chartbook run` does not stop for a `keep = true` chart whose `preview_path` alone is missing, as it does for a
+  table's picture, though `chartbook restore` puts it back. `lock_output = true` on a chart locks the chart, not its preview.
+- A chart whose ending no site can show (`.eps`, `.xlsx`) passes `chartbook run --check`.
 
 Found by reviews and by the first runs on Windows, and left for a later version:
 
