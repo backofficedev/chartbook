@@ -215,6 +215,7 @@ def _one_note(one, other):
 
 
 def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
+    from chartbook.config import get_person, same_person
     from chartbook.identity import validate_pipeline_id
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
@@ -274,6 +275,15 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             raise StoreError(f"Stores {entry.name!r} and {to!r} are one store under two names; nothing was moved")
         if chosen and entry.read_only and not keep:
             raise StoreError(f"Source store {entry.name!r} is read-only; use --keep")
+        if chosen and not keep:
+            # As for `store gc`: what is in a store is its owner's to take out. One of before owners has none
+            owner = entry.store.owner()
+            if owner and not same_person(owner, get_person()):
+                raise StoreError(
+                    f"The store {entry.name!r} is {owner}'s, and only its owner takes anything out of it: nothing was moved. "
+                    f"`--keep` copies {pipeline} to {to!r} and leaves it there too. If the store is yours now, "
+                    f"`chartbook store own {entry.name}` first."
+                )
         if chosen and not keep:
             _check_writable(entry.store)  # nothing is removed from a store of 0.5: found out before anything is copied
         if chosen:

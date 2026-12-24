@@ -438,6 +438,8 @@ class RunReport:
     snapshots: list = field(default_factory=list)
     to_snapshot: list[Step] = field(default_factory=list)
     not_noted: dict[str, str] = field(default_factory=dict)
+    #: Of *to_snapshot*, by ID, those in no git repository
+    not_in_git: list[str] = field(default_factory=list)
     linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
@@ -2234,6 +2236,8 @@ def run(
                             snapshots.code_of(step.directory)
                         except snapshots.RepositoryNotTrusted as error:
                             report.not_noted[step.id] = str(error)
+                        except snapshots.NotInARepository:
+                            report.not_in_git.append(step.id)
                         except snapshots.SnapshotError:
                             pass
             if not_kept is not None:

@@ -1072,9 +1072,9 @@ class TestFoundBeforeTheRelease:
             build_py="from pathlib import Path\nPath('_data').mkdir(exist_ok=True)\n" + build,
         )
 
-    def _say(self, *arguments, code: int = 0) -> str:
+    def _say(self, *arguments, code: "int | None" = 0) -> str:
         said = CliRunner().invoke(main, list(arguments))
-        assert said.exit_code == code, said.output + repr(said.exception)
+        assert said.exit_code == code or (code is None and said.exit_code), said.output + repr(said.exception)
         return said.output
 
     def test_a_model_is_held_to_its_bytes(self, tmp_path, monkeypatch):
@@ -1265,6 +1265,34 @@ class TestFoundBeforeTheRelease:
         _commit_all(repo, "renamed")
         self._say("restore")
         assert pl.read_parquet(repo / path).height == 30
+
+    def test_a_build_before_there_was_a_repository_is_said_to_need_another(self, tmp_path, monkeypatch):
+        folder = tmp_path / "new"
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text(
+            '[project]\nid = "acme/new"\nname = "New"\n\n[scripts]\nbuild = "echo a > m.bin"\n\n[models.m]\npath = "./m.bin"\n', encoding="utf-8",
+        )
+        monkeypatch.chdir(folder)
+        assert "put this folder in git, commit, `chartbook run` once more, then `chartbook snapshot`" in self._say("run")
+
+    def test_lock_outputs_with_nothing_built_fails(self, tmp_path, monkeypatch):
+        (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/n"\nname = "N"\n\n[dataframes.d]\npath = "./d.csv"\n', encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        assert "not built yet" in self._say("lock", "outputs", code=1)
+        self._say("lock", "outputs", "--clear", "d")
+        assert "nonesuch" in self._say("lock", "outputs", "--clear", "nonesuch", code=1)
+
+    @pytest.mark.parametrize("command, code", [(["lock", "outputs", "--clear"], 1), (["lineage"], 2), (["add", "acme/rates"], 1)])
+    def test_a_folder_with_no_manifest_is_said_to_have_none(self, tmp_path, monkeypatch, command, code):
+        monkeypatch.chdir(tmp_path)
+        assert "No chartbook.toml in" in self._say(*command, code=code)
+
+    @pytest.mark.parametrize("command", [["claims", "show", "claim/x"], ["tables", "show", "table/x"], ["path", "chart/x"], ["lineage"]])
+    def test_a_manifest_that_is_not_toml_is_named(self, tmp_path, monkeypatch, command):
+        (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x', encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        said = self._say(*command, code=None)
+        assert "chartbook.toml is not valid TOML" in said
 
     def test_a_file_that_is_no_table_now_is_said_to_be_that(self, tmp_path, monkeypatch):
         repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])

@@ -618,7 +618,9 @@ def _read_raw_manifest(manifest_path: Path) -> dict:
     if cached is not None and cached[0] == stamp:
         raw = cached[1]
     else:
-        raw = tomlfile.read(manifest_path)
+        from chartbook.manifest import _parse_toml_file
+
+        raw = _parse_toml_file(manifest_path)  # a syntax error names the file
         _raw_manifest_cache[manifest_path] = (stamp, raw)
     project = raw.get("project")
     if manifest_path.name == MANIFEST_NAME and isinstance(project, dict) and (project.get("includes") or project.get("claims")):
@@ -2524,6 +2526,8 @@ def _names_this_pipeline(asset: AssetRef, manifest_dir: Path) -> Optional[str]:
 
 
 def _this_pipeline_error(asset: AssetRef, manifest_dir: Path, own: str, unknown=()) -> ValueError:
+    from chartbook.missing import _quoted
+
     named = asset.local_name + (f"@{asset.rev}" if asset.rev else "")
     perhaps = (
         f" If you mean {', '.join(unknown)} in [dependencies], whose ID cannot be known here, read it "
@@ -2532,7 +2536,7 @@ def _this_pipeline_error(asset: AssetRef, manifest_dir: Path, own: str, unknown=
     )
     return ValueError(
         f"{str(asset)!r} names this pipeline, {own}. Read its own assets by their own names "
-        f"({named!r}); a dependency by its key in [dependencies].{perhaps}"
+        f"({named!r}, or `chartbook path {_quoted(f'{asset.kind}/{asset.name}')}` at a command line); a dependency by its key in [dependencies].{perhaps}"
     )
 
 

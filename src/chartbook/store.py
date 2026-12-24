@@ -491,6 +491,9 @@ class PutBack:
         files: How many files in all.
         size_bytes: Their bytes.
         before: How many trash runs are left before it.
+        lacking: The pipelines of which it put back a snapshot that builds
+            on a complete one that is not in the store, nor in its trash:
+            moved to another store since, most likely.
     """
 
     run: TrashRunFound
@@ -500,6 +503,7 @@ class PutBack:
     files: int = 0
     size_bytes: int = 0
     before: int = 0
+    lacking: list[str] = field(default_factory=list)
 
 
 #: Where a table or a query written out as parquet is, in a snapshot's folder.
@@ -3265,7 +3269,7 @@ class FolderStore(Store):
                     runs.remove(later)
         restored_records = {target for _, target in moves if target.name == RECORD_FILE and target.parent.name == OWN_DIR}
         cleared_by_run = {target.parent.parent for target in restored_records}
-        done = PutBack(run, before=len(runs))
+        done = PutBack(run, before=len(runs), lacking=sorted({pipeline for pipeline, _ in self._bases_not_there(moves)}))
         to_move = []
         taken = []
         #: Notes of the folders snapshots were made from that a snapshot since wrote again: their lines go into that one
@@ -3442,6 +3446,15 @@ class FolderStore(Store):
 
     def _run_holding_a_base(self, moves: list, runs: list) -> Optional["TrashRunFound"]:
         """Of *runs*, one that holds the record of a complete snapshot an increment in *moves* builds on, which neither the store nor *moves* has; None if none does."""
+        for _, base in self._bases_not_there(moves):
+            for other in runs:
+                with contextlib.suppress(StoreError, OSError):
+                    if any(held == base for _, held in self._moves_of(other)):
+                        return other
+        return None
+
+    def _bases_not_there(self, moves: list) -> Iterator[tuple[str, Path]]:
+        """For each increment in *moves* that builds on a complete snapshot neither the store nor *moves* has: its pipeline, and where that snapshot's record would be."""
         targets = {target for _, target in moves}
         for source, target in moves:
             if target.name != RECORD_FILE or target.parent.name != OWN_DIR:
@@ -3454,13 +3467,8 @@ class FolderStore(Store):
             if not found or not found[0]:
                 continue
             base = found[1] / found[0] / OWN_DIR / RECORD_FILE
-            if base in targets or os.path.lexists(_any_length(base)):
-                continue
-            for other in runs:
-                with contextlib.suppress(StoreError, OSError):
-                    if any(held == base for _, held in self._moves_of(other)):
-                        return other
-        return None
+            if base not in targets and not os.path.lexists(_any_length(base)):
+                yield str(document.get("root") or found[1].name), base
 
     def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
         """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""

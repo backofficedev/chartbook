@@ -197,7 +197,10 @@ class TestARunMakesNoSnapshot:
         monkeypatch.chdir(_folder(work / "loose"))
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing()
+        assert _after_the_run(result) == [
+            "acme/demo: built.",
+            "  For other pipelines and the catalog: put this folder in git, commit, `chartbook run` once more, then `chartbook snapshot`.",
+        ]
 
     def test_in_a_repository_with_no_commit_yet(self, work, store, monkeypatch):
         directory = _folder(work / "new")

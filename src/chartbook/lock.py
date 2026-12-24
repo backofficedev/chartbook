@@ -8775,16 +8775,15 @@ def clear_outputs(
     lock_path = project_dir / LOCK_FILE
     with _one_at_a_time(lock_path):
         report = OutputLockReport(lockfile=lock_path)
+        _, manifest = _output_manifest(project_dir)
         before = read_lock(lock_path)
-        if before is None or not before.outputs:
+        outputs = before.outputs if before is not None else {}
+        raw_names = list(names or ())
+        targets = _match_output_names(raw_names, {*outputs, *_eligible_outputs(manifest)[0]}, manifest) if raw_names else set(outputs)
+        if not outputs:
             report.up_to_date = True
             return report
-        new_outputs = dict(before.outputs)
-        if names is not None:
-            raw_names = list(names)
-            targets = _match_output_names(raw_names, before.outputs.keys()) if raw_names else set(before.outputs)
-        else:
-            targets = set(before.outputs)
+        new_outputs = dict(outputs)
         for key in sorted(targets):
             removed = new_outputs.pop(key, None)
             if removed is not None:

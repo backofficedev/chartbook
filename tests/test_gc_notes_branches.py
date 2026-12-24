@@ -117,6 +117,7 @@ class TestNotesOfEveryBranchAndTag:
         )
         before = set(store.roots()[0].snapshots)
 
+        monkeypatch.setattr(lock, "_lockfiles_at", lambda top, tips, relative: ([], tips))  # git's one answer for them all
         monkeypatch.setattr(lock, "_lockfile_at_tip", lambda *a, **k: (None, "failed"))
         _pin_lockfile(forecast, "acme/rates", first)  # checkout still pins first only
         pins = lock.pins_for_note(forecast / lock.LOCK_FILE, lock.read_lock(forecast))

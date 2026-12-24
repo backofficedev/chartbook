@@ -4348,6 +4348,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
         raise SystemExit(1)
     _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
+    if report.events and all(event.status == "skipped_unbuilt" for event in report.events):
+        raise SystemExit(1)  # nothing is built, so nothing is locked
 
 
 def _said(error) -> str:
@@ -4552,6 +4554,15 @@ def add_command(pipeline, key, commit, project_dir):
     _add_dependency(project_dir, pipeline, key=key, commit=commit)
 
 
+def _stop_without_a_manifest(project_dir, code: int = 1) -> None:
+    """Stop a command of a pipeline in a folder with no chartbook.toml, saying where one is."""
+    from chartbook.errors import no_manifest_said
+
+    if not (Path(project_dir) / "chartbook.toml").is_file():
+        click.echo(click.style("Error: ", fg="red", bold=True) + no_manifest_said(project_dir), err=True)
+        raise SystemExit(code)
+
+
 def _add_dependency(project_dir, pipeline, key=None, commit=None):
     """Write a dependency into a pipeline's manifest and pin it, as `chartbook add` does; exit 1 where it cannot be.
 
@@ -4571,6 +4582,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
 
     project_dir = resolve_project_dir(project_dir)
     manifest_file = project_dir / "chartbook.toml"
+    _stop_without_a_manifest(project_dir)
     try:
         # Before anything is written: a manifest for a newer ChartBook is not edited by this one
         from chartbook.manifest import _read_manifest_file, require_chartbook
@@ -5044,6 +5056,7 @@ def lineage_command(project_dir, check, rehash, as_json):
     from chartbook.store import StoreError
 
     project_dir = resolve_project_dir(project_dir)
+    _stop_without_a_manifest(project_dir, code=2)
     try:
         found = lineage.walk(project_dir, rehash=rehash)
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
@@ -5599,9 +5612,9 @@ def _run_script(
                 f"`chartbook snapshot{_in_its_folder(step.directory)}`."
             )
             continue
-        click.echo(
-            f"  For other pipelines and the catalog: commit, then `chartbook snapshot{_in_its_folder(step.directory)}`."
-        )
+        # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
+        first = f"put this folder in git, commit, `chartbook run{_in_its_folder(step.directory)}` once more" if step.id in report.not_in_git else "commit"
+        click.echo(f"  For other pipelines and the catalog: {first}, then `chartbook snapshot{_in_its_folder(step.directory)}`.")
 
 
 @main.command("restore")
@@ -5768,7 +5781,7 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
         click.echo(said)
     nothing = not plan.changed and not plan.by_hand and not asked
     if nothing and not plan.old_catalog:
-        click.echo(f"Nothing to change: {upgrading.shown(plan.files[0].path)} is written for ChartBook 0.7.0.")
+        click.echo(f"Nothing to change: {upgrading.shown(plan.files[0].path)} is written as this ChartBook reads it.")
         return
     if plan.old_catalog:
         # An old catalog, in its chartbook.toml: 0.7.0 reads one only as catalog.toml
@@ -7621,6 +7634,7 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
     :param passed_over: Whether a store could not be read, and was said to be left as it is: that nothing was
         put back is then a failure, since it may be there.
     """
+    from chartbook.missing import _quoted
     from chartbook.store import FolderStore, StoreError, TrashTakenError, _trash_when
 
     try:
@@ -7642,7 +7656,7 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
     of_it = [entry for entry, _, other in last if entry is first or (run.gc and other.gc == run.gc)]
     snapshots = size = before = 0
     failed = False
-    done = []
+    done, lacking = [], []
     for entry in of_it:
         try:
             put = entry.store.undo_trash(dry_run=dry_run)
@@ -7655,6 +7669,7 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
         if put is None:
             continue
         done.append(entry.name)
+        lacking += [(entry, pipeline) for pipeline in put.lacking]
         snapshots += put.snapshots
         size += put.size_bytes
         before += put.before
@@ -7663,6 +7678,13 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
         click.echo(f"{'Would put back' if dry_run else 'Put back'} the gc of {_trash_when(run.ran_at)}: {what}, in {' and '.join(done)}.")
         if before:
             click.echo("An earlier gc is in the trash too: `chartbook store gc --undo` again puts that one back.")
+    for entry, pipeline in lacking:
+        failed = True
+        click.echo(
+            f"{entry.name} {'would lack' if dry_run else 'lacks'} some files of {_printable(pipeline)}: they are in a snapshot that is not in "
+            f"{entry.name} now. If it was moved to another store, `chartbook store move {_quoted(pipeline)} --to {_quoted(entry.name)}` brings it back.",
+            err=True,
+        )
     for entry in theirs if run.gc else ():
         with contextlib.suppress(StoreError, OSError):
             if any(other.gc == run.gc for other in entry.store.trash_runs()):

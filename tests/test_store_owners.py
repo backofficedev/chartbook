@@ -932,3 +932,51 @@ def test_an_old_note_whose_folder_has_no_lockfile_can_be_removed(stores, tmp_pat
     said = _say("own", "personal", answer="y\n")
     assert "1 old note could not be changed, as there is no chartbook.lock in its folder now (another branch, perhaps):" in said and "Removed." in said
     assert personal.roots() == []
+
+
+class TestMovingAPipeline:
+    def test_takes_nothing_out_of_a_store_that_is_another_persons(self, stores, tmp_path, monkeypatch):
+        """gc never did; `store move` emptied it, with no trash to put it back from."""
+        personal, course = stores
+        _as(monkeypatch, tmp_path, SAM)
+        held = _held(personal)
+        for options in ([], ["--dry-run"]):
+            said = _say("move", "acme/rates", "--to", "course", *options, code=1)
+            assert f"is {PERSON}'s, and only its owner takes anything out of it: nothing was moved" in said
+        assert _held(personal) == held and _held(course) == set()
+        assert "Copied 3" in _say("move", "acme/rates", "--to", "course", "--keep")
+        assert _held(personal) == held == _held(course)
+        _say("own", "personal")
+        _say("move", "acme/rates", "--to", "course")
+        assert _held(personal) == set()
+
+    def test_undo_says_what_a_snapshot_put_back_lacks(self, stores, tmp_path):
+        personal, course = stores
+        for made in snapshot.all_snapshots(personal):
+            personal.remove_snapshot(made.path)
+        rates = tmp_path / "rates"
+        (rates / "_data" / "big.bin").write_bytes(os.urandom(200_000))
+        with open(rates / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+            manifest.write('\n[files.big]\npath = "./_data/big.bin"\n')
+        _commit(rates, "big")
+        for at, made_at in enumerate(DATES):
+            _rates_value(rates, 10.0 + at)
+            (rates / "notes.txt").write_text(f"more {at}\n", encoding="utf-8", newline="\n")
+            _commit(rates, f"w{at}")
+            snapshot.make(rates, store=personal, made_at=made_at)
+        assert len(list((personal.root / "increments").rglob("snapshot.json"))) == 2
+        _say("gc", "--yes", "--keep-days", "0")
+        assert len(_held(personal)) == 2  # the complete one, and the newest
+        _say("move", "acme/rates", "--to", "course")
+        said = _say("gc", "--undo", code=1)
+        command = "chartbook store move acme/rates --to personal"
+        assert "personal lacks some files of acme/rates" in said and f"`{command}` brings it back" in said
+        _say(*command.split()[2:])
+        assert _held(personal) == set(DATES)
+        assert CliRunner().invoke(main, ["store", "verify"]).exit_code == 0
+
+
+def _rates_value(folder, value: float) -> None:
+    import polars as pl
+
+    pl.DataFrame({"d": ["2024-01-01"], "r": [value]}).write_parquet(folder / "_data" / "treasury.parquet")
