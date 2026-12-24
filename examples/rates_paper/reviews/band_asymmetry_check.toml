@@ -1,8 +1,0 @@
-[[review]]
-asset = "claim/band_asymmetry_check"
-target_hash = "sha256:3cef02148f4aea781c2873721b884b0b9e33dfd645b568f743810f95a8b4441d"
-scope = "definition"
-reviewer = "jeremy"
-reviewer_type = "human"
-verdict = "approved"
-reviewed_at = "2026-12-14T05:34:17Z"

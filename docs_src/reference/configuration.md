@@ -462,7 +462,7 @@ Exactly one of `path`, `table` and `query`. A dataframe in a source has no file,
 
 **SQL warehouses (coming soon).** Support for reading from SQL warehouses such as Databricks, Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
 
-**No writes.** A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in the `yield_curve` example); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
+**No writes.** A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in `us-treasury-curve`); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
 
 **In the index and on the page.** The dataframe's `location` is `{ "kind": "table", "source", "backend", "identifier" }` or `{ "kind": "query", "source", "backend", "sql" }`. There is no `content_hash`, since a table is not bytes on disk; `definition_hash` hashes the identifier or the SQL, the source it is in, and the described columns, so a changed definition, place or schema shows. A table the engine cannot describe (not built yet, a typo in `table`, SQL that does not bind) gets a warning when the index is built and a record without columns. The page shows the columns, the first rows and, with `date_col`, the first and last date, read from the engine when the site is built; what cannot be read is said on the page, and the site is still built.
 
@@ -957,7 +957,7 @@ A relative `path` is relative to the settings file's own folder, as `[store] url
 
 ```python
 from chartbook import data
-df = data.load(pipeline="yield_curve", dataframe="repo_public")
+df = data.load(pipeline="us_treasury_curve", dataframe="repo_public")
 ```
 
 An explicit `catalog_path` argument always takes priority over the global setting. See the {doc}`cli` reference for details.

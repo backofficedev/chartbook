@@ -46,13 +46,13 @@ FINDS_IT = {
 
 def _tracked(*folders: str) -> list:
     listed = subprocess.run(["git", "ls-files", *folders], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
-    return [ROOT / name for name in listed]
+    return [ROOT / name for name in listed if (ROOT / name).is_file()]
 
 
 def _taught() -> list:
     """Every tracked file that says how ChartBook is used, but the history."""
     found = []
-    for path in _tracked("src", "docs_src", "llm", "llms.txt", "README.md", "template", "examples", ".claude/skills", "dodo.py"):
+    for path in _tracked("src", "docs_src", "llm", "llms.txt", "README.md", "template", ".claude/skills", "dodo.py"):
         relative = path.relative_to(ROOT).as_posix()
         if relative.startswith("docs_src/design/") or relative == "docs_src/changelog.md":
             continue

@@ -1,8 +1,0 @@
-[[review]]
-asset = "claim/curve_slope"
-target_hash = "sha256:ad5b1291678191bd2298edf7e685b7027c8beb116e74879ec26765a7dda58813"
-scope = "definition"
-reviewer = "jeremy"
-reviewer_type = "human"
-verdict = "approved"
-reviewed_at = "2026-12-14T05:34:15Z"

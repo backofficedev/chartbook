@@ -8,7 +8,7 @@
 import chartbook
 from chartbook import data
 
-rates = data.load("yield_curve:fed_yield_curve")
+rates = data.load("us_treasury_curve:fed_yield_curve")
 
 result = chartbook.plotting.line(
     rates,
@@ -36,7 +36,7 @@ Then declare the chart in `chartbook.toml` so `chartbook run` tracks it and the 
 name = "US Treasury Yields"
 path = "./_output/treasury_yields.html"
 preview_path = "./_output/treasury_yields.png"
-depends_on = ["yield_curve:dataframe/fed_yield_curve"]
+depends_on = ["us_treasury_curve:dataframe/fed_yield_curve"]
 ```
 
 For all chart types (`bar`, `scatter`, `pie`, `area`, `dual`), overlays (`hlines`, `vlines`, `shaded_regions`, `bands`), and custom plotting backends, see {doc}`../reference/plotting`.

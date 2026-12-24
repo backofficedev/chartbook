@@ -96,7 +96,7 @@ pip install chartbook
 
 ## What are you trying to do?
 
-Each guide below follows one continuous, runnable demo (`fred_charts` & `yield_curve` → shared catalog → `rate_forecast` → `rates_paper`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
+Each guide below follows one continuous, runnable demo (`us-macro-indicators` & `us-treasury-curve` → local catalog → `treasury-rate-forecasts` → `us-rates-outlook`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
 
 - {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
@@ -119,7 +119,7 @@ ChartBook treats each project like a package. A project declares what it makes (
 :::{grid-item-card} {octicon}`package-dependencies;1.5em` Depend
 :link: guide/depending-on-pipelines
 :link-type: doc
-Read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
+Read another project's dataset by name with `data.load("us_treasury_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
 :::
 
 :::{grid-item-card} {octicon}`history;1.5em` Reproduce
@@ -175,8 +175,8 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 | Question | Your team, in the browser | Your agents, in the terminal |
 |---|---|---|
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
-| **What is this dataset?** | Dataset page, schema & glimpse | `chartbook get-docs yield_curve:repo_public` |
-| **How do I use it?** | Copy-paste snippet on the page | `data.load("yield_curve:repo_public")` or `chartbook path` |
+| **What is this dataset?** | Dataset page, schema & glimpse | `chartbook get-docs us_treasury_curve:repo_public` |
+| **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
 | **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
 
 ## Minimal by design—works with any stack

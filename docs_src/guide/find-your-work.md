@@ -6,11 +6,11 @@ When every script writes to ad-hoc folders, you lose track of which script produ
 
 ## Declare what your pipeline makes
 
-In `examples/fred_charts/chartbook.toml`, a pipeline declares a build script, a dataframe, and a chart built from it:
+In `us-macro-indicators/chartbook.toml`, a pipeline declares a build script, a dataframe, and a chart built from it:
 
 ```toml
 [project]
-name = "Example Charts from FRED"
+name = "US Macro Indicators"
 description = "Macroeconomic series and charts from FRED."
 
 [scripts]
@@ -84,7 +84,7 @@ Run the pipeline, then run `chartbook run --check` to verify that every declared
 
 ```console
 $ chartbook run
-backofficedev/fred_charts: build
+backofficedev/us_macro_indicators: build
 OK: 1 dataframe, 1 chart built.
 
 $ chartbook run --check

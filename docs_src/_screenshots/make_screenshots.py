@@ -7,9 +7,9 @@ The PNGs under ``docs_src/_static/screenshots/`` are what the pages show (``only
 ``only-dark``); this script is how they are changed. Nothing imports it.
 
 With ``--catalog DOCS``, it photographs the tutorial's catalog too: the site ``chartbook catalog
-build`` wrote after the tutorial's three pipelines (github.com/backofficedev/treasury_curve,
-macro_basics and rate_outlook) were cloned, built and snapshotted as the tutorial says; ``DOCS``
-is that site's folder, ``~/.chartbook/docs`` for the default catalog.
+build`` wrote after the tutorial's four pipelines (github.com/backofficedev/us-macro-indicators,
+us-treasury-curve, treasury-rate-forecasts, and us-rates-outlook) were cloned, built and snapshotted
+as the tutorial says; ``DOCS`` is that site's folder, ``~/.chartbook/docs`` for the default catalog.
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
@@ -39,16 +39,16 @@ SHOTS = [
 #: The tutorial catalog's pages, as SHOTS.
 CATALOG_SHOTS = [
     ("tutorial-catalog-home", "#/", (1440, 860), 0),
-    ("tutorial-pipeline", "#/p/backofficedev--rate_forecast", (1440, 900), 0),
-    ("tutorial-model", "#/p/backofficedev--rate_forecast/model/rate_forecast", (1440, 860), 0),
-    ("tutorial-versions", "#/p/backofficedev--yield_curve?tab=versions", (1440, 900), 0),
+    ("tutorial-pipeline", "#/p/backofficedev--treasury_rate_forecasts", (1440, 900), 0),
+    ("tutorial-model", "#/p/backofficedev--treasury_rate_forecasts/model/rate_forecast", (1440, 860), 0),
+    ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=versions", (1440, 900), 0),
     ("tutorial-lineage", "#/lineage", (1440, 860), 0),
-    ("guide-notebook", "#/p/backofficedev--yield_curve/notebook/04_term_premium_charts", (1440, 900), 0),
-    ("guide-note", "#/p/backofficedev--rates_paper/note/yield_outlook", (1440, 900), 0),
-    ("guide-chart", "#/p/backofficedev--yield_curve/chart/term_premium_10y_1y", (1440, 900), 0),
-    ("guide-dataframe", "#/p/backofficedev--fred_charts/data/fred", (1440, 900), 0),
-    ("guide-table", "#/p/backofficedev--rates_paper/table/rmse_by_horizon", (1440, 900), 0),
-    ("guide-claim", "#/p/backofficedev--rates_paper/claim/forecast_band", (1440, 900), 0),
+    ("guide-notebook", "#/p/backofficedev--us_treasury_curve/notebook/02_term_premium_analysis", (1440, 900), 0),
+    ("guide-note", "#/p/backofficedev--us_rates_outlook/note/yield_outlook", (1440, 900), 0),
+    ("guide-chart", "#/p/backofficedev--us_treasury_curve/chart/term_premium_10y_1y", (1440, 900), 0),
+    ("guide-dataframe", "#/p/backofficedev--us_macro_indicators/data/fred", (1440, 900), 0),
+    ("guide-table", "#/p/backofficedev--us_rates_outlook/table/rmse_by_horizon", (1440, 900), 0),
+    ("guide-claim", "#/p/backofficedev--us_rates_outlook/claim/forecast_band", (1440, 900), 0),
 ]
 
 #: Optional callout annotations: name -> list of (target_xy, box_xy, label).

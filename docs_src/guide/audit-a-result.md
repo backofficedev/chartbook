@@ -8,7 +8,7 @@
 
 ```console
 $ chartbook review add claim/error_growth --scope definition --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
-Added definition review backofficedev/rates_paper:review/75e0ed6b8057911d for backofficedev/rates_paper:claim/error_growth in ./reviews/error_growth.toml
+Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth in ./reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -20,12 +20,12 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 ```console
 $ chartbook audit
-rates_paper:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
+us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
   LaTeX checks:   OK (1 \cbcheck)
   Reviews:        1 current  def: jeremy
   Upstream cone:  1 table
-    ✓ backofficedev/rate_forecast:table/forecast_eval
+    ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
   Licenses:       OK (0 expired)
 ```
 
@@ -49,10 +49,10 @@ Before editing an upstream table or dataset, ask what downstream claims and tabl
 
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
-Downstream impact of rates_paper:table/rmse_by_horizon:
+Downstream impact of us_rates_outlook:table/rmse_by_horizon:
   Assets (2):
-    - Pipeline rates_paper (via cb_link, depth 1)
-    - Chart rates_paper:chart/rmse_by_horizon (via depends_on, depth 1)
+    - Pipeline us_rates_outlook (via cb_link, depth 1)
+    - Chart us_rates_outlook:chart/rmse_by_horizon (via depends_on, depth 1)
   LaTeX \cbcheck hits (2):
     - paper/main.tex:56: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
     - paper/main.tex:57: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
@@ -64,9 +64,9 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 
 ```console
 $ chartbook lineage
-rates_paper (this folder)
-├── backofficedev/rate_forecast: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
-└── backofficedev/yield_curve: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+us_rates_outlook (this folder)
+├── backofficedev/treasury_rate_forecasts: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+└── backofficedev/us_treasury_curve: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
 0 snapshot(s) upstream; no gaps.
 ```
 

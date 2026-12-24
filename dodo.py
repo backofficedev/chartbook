@@ -1,7 +1,7 @@
-"""PyDoit build automation for ChartBook: the docs, the examples, the package, the tests.
+"""PyDoit build automation for ChartBook: the docs, the package, the tests.
 
 Run with:
-    uv run doit               # everything: notebooks, docs, examples, package, the test matrix
+    uv run doit               # everything: notebooks, docs, package, the test matrix
     uv run doit build_package # the same without the tests
     uv run doit test          # the suite on the default Python, once
     uv run doit list          # every task
@@ -12,15 +12,12 @@ Publishing is not a task here: `uv publish`, by hand, after the tag.
 
 A second run with nothing changed runs nothing. A task's sources are the
 files git tracks, or does not ignore, where it reads (`git_files`): what a
-build leaves behind (apidocs/, __pycache__/, the examples' _data/) is
-ignored, and so is not a source. `build_examples` and `build_package` run
-another build (the examples' own doit, hatchling), which doit cannot see
-into, so each declares what that build reads and makes, and what is not a
-file and still goes in (`unchanged`): the commit, which the package
-records; for the examples, what their own dodo says.
+build leaves behind (apidocs/, __pycache__/) is ignored, and so is not a
+source. `build_package` runs hatchling, which doit cannot see into, so it
+declares what that build reads and makes, and what is not a file and still
+goes in (`unchanged`): the commit, which the package records.
 """
 
-import importlib.util
 import os
 import re
 import shutil
@@ -41,7 +38,6 @@ DOCS_SRC = PROJECT_ROOT / "docs_src"
 DOCS_OUTPUT = PROJECT_ROOT / "docs"
 SRC_DIR = PROJECT_ROOT / "src"
 TEST_RESULTS_DIR = OUTPUT_DIR / "test-results"
-EXAMPLES_DIR = PROJECT_ROOT / "examples"
 
 # Ensure build directories exist
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -85,14 +81,6 @@ def unchanged(name, fingerprint):
     return check
 
 
-def examples_dodo():
-    """The examples' own dodo, loaded for what it says its whole build reads and makes."""
-    spec = importlib.util.spec_from_file_location("examples_dodo", EXAMPLES_DIR / "dodo.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 # Custom reporter: Print PyDoit Text in Green
 class GreenReporter(ConsoleReporter):
     def write(self, stuff, **kwargs):
@@ -106,7 +94,7 @@ DOIT_CONFIG = {
     "reporter": GreenReporter,
     "backend": "sqlite3",
     "dep_file": "./.doit-db.sqlite",
-    # `build` pulls in the notebooks, the docs, the examples and the package;
+    # `build` pulls in the notebooks, the docs, and the package;
     # `test_all` is the matrix, which includes the default Python, so `test`
     # is not run as well (it is for `uv run doit test`, the quick check)
     "default_tasks": ["build", "test_all"],
@@ -280,26 +268,6 @@ def task_sphinx():
     }
 
 
-def task_build_examples():
-    """Build all examples documentation."""
-    examples = examples_dodo()
-    return {
-        # This interpreter's doit, never another on the path
-        "actions": [f"{sys.executable} -m doit -f {EXAMPLES_DIR / 'dodo.py'}"],
-        # The examples' doit knows each step's inputs, and says what its
-        # whole build reads and makes; chartbook itself, which renders their
-        # sites, is an input too. So that doit is run when something of
-        # theirs changed, and not otherwise. An intermediate only it knows
-        # of (a pulled _data/ file no chartbook.toml declares), removed by
-        # hand, is brought back by running it: `uv run doit -f examples/dodo.py`.
-        "file_dep": [*git_files(SRC_DIR), *examples.sources()],
-        "targets": examples.outputs(),
-        "uptodate": examples.context(),
-        "task_dep": ["sphinx"],
-        "verbosity": 2,
-    }
-
-
 def task_build_package():
     """Build the wheel and the sdist into dist/, for publishing.
 
@@ -329,13 +297,13 @@ def task_build_package():
             PROJECT_ROOT / "dist" / f"chartbook-{version}-py3-none-any.whl",
         ],
         "uptodate": [unchanged("commit", git_head)],
-        "task_dep": ["build_examples"],
+        "task_dep": ["sphinx"],
         "verbosity": 2,
     }
 
 
 def task_build():
-    """Meta-task: notebooks, docs, examples and the package."""
+    """Meta-task: notebooks, docs and the package."""
     return {
         "actions": None,
         "task_dep": ["build_package"],

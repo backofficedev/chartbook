@@ -19,7 +19,7 @@ Hide
 Type "clear" Enter
 Sleep 300ms
 Show
-Type "chartbook get-docs rate_forecast:model/rate_forecast" Sleep 300ms Enter
+Type "chartbook get-docs treasury_rate_forecasts:model/rate_forecast" Sleep 300ms Enter
 Sleep 5s
 Hide
 Type "clear" Enter
@@ -29,5 +29,5 @@ Type "python" Sleep 300ms Enter
 Wait+Screen@30s />>>/
 Type "from chartbook import data" Enter
 Sleep 800ms
-Type `data.load("fred_charts:fred").tail(5).collect()` Sleep 300ms Enter
+Type `data.load("us_macro_indicators:fred").tail(5).collect()` Sleep 300ms Enter
 Sleep 5s
