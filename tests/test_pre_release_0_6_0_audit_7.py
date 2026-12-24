@@ -7,7 +7,6 @@ from click.testing import CliRunner
 
 from chartbook import create_data_glimpses, utils
 from chartbook.cli import main as cli
-from chartbook.plotting._validation import validate_dataframe
 
 
 class TestWildcardColumnSafety:
@@ -37,23 +36,6 @@ class TestWildcardColumnSafety:
         assert "error" not in report
         assert report["n_rows"] == 2
         assert any(s["name"] == "*" and s["min"] == 1.0 and s["max"] == 3.0 for s in report["numeric_stats"])
-
-    def test_plotting_validate_dataframe_handles_star_decimal_and_categorical(self):
-        df_dec = pl.DataFrame({
-            "*": pl.Series(["1.25", "2.50"]).cast(pl.Decimal(10, 2)),
-            "label": ["foo", "bar"],
-        })
-        pdf_dec = validate_dataframe(df_dec)
-        assert list(pdf_dec["label"]) == ["foo", "bar"]
-        assert list(pdf_dec["*"]) == [1.25, 2.5]
-
-        df_cat = pl.DataFrame({
-            "*": pl.Series(["a", "b"], dtype=pl.Categorical),
-            "val": [1, 2],
-        })
-        pdf_cat = validate_dataframe(df_cat)
-        assert list(pdf_cat["val"]) == [1, 2]
-        assert pdf_cat["val"].dtype.kind in ("i", "u", "f")
 
 
 class TestDocsBuildDirectoryGuards:

@@ -3,26 +3,29 @@
 Reads the `ofr_repo` dataframe by its name, as chartbook.toml declares it.
 """
 
-import chartbook
-from chartbook import data
+from pathlib import Path
 
-from settings import config
+import plotly.express as px
 
-OUTPUT_DIR = config("OUTPUT_DIR")
+from chartbook import assets, data
 
 # pull_ofr_api_data.py saved the dates as the index
 df = data.load("ofr_repo", format="pandas").reset_index()
 
-chartbook.plotting.line(
+labels = {
+    "FNYR-BGCR-A": "Broad General Collateral Rate",
+    "FNYR-TGCR-A": "Tri-Party General Collateral Rate",
+    "REPO-TRI_AR_OO-P": "Tri-party overnight average rate",
+}
+fig = px.line(
     df,
     x="Date",
-    y=["FNYR-BGCR-A", "FNYR-TGCR-A", "REPO-TRI_AR_OO-P"],
-    labels={
-        "FNYR-BGCR-A": "Broad General Collateral Rate",
-        "FNYR-TGCR-A": "Tri-Party General Collateral Rate",
-        "REPO-TRI_AR_OO-P": "Tri-party overnight average rate",
-    },
+    y=list(labels),
     title="Repo Reference Rates",
-    y_title="Percent",
-    source="Office of Financial Research",
-).save(chart_id="repo_reference_rates", output_dir=OUTPUT_DIR)
+    labels={"value": "Percent", "variable": ""},
+)
+fig.for_each_trace(lambda t: t.update(name=labels.get(t.name, t.name)))
+
+out = Path(assets.path("chart/repo_reference_rates"))
+out.parent.mkdir(parents=True, exist_ok=True)
+fig.write_html(out, include_plotlyjs="cdn", div_id="repo_reference_rates")

@@ -12,13 +12,11 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import duckdb
-import matplotlib.pyplot as plt
 import pandas as pd
 import polars as pl
 import pytest
 from click.testing import CliRunner
 
-import chartbook.plotting as cbp
 from chartbook import (
     cli,
     files,
@@ -36,68 +34,13 @@ from chartbook import (
     snapshot,
     store as store_mod,
 )
-from chartbook.plotting._overlays import _x_range, _x_values_to_numeric
 from chartbook.resolve import FileLocation
 from chartbook.store import FolderStore, StoreUnreachableError
 from chartbook.writers.mkdocs import MkDocsWriter
 from chartbook.writers.sphinx import NO_GLIMPSE_RECORDED, SphinxWriter
 
 
-class TestPlottingAndUtilsAudit13:
-    def test_x_range_handles_nulls_and_uncomparable_object_series(self):
-        assert _x_range(pd.Series(["A", None, "B"])) == ("A", "B")
-        assert _x_range(pd.Series([None, float("nan")])) == (None, None)
-        assert _x_range(pd.Series([1, "two", None], dtype=object)) == (None, None)
-
-        df = pd.DataFrame({"x": ["A", None, "B"], "y": [1, 2, 3]})
-        with patch("chartbook.plotting._overlays.get_nber_recessions") as mock_rec:
-            mock_rec.return_value = pd.DataFrame(
-                {"start": [pd.Timestamp("2020-02-01")], "end": [pd.Timestamp("2020-04-01")]}
-            )
-            res = cbp.bar(df, x="x", y="y", nber_recessions=True)
-            _ = res.mpl_figure
-            plt.close("all")
-
-    def test_dual_axis_right_bar_rotates_visible_ax1_xticklabels(self):
-        df = pd.DataFrame({"cat": ["Jan", "Feb", "Mar"], "a": [1, 2, 3], "b": [10, 20, 30]})
-        res = cbp.dual(df, x="cat", left_y="a", right_y="b", left_type="line", right_type="bar")
-        try:
-            res.mpl_figure.canvas.draw()
-            assert [t.get_rotation() for t in res.mpl_axes.get_xticklabels()] == [45.0, 45.0, 45.0]
-            assert [t.get_ha() for t in res.mpl_axes.get_xticklabels()] == ["right", "right", "right"]
-        finally:
-            plt.close("all")
-
-    def test_matplotlib_build_closes_figure_on_exception(self):
-        plt.close("all")
-        df = pd.DataFrame({"x": [1, 2], "y": [10, 20]})
-        with patch(
-            "chartbook.plotting.backends._matplotlib.MatplotlibBackend._apply_config",
-            side_effect=RuntimeError("boom"),
-        ):
-            with pytest.raises(RuntimeError, match="boom"):
-                _ = cbp.area(df, x="x", y="y", stacked=True).mpl_figure
-        assert len(plt.get_fignums()) == 0
-
-    def test_x_values_to_numeric_preserves_mixed_timezones(self):
-        s_dt = pd.Series([
-            datetime(2020, 1, 1, tzinfo=timezone(timedelta(hours=2))),
-            datetime(2020, 1, 2, tzinfo=timezone(timedelta(hours=3))),
-            datetime(2020, 1, 3, tzinfo=timezone(timedelta(hours=2))),
-        ])
-        out = _x_values_to_numeric(s_dt)
-        assert not pd.isna(out).any()
-        assert out[1] - out[0] == pytest.approx(23 * 3600.0)
-        assert out[2] - out[1] == pytest.approx(25 * 3600.0)
-
-        s_str = pd.Series([
-            "2020-01-01T00:00:00+02:00",
-            "2020-01-02T00:00:00+03:00",
-            "2020-01-03T00:00:00+02:00",
-        ])
-        out_str = _x_values_to_numeric(s_str)
-        assert out_str == pytest.approx(out)
-
+class TestUtilsAudit13:
     def test_files_bounded_exact_preview_bytes_gzip_is_whole(self, tmp_path):
         p = tmp_path / "exact.txt.gz"
         content = (b"a" * 408 + b"\n") * 10 + b"LAST!!"

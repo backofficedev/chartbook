@@ -305,10 +305,13 @@ publications = [
 date_cleared_by_iv_and_v = "2025-01-15"
 last_legal_clearance_date = "2025-01-15"
 last_cleared_by = "Legal Team"
-path = "./_output/revenue_trend.html"        # the chart's HTML file
+path = "./_output/revenue_trend.html"        # .html, .png, .jpg, .svg, or .pdf
+preview_path = "./_output/revenue_trend.pdf" # optional static preview (e.g. for \cbchart in LaTeX)
 excel_path = "./excel/revenue_trend.xlsx"    # optional Excel version
 docs_path = "./docs_src/charts/revenue_trend.md"
 ```
+
+A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.) or a static image/PDF (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.pdf`). For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) lets `chartbook export tex` (`\cbchart`) embed a static graphic in LaTeX while the catalog renders the interactive HTML.
 
 A chart's `depends_on` names the data it draws (see {ref}`config-universal`), and one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string) gives its write-up; not both.
 

@@ -29,8 +29,6 @@ from chartbook import (
 )
 from chartbook.cli import main as cli
 from chartbook.gitcache import GitCache
-from chartbook.plotting import area, bar, dual, line, pie
-from chartbook.plotting._overlays import _as_naive_utc, _x_range, filter_recessions_for_range
 from chartbook.store import FolderStore, StoreError, StoreNotAvailableError
 
 
@@ -341,96 +339,3 @@ class TestLineageResolveConfigAndCLI:
         res = runner.invoke(cli, ["store", "export", "bad id", "--to", str(tmp_path / "out")])
         assert res.exit_code == 1
         assert "Error:" in res.output
-
-
-class TestPlottingFixes:
-    def test_unordered_categorical_x_skips_nber_recessions(self):
-        df = pd.DataFrame(
-            {"cat": pd.Categorical(["A", "B", "C"], ordered=False), "v": [1, 2, 3]}
-        )
-        fake_rec = pd.DataFrame(
-            {"start": [pd.Timestamp("2020-02-01")], "end": [pd.Timestamp("2020-04-01")]}
-        )
-        with patch("chartbook.plotting._overlays.get_nber_recessions", return_value=fake_rec):
-            res = line(df, x="cat", y="v", nber_recessions=True)
-            assert len(res.figure.layout.shapes) == 0
-            fig = res.mpl_figure
-            assert len(fig.axes[0].patches) == 0
-            res.close()
-
-    def test_iso_date_string_x_filters_recessions(self):
-        recessions = pd.DataFrame(
-            {
-                "start": [pd.Timestamp("1929-08-01"), pd.Timestamp("2020-02-01")],
-                "end": [pd.Timestamp("1933-03-01"), pd.Timestamp("2020-04-01")],
-            }
-        )
-        s = pd.Series(["2020-01-01", "2020-06-01"])
-        assert _as_naive_utc("2020-01-01") == pd.Timestamp("2020-01-01")
-        filtered = filter_recessions_for_range(recessions, *_x_range(s))
-        assert len(filtered) == 1
-        assert filtered.iloc[0]["start"] == pd.Timestamp("2020-02-01")
-
-    def test_pie_negative_and_inf_do_not_crash_matplotlib(self):
-        df = pd.DataFrame({"cat": ["A", "B", "C"], "val": [-10.0, 50.0, np.inf]})
-        res = pie(df, names="cat", values="val")
-        assert res.mpl_figure is not None
-        res.close()
-
-    def test_x_range_with_iso_date_strings_works_in_matplotlib(self):
-        df = pd.DataFrame(
-            {"date": pd.date_range("2020-01-01", periods=6, freq="ME"), "v": [1, 2, 3, 4, 5, 6]}
-        )
-        res = line(df, x="date", y="v", x_range=("2020-01-15", "2020-04-15"))
-        assert res.mpl_figure is not None
-        res.close()
-
-    def test_dual_bar_nullable_int64_with_na_and_both_bars_no_overlap(self):
-        df = pd.DataFrame(
-            {
-                "x": ["Q1", "Q2", "Q3"],
-                "a": pd.array([1, pd.NA, 3], dtype="Int64"),
-                "b": [2, 3, 4],
-            }
-        )
-        res = dual(df, x="x", left_y="a", right_y="b", left_type="bar", right_type="bar")
-        assert res.figure.layout.barmode == "group"
-        assert res.figure.data[0].offsetgroup != res.figure.data[1].offsetgroup
-
-        fig = res.mpl_figure
-        ax1, ax2 = fig.axes[0], fig.axes[1]
-        left_xs = [p.get_x() for p in ax1.patches]
-        right_xs = [p.get_x() for p in ax2.patches]
-        assert left_xs != right_xs
-        res.close()
-
-    def test_stacked_bar_negative_values_stack_downward_in_matplotlib(self):
-        df = pd.DataFrame({"cat": ["A", "B"], "pos": [10, 5], "neg": [-4, -3]})
-        res = bar(df, x="cat", y=["pos", "neg"], stacked=True)
-        ax = res.mpl_axes
-        # First 2 patches are "pos" (y=0..10, 0..5); next 2 are "neg" (y=0..-4, 0..-3)
-        neg_patches = ax.patches[2:]
-        assert [p.get_y() for p in neg_patches] == [0.0, 0.0]
-        assert [p.get_height() for p in neg_patches] == [-4.0, -3.0]
-        res.close()
-
-    def test_regression_line_ignores_inf_in_both_backends(self):
-        df = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [1.0, np.inf, 3.0, 4.0]})
-        res = line(df, x="x", y="y", regression_line=True)
-        trend_trace = [t for t in res.figure.data if t.name == "Trend"][0]
-        assert all(np.isfinite(v) for v in trend_trace.y)
-        trend_line = [ln for ln in res.mpl_axes.get_lines() if ln.get_label() == "Trend"][0]
-        assert np.all(np.isfinite(trend_line.get_ydata()))
-        res.close()
-
-    def test_plotly_area_applies_alpha_to_hex_colors(self):
-        df = pd.DataFrame({"x": [1, 2, 3], "a": [1, 2, 3], "b": [2, 3, 4]})
-        res = area(df, x="x", y=["a", "b"], stacked=False)
-        for trace in res.figure.data:
-            assert trace.fillcolor.startswith("rgba(")
-            assert trace.fillcolor.endswith(", 0.5)")
-
-    def test_unexpected_kwargs_raise_type_error(self):
-        df = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
-        with pytest.raises(TypeError, match="Unexpected keyword argument"):
-            line(df, x="x", y="y", y_titel="GDP")

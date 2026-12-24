@@ -419,9 +419,10 @@ def _pages_exist(build_dir: Path, pipeline_id: str, pipeline_manifest: dict) -> 
     for chart_id, entry in charts.items():
         if not _has_path(entry):
             continue
+        ext = Path(entry["path"]).suffix.lower() or ".html"
         expected += [
-            build_dir / "cb" / "download_chart" / slug / f"{chart_id}.html",
-            build_dir / "_static" / slug / f"{chart_id}.html",
+            build_dir / "cb" / "download_chart" / slug / f"{chart_id}{ext}",
+            build_dir / "_static" / slug / f"{chart_id}{ext}",
         ]
     for entry in notebooks.values():
         if not _has_path(entry):

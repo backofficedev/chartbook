@@ -26,14 +26,12 @@ from chartbook import (
     missing,
     models,
     multi_store,
-    plotting,
     rowhash,
     run,
     snapshot,
     store as store_mod,
 )
 from chartbook.backends import DuckDBBackend, _ends_in, subselect
-from chartbook.plotting._exceptions import DataValidationError
 from chartbook.refs import AssetRef
 from chartbook.resolve import FileLocation, TableLocation
 from chartbook.store import FolderStore, StoreNotAvailableError
@@ -348,19 +346,6 @@ class TestDocsAndPlottingAudit10:
         out = tmp_path / "c1.md"
         out.write_text(text, encoding="utf-8")
         check_front_matter(out, "acme/p", "c1")
-
-    def test_plotting_rejects_empty_y_and_dual_y(self):
-        df = pd.DataFrame({"x": [1, 2], "a": [3, 4], "b": [5, 6]})
-        with pytest.raises(DataValidationError, match="At least one y column"):
-            plotting.bar(df, x="x", y=[])
-        with pytest.raises(DataValidationError, match="At least one y column"):
-            plotting.area(df, x="x", y=[])
-        with pytest.raises(DataValidationError, match="At least one y column"):
-            plotting.line(df, x="x", y=[])
-        with pytest.raises(DataValidationError, match="At least one y column"):
-            plotting.dual(df, x="x", left_y=[], right_y="b")
-        with pytest.raises(DataValidationError, match="At least one y column"):
-            plotting.dual(df, x="x", left_y="a", right_y=[])
 
 
 class TestDataBackendsSnapshotIndexAudit10:

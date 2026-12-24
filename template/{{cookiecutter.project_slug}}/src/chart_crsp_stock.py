@@ -3,22 +3,24 @@
 Reads the `crsp_index` dataframe by its name, as chartbook.toml declares it.
 """
 
-import chartbook
-from chartbook import data
+from pathlib import Path
 
-from settings import config
+import plotly.express as px
 
-OUTPUT_DIR = config("OUTPUT_DIR")
+from chartbook import assets, data
 
 df = data.load("crsp_index", format="pandas").sort_values("caldt")
 df["growth_of_a_dollar"] = (1 + df["vwretd"]).cumprod()
 
-chartbook.plotting.line(
+fig = px.line(
     df,
     x="caldt",
     y="growth_of_a_dollar",
-    labels={"growth_of_a_dollar": "Value-weighted, with dividends"},
     title="Growth of $1 in the CRSP Value-Weighted Index",
-    y_title="Dollars",
-    source="CRSP, through WRDS",
-).save(chart_id="crsp_value_weighted", output_dir=OUTPUT_DIR)
+    labels={"growth_of_a_dollar": "Dollars"},
+)
+fig.for_each_trace(lambda t: t.update(name="Value-weighted, with dividends"))
+
+out = Path(assets.path("chart/crsp_value_weighted"))
+out.parent.mkdir(parents=True, exist_ok=True)
+fig.write_html(out, include_plotlyjs="cdn", div_id="crsp_value_weighted")

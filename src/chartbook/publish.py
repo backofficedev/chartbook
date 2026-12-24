@@ -277,7 +277,7 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         for chart_id, chart_manifest in (pipeline_manifest.get("charts") or {}).items():
             if not isinstance(chart_manifest, dict) or chart_manifest.get("publish") is False:
                 continue
-            for key in ("path", "excel_path"):
+            for key in ("path", "preview_path", "excel_path"):
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get(key))
             if chart_manifest.get("_doc_mode") == "path":
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get("docs_path"))

@@ -45,13 +45,13 @@ def test_a_backend_is_an_entry_point():
 
 
 def test_everything_is_a_base_dependency():
-    """One install includes data loading, plotting, Markdown AST/templates, and init — without Sphinx."""
+    """One install includes data loading, Markdown AST/templates, and init — without Sphinx or plotting."""
     names = {
         requirement.split(">")[0].split("<")[0].split("=")[0].strip().lower()
         for requirement in _project()["dependencies"]
     }
-    assert {"polars", "pandas", "plotly", "matplotlib", "jinja2", "markdown-it-py", "cruft", "click"} <= names
-    assert "sphinx" not in names
+    assert {"polars", "pandas", "jinja2", "markdown-it-py", "cruft", "click"} <= names
+    assert {"sphinx", "plotly", "matplotlib", "kaleido", "pluggy", "fredapi", "pandas-datareader"}.isdisjoint(names)
 
 
 def test_the_build_backend_is_new_enough_for_the_license_files_list():

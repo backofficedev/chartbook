@@ -1208,6 +1208,10 @@ def _asset_records(
         except (OSError, ValueError):
             pass
 
+    if kind == "chart":
+        if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
+            record["preview_path"] = entry["preview_path"]
+
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name)
 

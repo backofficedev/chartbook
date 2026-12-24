@@ -384,28 +384,9 @@ my-pipeline/
 └── src/                 # Python source code
 ```
 
-## Plotting API
+## Charts
 
-```python
-import chartbook
-
-# Basic charts — returns ChartResult with .show() and .save(chart_id)
-chartbook.plotting.line(df, x="date", y="value", title="GDP")
-chartbook.plotting.bar(df, x="category", y="amount")
-chartbook.plotting.scatter(df, x="x", y="y")
-chartbook.plotting.pie(df, names="category", values="amount")
-chartbook.plotting.area(df, x="date", y="value")
-
-# Dual-axis chart
-chartbook.plotting.dual(df, x="date", left_y="gdp", right_y="rate",
-                         left_type="bar", right_type="line")
-
-# Configuration
-chartbook.plotting.configure(nber_recessions=True, default_output_dir="./_output")
-chartbook.plotting.set_style("chartbook")
-```
-
-Included in every install (`uv pip install chartbook`, or `pip`).
+Generate charts with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare `path` (`.html`, `.png`, `.jpg`, `.svg`, or `.pdf`) in `[charts.<name>]`. For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) enables `chartbook export tex` (`\cbchart`) in LaTeX.
 
 ## Quick Start Configuration
 

@@ -65,5 +65,6 @@ Look for these in your scripts, CI and READMEs:
 - **CI that runs `chartbook run --frozen` fails until the outputs are locked.** Commit the new `chartbook.lock` first.
 - **`chartbook snapshot` stops when your data no longer matches the lockfile.** If you meant the change, run `chartbook lock outputs`, commit `chartbook.lock`, and snapshot again. Newer rows alone are not a mismatch where the dataframe has a `date_col`.
 - **A project that should not lock its outputs** sets `lock_outputs = false` under `[project]`, and runs `chartbook lock outputs --clear` if some are locked already.
+- **`chartbook.plotting` is removed.** Projects that called `chartbook.plotting.line(...)` should generate `.html`, `.png`, `.svg`, or `.pdf` files directly with `plotly`, `matplotlib`, or any other plotting library and declare `path` (and optional `preview_path` for LaTeX) in `[charts.<name>]`.
 
 See {doc}`guide/depending-on-pipelines` for how output locks work, and {doc}`changelog` for everything else.

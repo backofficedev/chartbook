@@ -19,7 +19,6 @@ from chartbook import (
     files,
     formats,
     lock,
-    plotting,
     refs,
     rowhash,
     sitefiles,
@@ -27,7 +26,6 @@ from chartbook import (
     utils,
 )
 from chartbook.cli import main as cli
-from chartbook.plotting._exceptions import DataValidationError
 from chartbook.writers.mkdocs import MkDocsWriter
 from chartbook.writers.sphinx import SphinxWriter
 
@@ -323,100 +321,3 @@ README_file_path = "./README.md"
         assert len(sw.from_the_store_assets(("dataframe",), "cb/pipelines/acme-p.md", "acme/p")) == 1
         mw = MkDocsWriter(idx, theme="catalog")
         assert mw.from_the_store_assets(("dataframe",), "cb/dataframes.md", exclude_indexed=True) == []
-
-
-class TestPlottingFixes:
-    def test_nber_recessions_tz_aware_numeric_and_string_x(self):
-        fake_recessions = pd.DataFrame(
-            {"start": [pd.Timestamp("2020-02-01")], "end": [pd.Timestamp("2020-04-01")]}
-        )
-        with patch("chartbook.plotting._overlays.get_nber_recessions", return_value=fake_recessions):
-            df_tz = pd.DataFrame(
-                {"date": pd.date_range("2020-01-01", periods=6, freq="ME", tz="UTC"), "y": range(6)}
-            )
-            res_tz = plotting.line(df_tz, x="date", y="y", nber_recessions=True)
-            assert res_tz.mpl_figure is not None
-
-            df_num = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
-            res_num = plotting.line(df_num, x="x", y="y", nber_recessions=True)
-            assert res_num.mpl_figure is not None
-
-            df_str = pd.DataFrame({"x": ["a", "b", "c"], "y": [4, 5, 6]})
-            res_str = plotting.line(df_str, x="x", y="y", nber_recessions=True)
-            assert res_str.mpl_figure is not None
-
-    def test_vlines_date_string_in_matplotlib(self):
-        df = pd.DataFrame({"date": pd.date_range("2020-01-01", periods=6, freq="ME"), "y": range(6)})
-        res = plotting.line(df, x="date", y="y", vlines=[{"x": "2020-03-01", "label": "Event"}])
-        assert res.mpl_figure is not None
-
-    def test_bar_and_dual_bar_datetime_overlays_keep_positional_xlim(self):
-        df = pd.DataFrame(
-            {"date": pd.date_range("2020-01-01", periods=6, freq="ME"), "y": range(1, 7), "y2": range(6, 0, -1)}
-        )
-        regions = [{"x0": pd.Timestamp("2020-02-01"), "x1": pd.Timestamp("2020-04-01")}]
-        bar_res = plotting.bar(df, x="date", y="y", shaded_regions=regions)
-        lo, hi = bar_res.mpl_axes.get_xlim()
-        assert -2 < lo < 1 and 4 < hi < 8
-
-        dual_res = plotting.dual(
-            df, x="date", left_y="y", right_y="y2", left_type="bar", right_type="line", shaded_regions=regions
-        )
-        lo2, hi2 = dual_res.mpl_axes.get_xlim()
-        assert -2 < lo2 < 1 and 4 < hi2 < 8
-
-    def test_dual_single_string_colors(self):
-        df = pd.DataFrame({"x": [1, 2, 3], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]})
-        res = plotting.dual(df, x="x", left_y="a", right_y="b", left_colors="#1f77b4", right_colors="#ff7f0e")
-        assert res.figure is not None and res.mpl_figure is not None
-
-    def test_scatter_nan_size_and_color_by(self):
-        df = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6], "s": [10.0, np.nan, 30.0], "cat": ["a", np.nan, "b"]})
-        res = plotting.scatter(df, x="x", y="y", size="s", color_by="cat")
-        total_points = sum(len(trace.x) for trace in res.figure.data)
-        assert total_points == 3
-        assert res.mpl_figure is not None
-
-        df_na = pd.DataFrame({"x": [1, 2], "y": [3, 4], "s": pd.array([pd.NA, pd.NA], dtype="Float64")})
-        res_na = plotting.scatter(df_na, x="x", y="y", size="s")
-        assert res_na.figure is not None and res_na.mpl_figure is not None
-
-    def test_stacked_bar_nan_and_nullable_int_in_matplotlib(self):
-        df = pd.DataFrame({"x": ["a", "b", "c"], "y1": [10.0, np.nan, 30.0], "y2": [5.0, 15.0, 25.0]})
-        res = plotting.bar(df, x="x", y=["y1", "y2"], stacked=True)
-        # Second series bar at index 1 should have height 15.0 and y0 0.0 (not NaN)
-        bar_b_y2 = res.mpl_axes.containers[1][1]
-        assert bar_b_y2.get_height() == 15.0
-        assert bar_b_y2.get_y() == 0.0
-
-        df_na = pd.DataFrame(
-            {"x": ["a", "b"], "y1": pd.array([10, pd.NA], dtype="Int64"), "y2": pd.array([5, 15], dtype="Int64")}
-        )
-        assert plotting.bar(df_na, x="x", y=["y1", "y2"], stacked=True).mpl_figure is not None
-
-    def test_pie_nan_in_matplotlib(self):
-        df = pd.DataFrame({"cat": ["A", "B", "C"], "val": [10.0, np.nan, 20.0]})
-        res = plotting.pie(df, names="cat", values="val")
-        assert res.mpl_figure is not None
-
-    def test_configure_default_interactive_false_respected_by_save(self, tmp_path):
-        df = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
-        try:
-            plotting.configure(default_interactive=False)
-            res = plotting.line(df, x="x", y="y").save("no_html", output_dir=tmp_path)
-            assert res.html_path is None
-            assert not (tmp_path / "no_html.html").exists()
-            assert (tmp_path / "no_html.png").exists()
-        finally:
-            plotting.configure(default_interactive=True)
-
-    def test_tickformat_applied_in_matplotlib(self):
-        df = pd.DataFrame({"x": [1, 2, 3], "a": [10.0, 20.0, 30.0], "b": [0.01, 0.025, 0.05]})
-        res = plotting.dual(df, x="x", left_y="a", right_y="b", right_y_tickformat=".1%")
-        ax2 = res.mpl_figure.axes[1]
-        assert ax2.yaxis.get_major_formatter()(0.025, 0) == "2.5%"
-
-    def test_duplicate_columns_raise_data_validation_error(self):
-        df = pd.DataFrame([[1, 2, 3], [4, 5, 6]], columns=["x", "y", "y"])
-        with pytest.raises(DataValidationError, match="Duplicate"):
-            plotting.line(df, x="x", y="y")

@@ -308,33 +308,6 @@ def test_links_resolve_returns_none_without_links_file_and_handles_bad_path(tmp_
 
 
 # ---------------------------------------------------------------------------
-# 9. plotting/_overlays.py: NaT/None in datetime x-axis & date spacing
-# ---------------------------------------------------------------------------
-
-
-def test_overlays_x_values_to_numeric_handles_nat_and_dates():
-    from chartbook.plotting._overlays import _x_values_to_numeric
-
-    # Timestamp with NaT must produce NaN, not INT64_MIN
-    ts = [pd.Timestamp("2020-01-01"), pd.NaT, pd.Timestamp("2020-01-03"), pd.Timestamp("2020-01-04")]
-    arr = _x_values_to_numeric(ts)
-    assert np.isnan(arr[1])
-    assert np.isfinite(arr[0]) and np.isfinite(arr[2]) and np.isfinite(arr[3])
-    assert arr[3] - arr[2] == pytest.approx(86400.0)
-
-    # ISO date strings with None must produce NaN, not INT64_MIN
-    strs = ["2020-01-01", None, "2020-01-03", "2020-01-04"]
-    arr_s = _x_values_to_numeric(strs)
-    assert np.isnan(arr_s[1])
-    assert arr_s[3] - arr_s[2] == pytest.approx(86400.0)
-
-    # Uneven datetime.date values must preserve actual date spacing (not 0, 1, 2)
-    dates = [datetime.date(2020, 1, 1), datetime.date(2020, 1, 2), datetime.date(2025, 1, 1)]
-    arr_d = _x_values_to_numeric(dates)
-    assert (arr_d[2] - arr_d[1]) > 1000 * (arr_d[1] - arr_d[0])
-
-
-# ---------------------------------------------------------------------------
 # 10. cli.py: catalog disable/enable errors cleanly and enable doesn't mutate
 #     catalog.toml when pipeline isn't listed
 # ---------------------------------------------------------------------------

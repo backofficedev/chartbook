@@ -3672,6 +3672,21 @@ def check_within(directory: Union[str, Path], pipeline: str) -> None:
                     f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, so "
                     f"everything in it must be under {directory}."
                 )
+    merged_charts = raw.get("charts") if isinstance(raw.get("charts"), dict) else {}
+    for name, entry in sorted(merged_charts.items()):
+        if not isinstance(entry, dict):
+            continue
+        declared_path = entry.get("preview_path")
+        if not isinstance(declared_path, str) or not declared_path.strip():
+            continue
+        absolute = directory / declared_path
+        reached = hashing.escapes(absolute, directory)
+        if reached is not None:
+            raise SnapshotError(
+                f"{pipeline} declares 'chart/{name}' with preview_path = {declared_path!r}, which reaches "
+                f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, so "
+                f"everything in it must be under {directory}."
+            )
 
 
 #: What a tag name may be, to be recorded and shown: git's own rules are
@@ -4562,6 +4577,18 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         if local.kind == "dataframe":
             # Its rows as well as its bytes, by period: what a rebuild can meet
             record.update(rows(str(local), record, absolute, (raw.get("dataframes") or {}).get(local.name), reading))
+        if local.kind == "chart":
+            chart_entry = (raw.get("charts") or {}).get(local.name)
+            preview_rel = chart_entry.get("preview_path") if isinstance(chart_entry, dict) else None
+            if isinstance(preview_rel, str) and preview_rel.strip() and preview_rel != declared_path and not is_glob_pattern(preview_rel):
+                preview_abs = directory / preview_rel
+                if preview_abs.is_file():
+                    _refuse_a_pointer([preview_abs], directory)
+                    put = pending.put(preview_abs, links=LINKS)
+                    part = {"path": preview_rel, "content_hash": put.content_hash, "size_bytes": put.size_bytes}
+                    if put.stored:
+                        part["stored"] = put.stored
+                    record["preview"] = part
         assets[str(local)] = record
 
     # A dataframe that is a table or a query in a DuckDB file has no file of
@@ -6327,6 +6354,14 @@ def _place_asset(
         target = folder / plain
         if os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target):
             return "its file could not be written where its path says"
+    if at is None:
+        for which, part in record_companions(record):
+            companion = companion_record(record, which, part)
+            if companion is None:
+                continue
+            why = _place_asset(companion, store, folder, of, read_first=read_first, found_bad=found_bad)
+            if why is not None and why != NOTHING_PLACED:
+                return f"its {which} file: {why}"
     return None
 
 

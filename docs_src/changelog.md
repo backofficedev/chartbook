@@ -28,6 +28,11 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 - **What is locked is yours to set.** Dataframes are, unless `[project] lock_outputs = false`; a chart, model, notebook, note or file is where its entry says `lock_output = true`. `lock_output = "bytes"` holds a dataframe to its exact bytes, and `[policy.locks] require_outputs` asks for a lock on every dataframe.
 - **`chartbook restore` follows the lockfile:** it puts back the newest version that passes `chartbook.lock` (for a dataframe with a `date_col`, newer rows pass), going past one that is missing or damaged; else the newest, and says so. A dataframe locked in another format, or with other read options, than the manifest gives now does not pass; a file whose `path` has changed since does.
 
+### Removed — `chartbook.plotting` (breaking)
+
+- **ChartBook no longer ships a built-in plotting wrapper (`chartbook.plotting`).** Write charts directly with your own plotting library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare the output file in `[charts.<name>]`. Removing `chartbook.plotting` drops `matplotlib`, `plotly`, `kaleido`, `pluggy`, `fredapi`, and `pandas-datareader` from ChartBook's core dependencies.
+- **`[charts.*]` now renders `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, and `.pdf` natively alongside `.html`** across the React, Sphinx, and MkDocs writers and `![...](cb:chart/...)` embeds, and accepts an optional `preview_path` (for example, a `.pdf` or `.png` companion to an `.html` chart for `chartbook export tex` / `\cbchart`).
+
 ### Changed — `chartbook init` makes a uv project
 
 - A new project uses uv unless you choose pip, conda or pixi; pip was the default before. Its build is `uv run doit`, so type `uv run chartbook run`.
@@ -77,7 +82,6 @@ Sites and charts:
 - On Sphinx and MkDocs sites a table cut at 200 rows, or at 20 where it is embedded, says so, and an empty cell is empty; it was `None`.
 - A dataframe's date range is right for text dates such as `01/31/2020`, and is not shown where day and month cannot be told apart. A date stored as a number (`20200131`) is no longer shown as one in 1970.
 - A snapshot's site that took too long to build is tried again at the next catalog build.
-- A chart asked for with `nber_recessions=True` warns where the dates cannot be downloaded; it was drawn without them, in silence.
 
 Commands and files:
 

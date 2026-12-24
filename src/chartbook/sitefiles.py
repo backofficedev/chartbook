@@ -112,8 +112,24 @@ def copy_plan(
                 plan.append((shown[0], root / shown[1]))
             continue
         if kind == "Chart":
-            plan.append((Path(source), root / "cb" / "download_chart" / slug / f"{name}.html"))
-            plan.append((Path(source), root / "_static" / slug / f"{name}.html"))
+            path = Path(source)
+            suffix = path.suffix.lower()
+            shown = TABLE_FILES.get(suffix)
+            if shown is None:
+                continue
+            if untrusted_source() and suffix == ".svg":
+                continue
+            plan.append((path, root / "cb" / "download_chart" / slug / f"{name}{suffix}"))
+            plan.append((path, root / "_static" / slug / f"{name}{suffix}"))
+            preview = record.get("preview_path")
+            folder = folders.get(record["pipeline"])
+            if folder is not None and isinstance(preview, str) and preview:
+                from chartbook.hashing import escapes
+
+                p_path = Path(folder) / preview
+                p_suffix = p_path.suffix.lower()
+                if p_suffix in TABLE_FILES and p_path.is_file() and not (untrusted_source() and (p_suffix == ".svg" or escapes(p_path, Path(folder)) is not None)):
+                    plan.append((p_path, root / "_static" / slug / f"{name}.preview{p_suffix}"))
         elif kind == "Notebook":
             plan.append((Path(source), root / "cb" / "notebooks" / slug / Path(source).name))
         elif kind == "Note":
@@ -303,13 +319,16 @@ def write_not_built(index: dict, docs_build_dir: Path, skip: Iterable[str] = ())
                 path=f"<code>{html.escape(location['path'])}</code>", command="<code>chartbook run</code>"
             )
             page = f'<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head><body><p>{text}</p></body></html>\n'
-            # Both places copy_plan would put the chart: the full-screen link, and what the page embeds
-            for destination in (
-                root / "cb" / "download_chart" / slug / f"{name}.html",
-                root / "_static" / slug / f"{name}.html",
-            ):
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_text(page, encoding="utf-8", newline="\n")
+            suffix = Path(location["path"]).suffix.lower()
+            # Both places copy_plan would put an HTML chart: the full-screen link, and what the page embeds
+            if suffix in ("", ".html", ".htm"):
+                out_ext = suffix or ".html"
+                for destination in (
+                    root / "cb" / "download_chart" / slug / f"{name}{out_ext}",
+                    root / "_static" / slug / f"{name}{out_ext}",
+                ):
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_text(page, encoding="utf-8", newline="\n")
         else:
             title = " ".join(str(record.get("name", name)).split())
             # One code span on one line, whatever the manifest wrote
@@ -415,8 +434,6 @@ def plotly_html(figure: dict, element_id: str) -> str:
     ``<`` escaped, so no text in it (a trace's name, a title) can end the
     script.
     """
-    import plotly.offline
-
     def as_script(value) -> str:
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
@@ -426,7 +443,7 @@ def plotly_html(figure: dict, element_id: str) -> str:
         height = 450
     config = {"responsive": True, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
     frames = figure.get("frames") if isinstance(figure.get("frames"), list) else []
-    source = f"https://cdn.plot.ly/plotly-{plotly.offline.get_plotlyjs_version()}.min.js"
+    source = "https://cdn.plot.ly/plotly-4.3.1.min.js"
     then = f".then(function () {{ return Plotly.addFrames({as_script(element_id)}, {as_script(frames)}); }})" if frames else ""
     return (
         f'<div id="{element_id}" class="plotly-graph-div" style="height:{int(height)}px; width:100%;"></div>\n'

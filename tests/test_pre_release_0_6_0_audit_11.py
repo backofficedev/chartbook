@@ -12,8 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 from click.testing import CliRunner
 
-from chartbook import cli, config, index, plotting, rowhash, snapshot, store as store_mod
-from chartbook.plotting._exceptions import DataValidationError
+from chartbook import cli, config, index, rowhash, snapshot, store as store_mod
 from chartbook.store import FolderStore, KeptFile, StoreNotAvailableError
 
 
@@ -79,36 +78,6 @@ class TestStoreNotAvailableAudit11:
         with patch("chartbook.multi_store.Stores.configured", side_effect=StoreNotAvailableError("bucket gone")):
             with pytest.raises(StoreNotAvailableError, match="bucket gone"):
                 snapshot.check_store_takes_one("acme/p", store=None)
-
-
-class TestPlottingAudit11:
-    def test_non_string_scalar_columns_in_line_bar_area_and_dual(self):
-        df = pd.DataFrame({0: [1, 2, 3], 1: [4, 5, 6], 2: [7, 8, 9]})
-        for fn in (plotting.line, plotting.bar, plotting.area):
-            res = fn(df, x=0, y=1)
-            assert res.figure is not None
-            assert res.mpl_figure is not None
-        dual_res = plotting.dual(df, x=0, left_y=1, right_y=2)
-        assert dual_res.figure is not None
-        assert dual_res.mpl_figure is not None
-
-    def test_scatter_respects_falsy_column_names_size_0_and_color_by_0(self):
-        df = pd.DataFrame({0: ["a", "b", "a"], 1: [1, 2, 3], 2: [4, 5, 6]})
-        res_color = plotting.scatter(df, x=1, y=2, color_by=0)
-        assert len(res_color.figure.data) == 2
-        assert res_color.mpl_figure is not None
-
-        df_size = pd.DataFrame({0: [10.0, 20.0, 30.0], 1: [1, 2, 3], 2: [4, 5, 6]})
-        res_size = plotting.scatter(df_size, x=1, y=2, size=0)
-        assert res_size.figure.data[0].marker.size is not None
-        assert res_size.mpl_figure is not None
-
-        # Missing column 0 must raise DataValidationError, not silently skip validation
-        df_no_zero = pd.DataFrame({1: [1, 2], 2: [3, 4]})
-        with pytest.raises(DataValidationError):
-            plotting.scatter(df_no_zero, x=1, y=2, size=0)
-        with pytest.raises(DataValidationError):
-            plotting.scatter(df_no_zero, x=1, y=2, color_by=0)
 
 
 class TestStoreLongPathAndRowhashFdAudit11:

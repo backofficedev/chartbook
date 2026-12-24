@@ -14,13 +14,29 @@ const SCALE = 0.3;
 export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const framed = Boolean(r.file) && !r.too_large && !useNativePlot(r);
+  const isImage = Boolean(r.file && r.file_kind === "image");
+  const isPreviewImage = Boolean(r.preview_file && r.preview_kind === "image");
+  const framed = Boolean(r.file) && !r.too_large && !useNativePlot(r) && !isImage && r.file_kind !== "pdf";
   useEffect(() => {
     if (!framed || !box.current) return;
     const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "300px 0px" });
     io.observe(box.current);
     return () => io.disconnect();
   }, [framed]);
+  if (isImage) {
+    return (
+      <div className="overflow-hidden rounded-t-md bg-surface" style={{ height }}>
+        <img src={r.file} alt="" className="h-full w-full object-contain" />
+      </div>
+    );
+  }
+  if (!framed && isPreviewImage && !r.thumb?.length) {
+    return (
+      <div className="overflow-hidden rounded-t-md bg-surface" style={{ height }}>
+        <img src={r.preview_file} alt="" className="h-full w-full object-contain" />
+      </div>
+    );
+  }
   if (!framed) return <Thumb r={r} height={height} />;
   return (
     <div ref={box} className="cb-chart-frame relative overflow-hidden rounded-t-md" style={{ height }} aria-hidden inert>

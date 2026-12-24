@@ -269,7 +269,6 @@ guide/agents
 guide/numbers-in-a-paper
 guide/audit-a-result
 guide/keeping-costly-outputs
-guide/plotting
 ```
 
 ```{toctree}
@@ -279,7 +278,6 @@ guide/plotting
 reference/cli
 reference/configuration
 reference/claims-and-tables
-reference/plotting
 reference/sites
 reference/vocabulary
 reference/api

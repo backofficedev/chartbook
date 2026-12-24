@@ -1946,8 +1946,12 @@ class ReactWriter(SphinxWriter):
             if (html_dir / target).is_file():
                 entry["href"] = target
 
+    #: A chart's or table's display file the shell shows: in a sandboxed frame, as a picture, or as a PDF in a frame
+    _CHART_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",
+                    ".gif": "image", ".webp": "image", ".svg": "image", ".pdf": "pdf"}
+
     def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
-        """The chart's HTML: the file the index names, or, from the store, the copy in its newest version's site."""
+        """The chart's file: the file the index names, or, from the store, the copy in its newest version's site."""
         location = record.get("location") or {}
         if location.get("kind") == "file" and location.get("resolved_path"):
             return Path(location["resolved_path"])
@@ -1955,6 +1959,10 @@ class ReactWriter(SphinxWriter):
             return None
         from chartbook.versions import site_path
 
+        declared = location.get("path") or ""
+        suffix = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
+        if suffix not in self._CHART_FILES:
+            suffix = ".html"
         pipeline = self.records.get(record.get("pipeline"), {})
         for entry in record.get("snapshots") or []:
             if not entry.get("present"):
@@ -1966,39 +1974,59 @@ class ReactWriter(SphinxWriter):
                 site = site_path(record["pipeline"], entry["name"])
             except (ValueError, TypeError):  # a name no version's site can have
                 continue
-            path = html_dir / site / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.html"
+            path = html_dir / site / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
             if path.is_file():
                 return path
         return None
 
     def _chart(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
+        from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
+
+        untrusted = untrusted_source()
         path = self._chart_file(record, html_dir)
-        if path is None or path.suffix.lower() != ".html" or not path.is_file():
+        if path is not None and path.is_file():
+            suffix = path.suffix.lower()
+            kind = self._CHART_FILES.get(suffix)
+            if kind is not None:
+                view["file_kind"] = kind
+                size = path.stat().st_size
+                if size > MAX_DATA_BYTES:
+                    view["too_large"] = size
+                elif not (suffix == ".svg" and untrusted):
+                    location = record.get("location") or {}
+                    if location.get("kind") == "file":
+                        copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
+                        self._copy(path, copy)
+                        view["file"] = copy.relative_to(html_dir).as_posix()
+                    else:
+                        view["file"] = path.relative_to(html_dir).as_posix()
+                if kind == "html" and size <= MAX_DATA_BYTES:
+                    key = view["key"]
+                    data_file = html_dir / "data" / "charts" / f"{key}.js"
+                    sources = [_stamp(path), key, 2]
+                    shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
+                    if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
+                        shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
+                        self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
+                    view.update({k: v for k, v in shown.items() if k != "size"})
+                    if shown.get("figure"):
+                        sizes[key] = shown["size"]
+        base = self._base_dir(record)
+        preview = record.get("preview_path")
+        if base is None or not isinstance(preview, str) or not preview:
             return
-        location = record.get("location") or {}
-        if location.get("kind") == "file":
-            # the chart as made, where a catalog finds it in this site when this is a snapshot's site, and a download
-            copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.html"
-            self._copy(path, copy)
-            view["file"] = copy.relative_to(html_dir).as_posix()
-        else:
-            # from the store: the copy in its version's site, which this site holds under versions/
-            view["file"] = path.relative_to(html_dir).as_posix()
-        # A chart that is not a Plotly figure (Altair, Bokeh, an image in HTML) is shown as its file, in a sandbox.
-        # In a catalog the file is anyone's who can write to the store: whatever it holds, the build goes on
-        if path.stat().st_size > MAX_DATA_BYTES:
-            view["too_large"] = path.stat().st_size
+        preview_path = base / preview
+        p_suffix = preview_path.suffix.lower()
+        p_kind = self._CHART_FILES.get(p_suffix)
+        if p_kind is None or not preview_path.is_file() or preview_path.stat().st_size > MAX_DATA_BYTES:
             return
-        key = view["key"]
-        data_file = html_dir / "data" / "charts" / f"{key}.js"
-        sources = [_stamp(path), key, 2]
-        shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
-        if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
-            shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
-            self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
-        view.update({k: v for k, v in shown.items() if k != "size"})
-        if shown.get("figure"):
-            sizes[key] = shown["size"]
+        if untrusted and (p_suffix == ".svg" or escapes(preview_path, base) is not None):
+            return
+        copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.preview{p_suffix}"
+        self._copy(preview_path, copy)
+        view["preview_file"] = copy.relative_to(html_dir).as_posix()
+        view["preview_kind"] = p_kind
 
     #: A table's display file the shell shows: in a sandboxed frame, as a picture, or as a PDF in a frame
     _TABLE_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",

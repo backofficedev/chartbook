@@ -25,7 +25,6 @@ chartbook
 ../apidocs/chartbook/chartbook.reviews
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env
-../apidocs/chartbook/chartbook.plotting
 ../apidocs/chartbook/chartbook.cli
 ../apidocs/chartbook/chartbook.claude_skill
 ../apidocs/chartbook/chartbook.config

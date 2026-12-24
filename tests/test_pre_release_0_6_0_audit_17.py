@@ -11,8 +11,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import cli, formats, indexdiff, plotting
-from chartbook.plotting._overlays import _color_to_rgba
+from chartbook import cli, formats, indexdiff
 from chartbook.resolve import FileLocation
 
 
@@ -29,41 +28,6 @@ class TestAudit17FormatsDecimalHiveKey:
         # Polars 1.33 infers k=1.23 as Float64; newer Polars keeps Decimal(10, 2) which maps to pa.string().
         assert [str(x) for x in table.column("k").to_pylist()] == ["1.23"]
         assert table.column("v").to_pylist() == [1]
-
-
-class TestAudit17PlottingEdgeCases:
-    @pytest.mark.parametrize("stacked", [True, False])
-    def test_matplotlib_area_handles_object_dtype_with_none(self, tmp_path, stacked):
-        df = pd.DataFrame({
-            "x": [1, 2, 3],
-            "y1": pd.Series([1.0, None, 3.0], dtype=object),
-            "y2": pd.Series([2.0, 3.0, None], dtype=object),
-        })
-        result = plotting.area(df, x="x", y=["y1", "y2"], stacked=stacked).save(
-            f"area_{stacked}", output_dir=tmp_path
-        )
-        assert result.png_path is not None and result.png_path.is_file()
-
-    def test_matplotlib_bands_handles_object_dtype_with_none(self, tmp_path):
-        df = pd.DataFrame({
-            "x": [1, 2, 3],
-            "y1": pd.Series([1.0, None, 3.0], dtype=object),
-            "y2": pd.Series([2.0, 3.0, None], dtype=object),
-        })
-        result = plotting.line(
-            df,
-            x="x",
-            y="y1",
-            bands=[{"y_upper": "y2", "y_lower": "y1"}],
-        ).save("bands_obj", output_dir=tmp_path)
-        assert result.png_path is not None and result.png_path.is_file()
-
-    def test_color_to_rgba_handles_4char_and_malformed_hex(self):
-        assert _color_to_rgba("#f008", 0.5) == "rgba(255, 0, 0, 0.5)"
-        assert _color_to_rgba("#ff000080", 0.5) == "rgba(255, 0, 0, 0.5)"
-        # Malformed hex falls back cleanly instead of raising ValueError
-        fallback = _color_to_rgba("#zz", 0.5)
-        assert fallback.startswith("rgba(")
 
 
 class TestAudit17CliLsAndIndexDiff:

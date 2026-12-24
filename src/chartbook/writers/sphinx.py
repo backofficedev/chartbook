@@ -1218,6 +1218,10 @@ class SphinxWriter:
             _freshness("Data updated", data_updated),
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
+        from chartbook.sitefiles import TABLE_FILES
+
+        chart_ext = Path(location.get("path", "") or ".html").suffix.lower() or ".html"
+        chart_kind = TABLE_FILES.get(chart_ext, "html")
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
@@ -1225,6 +1229,8 @@ class SphinxWriter:
             provenance=self._panel(record_id, self.page_path(record)),
             chart_manifest=chart_manifest,
             chart_id=_local_name(record),
+            chart_ext=chart_ext,
+            chart_kind=chart_kind,
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -3359,13 +3365,26 @@ class SphinxWriter:
             )
             if pipeline_entry.get("rendered") is not True:
                 continue  # its site was not built, or its snapshot has left the store
+            from chartbook.sitefiles import TABLE_FILES
+
             site = prefix + site_path(record["pipeline"], entry["name"])
-            chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}.html"
+            declared = (record.get("location") or {}).get("path") or ""
+            ext = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
+            kind = TABLE_FILES.get(ext) or "html"
+            if kind not in TABLE_FILES.values():
+                ext = ".html"
+            chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}"
+            if kind == "image":
+                embed = f'<img src="{chart}" alt="{_local_name(record)}" style="max-width: 100%; height: auto;">'
+            elif kind == "pdf":
+                embed = f'<a href="{chart}" target="_blank" rel="noopener noreferrer">Open PDF chart</a>'
+            else:
+                # Another person's chart: its scripts run, apart from the catalog's page
+                embed = f'<iframe src="{chart}" height="500px" width="100%" sandbox="allow-scripts"></iframe>'
             return [
                 "## Chart",
                 "",
-                # Another person's chart: its scripts run, apart from the catalog's page
-                f'<iframe src="{chart}" height="500px" width="100%" sandbox="allow-scripts"></iframe>',
+                embed,
                 "",
                 f'<a href="{chart}">Full screen chart</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
                 "",

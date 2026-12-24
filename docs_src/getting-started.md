@@ -88,7 +88,7 @@ Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script t
 ```{literalinclude} _examples/quickstart/src/build_chart.py
 :language: python
 :caption: src/build_chart.py
-:emphasize-lines: 13
+:emphasize-lines: 12
 ```
 
 ## 4. Run, commit, and snapshot
@@ -99,7 +99,7 @@ Run the build:
 chartbook run
 ```
 
-The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py` and checks that `_data/walks.parquet` and `_output/random_walks.html` were created:
+The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py` and checks that `_data/walks.parquet` and `_output/random_walks.png` were created:
 
 ```text
 my_pipeline: build
@@ -151,7 +151,7 @@ The first time, it asks whether to build the catalog's site. Press **Enter**. Ch
 :align: center
 ```
 
-Each chart page renders the interactive Plotly figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:
+Each chart page renders the figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:
 
 ```{image} _static/screenshots/quickstart-chart-light.png
 :alt: A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency

@@ -27,14 +27,12 @@ from chartbook import (
     lock,
     manifest,
     multi_store,
-    plotting,
     rowhash,
     sharing,
     snapshot,
     store,
 )
 from chartbook.cli import main as cli
-from chartbook.plotting._overlays import _mpl_x_coord
 from chartbook.writers.sphinx import SphinxWriter
 
 
@@ -251,34 +249,6 @@ class TestPlottingWritersAndCli:
         pos = _mpl_x_coord("2020-04-01", s_nat, use_positional_x=True)
         assert np.isfinite(pos)
         assert pos == pytest.approx(2.0)
-
-        s_date = pd.Series([datetime.date(2020, 1, 1), datetime.date(2020, 3, 1)], dtype=object)
-        pos_mid = _mpl_x_coord("2020-02-01", s_date, use_positional_x=True)
-        assert isinstance(pos_mid, float)
-        assert 0.0 < pos_mid < 1.0
-
-    def test_matplotlib_legend_includes_labeled_overlays_and_trend(self):
-        df = pd.DataFrame({
-            "x": pd.date_range("2020-01-01", periods=5, freq="D"),
-            "y": [10.0, 20.0, 15.0, 25.0, 30.0],
-        })
-        res = plotting.line(
-            df, x="x", y="y", regression_line=True, hlines=[{"y": 20, "label": "Target"}]
-        )
-        leg = res.mpl_axes.get_legend()
-        assert leg is not None
-        labels = [t.get_text() for t in leg.get_texts()]
-        assert "Target" in labels
-        assert "Trend" in labels
-
-    def test_matplotlib_pie_handles_all_nan_and_zero_sum(self):
-        df_zero = pd.DataFrame({"name": ["A", "B"], "val": [0, 0]})
-        res = plotting.pie(df_zero, names="name", values="val")
-        assert res.mpl_figure is not None
-
-        df_str = pd.DataFrame({"name": ["A", "B"], "val": ["10", "20"]})
-        res2 = plotting.pie(df_str, names="name", values="val")
-        assert res2.mpl_figure is not None
 
     def test_sphinx_trained_on_handles_missing_pin_commit(self):
         writer = object.__new__(SphinxWriter)

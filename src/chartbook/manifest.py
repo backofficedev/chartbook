@@ -2693,6 +2693,10 @@ def _load_pipeline_manifest(raw_manifest):
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
         if "tags" in chart_manifest:
             chart_manifest["tags"] = normalize_tags(chart_manifest["tags"])
+        if "preview_path" in chart_manifest and chart_manifest["preview_path"] is not None:
+            if not isinstance(chart_manifest["preview_path"], str) or not chart_manifest["preview_path"].strip():
+                raise ValueError(f"{src}: [charts.{chart_id}]: 'preview_path' must be a non-empty relative path.")
+            chart_manifest["_resolved_preview_path"] = Path(os.path.normpath(base_dir / chart_manifest["preview_path"]))
         try:
             doc_mode, doc_value = validate_doc_fields(chart_manifest, "chart", chart_id)
         except ValueError as error:

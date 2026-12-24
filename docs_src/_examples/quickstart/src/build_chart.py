@@ -1,7 +1,9 @@
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-import chartbook
 from chartbook import data
 
 rng = np.random.default_rng(seed=42)
@@ -12,6 +14,12 @@ df = pd.DataFrame({
 })
 df.to_parquet(data.path("walks"))  # chartbook.toml says where "walks" goes
 
-chartbook.plotting.line(
-    df, x="date", y=["walk_a", "walk_b"], title="Two Random Walks",
-).save(chart_id="random_walks", output_dir="_output")
+Path("_output").mkdir(parents=True, exist_ok=True)
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(df["date"], df["walk_a"], label="walk_a")
+ax.plot(df["date"], df["walk_b"], label="walk_b")
+ax.set_title("Two Random Walks")
+ax.legend()
+fig.tight_layout()
+fig.savefig("_output/random_walks.png", dpi=150)
+plt.close(fig)

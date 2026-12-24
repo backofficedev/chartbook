@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
-import { tableDisplay } from "../components/Embeds";
+import { ExhibitFile, tableDisplay } from "../components/Embeds";
 import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
 import { reviewStatusLabel } from "../snapshotWords";
 import { decodeReferences } from "../search";
@@ -225,11 +225,15 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
 
       <Card className="mb-3 p-4 sm:p-6">
-        {r.file && !useNativePlot(r) ? (
+        {r.file && (r.file_kind === "image" || r.file_kind === "pdf") ? (
+          <ExhibitFile r={r} height={560} />
+        ) : r.file && !useNativePlot(r) ? (
           // the chart's own file, as the pipeline made it: its scripts apart from this page
           <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
         ) : r.figure ? (
           <Plot chartKey={r.key} height={480} />
+        ) : r.preview_file ? (
+          <ExhibitFile r={r} height={560} preview />
         ) : (
           <Empty>{r.too_large ? "This chart is too large to show here." : "This chart's file was not found when the site was built."}</Empty>
         )}

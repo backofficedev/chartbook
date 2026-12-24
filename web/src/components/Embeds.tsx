@@ -252,8 +252,10 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
 /** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
 function drawn(r: Rec): ReactNode {
   if (r.kind === "Chart") {
+    if (r.file && (r.file_kind === "image" || r.file_kind === "pdf")) return <ExhibitFile r={r} height={380} />;
     if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
     if (r.figure) return <Plot chartKey={r.key} height={380} />;
+    if (r.preview_file) return <ExhibitFile r={r} height={380} preview />;
     return null;
   }
   if (r.kind === "Table") {

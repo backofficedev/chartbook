@@ -213,21 +213,6 @@ class TestCommand:
         assert result.exit_code == 2 and "index.json" in result.output
 
 
-class TestStableChartFiles:
-    def test_the_plotting_helpers_write_the_same_html_twice(self, tmp_path):
-        """Found by a reviewer: Plotly embeds a fresh id on every render unless
-        given a div_id, so a chart's hash in the index moved with nothing changed."""
-        import plotly.graph_objects as go
-
-        figure = go.Figure(data=[go.Scatter(x=[1, 2], y=[3, 4])])
-        figure.write_html(str(tmp_path / "a.html"), include_plotlyjs="cdn", div_id="chart")
-        figure.write_html(str(tmp_path / "b.html"), include_plotlyjs="cdn", div_id="chart")
-        assert (tmp_path / "a.html").read_bytes() == (tmp_path / "b.html").read_bytes()
-        from chartbook.plotting import _output
-
-        assert 'div_id=f"chartbook-{chart_id}"' in Path(_output.__file__).read_text(encoding="utf-8")
-
-
 def test_a_glimpse_recorded_of_the_same_bytes_is_no_change():
     """A 0.4 snapshot recorded no glimpse; one of the same bytes since does (found reviewing 0.5.0)."""
     old = {"kind": "Dataframe", "id": "p:a", "content_hash": "sha256:1", "row_count": 2}

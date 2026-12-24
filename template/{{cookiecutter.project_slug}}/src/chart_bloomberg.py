@@ -3,22 +3,24 @@
 Reads the `bloomberg` dataframe by its name, as chartbook.toml declares it.
 """
 
-import chartbook
-from chartbook import data
+from pathlib import Path
 
-from settings import config
+import plotly.express as px
 
-OUTPUT_DIR = config("OUTPUT_DIR")
+from chartbook import assets, data
 
 # pull_bloomberg.py saved the dates as the index
 df = data.load("bloomberg", format="pandas").reset_index()
 
-chartbook.plotting.line(
+fig = px.line(
     df,
     x="Date",
     y="index",
-    labels={"index": "S&P 500"},
     title="The S&P 500 Index",
-    y_title="Index level",
-    source="Bloomberg",
-).save(chart_id="sp500", output_dir=OUTPUT_DIR)
+    labels={"index": "Index level"},
+)
+fig.for_each_trace(lambda t: t.update(name="S&P 500"))
+
+out = Path(assets.path("chart/sp500"))
+out.parent.mkdir(parents=True, exist_ok=True)
+fig.write_html(out, include_plotlyjs="cdn", div_id="sp500")

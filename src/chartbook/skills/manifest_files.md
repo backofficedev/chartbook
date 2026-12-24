@@ -5,7 +5,7 @@ Complete reference for configuring `chartbook.toml` manifest files — both pipe
 ## Installation
 
 ```bash
-# One install, everything included (data loading, plotting, CLI, scaffolder).
+# One install, everything included (data loading, CLI, scaffolder).
 # In an environment (`uv venv`); in a project with a pyproject.toml, `uv add chartbook`
 uv pip install chartbook
 

@@ -12,7 +12,7 @@ ChartBook organizes analytics work into **pipelines** (self-contained projects) 
 - Python 3.10 or higher
 - [uv](https://docs.astral.sh/uv/), or pip
 
-### One install, everything included (CLI, plotting, data loading, scaffolder)
+### One install, everything included (CLI, data loading, scaffolder)
 ```bash
 uv pip install chartbook     # in an environment (uv venv); `uv add chartbook` in a project with a pyproject.toml
 # or: pip install chartbook
@@ -784,32 +784,14 @@ Charts are the primary output of ChartBook pipelines. Each chart combines data v
 name = "Monthly Revenue Analysis"
 description = "Revenue trends with YoY comparison"
 depends_on = ["dataframe/revenue_data"]
-path = "./_output/monthly_revenue.html"
+path = "./_output/monthly_revenue.html"       # .html, .png, .jpg, .svg, or .pdf
+preview_path = "./_output/monthly_revenue.pdf" # optional static preview for \cbchart
 docs_path = "./docs_src/charts/monthly_revenue.md"
 ```
 
 ### Creating Charts
 
-```python
-import chartbook
-import pandas as pd
-from pathlib import Path
-
-df = pd.read_parquet("_data/revenue_data.parquet")
-
-# Chart functions are keyword-only: x is a column, y a column or list of columns.
-# The call returns a ChartResult; .save(chart_id) writes the HTML + static files.
-chartbook.plotting.line(
-    df,
-    x="date",
-    y=["actual", "forecast"],
-    title="Revenue Forecast Model",
-    caption="12-month forecast with 95% confidence interval",
-    y_title="Revenue (USD Millions)",
-).save(chart_id="revenue_forecast", output_dir="_output")
-```
-
-The chart functions take a pandas DataFrame, a polars DataFrame or a polars LazyFrame (what `data.load()` returns); polars data is collected and converted to pandas inside, a category or enum column as text and a decimal as a float.
+Generate charts with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and save them to the declared `path` (and optional `preview_path` for LaTeX `\cbchart` when `path` is `.html`).
 
 ### Chart Metadata Fields
 

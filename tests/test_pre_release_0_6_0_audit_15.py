@@ -19,7 +19,6 @@ from chartbook import (
     formats,
     hubs,
     incremental,
-    plotting,
     publish,
     sitefiles,
     store as store_mod,
@@ -211,9 +210,6 @@ class TestAudit15CliPublishCheckAndHubs:
 class TestAudit15DocsAndDocstrings:
     def test_module_docstrings_do_not_use_removed_chart_id_kwarg(self):
         assert "chart_id=" not in (chartbook.__doc__ or "").split(".save(")[0]
-        for line in (plotting.__doc__ or "").splitlines():
-            if "chartbook.plotting." in line and ".save(" not in line:
-                assert "chart_id=" not in line
 
     def test_agents_guide_does_not_claim_nonexistent_ls_subcommands(self):
         agents_doc = Path(__file__).resolve().parent.parent / "docs_src" / "guide" / "agents.md"

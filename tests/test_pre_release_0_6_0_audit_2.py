@@ -23,7 +23,6 @@ from chartbook import (
     lock,
     manifest,
     missing,
-    plotting,
     publish,
     resolve,
     run as run_mod,
@@ -456,71 +455,6 @@ def test_path_validation_unc_reachable_on_wsl():
     env = ShellEnvironment(os_name="Linux", is_wsl=True)
     diags = diagnose_path(r"\\server\share", env)
     assert any("UNC path detected" in d.message for d in diags)
-
-
-# ---------------------------------------------------------------------------
-# 14. plotting fixes
-# ---------------------------------------------------------------------------
-def test_plotting_fixes(tmp_path):
-    # scatter + color_by + regression_line
-    df = pd.DataFrame({"x": [1, 2, 3, 4, 5, 6], "y": [2, 4, 5, 4, 5, 7], "cat": ["a", "a", "a", "b", "b", "b"]})
-    r = plotting.scatter(df, x="x", y="y", color_by="cat", regression_line=True)
-    assert any(t.name == "Trend" for t in r.figure.data)
-    assert any(line.get_label() == "Trend" for line in r.mpl_axes.get_lines())
-
-    # scatter + hlines + regression_line in Matplotlib
-    r_hl = plotting.scatter(df, x="x", y="y", hlines=[{"y": 4}], regression_line=True)
-    assert any(line.get_label() == "Trend" for line in r_hl.mpl_axes.get_lines())
-
-    # constant size column
-    df_const = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6], "s": [10, 10, 10]})
-    r_sz = plotting.scatter(df_const, x="x", y="y", size="s")
-    assert len(r_sz.figure.data) == 1
-    assert len(r_sz.mpl_axes.collections) == 1
-
-    # >10 series and >10 color_by categories
-    df_many = pd.DataFrame({"x": [1, 2, 3], **{f"y{i}": [i, i + 1, i + 2] for i in range(12)}})
-    r_many = plotting.line(df_many, x="x", y=[f"y{i}" for i in range(12)])
-    assert len(r_many.figure.data) == 12
-    assert len(r_many.mpl_axes.get_lines()) == 12
-
-    df_cats = pd.DataFrame({"x": list(range(12)), "y": list(range(12)), "c": [f"c{i}" for i in range(12)]})
-    r_cats = plotting.scatter(df_cats, x="x", y="y", color_by="c")
-    assert len(r_cats.figure.data) == 12
-
-    # vlines label preserved when source/caption is set
-    r_ann = plotting.line(df, x="x", y="y", vlines=[{"x": 3, "label": "Event"}], source="FRED")
-    texts = [a.text for a in r_ann.figure.layout.annotations]
-    assert "Event" in texts and any("FRED" in t for t in texts)
-
-    # dual axis annotations & bar+line datetime xlim
-    df_dt = pd.DataFrame({
-        "date": pd.date_range("2020-01-01", periods=6, freq="ME"),
-        "gdp": [100, 102, 104, 103, 105, 108],
-        "rate": [0.01, 0.02, 0.015, 0.025, 0.03, 0.02],
-    })
-    r_dual = plotting.dual(
-        df_dt, x="date", left_y="gdp", right_y="rate",
-        left_type="bar", right_type="line",
-        caption="Cap", note="Note", source="Src",
-    )
-    assert len(r_dual.figure.layout.annotations) == 3
-    xmin, xmax = r_dual.mpl_axes.get_xlim()
-    assert -2 < xmin < 2 and 4 < xmax < 8
-
-    # area with rgba color
-    r_area = plotting.area(df, x="x", y="y", color="rgba(255, 0, 0, 0.8)")
-    assert r_area.figure.data[0].fillcolor == "rgba(255, 0, 0, 0.8)"
-
-    # unique div_id in _repr_html_
-    assert r_area._repr_html_() != r_area._repr_html_()
-
-    # save() preserves mpl_axes customizations
-    r_custom = plotting.line(df, x="x", y="y")
-    r_custom.mpl_axes.set_title("Custom Title Preserved")
-    r_custom.save("custom", output_dir=tmp_path)
-    assert r_custom.png_path.is_file()
-    assert r_custom.mpl_axes.get_title() == "Custom Title Preserved"
 
 
 # ---------------------------------------------------------------------------

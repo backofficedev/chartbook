@@ -14,10 +14,6 @@ For the files of an asset, and a table of them:
     assets.files("file/filings")
     assets.index("file/filings")
 
-For plotting:
-    from chartbook import plotting
-    plotting.line(df, x="date", y="value").save(chart_id="my_chart")
-
 For the command line:
     uv tool install chartbook
     chartbook docs build
@@ -28,7 +24,7 @@ import importlib
 from .__about__ import __version__
 
 # Lazy-load all public submodules so CLI startup (`import chartbook.cli`)
-# does not pay to import data/plotting/polars machinery before a command needs it.
+# does not pay to import data/polars machinery before a command needs it.
 _LAZY_SUBMODULES = frozenset({
     "assets",
     "claims",
@@ -36,7 +32,6 @@ _LAZY_SUBMODULES = frozenset({
     "env",
     "files",
     "models",
-    "plotting",
     "tables",
 })
 
@@ -57,6 +52,5 @@ __all__ = [
     "models",
     "files",
     "env",
-    "plotting",
     "tables",
 ]

@@ -240,7 +240,7 @@ def validate_conf_py_values(manifest: dict, pipeline_theme: str) -> SiteConfig:
 #: files of a files asset. They are normally git-ignored, so on a fresh
 #: checkout that has not run the pipeline they are all absent.
 OUTPUT_FILE_TYPES = frozenset(
-    {"dataframe", "chart", "table", "table_preview", "notebook", "model", "model_metrics", "file"}
+    {"dataframe", "chart", "chart_preview", "table", "table_preview", "notebook", "model", "model_metrics", "file"}
 )
 
 
@@ -406,6 +406,19 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
                         MissingFile(
                             file_path=full_path,
                             file_type="chart",
+                            item_id=chart_id,
+                            pipeline_id=pipeline_id,
+                        )
+                    )
+            preview_path = chart_config.get("preview_path")
+            if preview_path and preview_path.strip():
+                full_path = (pipeline_base_dir / preview_path).resolve()
+                _refuse_a_folder(full_path, "charts", chart_id, preview_path, pipeline_base_dir)
+                if not _output_is_there(full_path):
+                    missing_files.append(
+                        MissingFile(
+                            file_path=full_path,
+                            file_type="chart_preview",
                             item_id=chart_id,
                             pipeline_id=pipeline_id,
                         )
@@ -632,7 +645,7 @@ def declared_outputs(pipeline_manifest: dict) -> int:
     declared = 0
     for section, keys in (
         ("dataframes", ("path",)),
-        ("charts", ("path",)),
+        ("charts", ("path", "preview_path")),
         ("tables", ("path", "preview_path")),
         ("notebooks", ("path",)),
         ("models", ("path", "metrics_path")),

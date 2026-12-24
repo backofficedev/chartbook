@@ -679,6 +679,15 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
             if isinstance(declared_p, str) and declared_p.strip():
                 path = Path(os.path.normpath(directory / declared_p))
                 written.append((f"table/{name}", declared_p, [path] if path.is_file() else []))
+    charts_map = raw_m.get("charts") or {}
+    for name in sorted(charts_map) if isinstance(charts_map, dict) else ():
+        centry = charts_map[name]
+        if not isinstance(centry, dict):
+            continue
+        declared_p = centry.get("preview_path")
+        if isinstance(declared_p, str) and declared_p.strip():
+            path = Path(os.path.normpath(directory / declared_p))
+            written.append((f"chart/{name}", declared_p, [path] if path.is_file() else []))
     # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
     from chartbook.backends import MEMORY_URL, duckdb_path
     from chartbook.manifest import validate_sources

@@ -36,7 +36,6 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Keep the Numbers in Your Paper True](docs_src/guide/numbers-in-a-paper.md): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
 - [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
 - [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` stops before it makes a missing one again while your store has it; `chartbook restore` puts it back
-- [Make a Chart](docs_src/guide/plotting.md): one call produces interactive HTML plus static PNG/PDF
 - [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md): what to do once in each project and for each store; the commands that changed
 - [Upgrading to 0.7.0](docs_src/upgrading-to-0.7.0.md): breaking changes and `chartbook upgrade`, for a project on 0.6 or earlier
 - [Roadmap](docs_src/roadmap.md): what works now (one machine, a store in a shared or synced folder), what is untested (SQL warehouses), what is next
@@ -45,7 +44,6 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 
 - [Configuration](docs_src/reference/configuration.md): Complete `chartbook.toml` reference with all fields, types, and defaults
 - [Claims, Tables, and Reviews Reference](docs_src/reference/claims-and-tables.md): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, `[policy]`, `verified_by`, and auditor plugins
-- [Plotting Reference](docs_src/reference/plotting.md): chart types, overlays, and the `PlottingBackend` contract
 - [How the Build Works](docs_src/reference/sites.md): resolve (the index) → write (React, Sphinx, or MkDocs) → build
 - Reading from a Databricks warehouse (experimental, and not on the site yet: `docs_src/reference/databricks.md` in the repository): `[sources.x] backend = "databricks"`
 - [Python API](docs_src/reference/api.md): `from chartbook import data; lf = data.load(pipeline="my_pipeline", dataframe="df_id")` — pipeline accepts a bare name or a scoped name (`myorg/my_pipeline`)
