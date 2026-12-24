@@ -286,6 +286,7 @@ class _Walker:
             return node
         if not hashed and not lock.names_a_snapshot(entry):
             node.kind = "nothing"
+            node.gaps.append("nothing of it is pinned yet")
             return node
         if not (node.commit and node.made_at):
             node.kind = "no_snapshot"

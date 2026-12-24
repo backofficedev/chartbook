@@ -367,7 +367,7 @@ class TestRestore:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
-        assert result.output == "Nothing to restore: nothing marked `keep = true` is missing from disk.\n"
+        assert result.output == "Nothing to restore: nothing marked `keep = true` is missing from disk. To put back one that is there, delete it first.\n"
         (costly / "_data" / "embeddings.parquet").unlink()
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output

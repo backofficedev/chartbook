@@ -14,7 +14,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import audit, built, config, data, lock, rowhash, run as runner, snapshot
+from chartbook import audit, built, config, data, lock, rowhash, run as runner, snapshot, standins
 from chartbook.cli import main
 from chartbook.store import FolderStore
 
@@ -1224,10 +1224,11 @@ class TestFoundBeforeTheRelease:
 
         repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (30, 1, "zstd"), (31, 2, "zstd")])
         self._lose(tmp_path, lost, damage)
+        standins._compared.clear()  # what another test found of the same bytes: this one cannot read them
         assert "chartbook restore" in self._say("run", code=1)  # a build would make it again
         said = self._say("restore")
         assert pl.read_parquet(repo / "_data" / "d.parquet").height == there
-        assert ("an older one that passes chartbook.lock" in said) == (lost == 30), said
+        assert ("an older one that passes chartbook.lock" in said) == (lost != 3), said
         self._say("lock", "outputs", "--check")
 
     def test_restore_compares_how_the_file_is_read(self, tmp_path, monkeypatch):
@@ -1288,6 +1289,14 @@ class TestFoundBeforeTheRelease:
         said = self._say("restore")
         assert len((repo / "_data" / "d.csv").read_text(encoding="utf-8").splitlines()) == 21
         assert "No snapshot holds the version chartbook.lock has, so this is the newest one." in said
+
+    def test_lock_check_names_an_output_that_is_not_locked(self, tmp_path, monkeypatch):
+        """It was all ticks, and `run --frozen` stopped."""
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")
+        monkeypatch.chdir(repo)
+        self._say("run", "--no-output-lock")
+        assert "not locked: d. `chartbook run` locks what it builds" in self._say("lock", "--check")
+        self._say("run", "--frozen", code=1)
 
     def test_clear_takes_a_bare_name_for_what_is_locked(self, tmp_path, monkeypatch):
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")

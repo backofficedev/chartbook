@@ -950,6 +950,18 @@ class TestMovingAPipeline:
         _say("move", "acme/rates", "--to", "course")
         assert _held(personal) == set()
 
+    def test_undo_says_whose_trash_it_does_not_touch(self, stores):
+        personal, course = stores
+        _say("gc", "--yes", "--keep-days", "0")
+        personal.set_owner(SAM)
+        assert f"personal has something in its trash, and is {SAM}'s: only its owner puts it back." in _say("gc", "--undo")
+
+    def test_gc_says_who_you_are_where_no_store_is_yours(self, stores):
+        for store in stores:
+            store.set_owner(SAM)
+        said = _say("gc", "--dry-run")
+        assert f"You are {PERSON}. If one is yours under another email: chartbook store own NAME" in said
+
     def test_takes_nothing_out_of_a_store_whose_owner_cannot_be_told(self, stores):
         personal, course = stores
         held = _held(personal)
@@ -957,6 +969,14 @@ class TestMovingAPipeline:
         said = _say("move", "acme/rates", "--to", "course", code=1)
         assert "Whose store 'personal' is cannot be told" in said and "has no store.json" in said
         assert _held(personal) == held and _held(course) == set()
+
+    def test_says_whose_projects_read_what_it_moves(self, stores):
+        personal, course = stores
+        taken = snapshot.all_snapshots(personal)[0]
+        _use(personal, taken, person=SAM)
+        for options in (["--dry-run"], []):
+            said = _say("move", "acme/rates", "--to", "course", *options)
+            assert f"Used by {SAM}, course/hw2. That project needs course in the catalog too" in said
 
     def test_undo_says_what_a_snapshot_put_back_lacks(self, stores, tmp_path):
         personal, course = stores

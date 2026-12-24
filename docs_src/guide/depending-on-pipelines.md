@@ -46,7 +46,7 @@ yields = data.load("us_treasury_curve:fed_yield_curve")
 | Inside a pipeline with `chartbook.lock` | Reads the exact snapshot pinned in `chartbook.lock` |
 | In an ad-hoc notebook or REPL (no `chartbook.toml`) | Reads the newest snapshot in your configured stores |
 
-In CI, `chartbook run --frozen` builds from the lockfile as it is, and fails where something is not locked. `chartbook lock --check` says the same without building.
+In CI, `chartbook run --frozen` builds from the lockfile as it is, and fails where something is not locked. `chartbook lock --check` checks the locks without building, and names an output that is not locked yet.
 
 ## 4. Update on your schedule
 
@@ -104,7 +104,7 @@ Then here again:
 Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.
 ```
 
-For a dependency that names its folder (`path = "../us-treasury-curve"`), `chartbook run --upstream` does these steps for you.
+For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
 
 (lock-your-own-data)=
 ## Check that your own data is the same

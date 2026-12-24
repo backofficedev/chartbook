@@ -4011,8 +4011,13 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     shown = report.lockfile.name
     req_unlocked = report.unlocked if report.require_outputs else []
     not_locked = sorted({*report.unlocked, *report.optional_unlocked} - set(req_unlocked)) if asked else []
+    # Not a failure here, and one of `chartbook run --frozen`
+    lacking = sorted({name for _, name in report.unlocked}) if not req_unlocked and not not_locked else []
+    unlocked_line = f"not locked: {', '.join(lacking)}. `chartbook run` locks what it builds; `run --frozen` stops at one." if lacking else ""
     if not report.checks and not report.orphans and not report.date_col_drift and not req_unlocked and not not_locked:
-        if report.skipped_sources:
+        if unlocked_line:
+            click.echo(f"outputs: {unlocked_line}")
+        elif report.skipped_sources:
             click.echo(f"outputs: no locked file-backed outputs (skipped source table/query: {', '.join(report.skipped_sources)})")
         else:
             click.echo(f"outputs: no locked outputs in {shown}.")
@@ -4031,6 +4036,8 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
         click.echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {shown}")
     for kind, name in req_unlocked:
         click.echo(f"  ✗ {name} ({kind}): not locked in {shown} ([policy.locks] require_outputs = true)")
+    if unlocked_line:
+        click.echo(f"  {unlocked_line}")
     for kind, name in not_locked:
         click.echo(f"  ✗ {name} ({kind}): not locked in {shown}; `chartbook lock outputs {name}` locks it")
     if report.skipped_sources:
@@ -5164,7 +5171,8 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
          fails the run.
       4. Locks the hash of each dataframe it made and has not locked yet
          in chartbook.lock, and checks the others against it. One that
-         differs is a warning; --no-output-lock locks nothing.
+         differs is a warning; --no-output-lock and --snapshot lock
+         nothing.
 
     It makes no snapshot, which is what other pipelines read of this one
     and what the catalog shows: its last lines name the command that
@@ -5694,7 +5702,7 @@ def restore_command(names, project_dir):
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if not names and not report.put_back and not report.left:
-        click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk.")
+        click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk. To put back one that is there, delete it first.")
     # Asked for by name and not put back: an error. Found missing on its own
     # and not put back (a first build, with no snapshot yet): said, and
     # nothing more, so that a CI step may run this before every build. One a
@@ -6205,7 +6213,8 @@ def store_info(store_name):
                 the_store.earlier_layout()
             whose = _whose(the_store)
             if whose:
-                click.echo(f"  {whose.lstrip(', ')}")
+                said = whose.lstrip(", ")
+                click.echo(f"Owner: {'you' if said == 'yours' else 'no one' if said == 'no owner' else said[:-2]}")
             clearable = _what_gc_would_clear()
         except StoreError as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
@@ -6299,11 +6308,12 @@ def _trash_said(the_store) -> "str | None":
         if not runs:
             return None
         size = sum(run.size()[1] for run in runs)
+        theirs = _whose(the_store) != ", yours"
     except OSError:
         return None
     return (
         f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
-        f"`chartbook store gc --undo` puts the last one back."
+        f"{'its owner can put the last one back with' if theirs else ''}{' ' if theirs else ''}`chartbook store gc --undo`{'' if theirs else ' puts the last one back'}."
     )
 
 
@@ -7097,6 +7107,8 @@ def _all_stores() -> tuple:
             others = [entry for entry in others if entry.gone_from_here or not _not_made_yet(entry)]
         # Both would be called `default`
         others = [dataclasses.replace(entry, name=_said(entry.store)) for entry in others]
+    taken = {entry.name for entry in configured.entries}
+    others = [dataclasses.replace(entry, name=_said(entry.store)) if entry.name in taken else entry for entry in others]
     return configured.entries, others
 
 
@@ -7492,6 +7504,8 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         click.echo(line if yours else click.style(line, dim=True))
     if not mine:
         click.echo("\nNone of these stores is yours, so there is nothing to do.")
+        if any(said.endswith("'s: skipped") for _, said, _ in rows):
+            click.echo(f"You are {_printable(person)}. If one is yours under another email: chartbook store own NAME")
         return
     _say_plans(plans, days, verbose)
     _say_unused(mine, there, plans, how)
@@ -7655,6 +7669,10 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
         click.echo("Nothing to put back: none of these stores is yours." if not passed_over else "Nothing was put back.")
         raise SystemExit(1 if passed_over else 0)
     if not last:
+        for entry in theirs:
+            with contextlib.suppress(StoreError, OSError):
+                if entry.store.trash_runs():
+                    click.echo(f"{entry.name} has something in its trash, and is {_printable(entry.store.owner()) or 'no one'}'s: only its owner puts it back.")
         click.echo("Nothing to put back: the trash is empty." if not passed_over else "Nothing to put back in the others: their trash is empty.")
         raise SystemExit(1 if passed_over else 0)
     # This machine's own runs first, then the newest: the order each store puts its runs back in
@@ -9998,6 +10016,22 @@ main.commands.pop("build", None)
 catalog.commands.pop("add", None)
 
 
+def _others_who_read(stores, pipeline: str, to: str) -> list:
+    """Whose projects, but this user's own, the notes say read a pipeline in the stores a move takes it from: ``lee@example.edu, course/hw2``."""
+    from chartbook.config import get_person, same_person
+    from chartbook.store import StoreError
+
+    person, found = get_person(), set()
+    for entry in stores.entries:
+        if entry.name == to:
+            continue
+        with contextlib.suppress(StoreError, OSError, ValueError):  # what cannot be read, the move itself says
+            for root in entry.store.roots():
+                if root.person and not same_person(root.person, person) and any(item[0] == pipeline for item in root.snapshots or ()):
+                    found.add(f"{_printable(root.person)}, {_printable(root.project)}")
+    return sorted(found)
+
+
 @store.command("move")
 @click.argument("pipeline")
 @click.option("--to", required=True, help="The store to move to, by its name in the catalog")
@@ -10016,9 +10050,12 @@ def store_move(pipeline, to, keep, dry_run, no_route):
     try:
         stores = Stores.configured()
         sent_to = sends_to(stores, pipeline) if stores.entries else []
+        readers = [] if keep else _others_who_read(stores, pipeline, to)
         count, size = move(pipeline, stores, to, keep=keep, dry_run=dry_run, route=not no_route)
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
+    if readers and count and not keep:
+        click.echo(f"Used by {'; '.join(readers)}. {'They need' if len(readers) > 1 else 'That project needs'} {to} in the catalog too, or --keep leaves a copy where it is.")
     if count == 0:
         rerouted = not no_route and stores.catalog and sent_to != [to]
         click.echo(
