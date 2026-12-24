@@ -6,7 +6,7 @@ can look at, which is what you want when a build fails or a page looks wrong.
 ```console
 $ chartbook docs build --keep-build-dirs
 $ cat _docs/index.json                                  # 1. the index: every fact the pages show
-$ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as Sphinx saw it
+$ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as the writer wrote it (when using Sphinx or MkDocs)
 $ open docs/index.html                                  # 3. the site
 ```
 
@@ -92,12 +92,11 @@ a build with `--keep-build-dirs`.
 In them a value set into a table's cell (a name, a description, tags, sources, providers) goes through the `cell` filter,
 which writes a `|` as `\|` and a line break as a space, so that neither ends the cell: use it in a template of your own.
 
-## 3. Build: Sphinx
+## 3. Build: React, Sphinx, or MkDocs
 
-ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs
-_docs/_build` with the Python that is running ChartBook. The HTML is copied to `./docs` with a
-`.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless
-`--keep-build-dirs` keeps them, which is what you want when a build fails.
+By default (`writer = "react"`), ChartBook bundles the React shell into `./docs` alongside `docs/index.json` and `docs/llms.txt`—no Sphinx or MkDocs installation is needed.
+
+When `[site] writer` is set to `"sphinx"` (with `pip install "chartbook[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
 The three folders are the build's own: it replaces the site and empties the other two. It leaves
 a file named `.chartbook-built` in each, and a build that finds one of them holding files that

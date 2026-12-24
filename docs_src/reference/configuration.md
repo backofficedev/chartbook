@@ -933,7 +933,7 @@ Entries are page names relative to the site folder, with or without `.md`; `Titl
 
 ## Migrating from v1
 
-The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails and names `chartbook upgrade`, which shows the changes that take it to 0.7.0, comments kept, and makes them with `--write`:
+The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails and names `chartbook upgrade`, which shows the changes that take it to the current v2 format, comments kept, and makes them with `--write`:
 
 ```console
 chartbook upgrade --project-dir /path/to/project
@@ -1019,7 +1019,7 @@ Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → syste
 - ChartBook checks file names and byte sizes before reading or pinning, waits out partial syncs, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
 - Lockfile notes under `_chartbook/roots/` are keyed by `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI); never copy `machine-id` or sync `~/.chartbook` itself.
 
-**A store in S3 is not available in ChartBook 0.6.0 / 0.7.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.6.0) used `pip install chartbook[s3]` and:
+**A store in S3 is not available in ChartBook 0.8.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.8.0) used `pip install chartbook[s3]` and:
 
 ```toml
 [store]
