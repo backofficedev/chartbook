@@ -71,10 +71,12 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
-└── backofficedev/us_treasury_curve: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at e55e6be; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at b3500e4; not walked further
 0 snapshot(s) upstream; no gaps.
 ```
+
+This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
 

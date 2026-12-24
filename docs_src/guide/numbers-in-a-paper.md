@@ -105,6 +105,8 @@ As the last step of your build, export macros for LaTeX:
 chartbook export tex paper/chartbook-values.tex
 ```
 
+Add `paper/chartbook-values.tex` to `.gitignore`. The build writes it, and `chartbook snapshot` refuses a build that changed a file git tracks.
+
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
 - `\cbval{treasury_rate_forecasts:table/forecast_eval}{h1/slope}` — inserts the formatted value directly from the build (purely expandable, safe in `\num{...}` and captions). Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).

@@ -199,6 +199,7 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 
 :::{tab-item} Terminal
 ```console
+$ git init                                   # if the folder is not in git yet
 $ chartbook run                              # runs build script & checks outputs
 $ git add -A && git commit -m "First build"
 $ chartbook snapshot                         # saves verified snapshot to your store

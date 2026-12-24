@@ -955,6 +955,10 @@ class TestMovingAPipeline:
         _say("gc", "--yes", "--keep-days", "0")
         personal.set_owner(SAM)
         assert f"personal has something in its trash, and is {SAM}'s: only its owner puts it back." in _say("gc", "--undo")
+        personal.set_owner("")
+        said = _say("gc", "--undo")
+        assert "personal has something in its trash, and no owner. To put it back: chartbook store own personal, then" in said
+        assert "is empty" not in said
 
     def test_gc_says_who_you_are_where_no_store_is_yours(self, stores):
         for store in stores:

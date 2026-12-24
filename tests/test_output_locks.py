@@ -1288,7 +1288,15 @@ class TestFoundBeforeTheRelease:
         (repo / "_data" / "d.csv").unlink()
         said = self._say("restore")
         assert len((repo / "_data" / "d.csv").read_text(encoding="utf-8").splitlines()) == 21
-        assert "No snapshot holds the version chartbook.lock has, so this is the newest one." in said
+        assert "chartbook.toml reads it another way than when it was locked, so this is the newest one." in said
+
+    def test_restore_puts_no_parquet_file_under_a_csv_name(self, tmp_path, monkeypatch):
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])
+        manifest = repo / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("d.parquet", "d.csv"), encoding="utf-8")
+        said = self._say("restore", code=None)
+        assert "chartbook.toml gives it another format than the snapshot" in said and "`chartbook run --remake`" in said
+        assert not (repo / "_data" / "d.csv").exists()
 
     def test_lock_check_names_an_output_that_is_not_locked(self, tmp_path, monkeypatch):
         """It was all ticks, and `run --frozen` stopped."""
@@ -1304,6 +1312,7 @@ class TestFoundBeforeTheRelease:
         self._say("run")
         with open(repo / "chartbook.toml", "a", encoding="utf-8") as manifest:
             manifest.write('\n[models.d]\npath = "./_data/d.bin"\nlock_output = true\n')
+        assert "Not locked in chartbook.lock: nothing to clear." in self._say("lock", "outputs", "--clear", "model/d")
         self._say("lock", "outputs", "--clear", "d")
         assert not (repo / "chartbook.lock").exists()
 
@@ -1332,8 +1341,9 @@ class TestFoundBeforeTheRelease:
     def test_a_manifest_that_is_not_toml_is_named(self, tmp_path, monkeypatch, command):
         (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x', encoding="utf-8")
         monkeypatch.chdir(tmp_path)
-        said = self._say(*command, code=None)
-        assert "chartbook.toml is not valid TOML" in said
+        assert "chartbook.toml is not valid TOML" in self._say(*command, code=None)
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        assert "chartbook.toml is not valid TOML" in self._say(*command, code=None)
 
     def test_a_claim_with_grouped_values_is_shown(self, tmp_path, monkeypatch):
         (tmp_path / "chartbook.toml").write_text(

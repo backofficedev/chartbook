@@ -3999,7 +3999,9 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
                 click.echo(f"  {ev.name}: {ev.detail}")
         click.echo("Existing output locks were kept. Pass `--update` / `-y` to update them.")
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
-        if cleared:
+        if cleared and asked_names and lock.read_lock(report.lockfile) is not None and lock.read_lock(report.lockfile).outputs:
+            click.echo(f"Not locked in {shown}: nothing to clear.")
+        elif cleared:
             click.echo(f"No output locks in {shown}.")
         elif report.nothing_to_lock:
             click.echo(
@@ -6317,12 +6319,12 @@ def _trash_said(the_store) -> "str | None":
         if not runs:
             return None
         size = sum(run.size()[1] for run in runs)
-        theirs = _whose(the_store) != ", yours"
+        whose = _whose(the_store)
     except OSError:
         return None
     return (
         f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
-        f"{'its owner can put the last one back with' if theirs else ''}{' ' if theirs else ''}`chartbook store gc --undo`{'' if theirs else ' puts the last one back'}."
+        + ("`chartbook store gc --undo` puts the last one back." if whose == ", yours" else "`chartbook store gc --undo` puts the last one back, for its owner.")
     )
 
 
@@ -7674,14 +7676,22 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
     except (StoreError, OSError) as error:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
         raise SystemExit(1)
+    in_theirs = False
+    for entry in theirs if not last else ():
+        with contextlib.suppress(StoreError, OSError):
+            if entry.store.trash_runs():
+                in_theirs, owner = True, entry.store.owner()
+                click.echo(f"{entry.name} has something in its trash, and " + (
+                    f"is {_printable(owner)}'s: only its owner puts it back." if owner
+                    else f"no owner. To put it back: chartbook store own {_quoted(entry.name)}, then chartbook store gc --undo"
+                ))
+    if in_theirs:
+        click.echo("Nothing was put back.")
+        raise SystemExit(1 if passed_over else 0)
     if not mine:
         click.echo("Nothing to put back: none of these stores is yours." if not passed_over else "Nothing was put back.")
         raise SystemExit(1 if passed_over else 0)
     if not last:
-        for entry in theirs:
-            with contextlib.suppress(StoreError, OSError):
-                if entry.store.trash_runs():
-                    click.echo(f"{entry.name} has something in its trash, and is {_printable(entry.store.owner()) or 'no one'}'s: only its owner puts it back.")
         click.echo("Nothing to put back: the trash is empty." if not passed_over else "Nothing to put back in the others: their trash is empty.")
         raise SystemExit(1 if passed_over else 0)
     # This machine's own runs first, then the newest: the order each store puts its runs back in
@@ -9776,9 +9786,9 @@ def link_command(pipeline, folder, project_dir):
 @store.command("add")
 @click.argument("name")
 @click.argument("url")
-@click.option("--pipelines", multiple=True)
-@click.option("--read-only", is_flag=True)
-@click.option("--catalog", "catalog_path", type=click.Path())
+@click.option("--pipelines", multiple=True, help="A pipeline, by its ID, whose snapshots go to this store; may be repeated")
+@click.option("--read-only", is_flag=True, help="Only read from it: no snapshot of yours goes into it")
+@click.option("--catalog", "catalog_path", type=click.Path(), help="Another catalog.toml than this machine's own")
 def store_add(name, url, pipelines, read_only, catalog_path):
     """Add a store to the catalog; keep comments and list what it holds.
 

@@ -6280,11 +6280,23 @@ def version_to_restore(
     found, why = newest_holder(snapshots, store, name)
     if found is None:
         return None, why, False
+    if locked.by_rows and _read_another_way(locked.record.get("location") or {}, locked.entry):
+        return found, f"{MANIFEST_NAME} reads it another way than when it was locked, so this is the newest one.", False
     lacked = (
         f"The version chartbook.lock has could not be had ({passed_over})" if passed_over
         else "No snapshot holds the version chartbook.lock has"
     )
     return found, f"{lacked}, so this is the newest one.", False
+
+
+def _read_another_way(then: Mapping, now: Mapping, format_only: bool = False) -> bool:
+    """Whether two entries of a dataframe read its file differently: in another format, or, unless *format_only*, with other options."""
+    from chartbook import lock
+
+    one, other = lock._read_as(then), lock._read_as(now)
+    if format_only:
+        return isinstance(one, tuple) and isinstance(other, tuple) and one[0] != other[0]
+    return one != other
 
 
 def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
@@ -6297,17 +6309,17 @@ def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, sto
     where the two records cannot tell: a period both name alike with
     another hash is rows that differ.
     """
-    from chartbook import lock, standins
+    from chartbook import standins
 
     pinned, location = locked.record, record.get("location") or {}
-    if locked.by_rows and lock._read_as(pinned.get("location") or {}) != lock._read_as(locked.entry):
+    if locked.by_rows and _read_another_way(pinned.get("location") or {}, locked.entry):
         return False  # the manifest reads it another way since it was locked: no version is the locked one, the same bytes included
     if record["content_hash"] == pinned.get("content_hash"):
         return True
     rows, own = pinned.get("rows"), record.get("rows")
     if not locked.by_rows or not isinstance(rows, dict) or not rows:
         return False
-    if lock._read_as(location) != lock._read_as(locked.entry):
+    if _read_another_way(location, locked.entry):
         return False
     then, now = str(location.get("path") or ""), str(locked.entry.get("path") or "")
     if (record.get("files") or is_glob_pattern(then) or is_glob_pattern(now)) and safe_relative(then) != safe_relative(now):
@@ -6477,6 +6489,12 @@ def restore(
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
                 report.lost.append(name)
+            continue
+        entry = (raw.get("dataframes") or {}).get(name) or {}
+        if entry and _read_another_way(holder.assets[name].get("location") or {}, entry, format_only=True):
+            # Its bytes under a name of another format would be read as what they are not
+            report.left.append((name, f"{MANIFEST_NAME} gives it another format than the snapshot at {holder.commit[:7]} has: build it again with `chartbook run --remake`"))
+            report.lost.append(name)
             continue
         found_bad: set = set()
         damaged: set = set()

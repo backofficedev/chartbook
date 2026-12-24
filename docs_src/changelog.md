@@ -14,7 +14,7 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 **Before your first gc with 0.8.0:** run each project that reads from a store once, so that the store knows it is in use, and run `chartbook store own NAME` for each store that is yours.
 
 - **`chartbook store gc` shows one screen and asks one question**, for every store in your catalog. What a project uses in one store is kept in all of them; before, each store was judged by its own notes, and a snapshot that a project still used could go. `--undo` puts the last gc back in every store it moved from. `--verbose` lists each snapshot and who uses it. Where a snapshot it put back builds on one that was moved to another store since, `--undo` says which pipeline lacks files and how to bring them back, and exits 1.
-- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store, and `chartbook store move` refuses to take snapshots out of someone else's; with `--keep` it still copies them. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
+- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store, and `chartbook store move` refuses to take snapshots out of someone else's; with `--keep` it still copies them. A move names the projects of other people that read what it takes. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
 - **A store's notes say who uses it**: the person's git email, the project's ID and the day it was last used, where they named a file on some computer. Everyone who can open the store can read them. `chartbook store own` turns the notes of before into new ones, and shows those it cannot.
 - **`chartbook store forget EMAIL [PROJECT]`** takes out the notes of someone who has moved on. It replaces `gc --forget-missing` and `gc --forget-note`, which are gone, as is `gc --store`.
 - A project nobody has run for a year still keeps its snapshots; gc shows it, with the command that lets it go.
@@ -36,9 +36,14 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 ### Fixed
 
 - After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
+- `chartbook run --frozen` checks numbers and `cb:` links against what is pinned; it followed `chartbook.links.toml`, so a number could be checked against a linked folder.
+- Two `claims write --set` (or `tables write`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
+- `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
+- `chartbook restore` puts no file back under a name of another format: a parquet file as `.csv`, say.
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
 - A project made by `chartbook init` asks for the ChartBook that made it, `chartbook>=0.8.0`; 0.7.0 wrote `>=0.6.0`.
 - `chartbook lock inputs` raises `requires_chartbook` to match the lockfile format; 0.7.0 wrote `>=0.7.0.dev0`. A manifest that says so already is right as it is.
+- `chartbook claims show` prints a claim whose values are in groups (`[claims.x.data.ols]`); it stopped with a traceback.
 - `chartbook claims audit --run-verifiers` runs a pytest verifier as it now is: one edited to the same length within a second of an earlier run, or whose imported module was, could pass on what the file said before.
 
 ## [0.7.0] - 2026-12-21

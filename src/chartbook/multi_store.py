@@ -800,7 +800,9 @@ def with_dependencies(folder, store=None):
         from chartbook.store import default_store
         return store if store is not None else default_store()
     base = store if store is not None else Stores.configured()
-    raw = tomlfile.read(folder / "chartbook.toml")
+    from chartbook.manifest import _parse_toml_file
+
+    raw = _parse_toml_file(folder / "chartbook.toml")  # a syntax error names the file
     deps = raw.get("dependencies")
     if not isinstance(deps, dict):
         return base

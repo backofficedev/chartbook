@@ -94,6 +94,7 @@ chartbook.plotting.line(
 Add a `README.md`, and a `.gitignore` that lists `_data/` and `_output/`. Then run it, commit, snapshot, and browse:
 
 ```bash
+git init            # if the folder is not in git yet: before the first run
 chartbook run
 git add -A && git commit -m "First pipeline"
 chartbook snapshot

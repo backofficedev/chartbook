@@ -189,6 +189,8 @@ chartbook lock inputs --update
 chartbook run
 ```
 
+If your build makes only what is out of date (`doit`, `make`), first delete the files that the linked build made, or it leaves them as they are. The last lines of the linked run name them.
+
 For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`numbers-in-a-paper`.
 
 ## Next
