@@ -7836,8 +7836,10 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
     click.echo(in_use)
     try:
         yes = click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
-    except click.Abort:  # nobody there to answer
-        click.echo("")
+    except click.Abort:
+        if sys.stdin.isatty():
+            raise  # Ctrl-C
+        click.echo("")  # nobody there to answer
         yes = False
     if not yes:
         click.echo(f"{'It stays' if one else 'They stay'}, and still {'keeps its' if one else 'keep their'} snapshots.")

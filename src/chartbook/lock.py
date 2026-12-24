@@ -2533,7 +2533,7 @@ def _sync_body(
                 f"leaves the note."
             ) from None
     else:
-        _, report.unrooted = note_other_branches(project_dir, root, the_store)
+        _, report.unrooted = note_other_branches(project_dir, root, the_store, take_back=True)
     if lock_path.exists() and (report.written or before.read_as != EVERY_ASSET_SCHEMA):
         # The lockfile is of this version, which a ChartBook before SINCE cannot read: a manifest that
         # says which one it needs is to say so too, whether the lockfile was written just now or before.
@@ -2907,7 +2907,7 @@ def _noted_as(project: str) -> Optional[str]:
     return None
 
 
-def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optional[NotePins] = None) -> tuple[bool, str]:
+def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optional[NotePins] = None, only_there: bool = False) -> tuple[bool, str]:
     """Leave the store's note that this user's project uses what its lockfile pins, and when, as a pin does.
 
     A project that only reads (``run --frozen``, a read through the
@@ -2918,6 +2918,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
     the day, once a day.
 
     :param pins: What it pins, where that was asked already.
+    :param only_there: Whether a store that is yet to be made is left so.
     :returns: Whether a note was written now, and, in a sentence for a
         person, what no note could be written of; empty where all were.
     """
@@ -2925,21 +2926,25 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
 
     unseen: list[str] = []
     try:
-        wrote = _put_note(store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen)
+        wrote = _put_note(
+            store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen, only_there=only_there,
+        )
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
         said = without_credentials(str(error)).rstrip(".")
         return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
     return wrote, _unseen_said(unseen, locked.root)
 
 
-def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None) -> tuple[bool, str]:
+def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None, take_back: bool = False) -> tuple[bool, str]:
     """Leave the store's note of a project whose lockfile pins nothing here, for what its other branches and tags pin.
 
     A branch with no dependencies is used like any other, and ``store gc``
     goes by the notes alone: with none, it would take what a tag pins. No
-    store is looked at where none of them pins anything.
+    store is looked at where none of them pins anything, and none is made.
 
     :param project: The project's ID, for one with no lockfile here.
+    :param take_back: Whether a note that is there goes where none of them
+        pins anything any more (``chartbook lock inputs``).
     :returns: Whether a note was written now, and what none could be written of, as :func:`note_this_machine` says it.
     """
     from chartbook.multi_store import with_dependencies
@@ -2950,12 +2955,12 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
         if locked.has_inputs:
             return False, ""  # its own pins are noted where they are read
         pins = pins_for_note(lock_path, locked)
-        if not pins.hashes and not pins.snapshots:
+        if not pins.hashes and not pins.snapshots and not take_back:
             return False, ""
         store = with_dependencies(project_dir, store)
     except (LockError, StoreError, OSError, ValueError):
         return False, ""  # said by what reads them
-    return note_this_machine(lock_path, locked, store, pins)
+    return note_this_machine(lock_path, locked, store, pins, only_there=True)
 
 
 def _unseen_said(unseen: list, project: str) -> str:
@@ -3051,17 +3056,60 @@ def _add_tips(top: Path, relative: str, pins: NotePins) -> None:
     except snapshot.SnapshotError:
         pins.complete = False
         return
-    for tip in set(tips.split()):
+    tips = sorted(set(tips.split()))
+    at_once, asked = _lockfiles_at(top, tips, relative)
+    for tip in asked:
         found, status = _lockfile_at_tip(top, tip, relative)
         if status == "failed":
             pins.complete = False
-            continue
-        if found is None:
-            continue  # clearly absent at that tip: answered
+        elif found is not None:  # else clearly absent at that tip: answered
+            at_once.append(found)
+    for found in at_once:
         pins.hashes |= found.hashes()
         pins.snapshots |= found.snapshots()
         pins.labelled |= found.labelled()
         pins.commits |= found.commits()
+
+
+def _lockfiles_at(top: Path, tips: list[str], relative: str) -> tuple[list[Lock], list[str]]:
+    """The lockfiles at *relative* on these tips, each version once, and the tips to ask one by one (:func:`_lockfile_at_tip`).
+
+    Asked of git in one question for each folder on the way to it, and one
+    for the lockfiles, whatever the number of tips. A run of a repository
+    with hundreds of tags would otherwise start git once for each.
+    """
+    if "\n" in relative:
+        return [], tips
+    at = {tip: f"{tip}^{{tree}}" for tip in tips}
+    found, one_by_one = [], []
+    try:
+        for name in relative.split("/"):
+            names = sorted(set(at.values()))
+            listings = dict(zip(names, snapshot._git_objects(top, names))) if names else {}
+            one_by_one += [tip for tip in at if listings[at[tip]] is None]
+            below = {tip: _named_in_tree(listings[of], name, len(tip) // 2) for tip, of in at.items() if listings[of] is not None}
+            at = {tip: named for tip, named in below.items() if named is not None}  # else clearly absent at that tip
+        versions = {blob: tip for tip, blob in at.items()}
+        for tip, text in zip(versions.values(), snapshot._git_objects(top, list(versions)) if versions else []):
+            try:
+                found.append(_lock_from_text((text or b"").decode("utf-8")))
+            except (LockError, ValueError):
+                one_by_one.append(tip)
+    except (snapshot.SnapshotError, ValueError):
+        return [], tips
+    return found, one_by_one
+
+
+def _named_in_tree(listing: bytes, name: str, size: int) -> Optional[str]:
+    """The object a folder of a commit has under *name*, from the folder as git keeps it: ``<mode> <name>``, a zero byte and the object's hash of *size* bytes, for each entry."""
+    wanted, at = name.encode("utf-8", "surrogateescape"), 0
+    while at < len(listing):
+        zero = listing.index(b"\0", at)
+        _, _, entry = listing[at:zero].partition(b" ")
+        at = zero + 1 + size
+        if entry == wanted:
+            return listing[zero + 1:at].hex()
+    return None
 
 
 def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock], str]:
@@ -3130,7 +3178,8 @@ def _says_so_already(root, pins: NotePins, person: str) -> bool:
 
 
 def _put_note(
-    store, lock_path: Path, pins: NotePins, machine: Optional[str], *, if_changed: bool, unseen: Optional[list] = None
+    store, lock_path: Path, pins: NotePins, machine: Optional[str], *, if_changed: bool, unseen: Optional[list] = None,
+    only_there: bool = False,
 ) -> bool:
     """Write *pins* onto each store that should hold the note. A partial answer is merged per store.
 
@@ -3154,6 +3203,7 @@ def _put_note(
     :param unseen: Given each store that holds a pin and that this user may
         only read, as a sentence names it: no note can be left there, and
         that is no failure.
+    :param only_there: Whether a store that is yet to be made is left so.
     :returns: Whether a note was written or removed.
     """
     from chartbook.config import get_person_said
@@ -3163,6 +3213,8 @@ def _put_note(
     pairs = []
     first_error = None
     for one in _writable_stores(store):
+        if only_there and not getattr(one, "is_made", lambda: True)():
+            continue
         try:
             before = one.root_of(lock_path, machine=machine)
             if before is None and not pins.complete:
@@ -8219,13 +8271,14 @@ def _summarize_output_change(
     new_record: dict,
     check: Optional[standins.OutputCheck],
     table: Optional["rowhash.Table"] = None,
+    lock_output: Union[bool, str] = True,
 ) -> str:
     """Short human-readable diff line for ``chartbook lock outputs``.
 
     Where how it is locked or read has changed, the data may have changed
     too: that is said beside it, held against what was locked before.
     """
-    how = _how_it_is_locked_changed(old_record, new_record)
+    how = _how_it_is_locked_changed(old_record, new_record, lock_output)
     if how is not None:
         if table is None:
             return how
@@ -8249,9 +8302,11 @@ def _data_change_said(old_record: dict, new_record: dict, check: Optional[standi
     return "file bytes changed"
 
 
-def _how_it_is_locked_changed(old_record: dict, new_record: dict) -> Optional[str]:
+def _how_it_is_locked_changed(old_record: dict, new_record: dict, lock_output: Union[bool, str]) -> Optional[str]:
     """What changed in how an output is locked or read, in a few words; None where nothing did."""
     if ("rows" in old_record or "not_hashed" in old_record) and "rows" not in new_record and "not_hashed" not in new_record:
+        if lock_output != "bytes":
+            return "it cannot be read as a table now, so only its exact bytes would be locked"
         return 'switched to exact-bytes mode (lock_output = "bytes")'
     if "rows" not in old_record and "not_hashed" not in old_record and "rows" in new_record:
         return "switched from exact-bytes mode to row-hash mode"
@@ -8412,7 +8467,7 @@ def verify_outputs(
             report.checks.append(standins.OutputCheck(
                 name=name, kind=kind, status="MISMATCH", expected=dict(expected),
                 actual_content_hash=content.content_hash, actual_size_bytes=content.size_bytes, as_of=expected.get("as_of"),
-                detail=f"its format or read_options in chartbook.toml changed since it was locked (`chartbook lock outputs {name}` locks it as it is read now)",
+                detail=f"its format or read_options in chartbook.toml changed since it was locked (`chartbook lock outputs {name} --update` locks it as it is read now)",
             ))
             continue
         if content is None:
@@ -8637,7 +8692,7 @@ def lock_outputs(
             if strict_dates and check is not None and check.status == "APPENDED":
                 detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.as_of}"
             else:
-                detail = _summarize_output_change(existing, record, check, table)
+                detail = _summarize_output_change(existing, record, check, table, lock_output)
             pending.append(
                 OutputEvent(
                     kind=kind, name=name, status="updated",

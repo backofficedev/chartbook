@@ -1254,6 +1254,24 @@ class TestFoundBeforeTheRelease:
         self._say("restore")
         assert (repo / "_data" / "d.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
 
+    @pytest.mark.parametrize("path", ["_data/d.parquet", "./_data/renamed.parquet"])
+    def test_restore_gives_the_newest_rows_where_the_path_was_written_anew(self, tmp_path, monkeypatch, path):
+        """The oldest version came back, with nothing said."""
+        import polars as pl
+
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (30, 1, "zstd")])
+        manifest = repo / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("./_data/d.parquet", path), encoding="utf-8")
+        _commit_all(repo, "renamed")
+        self._say("restore")
+        assert pl.read_parquet(repo / path).height == 30
+
+    def test_a_file_that_is_no_table_now_is_said_to_be_that(self, tmp_path, monkeypatch):
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])
+        (repo / "_data" / "d.parquet").write_bytes(b"garbage")
+        said = self._say("lock", "outputs", "--as-is")
+        assert "it cannot be read as a table now" in said and "exact-bytes mode" not in said
+
     def test_restore_reads_no_version_that_the_records_tell_apart(self, tmp_path, monkeypatch):
         from chartbook import rowhash
 

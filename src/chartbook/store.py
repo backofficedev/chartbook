@@ -4279,6 +4279,10 @@ class FolderStore(Store):
         if seen_and_missing(self):
             raise StoreUnreachableError(seen_and_missing_said(getattr(self, "catalog_name", None), self))
 
+    def is_made(self) -> bool:
+        """Whether there is a store in the folder, all of it come or not."""
+        return (self.root / MARKER_FILE).is_file() or self.has_no_marker_yet()
+
     def has_no_marker_yet(self) -> bool:
         """Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""
         if (self.root / MARKER_FILE).is_file():

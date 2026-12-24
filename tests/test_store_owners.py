@@ -871,6 +871,46 @@ class TestABranchWithNoDependencies:
         _say("gc", "--yes", "--keep-days", "0")
         assert oldest.made_at in _held(personal)
 
+    def test_makes_no_store(self, tagged, tmp_path, monkeypatch):
+        _, folder, _ = tagged
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "moved-away"))
+        assert CliRunner().invoke(main, ["run", "--project-dir", str(folder)]).exit_code == 0
+        assert not (tmp_path / "moved-away").exists()
+
+    def test_lock_inputs_takes_the_note_back_once_nothing_pins(self, tagged):
+        personal, folder, _ = tagged
+        assert CliRunner().invoke(main, ["run", "--project-dir", str(folder)]).exit_code == 0 and personal.roots()
+        _git(folder, "tag", "-d", "paper")
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(folder)]).exit_code == 0
+        assert personal.roots() == []
+
+    @pytest.mark.parametrize("subfolder", ["", "two words/é"])
+    def test_every_tip_is_asked_in_one_go(self, tmp_path, monkeypatch, subfolder):
+        """git was started once for each tag, at each run."""
+        repo = tmp_path / "repo"
+        folder = repo / subfolder
+        repo.mkdir()
+        _git(repo, "init", "--quiet", "-b", "main")
+        (repo / "README.md").write_text("Before the project\n", encoding="utf-8", newline="\n")
+        _commit(repo, "before")
+        _git(repo, "tag", "before")
+        folder.mkdir(parents=True, exist_ok=True)
+        wanted = set()
+        for at in range(4):
+            (folder / "notes.txt").write_text(f"{at}\n", encoding="utf-8", newline="\n")
+            if at:
+                record = {"kind": "Dataset", "id": "acme/rates:treasury", "content_hash": f"sha256:{str(at) * 64}"}
+                wanted.add(record["content_hash"])
+                monkeypatch.setattr(lock, "_lock_from_document", lambda document, _: lock.Lock(root="acme/x", assets={"a": document}))
+                monkeypatch.setattr(lock.Lock, "hashes", lambda self: {one["content_hash"] for one in self.assets.values()})
+                (folder / lock.LOCK_FILE).write_text(json.dumps(record), encoding="utf-8", newline="\n")
+            _commit(repo, f"v{at}")
+            _git(repo, "tag", *(["-a", "-m", "annotated"] if at % 2 else []), f"v{at}")
+        monkeypatch.setattr(lock, "_lockfile_at_tip", lambda *_: pytest.fail("git was asked of one tip"))
+        pins = lock.NotePins(set(), set(), set(), set(), "acme/x", complete=True)
+        lock._add_tips(repo, f"{subfolder}/{lock.LOCK_FILE}".lstrip("/"), pins)
+        assert pins.hashes == wanted and pins.complete
+
     def test_asks_no_store_where_no_branch_pins_anything(self, tagged, monkeypatch):
         personal, folder, _ = tagged
         _git(folder, "tag", "-d", "paper")

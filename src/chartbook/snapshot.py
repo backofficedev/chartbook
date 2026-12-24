@@ -1334,6 +1334,39 @@ def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
     return result.stdout
 
 
+def _git_objects(directory: Path, names: list[str]) -> list[Optional[bytes]]:
+    """What each of these git objects holds, asked for in one go; None for one git does not have by that name.
+
+    :raises SnapshotError: If git cannot be run there, or answers otherwise than it should.
+    """
+    from chartbook.identity import no_filters_unless_trusted
+
+    environment = no_filters_unless_trusted(directory, {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"})
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(directory), "cat-file", "--batch"], capture_output=True, env=environment,
+            input="".join(f"{name}\n" for name in names).encode("utf-8", "surrogateescape"),
+        )
+    except OSError as error:
+        raise SnapshotError(f"{_GIT_NOT_RUN}: {error}") from None
+    if result.returncode != 0:
+        raise SnapshotError(result.stderr.decode("utf-8", "replace").strip() or "git cat-file failed")
+    printed, at, found = result.stdout, 0, []
+    for _ in names:
+        end = printed.find(b"\n", at)
+        header = printed[at:end].rsplit(b" ", 2) if end >= 0 else []
+        if len(header) >= 2 and header[-1] in (b"missing", b"ambiguous"):
+            found.append(None)
+            at = end + 1
+            continue
+        if len(header) != 3 or not header[2].isdigit() or end + 1 + int(header[2]) > len(printed):
+            raise SnapshotError("git cat-file gave an answer that cannot be read")
+        size = int(header[2])
+        found.append(printed[end + 1:end + 1 + size])
+        at = end + 1 + size + 1
+    return found
+
+
 def _its_line(printed: str) -> str:
     """The one line git printed, without its line end and with every other character of it: a folder's name may end in a space."""
     return printed[:-1] if printed.endswith("\n") else printed
@@ -6258,8 +6291,8 @@ def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, sto
     """Whether the version of an output that a snapshot holds passes its lock where it would be put back; None where its bytes are needed to tell, and cannot be read in the store.
 
     The locked bytes pass. Another file does only for a dataframe locked by
-    its rows, at the path and read the way that the manifest says now, with
-    those rows, or with newer ones after them. Its bytes are read only
+    its rows, read the way that the manifest says now, with those rows, or
+    with newer ones after them. Its bytes are read only
     where the two records cannot tell: a period both name alike with
     another hash is rows that differ.
     """
@@ -6271,8 +6304,11 @@ def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, sto
     rows, own = pinned.get("rows"), record.get("rows")
     if not locked.by_rows or not isinstance(rows, dict) or not rows:
         return False
-    if location.get("path") != locked.entry.get("path") or lock._read_as(location) != lock._read_as(locked.entry):
+    if lock._read_as(location) != lock._read_as(locked.entry):
         return False
+    then, now = str(location.get("path") or ""), str(locked.entry.get("path") or "")
+    if (record.get("files") or is_glob_pattern(then) or is_glob_pattern(now)) and safe_relative(then) != safe_relative(now):
+        return False  # a folder or a glob is not put back under a new name (:func:`_place_asset`)
     if isinstance(own, dict) and record.get("date_col") == pinned.get("date_col") and any(own.get(key, rows[key]) != rows[key] for key in rows):
         return False
     try:
