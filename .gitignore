@@ -80,3 +80,6 @@ _temp/
 
 # The React shell, built from web/ by `npm run build` (the wheel ships it: [tool.hatch.build] artifacts)
 src/chartbook/web/
+
+# Notebooks that a Sphinx build of the docs executed
+jupyter_execute/

@@ -111,6 +111,7 @@ exclude_patterns = [
     # One of its values is a <script>, which a browser would run in place of the rest of the page
     "apidocs/chartbook/chartbook.framepolicy.md",
     "apidocs/chartbook/chartbook.orgvars.md",
+    "apidocs/chartbook/chartbook.plotting.md",  # removed in 0.8.0: importing it says so
     "apidocs/chartbook/chartbook.publish.md",
     "apidocs/chartbook/chartbook.scripts.md",
     "apidocs/chartbook/chartbook.settings.md",
@@ -179,6 +180,8 @@ redirects = {
     "guide/tables": "numbers-in-a-paper.html",
     "guide/reviews": "audit-a-result.html",
     "guide/how-the-build-works": "../reference/sites.html",
+    "guide/plotting": "../reference/configuration.html#charts-chart-definitions",
+    "reference/plotting": "configuration.html#charts-chart-definitions",
     "guide/plotting-backends": "../reference/configuration.html#charts-chart-definitions",
     "guide/gallery": "../reference/configuration.html#charts-chart-definitions",
     "guide/reading-a-warehouse": "../roadmap.html",

@@ -2913,6 +2913,36 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
         _set_disabled_now(pipeline_id, catalog_path, disabled)
 
 
+def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
+    """Whether the stores of a catalog can all be read and none has a pipeline of this ID.
+
+    :raises ValueError: If one has a pipeline that this is the name part of, or that differs by letter case: hiding
+        nothing, and saying it was hidden, left it in the catalog.
+    """
+    from chartbook.identity import in_another_case
+    from chartbook.missing import _quoted
+    from chartbook.multi_store import Stores
+    from chartbook.snapshot import readable_snapshots
+    from chartbook.store import StoreError
+
+    stores = Stores.configured(catalog_toml)
+    if not stores.entries or not all(entry.reachable for entry in stores.entries):
+        return False  # it may be in one that cannot be read now
+    try:
+        held = sorted({taken.pipeline for taken in readable_snapshots(stores)[0]})
+    except (StoreError, OSError):
+        return False
+    if pipeline_id in held:
+        return False
+    meant = [one for one in held if one.rsplit("/", 1)[-1] == pipeline_id] or [one for one in [in_another_case(held, pipeline_id)] if one]
+    if meant:
+        raise ValueError(
+            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}: "
+            f"`chartbook catalog disable {_quoted(meant[0])}`. Nothing was changed."
+        )
+    return True
+
+
 def _set_disabled_now(pipeline_id, catalog_path, disabled):
     """Set or clear the disabled flag on a pipeline in the catalog.
 
@@ -2947,6 +2977,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
 
             document = tomlfile.parse_for_edit(catalog_toml)
             if disabled:
+                unheld = _held_by_no_store(pipeline_id, catalog_toml)
                 notes = document.setdefault("pipelines", tomlkit.table())
                 if not isinstance(notes, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
@@ -2959,6 +2990,10 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
                 notes = document.get("pipelines")
                 if notes is not None and not isinstance(notes, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
+                noted = (notes or {}).get(pipeline_id)
+                if noted is None or (isinstance(noted, dict) and not noted.get("disabled")):
+                    click.echo(f"{pipeline_id} is not disabled in {catalog_toml}: nothing to enable")
+                    return
                 if isinstance(notes, dict) and pipeline_id in notes:
                     note = notes[pipeline_id]
                     if not isinstance(note, dict):
@@ -2969,6 +3004,8 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None
         click.echo(f"{pipeline_id}: {'disabled' if disabled else 'enabled'} in {catalog_toml}")
+        if disabled and unheld:
+            click.echo(f"No store of this catalog has a pipeline called {pipeline_id}, so this hides nothing now.", err=True)
         return
 
     raise click.ClickException(f"{catalog_toml} is an old catalog. Run `chartbook catalog migrate`.")
@@ -3804,8 +3841,8 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     :param unpinned_refuses: A dependency's key that is refused too where it
         could not be pinned (`chartbook add --commit` of a commit no snapshot
         is at): *on_refused* is then called as well.
-    :param again: The command to come back with once what is missing is built: `chartbook add …` for an add,
-        whose entry *on_refused* takes out again, so that `chartbook lock inputs` would add nothing.
+    :param again: The command to come back with once what is missing is built: `chartbook add … --commit …` for an
+        add whose entry *on_refused* takes out again, so that `chartbook lock inputs` would add nothing.
     """
     from chartbook import lock
     from chartbook.store import StoreError
@@ -4365,6 +4402,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             raise_floor=True,
             on_confirm=None if moving else confirm_changes,
         )
+    except click.Abort:
+        raise  # Ctrl-C at the question, which is a RuntimeError too: said as "Aborted!", not as an error with no words
     except (lock.LockError, ValueError, OSError, RuntimeError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -4609,11 +4648,11 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
 
-    # The command to come back with, as it was typed: where the pin is refused, the entry is taken out again
+    # The command to come back with once what is missing is built. With --commit the entry is taken out again, so it is
+    # this one, as it was typed; else the entry stays, a second add of it would be refused, and what is left is to pin it
     again = " ".join(
-        ["chartbook add", _quoted(pipeline)]
-        + ([f"--as {_quoted(key)}"] if key else []) + ([f"--commit {_quoted(commit)}"] if commit else [])
-    )
+        ["chartbook add", _quoted(pipeline)] + ([f"--as {_quoted(key)}"] if key else []) + [f"--commit {_quoted(commit)}"]
+    ) if commit else "chartbook lock inputs"
     from chartbook.store import StoreError
 
     manifest_file = project_dir / "chartbook.toml"

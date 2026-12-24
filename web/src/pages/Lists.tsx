@@ -36,11 +36,11 @@ export function ChartsPage() {
     (c) =>
       (!pipe || c.pipeline === pipe) &&
       (!tag || (c.tags ?? []).includes(tag)) &&
-      (!q || `${c.name} ${c.description}`.toLowerCase().includes(q.toLowerCase())),
+      matchesFilter(c, q),
   );
   return (
     <>
-      <PageHeader title="Charts" description={`${charts.length} charts${site.mode === "catalog" ? ` from ${pipelines.length} pipelines` : ""}, each with the data it was drawn from.`} />
+      <PageHeader title="Charts" description={`${charts.length} charts${site.mode === "catalog" ? ` from ${new Set(charts.map((c) => c.pipeline)).size} pipelines` : ""}, each with the data it was drawn from.`} />
       <div className="mb-8 flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
@@ -52,7 +52,7 @@ export function ChartsPage() {
               <Chip on={!pipe} onClick={() => setPipe(null)}>
                 All pipelines
               </Chip>
-              {pipelines.map((p) => (
+              {pipelines.filter((p) => charts.some((r) => r.pipeline === p.id)).map((p) => (
                 <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
                   {p.name}
                 </Chip>
@@ -102,7 +102,7 @@ export function DataListPage() {
             <Chip on={!pipe} onClick={() => setPipe(null)}>
               All pipelines
             </Chip>
-            {pipelines.map((p) => (
+            {pipelines.filter((p) => dataframes.some((r) => r.pipeline === p.id)).map((p) => (
               <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
                 {p.name}
               </Chip>
@@ -441,7 +441,7 @@ export function ClaimsPage() {
               <Chip on={!pipe} onClick={() => setPipe(null)}>
                 All pipelines
               </Chip>
-              {pipelines.map((p) => (
+              {pipelines.filter((p) => claims.some((r) => r.pipeline === p.id)).map((p) => (
                 <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
                   {p.name}
                 </Chip>

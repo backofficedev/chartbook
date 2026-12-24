@@ -848,8 +848,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     marginLeft: isHovered && p.x + hoveredW > canvasW - PAD_X ? NODE_W - hoveredW : 0,
                   }}
                   className={cx(
-                    "group flex cursor-pointer items-start gap-2.5 rounded-lg border bg-surface px-3 text-left transition-all",
-                    isHovered ? "border-line-strong py-2.5 shadow-pop" : "items-center shadow-card",
+                    "group flex cursor-pointer gap-2.5 rounded-lg border bg-surface px-3 text-left transition-all",
+                    isHovered ? "items-start border-line-strong py-2.5 shadow-pop" : "items-center shadow-card",
                     isFocus ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong",
                   )}
                 >

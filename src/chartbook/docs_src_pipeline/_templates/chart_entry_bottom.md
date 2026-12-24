@@ -12,7 +12,7 @@
 {% endif %}{% if seasonal_adjustment %}| Seasonal Adjustment    | {{seasonal_adjustment | cell}}                                    |
 {% endif %}{% if units %}| Units                  | {{units | cell}}                                                  |
 {% endif %}{% if series %}| Data Series            | {{series | join(', ') | cell}}                                            |
-{% endif %}{% if chart_kind != "svg_withheld" %}| Chart File             | [{{ (chart_ext | default('.html'))[1:] | upper }}](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id | cell}}{{chart_ext | default('.html')}})    |
+{% endif %}{% if not chart_said %}| Chart File             | [{{ (chart_ext | default('.html'))[1:] | upper }}](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id | cell}}{{chart_ext | default('.html')}})    |
 {% endif %}{% if excel_chart_exists %}| Excel Chart             | [Excel]({{excel_chart_download_path}})    |{% endif %}
 
 {% if depends_on_inputs %}

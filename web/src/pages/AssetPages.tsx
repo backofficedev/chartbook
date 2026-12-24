@@ -1,7 +1,7 @@
-import { yearOf } from "../text";
-import { Link, useSearch } from "@tanstack/react-router";
+import { paramText, yearOf } from "../text";
+import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
@@ -235,7 +235,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{r.too_large ? "This chart is too large to show here." : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
@@ -356,9 +356,55 @@ function DtypeBadge({ t }: { t: string }) {
   return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
 }
 
+/** How often a link to the very address the page has already was followed: nothing else of the page changes then. */
+function useFollowedAgain(): number {
+  const router = useRouter();
+  const [times, setTimes] = useState(0);
+  useEffect(() => router.subscribe("onBeforeNavigate", (to) => void (to.hrefChanged || setTimes((n) => n + 1))), [router]);
+  return times;
+}
+
+/**
+ * Brings the row a `?part=` link names into view, once for each time the link is followed (the shell leaves such a
+ * page's scroll alone). `drawn` is false while the row is on a tab that is not open.
+ */
+function useScrollToPart(part: string | undefined, id: string | undefined, drawn = true) {
+  const router = useRouter();
+  const visit = `${id}#${part}, ${useFollowedAgain()}`;
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!part || !drawn || shown.current === visit) return;
+    const show = () => {
+      const row = document.querySelector("[data-part-hit]");
+      if (!row) return;
+      shown.current = visit;
+      row.scrollIntoView({ block: "center" });
+    };
+    const frame = requestAnimationFrame(show);
+    // the router takes a page it has drawn back to the top, now and then after the frame above: shown again after it
+    const off = router.subscribe("onRendered", show);
+    return () => {
+      cancelAnimationFrame(frame);
+      off();
+    };
+  }, [router, visit, part, drawn]);
+}
+
+const DATA_TABS = ["overview", "columns", "preview", "use", "versions"] as const;
+type DataTab = (typeof DATA_TABS)[number];
+
 export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Dataframe");
-  const [tab, setTab] = useState<"overview" | "columns" | "preview" | "use" | "versions">("overview");
+  // a link to a column (cb:df#rate) opens the columns, with its row marked
+  const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
+  const asked = DATA_TABS.find((t) => t === search?.tab);
+  const activePart = paramText(search?.part);
+  const again = useFollowedAgain();
+  const [tab, setTab] = useState<DataTab>(asked ?? "overview");
+  useEffect(() => {
+    if (asked) setTab(asked);
+  }, [asked, activePart, r?.id, again]);
+  useScrollToPart(activePart, r?.id, tab === "columns");
   if (!r) return <Empty>No dataset is called “{name}”.</Empty>;
   const feeds = usedBy.get(r.id) ?? [];
   const cols: { name: string; dtype: string }[] = r.columns ?? r.preview?.columns ?? [];
@@ -501,7 +547,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 {cols.map((c) => {
                   const cv = covBy.get(c.name);
                   return (
-                    <tr key={c.name} className="hover:bg-surface-2/60">
+                    <tr key={c.name} data-part-hit={c.name === activePart || undefined} className={cx("hover:bg-surface-2/60", c.name === activePart && "bg-accent-soft/40")}>
                       <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
                         {c.name}
                         {c.name === r.date_col && <Badge tone="neutral">date index</Badge>}
@@ -1039,7 +1085,7 @@ function ClaimValuesTable({ values, activePart }: { values: Record<string, any>;
                 <span className="tnum font-mono font-medium text-ink">{row.value}</span>
               );
               return (
-                <tr key={row.part} id={`claim-part-${row.part}`} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
+                <tr key={row.part} id={`claim-part-${row.part}`} data-part-hit={isHighlighted || undefined} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
                   <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">#{row.part}</td>
                   <td className="px-3 py-2.5">{valueNode}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-ink-2">{row.unit}</td>
@@ -1099,7 +1145,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
               const rkey = keyCols.length ? rowKey(row, keyCols) : String(idx);
               const rowHit = partHit(activePart, rkey, "").row;
               return (
-                <tr key={`${idx}:${rkey}`} id={keyCols.length ? `claim-part-${rkey}` : undefined} className={cx("hover:bg-surface-2/60", rowHit && "bg-accent-soft/40")}>
+                <tr key={`${idx}:${rkey}`} id={keyCols.length ? `claim-part-${rkey}` : undefined} data-part-hit={rowHit || cols.some((c) => partHit(activePart, rkey, c).cell) || undefined} className={cx("hover:bg-surface-2/60", rowHit && "bg-accent-soft/40")}>
                   {cols.map((col) => {
                     const cellHit = partHit(activePart, rkey, col).cell;
                     return (
@@ -1128,7 +1174,8 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
 export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Claim");
   const search = useSearch({ strict: false }) as { part?: unknown };
-  const activePart = typeof search?.part === "string" ? search.part : undefined;
+  const activePart = paramText(search?.part);
+  useScrollToPart(activePart, r?.id);
   if (!r) return <Empty>No claim is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const fmt = r.location?.data_format ?? (r.table ? "csv" : r.values ? "toml" : "prose");
@@ -1257,9 +1304,13 @@ type TableTab = "table" | "data" | "source";
 export function TablePage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Table");
   const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
-  const activePart = typeof search?.part === "string" ? search.part : undefined;
+  const activePart = paramText(search?.part);
   const asked = typeof search?.tab === "string" ? (search.tab as TableTab) : undefined;
   const [chosen, setTab] = useState<TableTab | undefined>(undefined);
+  // a link to a part, followed again after another tab was opened by hand, opens the part's tab again
+  const again = useFollowedAgain();
+  useEffect(() => setTab(undefined), [again, activePart]);
+  useScrollToPart(activePart, r?.id, chosen === undefined);
   if (!r) return <Empty>No table is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const hasValues = !!r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;

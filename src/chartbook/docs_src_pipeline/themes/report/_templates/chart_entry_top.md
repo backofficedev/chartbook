@@ -14,7 +14,7 @@ date: "{{chart_date | yaml_escape}}"
 {% include "freshness.md" %}
 
 :::{container} rp-figure
-{% if chart_kind == "svg_withheld" %}SVG chart withheld on untrusted store builds.
+{% if chart_said %}{{ chart_said }}
 {% else %}```{raw} html
 <p class="rp-figure-title"><span class="rp-figure-label">Figure</span> {{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}</p>
 {% if chart_kind == "image" %}<div class="rp-figure-frame"><img src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" alt="{{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}" style="max-width: 100%; height: auto;"></div>

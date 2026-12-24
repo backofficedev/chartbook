@@ -240,7 +240,7 @@ class TestTheBuild:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 1
-        assert "pip install chartbook[mkdocs]" in result.output
+        assert 'pip install "chartbook[mkdocs]"' in result.output
 
 
 class TestTheTemplateSearchPath:

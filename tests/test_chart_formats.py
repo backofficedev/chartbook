@@ -11,7 +11,7 @@ from click.testing import CliRunner
 
 from chartbook import build_docs, config, export_tex, index, manifest, publish, snapshot
 from chartbook.cli import main as cli
-from chartbook.writers.react import ReactWriter
+from chartbook.writers.react import SHELL_FILES, ReactWriter
 
 
 def _init_git(repo: Path) -> None:
@@ -139,7 +139,11 @@ def test_chart_formats_react_site_and_untrusted_svg_guard(tmp_path, monkeypatch)
     proj = _make_chart_project(tmp_path / "proj")
     idx = index.build_index(manifest.load_manifest(proj))
     site_dir = tmp_path / "site"
-    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(site_dir)
+    shell = tmp_path / "shell"  # a stand-in: a checkout has none until web/ is built, as in CI
+    for name in SHELL_FILES:
+        (shell / name).parent.mkdir(parents=True, exist_ok=True)
+        (shell / name).write_text("ok", encoding="utf-8")
+    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(site_dir, shell=shell)
     site = _read_site_js(site_dir)
     by_key = {r["id"]: r for r in site["records"]}
 
@@ -172,7 +176,7 @@ def test_chart_formats_react_site_and_untrusted_svg_guard(tmp_path, monkeypatch)
     # Untrusted store build must withhold raw .svg files
     untrusted_dir = tmp_path / "untrusted_site"
     monkeypatch.setattr(config, "untrusted_source", lambda: True)
-    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(untrusted_dir)
+    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(untrusted_dir, shell=shell)
     untrusted_site = _read_site_js(untrusted_dir)
     u_by_key = {r["id"]: r for r in untrusted_site["records"]}
     assert u_by_key["proj:chart/svg_fig"].get("file") is None
@@ -221,3 +225,209 @@ def test_chart_formats_snapshot_and_sphinx_build(tmp_path, monkeypatch):
     rep = snapshot.restore(proj, names=["chart/html_fig"])
     assert not rep.lost
     assert (proj / "_output" / "interactive_preview.png").is_file()
+
+
+def _store_catalog(tmp_path, monkeypatch, proj):
+    """The index of a catalog over a store that holds one snapshot of *proj*, whose version's site is there."""
+    from chartbook.store import FolderStore
+    from tests.test_several_stores import configure
+
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    store = FolderStore(tmp_path / "named")
+    snapshot.make(proj, store)
+    path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+    built = index.build_index(manifest.load_manifest(path.parent))
+    own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+    for entry in own["snapshots"]:
+        entry["rendered"] = True
+    return built, own["snapshots"][0]["name"]
+
+
+@pytest.mark.parametrize("mkdocs", [False, True])
+def test_a_catalogs_page_links_a_charts_file_by_its_own_ending(tmp_path, monkeypatch, mkdocs):
+    from chartbook.writers.mkdocs import MkDocsWriter
+    from chartbook.writers.sphinx import SphinxWriter
+
+    built, version = _store_catalog(tmp_path, monkeypatch, _make_chart_project(tmp_path / "proj"))
+    writer = (MkDocsWriter if mkdocs else SphinxWriter)(built, theme="catalog")
+    page = {r["ref"]["name"]: writer.page(r) for r in built["records"] if r["kind"] == "Chart"}
+    for name, file in (("png_fig", "png_fig.png"), ("pdf_fig", "pdf_fig.pdf"), ("html_fig", "html_fig.html")):
+        specs = page[name].split("## Chart Specs", 1)[1]
+        assert f"_static/proj/{file}" in specs, "it linked every chart as .html"
+    assert "svg_fig." not in page["svg_fig"].split("## Chart Specs", 1)[1].split("##", 1)[0]
+    # MyST takes a bare <img> for an image of its own and finds no such file: the picture was broken
+    assert '<p><img src="' in page["png_fig"]
+
+
+def test_a_react_catalog_shows_a_preview_where_it_withholds_the_chart(tmp_path, monkeypatch):
+    proj = _make_chart_project(tmp_path / "proj")
+    (proj / "chartbook.toml").write_text(
+        (proj / "chartbook.toml").read_text(encoding="utf-8").replace(
+            'path = "./_output/fig.svg"\n', 'path = "./_output/fig.svg"\npreview_path = "./_output/fig.png"\n'
+        ),
+        encoding="utf-8",
+    )
+    _commit_all(proj, "A preview of the SVG")
+    built, version = _store_catalog(tmp_path, monkeypatch, proj)
+    site = tmp_path / "site"
+    static = site / "versions" / "proj" / version / "_static" / "proj"
+    static.mkdir(parents=True)
+    (static / "svg_fig.preview.png").write_bytes(_TINY_PNG)
+    record = next(r for r in built["records"] if r["id"] == "proj:chart/svg_fig")
+    view = {"key": "k", "from_store": True}
+    ReactWriter(built, theme="catalog")._chart(record, view, site, {})
+    assert "file" not in view and view["withheld"] == "svg"
+    assert view["preview_file"] == f"versions/proj/{version}/_static/proj/svg_fig.preview.png"
+
+
+def test_an_unbuilt_picture_chart_says_so_and_links_nothing(tmp_path):
+    from chartbook.writers.sphinx import SphinxWriter
+
+    proj = _make_chart_project(tmp_path / "proj")
+    for file in ("fig.png", "fig.pdf", "fig.svg"):
+        (proj / "_output" / file).unlink()
+    built = index.build_index(manifest.load_manifest(proj))
+    writer = SphinxWriter(built, docs_src_dir=proj / "docs_src")
+    for name in ("png_fig", "pdf_fig", "svg_fig"):
+        record = next(r for r in built["records"] if r["id"] == f"proj:chart/{name}")
+        page = writer.page(record)
+        assert "Not built yet" in page and "download_chart" not in page and "<img" not in page and "<iframe" not in page
+        assert writer.drawn_html(record, "cb/notes") is None
+
+
+class TestRestoringAChartWithAPreview:
+    def _snapshotted(self, tmp_path, monkeypatch):
+        proj = _make_chart_project(tmp_path / "proj")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        snapshot.make(proj)
+        return proj, proj / "_output" / "interactive.html", proj / "_output" / "interactive_preview.png"
+
+    def _edit(self, proj, old, new):
+        path = proj / "chartbook.toml"
+        text = path.read_text(encoding="utf-8")
+        assert old in text
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+    def test_a_chart_whose_snapshot_has_no_preview_is_put_back(self, tmp_path, monkeypatch):
+        """A snapshot ChartBook 0.7 made: the chart was put back, `not put back` was said, and every later restore failed."""
+        proj, chart, _ = self._snapshotted(tmp_path, monkeypatch)
+        self._edit(proj, 'path = "./_output/fig.svg"\n', 'path = "./_output/fig.svg"\npreview_path = "./_output/drawn.png"\nkeep = true\n')
+        (proj / "_output" / "fig.svg").unlink()
+        result = CliRunner().invoke(cli, ["restore", "--project-dir", str(proj)])
+        assert result.exit_code == 0, result.output
+        assert "chart/svg_fig: put back at ./_output/fig.svg" in result.output and "No snapshot of this version has its preview" in result.output
+        assert (proj / "_output" / "fig.svg").read_bytes() == _TINY_SVG
+        again = CliRunner().invoke(cli, ["restore", "--project-dir", str(proj)])
+        assert again.exit_code == 0 and "no snapshot has its preview" in again.output
+
+    def test_a_preview_comes_back_only_beside_the_chart_it_is_of(self, tmp_path, monkeypatch):
+        proj, chart, preview = self._snapshotted(tmp_path, monkeypatch)
+        preview.unlink()
+        report = snapshot.restore(proj, names=["chart/html_fig"])
+        assert [(name, path, size) for name, path, _, size in report.put_back] == [
+            ("chart/html_fig", "./_output/interactive_preview.png", len(_TINY_PNG))
+        ]
+        preview.unlink()
+        chart.write_bytes(_TINY_HTML + b"<!-- drawn again -->")
+        report = snapshot.restore(proj, names=["chart/html_fig"])
+        assert not preview.exists() and not report.put_back and "no snapshot has its preview" in report.left[0][1]
+
+    def _again(self, proj, preview, content):
+        """Another snapshot of the same chart, with its preview drawn otherwise."""
+        preview.write_bytes(content)
+        (proj / "README.md").write_text("# Charts Demo, again\n", encoding="utf-8")
+        _commit_all(proj, "again")
+        snapshot.make(proj)
+
+    def test_a_damaged_preview_is_passed_over_for_an_older_one_of_the_same_chart(self, tmp_path, monkeypatch):
+        proj, chart, preview = self._snapshotted(tmp_path, monkeypatch)
+        drawn_again = _TINY_PNG + b"drawn again"
+        self._again(proj, preview, drawn_again)
+        held = [file for file in (tmp_path / "store").rglob("*") if file.is_file() and file.read_bytes() == drawn_again]
+        assert held
+        for file in held:
+            file.chmod(0o644)
+            file.write_bytes(_TINY_PNG + b"DRAWN AGAIN")
+        preview.unlink()
+        report = snapshot.restore(proj, names=["chart/html_fig"])
+        assert not report.lost and preview.read_bytes() == _TINY_PNG
+
+    def test_a_preview_of_another_version_beside_a_chart_put_back_is_said(self, tmp_path, monkeypatch):
+        proj, chart, preview = self._snapshotted(tmp_path, monkeypatch)
+        chart.unlink()
+        preview.write_bytes(_TINY_PNG + b"of a later build")
+        report = snapshot.restore(proj, names=["chart/html_fig"])
+        assert chart.read_bytes() == _TINY_HTML and "the build draws it again" in report.remarks["chart/html_fig"]
+
+    def test_two_charts_that_share_a_file_are_both_put_back_in_either_order(self, tmp_path, monkeypatch):
+        """The second was said to be `not put back`, being on disk: this restore had just put it there."""
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        proj = _make_chart_project(tmp_path / "proj")
+        self._edit(
+            proj, '[charts.png_fig]\n',
+            '[charts.same]\nname = "The preview"\npath = "./_output/interactive_preview.png"\ndocs = "It."\n\n'
+            '[charts.png_too]\nname = "PNG again"\npath = "./_output/fig.png"\ndocs = "It."\n\n[charts.png_fig]\n',
+        )
+        _init_git(proj)
+        _commit_all(proj)
+        snapshot.make(proj)
+        for names in (["chart/html_fig", "chart/same"], ["chart/same", "chart/html_fig"], ["chart/png_too", "chart/png_fig"]):
+            for file in (proj / "_output").iterdir():
+                file.unlink()
+            result = CliRunner().invoke(cli, ["restore", *names, "--project-dir", str(proj)])
+            assert result.exit_code == 0 and "not put back" not in result.output, result.output
+            assert all(f"{name}: put back at" in result.output for name in names), result.output
+
+    def test_jpeg_and_jpg_are_one_format_for_a_preview_too(self, tmp_path, monkeypatch):
+        assert snapshot._preview_companion(
+            {"content_hash": "sha256:" + "0" * 64, "preview": {"path": "_output/p.jpeg", "content_hash": "sha256:" + "1" * 64}}, "_output/p.jpg"
+        )
+
+    def test_a_chart_is_not_put_back_under_another_format(self, tmp_path, monkeypatch):
+        proj, chart, _ = self._snapshotted(tmp_path, monkeypatch)
+        self._edit(proj, 'path = "./_output/interactive.html"', 'path = "./_output/now.png"')
+        report = snapshot.restore(proj, names=["chart/html_fig"])
+        assert not (proj / "_output" / "now.png").exists() and "another format" in report.left[0][1]
+
+
+def test_a_preview_path_that_names_a_folder_is_said_by_its_own_key(tmp_path):
+    from chartbook.conf_validation import FolderNotFileError, validate_source_files
+
+    proj = _make_chart_project(tmp_path / "proj")
+    path = proj / "chartbook.toml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('"./_output/interactive_preview.png"', '"./_output"'), encoding="utf-8"
+    )
+    with pytest.raises(FolderNotFileError, match="preview_path = './_output' names a folder"):
+        validate_source_files(manifest.load_manifest(proj), proj)
+
+
+def test_a_chart_that_is_another_charts_preview_is_laid_out_with_it(tmp_path, monkeypatch):
+    """The second of the two was left out of a version's site: its file was there already, put there by the first."""
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    proj = _make_chart_project(tmp_path / "proj")
+    path = proj / "chartbook.toml"
+    text = path.read_text(encoding="utf-8")
+    for name in ("a_same", "z_same"):
+        text += f'\n[charts.{name}]\nname = "The preview itself"\npath = "./_output/interactive_preview.png"\ndocs = "It."\n'
+    path.write_text(text, encoding="utf-8")
+    _init_git(proj)
+    _commit_all(proj)
+    snapshot.make(proj)
+    laid = snapshot.materialize(snapshot.history(proj)[-1], tmp_path / "laid")
+    assert not laid.left_out
+    assert {"a_same", "html_fig", "z_same"} <= {asset.rsplit("/", 1)[-1] for asset in laid.assets}
+
+
+def test_a_preview_written_again_is_seen_while_a_snapshot_is_made(tmp_path):
+    proj = _make_chart_project(tmp_path / "proj")
+    raw, _ = manifest.read_merged_manifest(proj)
+    before = snapshot._outputs_as_they_are(proj, raw)
+    (proj / "_output" / "interactive_preview.png").write_bytes(_TINY_PNG + b"again")
+    assert snapshot._outputs_as_they_are(proj, raw) != before
+
+
+def test_importing_the_plotting_module_that_was_removed_says_what_to_do():
+    with pytest.raises(ImportError, match="removed in ChartBook 0.8.0.*install it too"):
+        import chartbook.plotting  # noqa: F401

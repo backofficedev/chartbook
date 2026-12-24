@@ -29,6 +29,7 @@ import importlib.resources
 import json
 import math
 import os
+import posixpath
 import re
 import shutil
 import sys
@@ -346,9 +347,13 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     xs = [p[0] for line in lines for p in line["pts"]]
     ys = [p[1] for line in lines for p in line["pts"]]
     x0, sx = min(xs), (max(xs) - min(xs)) or 1
+    if any(line["bar"] for line in lines):
+        ys.append(0)  # a bar is drawn from zero: scaled from the smallest value, the smallest bar has no height
     y0, sy = min(ys), (max(ys) - min(ys)) or 1
     for line in lines:
         line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
+        if line["bar"]:
+            line["base"] = round((0 - y0) / sy, 4)
     return lines
 
 
@@ -380,6 +385,8 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         return out
     dates = frame[date_col]
     first, last = dates.min(), dates.max()
+    if first is None:
+        return out  # a date column with no date in it
     span = (last - first).total_seconds() or 1
     coverage = []
     for column in [c for c in frame.columns if c != date_col][:COVERAGE_COLUMNS]:
@@ -1310,6 +1317,44 @@ class ReactWriter(SphinxWriter):
             links[written] = links[target] = href + (f"#{fragment}" if fragment else "")
         return links
 
+    def _stored_pictures(self, record: dict, targets: list, html_dir: Path) -> dict:
+        """What the pictures of a notebook read from the store become in this site, by the link as written.
+
+        As :meth:`_linked_files`, of the pictures the notebook's snapshot keeps
+        (:func:`chartbook.snapshot.stored_pictures`): a folder of the pipeline
+        is not here. A picture the snapshot does not hold is left as written.
+        """
+        from chartbook.snapshot import _read_regular_file, safe_relative
+
+        held = record.get("_notebook_pictures")
+        notebook = safe_relative((record.get("location") or {}).get("path"))
+        if not held or notebook is None:
+            return {}
+        links = {}
+        for written in targets:
+            target = as_the_page_reads(written)
+            split = relative_target(target)
+            if split is None:
+                continue
+            path, fragment = split
+            relative = posixpath.normpath(posixpath.join(posixpath.dirname(notebook), path))
+            source = held.get(relative)
+            if source is None:
+                continue
+            try:
+                content = _read_regular_file(Path(source), int(self.size_threshold * 1024 * 1024))
+                # By its bytes: another notebook, of an older snapshot, may show another picture that was at this path
+                kept = hashlib.sha256(content).hexdigest()[:12]
+                copy = html_dir / LINKED_FILES_DIR / _slug(record.get("pipeline", "")) / kept / relative
+                if not copy.is_file() or copy.read_bytes() != content:
+                    copy.parent.mkdir(parents=True, exist_ok=True)
+                    copy.write_bytes(content)
+            except OSError:
+                continue
+            href = quote(copy.relative_to(html_dir).as_posix(), safe="/!$&'()*+,;=:@~")
+            links[written] = links[target] = href + (f"#{fragment}" if fragment else "")
+        return links
+
     def _site_pages(self, pipeline: dict) -> dict:
         """The pipeline's own site pages (guides, methodology…), by their path in its site folder, as MyST text."""
         from chartbook.snapshot import safe_relative
@@ -1997,7 +2042,9 @@ class ReactWriter(SphinxWriter):
                 size = path.stat().st_size
                 if size > MAX_DATA_BYTES:
                     view["too_large"] = size
-                elif not (suffix == ".svg" and untrusted):
+                elif suffix == ".svg" and untrusted:
+                    view["withheld"] = "svg"
+                else:
                     location = record.get("location") or {}
                     if location.get("kind") == "file":
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
@@ -2016,7 +2063,11 @@ class ReactWriter(SphinxWriter):
                     view.update({k: v for k, v in shown.items() if k != "size"})
                     if shown.get("figure"):
                         sizes[key] = shown["size"]
-        preview = record.get("preview_path")
+        declared = (record.get("location") or {}).get("path")
+        if path is None and untrusted and isinstance(declared, str) and Path(declared).suffix.lower() == ".svg":
+            view["withheld"] = "svg"  # a catalog's own page: no version's site has the file
+        # A record from the store keeps what it declared under "stored"
+        preview = record.get("preview_path") or (record.get("stored") or {}).get("preview_path")
         if not isinstance(preview, str) or not preview:
             return
         p_suffix = Path(preview).suffix.lower()
@@ -2172,6 +2223,9 @@ class ReactWriter(SphinxWriter):
             view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
             if shown.get("cells"):
                 sizes[key] = shown["size"]
+            links = self._stored_pictures(record, shown.get("links") or [], html_dir)
+            if links:
+                view["docs_links"] = {**(view.get("docs_links") or {}), **links}
             try:
                 nb_obj = json.loads(raw_text)
                 cells_raw = notebook_page(nb_obj)["cells"]

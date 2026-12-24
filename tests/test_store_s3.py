@@ -168,7 +168,7 @@ class TestTheUrl:
 
     def test_without_boto3_the_message_names_the_extra(self, work, monkeypatch):
         monkeypatch.setitem(sys.modules, "boto3", None)
-        with pytest.raises(ValueError, match=r"needs boto3, which is not installed: pip install chartbook\[s3\]"):
+        with pytest.raises(ValueError, match=r'needs boto3, which is not installed: pip install "chartbook\[s3\]"'):
             S3Store("s3://bkt/p", cache=work / "c")
 
     def test_the_cache_folder_follows_the_settings(self, work, client, monkeypatch):

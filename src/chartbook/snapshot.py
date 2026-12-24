@@ -4853,7 +4853,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
 def _outputs_as_they_are(directory: Path, manifest: Mapping) -> dict:
     """Each file in the pipeline's folder that its snapshot takes, with its size and time as the disk has them now; None for a path with nothing there."""
     paths = [absolute for _, _, absolute in declared_files(directory)]
-    for section in ("tables", "claims", "sources"):
+    for section in ("tables", "claims", "charts", "sources"):
         entries = manifest.get(section)
         for entry in entries.values() if isinstance(entries, Mapping) else ():
             for key, value in entry.items() if isinstance(entry, Mapping) else ():
@@ -6357,7 +6357,9 @@ def _place_asset(
             return "its object holds no file"
         # The same bytes may be held under several names: the one asked for by its name, else the first
         target = folder / plain
-        if os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target):
+        # One chart's file may be another's preview: laid out already, as the same bytes
+        shared = at is None and os.path.lexists(target) and _holds(target, kept.files[0].content_hash)
+        if not shared and (os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target)):
             return "its file could not be written where its path says"
     if at is None:
         for which, part in record_companions(record):
@@ -6368,6 +6370,16 @@ def _place_asset(
             if why is not None and why != NOTHING_PLACED:
                 return f"its {which} file: {why}"
     return None
+
+
+def _holds(path: Path, content_hash: str) -> bool:
+    """Whether a regular file, and no link, holds the bytes of a hash."""
+    from chartbook.hashing import hash_file
+
+    try:
+        return path.is_file() and not path.is_symlink() and hash_file(path).content_hash == content_hash
+    except OSError:
+        return False
 
 
 #: Why a kept asset is not put back where no snapshot holds it yet (a first build): no failure of a bare `chartbook restore`.
@@ -6491,14 +6503,26 @@ def _read_another_way(then: Mapping, now: Mapping, format_only: bool = False) ->
     return one != other
 
 
+def _ending(path: str) -> str:
+    """The ending that says a chart's format: a file's, with the two spellings of one format as one."""
+    ending = Path(path).suffix.lower()
+    return {".htm": ".html", ".jpeg": ".jpg"}.get(ending, ending)
+
+
 def in_another_format(directory: Union[str, Path], name: str, holder: Snapshot, raw: Optional[Mapping] = None) -> bool:
-    """Whether the manifest gives a dataframe another format than the file that a snapshot holds of it, which is then not put back."""
-    if "/" in name:
-        return False  # not a dataframe
+    """Whether the manifest gives a dataframe or a chart another format than the file that a snapshot holds of it, which is then not put back."""
+    if "/" in name and not name.startswith("chart/"):
+        return False
     if raw is None:
         from chartbook.manifest import read_merged_manifest
 
         raw, _ = read_merged_manifest(directory)
+    if name.startswith("chart/"):
+        entry = (raw.get("charts") or {}).get(name.split("/", 1)[1]) or {}
+        now, held = entry.get("path"), ((holder.assets.get(name) or {}).get("location") or {}).get("path")
+        if not isinstance(now, str) or not isinstance(held, str):
+            return False
+        return _ending(now) != _ending(held)
     entry = (raw.get("dataframes") or {}).get(name) or {}
     record = holder.assets.get(name) or {}
     return bool(entry) and _read_another_way(record.get("location") or {}, entry, format_only=True)
@@ -6644,6 +6668,7 @@ def restore(
                 )
             wanted.append(str(ref))
     snapshots = locked = None  # read once, when an asset needs one
+    by_preview: dict = {}  # the snapshot each chart's preview was put back from, by the preview's path
     for name in wanted:
         table_entry = structured_table_entry(raw, name)
         if table_entry is not None:
@@ -6676,6 +6701,7 @@ def restore(
         # Where a restore that was cut short left some of a folder's files, they are not the asset: this one finishes it
         preview_only = False
         p_rel_to_restore: Optional[str] = None
+        p_on_disk: Optional[str] = None
         if name.startswith("chart/"):
             centry = (raw.get("charts") or {}).get(name.split("/", 1)[1])
             p_rel = centry.get("preview_path") if isinstance(centry, dict) else None
@@ -6685,11 +6711,20 @@ def restore(
                 and not is_glob_pattern(p_rel)
                 and safe_relative(p_rel) is not None
                 and os.path.normpath(p_rel) != os.path.normpath(path)
-                and not os.path.lexists(Path(os.path.normpath(directory / p_rel)))
             ):
-                p_rel_to_restore = p_rel
+                if os.path.lexists(Path(os.path.normpath(directory / p_rel))):
+                    p_on_disk = p_rel
+                else:
+                    p_rel_to_restore = p_rel
         if found is not None and found.files and hashing.cut_short(absolute) is None:
             if p_rel_to_restore is None:
+                # Two charts may share a file, or one's file be another's preview: put back for the first, it is there for this one
+                here = next((h for _, there, h, _ in report.put_back if os.path.normpath(there) == os.path.normpath(path)), None) or by_preview.get(os.path.normpath(path))
+                record = (here.assets.get(name) if here is not None else None) or {}
+                if here is not None and isinstance(record.get("content_hash"), str) and _holds(absolute, record["content_hash"]):
+                    size = record.get("size_bytes")
+                    report.put_back.append((name, path, here, size if type(size) is int else 0))
+                    continue
                 if names is None:
                     continue  # a kept asset that is on disk needs nothing
                 report.left.append((name, f"on disk at {path}; nothing is written over"))
@@ -6699,6 +6734,9 @@ def restore(
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
+        if preview_only:
+            _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
+            continue
         if locked is None:
             try:
                 locked = locked_outputs(directory, raw)
@@ -6724,31 +6762,28 @@ def restore(
         found_bad: set = set()
         damaged: set = set()
         placed = None
-        if not preview_only:
-            while True:
-                record = holder.assets[name]
-                this = _place_asset(record, store, directory, holder, at=path, read_first=True, found_bad=found_bad)
-                if this is not None and this.startswith(NOT_ITS_BYTES):
-                    # The same version, whole, in an older snapshot that holds the same bytes
-                    for other in reversed(snapshots):
-                        same = other.assets.get(name) or {}
-                        if other is holder or same.get("content_hash") != record.get("content_hash"):
-                            continue
-                        if _place_asset(same, store, directory, other, at=path, read_first=True, found_bad=found_bad) is None:
-                            holder, record, this = other, same, None
-                            break
-                if this is None or not this.startswith(NOT_ITS_BYTES):
-                    placed = this
-                    break
-                placed = placed or f"{this}; `chartbook store verify` names every file of the store that is not what its record says"
-                # Never an older version in its place, but one that passes the lock as it did
-                damaged.add(record["content_hash"])
-                older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged, pipeline) if name in locked else (None, "", False)
-                if older is None or not passes:
-                    break
-                holder, why = older, f"A newer version is damaged in the store ({this}), so this is an older one that passes chartbook.lock."
-        else:
+        while True:
             record = holder.assets[name]
+            this = _place_asset(record, store, directory, holder, at=path, read_first=True, found_bad=found_bad)
+            if this is not None and this.startswith(NOT_ITS_BYTES):
+                # The same version, whole, in an older snapshot that holds the same bytes
+                for other in reversed(snapshots):
+                    same = other.assets.get(name) or {}
+                    if other is holder or same.get("content_hash") != record.get("content_hash"):
+                        continue
+                    if _place_asset(same, store, directory, other, at=path, read_first=True, found_bad=found_bad) is None:
+                        holder, record, this = other, same, None
+                        break
+            if this is None or not this.startswith(NOT_ITS_BYTES):
+                placed = this
+                break
+            placed = placed or f"{this}; `chartbook store verify` names every file of the store that is not what its record says"
+            # Never an older version in its place, but one that passes the lock as it did
+            damaged.add(record["content_hash"])
+            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged, pipeline) if name in locked else (None, "", False)
+            if older is None or not passes:
+                break
+            holder, why = older, f"A newer version is damaged in the store ({this}), so this is an older one that passes chartbook.lock."
         if placed is not None:
             # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
             now = hashing.find_files(absolute)
@@ -6759,22 +6794,81 @@ def restore(
             report.left.append((name, placed))
             continue
         if p_rel_to_restore is not None:
-            part = record.get("preview")
-            companion = companion_record(record, "preview", part) if isinstance(part, dict) else None
-            c_why = (
-                _place_asset(companion, store, directory, holder, at=p_rel_to_restore, read_first=True, found_bad=found_bad)
-                if companion is not None
-                else "no preview in snapshot"
-            )
-            if c_why is not None and c_why != NOTHING_PLACED:
+            drawn, c_why = _place_preview(name, record.get("content_hash"), p_rel_to_restore, directory, store, snapshots, found_bad)
+            if drawn is None and c_why is None:
+                # Made before the chart had this preview, as by ChartBook 0.7: the chart itself is back
+                why = f"{why} No snapshot of this version has its preview, {p_rel_to_restore}: the build makes it.".strip()
+            elif c_why is not None and c_why != NOTHING_PLACED:
                 report.lost.append(name)
-                report.left.append((name, f"its preview file: {c_why}"))
-                continue
+                report.left.append((name, f"its preview, {p_rel_to_restore}: {c_why}"))
+            elif drawn is not None:
+                by_preview[os.path.normpath(p_rel_to_restore)] = drawn[0]
+                why = f"{why} Its preview is back too, at {p_rel_to_restore}.".strip()
+        elif p_on_disk is not None:
+            drawn = _preview_companion(record, p_on_disk)
+            if drawn is not None and not _holds(Path(os.path.normpath(directory / p_on_disk)), drawn["content_hash"]):
+                why = f"{why} Its preview on disk, {p_on_disk}, is not the one this version was kept with: the build draws it again.".strip()
         if why:
             report.remarks[name] = why
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def _preview_companion(record: dict, declared: str) -> Optional[dict]:
+    """A chart's preview as its snapshot's record names it, if that has one of the format the manifest gives it now (*declared*)."""
+    part = record.get("preview")
+    companion = companion_record(record, "preview", part) if isinstance(part, dict) else None
+    if companion is None or _ending(part["path"]) != _ending(declared):
+        return None
+    return companion
+
+
+def _place_preview(
+    name: str, content_hash: Optional[str], declared: str, directory: Path, store: Store, snapshots: list, found_bad: set
+) -> tuple[Optional[tuple[Snapshot, dict]], Optional[str]]:
+    """Put a chart's preview at its path, from the newest snapshot of that very chart (*content_hash*) that has it whole.
+
+    Another version's preview is a picture of another chart, which
+    ``chartbook export tex`` would put in a paper: it is never taken.
+
+    :returns: The snapshot it came from with the preview's record, or None;
+        and why not, which is None as well where no snapshot of this
+        version has one.
+    """
+    failed = None
+    for holder in reversed(snapshots):
+        record = holder.assets.get(name) or {}
+        if content_hash is None or record.get("content_hash") != content_hash:
+            continue
+        companion = _preview_companion(record, declared)
+        if companion is None:
+            continue
+        why = _place_asset(companion, store, directory, holder, at=declared, read_first=True, found_bad=found_bad)
+        if why is None:
+            return (holder, companion), None
+        if why == NOTHING_PLACED:
+            return None, why
+        failed = failed or why  # an older snapshot may hold it whole
+    return None, failed
+
+
+def _restore_preview(
+    name: str, path: str, absolute: Path, declared: str, directory: Path, store: Store, snapshots: list, report: Restored
+) -> None:
+    """Put back the missing preview of a chart that is on disk, if a snapshot has it for the chart as it is there."""
+    on_disk = hashing.hash_path(absolute)
+    drawn, why = _place_preview(name, on_disk.content_hash if on_disk is not None else None, declared, directory, store, snapshots, set())
+    if drawn is not None:
+        holder, companion = drawn
+        size = companion.get("size_bytes")
+        report.remarks[name] = f"This is its preview; the chart is on disk at {path}."
+        report.put_back.append((name, declared, holder, size if type(size) is int else 0))
+    elif why is None:
+        report.left.append((name, f"on disk at {path}, and no snapshot has its preview, {declared}, for the chart as it is there: the build makes it"))
+    elif why != NOTHING_PLACED:
+        report.lost.append(name)
+        report.left.append((name, f"its preview, {declared}: {why}"))
 
 
 def locked_outputs(directory: Path, raw: Mapping) -> dict[str, LockedOutput]:
@@ -7137,6 +7231,33 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
         return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
     except (OSError, ValueError, KeyError, TypeError, StoreError):
         return None
+
+
+def stored_pictures(taken: Snapshot, store: Store) -> dict:
+    """Where the store keeps each picture among a snapshot's documents, by its path in the pipeline's folder.
+
+    For a catalog's page of a notebook, which shows the pictures its markdown
+    names. No SVG, as nowhere in a site laid out from a store. Empty when the
+    snapshot has no documents, or they cannot be read. A caller copies each
+    with :func:`_read_regular_file`: whoever writes to the store wrote them.
+    """
+    from chartbook.sitefiles import PICTURES
+
+    documents = taken.documents if isinstance(taken.documents, dict) else {}
+    content_hash, listed = documents.get("content_hash"), documents.get("files")
+    if not isinstance(content_hash, str) or not isinstance(listed, list):
+        return {}
+    wanted = {
+        plain for path in listed
+        if (plain := safe_relative(path)) is not None and Path(plain).suffix.lower() in PICTURES - {".svg"}
+    }
+    if not wanted:
+        return {}
+    try:
+        kept = store.files(content_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+    except (OSError, ValueError, KeyError, TypeError, StoreError):
+        return {}
+    return {plain: str(kept[plain]) for plain in sorted(wanted) if plain in kept}
 
 
 def stored_asset_text(taken: Snapshot, store: Store, content_hash: object, limit: int = 1024 * 1024) -> Optional[str]:

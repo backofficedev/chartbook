@@ -76,7 +76,7 @@ if TYPE_CHECKING:  # pragma: no cover
 BACKEND_PLUGIN_GROUP = "chartbook.backends"
 
 #: What installs the driver of each backend ChartBook brings, for a message.
-EXTRAS = {"databricks": "pip install chartbook[databricks]"}
+EXTRAS = {"databricks": 'pip install "chartbook[databricks]"'}
 
 #: Where a machine keeps what a manifest may not: ``[<source>] url = "…"``.
 SOURCES_FILE = "sources.toml"

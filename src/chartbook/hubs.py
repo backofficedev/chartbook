@@ -163,6 +163,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
         unpublished_here: set[str] = set()
+        pictures_of: dict = {}  # the pictures each snapshot keeps, asked of the store once for all its notebooks
         for asset_id, history in assets.items():
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
@@ -269,6 +270,11 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     nb_text = snapshot.stored_document(history[0][0], stores, loc_path, 8_000_000)
                 if nb_text:
                     hub["_notebook_text"] = nb_text
+                    moment = (history[0][0].commit, history[0][0].made_at)
+                    if moment not in pictures_of:
+                        pictures_of[moment] = snapshot.stored_pictures(history[0][0], stores)
+                    if pictures_of[moment]:
+                        hub["_notebook_pictures"] = pictures_of[moment]
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
             for field in ("row_count", "size_bytes"):
                 if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):

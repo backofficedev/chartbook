@@ -235,6 +235,8 @@ def validate_conf_py_values(manifest: dict, pipeline_theme: str) -> SiteConfig:
     return SiteConfig.from_manifest(manifest, pipeline_theme)
 
 
+#: The manifest's tables of assets, each entry of which may say ``publish = false``
+_ASSET_TABLES = ("dataframes", "charts", "tables", "models", "notebooks", "notes", "files", "claims")
 #: Kinds of missing file that are things a pipeline *builds*: data, rendered
 #: charts, executed notebooks, trained models with their scores, and the
 #: files of a files asset. They are normally git-ignored, so on a fresh
@@ -280,7 +282,7 @@ class FolderNotFileError(ValueError):
         super().__init__(f"{file}: [{table}] {said}")
 
 
-def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir) -> None:
+def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir, field: str = "path") -> None:
     """Refuse a chart's, notebook's or note's path that names a folder: each is one file, its page.
 
     ``_output_is_there`` takes a folder that holds a file as there, as it is for a dataframe or a
@@ -290,7 +292,7 @@ def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_ba
 
     if Path(full_path).is_dir():
         one = {
-            "charts": "a chart is one HTML file",
+            "charts": "a chart is one file",
             "tables": "a table is one file",
             "notebooks": "a notebook is one .ipynb file",
             "notes": "a note is one Markdown file",
@@ -298,7 +300,7 @@ def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_ba
         raise FolderNotFileError(
             Path(pipeline_base_dir) / "chartbook.toml",
             f"{table}.{key}",
-            f"path = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
+            f"{field} = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
         )
 
 
@@ -331,6 +333,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
     """
     from pathlib import Path
 
+    from chartbook.config import published_only_build
     from chartbook.errors import MissingFile
     from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
 
@@ -338,10 +341,19 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
     missing_files = []
 
     pipeline_ids = _working_pipeline_ids(manifest)
+    published_only = published_only_build()
 
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         pipeline_base_dir = Path(pipeline_manifest.get("pipeline_base_dir", base_dir))
+        if published_only:
+            # A version's site in a catalog: the files of an asset marked publish = false were left out of its folder,
+            # and it is on no page. Asked for, one private note took the pipeline's whole site out of every catalog
+            pipeline_manifest = {
+                key: {name: entry for name, entry in value.items() if not (isinstance(entry, dict) and entry.get("publish") is False)}
+                if key in _ASSET_TABLES and isinstance(value, dict) else value
+                for key, value in pipeline_manifest.items()
+            }
 
         # Check dataframe files
         for dataframe_id, dataframe_config in pipeline_manifest.get("dataframes", {}).items():
@@ -413,7 +425,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             preview_path = chart_config.get("preview_path")
             if preview_path and preview_path.strip():
                 full_path = (pipeline_base_dir / preview_path).resolve()
-                _refuse_a_folder(full_path, "charts", chart_id, preview_path, pipeline_base_dir)
+                _refuse_a_folder(full_path, "charts", chart_id, preview_path, pipeline_base_dir, "preview_path")
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(

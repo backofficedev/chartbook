@@ -1056,7 +1056,7 @@ A store's owner and its notes name people by their git email (`git config --glob
 
 If `chartbook store gc --undo` says that a pipeline lacks files, they were moved to another store since; it names the `chartbook store move` that brings them back.
 
-**A store in S3 is not available in ChartBook 0.8.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.8.0) used `pip install chartbook[s3]` and:
+**A store in S3 is not available in ChartBook 0.8.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.8.0) used `pip install "chartbook[s3]"` and:
 
 ```toml
 [store]

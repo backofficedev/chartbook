@@ -332,7 +332,7 @@ class TestWhereTheTokenGoes:
 class TestTheDriver:
     def test_without_it_the_message_names_the_extra(self, signed_in, monkeypatch):
         monkeypatch.setitem(sys.modules, "databricks", None)
-        with pytest.raises(BackendError, match=r"pip install chartbook\[databricks\]"):
+        with pytest.raises(BackendError, match=r'pip install "chartbook\[databricks\]"'):
             DatabricksBackend(PUBLIC_URL, "warehouse").connect()
 
     def test_it_is_a_backend_a_manifest_may_name(self):
@@ -349,9 +349,9 @@ class TestTheDriver:
 
     def test_an_install_without_the_entry_point_is_told_to_reinstall(self, monkeypatch, tmp_path):
         monkeypatch.setattr(backends, "backend_class", lambda name: None)
-        with pytest.raises(BackendError, match=r"reinstalling ChartBook \(pip install chartbook\[databricks\]\)"):
+        with pytest.raises(BackendError, match=r'reinstalling ChartBook \(pip install "chartbook\[databricks\]"\)'):
             open_backend("databricks", PUBLIC_URL, "warehouse")
-        with pytest.raises(ValueError, match=r"reinstalling ChartBook \(pip install chartbook\[databricks\]\)"):
+        with pytest.raises(ValueError, match=r'reinstalling ChartBook \(pip install "chartbook\[databricks\]"\)'):
             validate_sources({"warehouse": {"backend": "databricks", "url": PUBLIC_URL}}, tmp_path)
 
     def test_a_build_of_files_from_a_store_reads_no_machine_url(self, monkeypatch):

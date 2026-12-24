@@ -943,12 +943,14 @@ class SphinxWriter:
         kind = record.get("kind")
         location = record.get("location") or {}
         if kind == "Chart" and location.get("kind") == "file" and location.get("resolved_path"):
-            from chartbook.sitefiles import TABLE_FILES
+            from chartbook.sitefiles import TABLE_FILES, not_built
 
             suffix = Path(location["resolved_path"]).suffix.lower() or ".html"
             chart_kind = TABLE_FILES.get(suffix)
             if chart_kind is None or (untrusted_source() and suffix == ".svg"):
                 return None
+            if chart_kind != "html" and not_built(record):
+                return None  # no file to draw, and no page stands in for it (write_not_built): the embed is its caption
             src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}{suffix}", from_dir)
             name = _html_line(record.get("name") or _local_name(record))
             if chart_kind == "image":
@@ -1232,7 +1234,7 @@ class SphinxWriter:
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
         from chartbook.config import untrusted_source
-        from chartbook.sitefiles import TABLE_FILES
+        from chartbook.sitefiles import TABLE_FILES, not_built, not_built_text
 
         chart_ext = Path(location.get("path", "") or ".html").suffix.lower() or ".html"
         chart_kind = TABLE_FILES.get(chart_ext, "html")
@@ -1241,6 +1243,12 @@ class SphinxWriter:
                 chart_kind = "svg_withheld"
             elif chart_kind == "pdf":
                 chart_kind = "pdf_link"
+        # What the page says where it has no chart to show, nor a file to link to
+        chart_said = None
+        if chart_kind == "svg_withheld":
+            chart_said = "SVG chart withheld on untrusted store builds."
+        elif chart_kind != "html" and not_built(record):
+            chart_said = not_built_text(path=_code(location.get("path", "")), command="`chartbook run`")
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
@@ -1250,6 +1258,7 @@ class SphinxWriter:
             chart_id=_local_name(record),
             chart_ext=chart_ext,
             chart_kind=chart_kind,
+            chart_said=chart_said,
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -2647,6 +2656,7 @@ class SphinxWriter:
                 "inputs", "docs", "spec_hash", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         shown["path"] = (record.get("location") or {}).get("path", "")
+        shown["name"] = shown.get("name") or _local_name(record)  # a name is optional: `Chart: `, with nothing after it
         if dataframe is not None:
             shown["dataframe"] = _local_name(dataframe)
         return shown
@@ -3255,9 +3265,10 @@ class SphinxWriter:
             rows.append((label, _as_text(stored.get(key))))
         rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
         held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
-        site = self._site_of(record["pipeline"], held, prefix, f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html") if held else ""
+        ext = self._stored_chart_ext(record)
+        site = self._site_of(record["pipeline"], held, prefix, f"_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}") if held and ext != ".svg" else ""
         if site and not site.endswith("/index.html"):
-            rows.append(("HTML Chart", f'<a href="{site}">HTML</a>'))
+            rows.append(("Chart File", f'<a href="{site}">{ext[1:].upper()}</a>'))
         lines = ["## Chart Specs", "", "| | |", "|---|---|"]
         lines += [f"| {label} | {value} |" for label, value in rows if value]
         return lines + [""]
@@ -3372,6 +3383,15 @@ class SphinxWriter:
             lines.append(f'category: "{yaml_escape(", ".join(_without_markup(t) for t in tags))}"')
         return lines + ["---", ""]
 
+    @staticmethod
+    def _stored_chart_ext(record: dict) -> str:
+        """The ending of a stored chart's file in its version's site: its declared path's, where the site shows such a file."""
+        from chartbook.sitefiles import TABLE_FILES
+
+        declared = (record.get("location") or {}).get("path")
+        ext = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
+        return ext if ext in TABLE_FILES else ".html"
+
     def _chart_hub_embed(self, record: dict, prefix: str) -> list:
         """The chart itself on its hub: the file in the newest version's site that has it, named as that version."""
         from chartbook.versions import site_path
@@ -3387,16 +3407,14 @@ class SphinxWriter:
             from chartbook.sitefiles import TABLE_FILES
 
             site = prefix + site_path(record["pipeline"], entry["name"])
-            declared = (record.get("location") or {}).get("path") or ""
-            ext = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
-            if ext not in TABLE_FILES:
-                ext = ".html"
+            ext = self._stored_chart_ext(record)
             if ext == ".svg":
                 return []
             kind = TABLE_FILES[ext]
             chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}"
             if kind == "image":
-                embed = f'<img src="{chart}" alt="{_local_name(record)}" style="max-width: 100%; height: auto;">'
+                # In a paragraph: MyST takes a bare <img> for an image of its own, and looks for the file in the sources
+                embed = f'<p><img src="{chart}" alt="{_local_name(record)}" style="max-width: 100%; height: auto;"></p>'
             elif kind == "pdf":
                 embed = f'<a href="{chart}" target="_blank" rel="noopener noreferrer">Open PDF chart</a>'
             else:

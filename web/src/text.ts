@@ -9,6 +9,11 @@ export function safeDecode(s: string): string {
   }
 }
 
+/** A search parameter as text. The router reads `?part=2020` and `?q=true` as a number and a boolean. */
+export function paramText(v: unknown): string | undefined {
+  return typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;
+}
+
 // A bare date, or a date-time at exactly midnight (the writer's isoformat of a day, with or without a zone)
 const DAY = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 

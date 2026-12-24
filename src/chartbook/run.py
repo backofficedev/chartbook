@@ -2020,9 +2020,15 @@ def run(
                         if out_pre.date_col_drift:
                             parts.append(f"date_col drift: {', '.join(n for _, n, _, _ in out_pre.date_col_drift)}")
                         report.failed, report.exit_code = step, 1
+                        # A run locks what is not locked yet. A lock that no output has now, or of another date_col, moves only
+                        # when asked to, and that takes a build of the folder as it is, which a fresh clone has had none of
+                        there = in_its_folder(step.directory)
+                        remedies = [f"chartbook run{there}"] + (
+                            [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
+                        )
                         report.reason = (
                             f"{'; '.join(parts)}, and --frozen locks nothing. "
-                            f"Run `chartbook lock outputs --update` and commit chartbook.lock first"
+                            f"Run {', then '.join(f'`{one}`' for one in remedies)}, and commit chartbook.lock first"
                         )
                         break
             elif building and step.has_dependencies:

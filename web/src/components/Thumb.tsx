@@ -26,14 +26,14 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   if (isImage) {
     return (
       <div className="overflow-hidden rounded-t-md bg-surface" style={{ height }}>
-        <img src={r.file} alt="" className="h-full w-full object-contain" />
+        <img src={r.file} alt="" loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" />
       </div>
     );
   }
   if (!framed && isPreviewImage && !r.thumb?.length) {
     return (
       <div className="overflow-hidden rounded-t-md bg-surface" style={{ height }}>
-        <img src={r.preview_file} alt="" className="h-full w-full object-contain" />
+        <img src={r.preview_file} alt="" loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" />
       </div>
     );
   }
@@ -55,13 +55,23 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
 }
 
 export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
-  const lines: { pts: [number, number][]; bar?: boolean; mode?: string }[] = r.thumb ?? [];
+  const lines: { pts: [number, number][]; bar?: boolean; base?: number; mode?: string }[] = r.thumb ?? [];
   const W = 320;
   const H = height;
   const pad = 10;
-  const x = (v: number) => pad + v * (W - pad * 2);
+  const barWidth = (n: number) => Math.max(1, ((W - pad * 2) / n) * 0.7);
+  // Half a bar of room at each end, so that the first and last bars are drawn whole
+  const inset = Math.max(0, ...lines.filter((l) => l.bar).map((l) => barWidth(l.pts.length) / 2));
+  const x = (v: number) => pad + inset + v * (W - (pad + inset) * 2);
   const y = (v: number) => H - pad - v * (H - pad * 2);
-  if (!lines.length) return <div style={{ height }} className="bg-surface-2" />;
+  if (!lines.length) {
+    // A PDF is not drawn in a card: it says what it is, as an empty box would look like a chart that failed
+    return (
+      <div style={{ height }} className="grid place-items-center bg-surface-2 text-[12px] font-medium text-ink-3">
+        {r.file_kind === "pdf" ? "PDF" : null}
+      </div>
+    );
+  }
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block w-full" style={{ height }} aria-hidden>
       {[0.25, 0.5, 0.75].map((g) => (
@@ -70,11 +80,12 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
       {lines.map((l, i) => {
         const color = `var(--s${(i % 8) + 1})`;
         if (l.bar) {
-          const w = Math.max(1, ((W - pad * 2) / l.pts.length) * 0.7);
+          const w = barWidth(l.pts.length);
+          const zero = y(l.base ?? 0);
           return (
             <g key={i} opacity={0.55}>
               {l.pts.map(([a, b], j) => (
-                <rect key={j} x={x(a) - w / 2} y={y(b)} width={w} height={Math.max(0, H - pad - y(b))} fill={color} rx={1} />
+                <rect key={j} x={x(a) - w / 2} y={Math.min(y(b), zero)} width={w} height={Math.abs(zero - y(b))} fill={color} rx={1} />
               ))}
             </g>
           );
