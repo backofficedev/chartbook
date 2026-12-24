@@ -1950,19 +1950,10 @@ class ReactWriter(SphinxWriter):
     _CHART_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",
                     ".gif": "image", ".webp": "image", ".svg": "image", ".pdf": "pdf"}
 
-    def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
-        """The chart's file: the file the index names, or, from the store, the copy in its newest version's site."""
-        location = record.get("location") or {}
-        if location.get("kind") == "file" and location.get("resolved_path"):
-            return Path(location["resolved_path"])
-        if location.get("kind") != "store":
-            return None
+    def _stored_chart_file(self, record: dict, html_dir: Path, filename: str) -> Optional[Path]:
+        """A chart's or preview's file in the newest rendered snapshot's site under *html_dir*."""
         from chartbook.versions import site_path
 
-        declared = location.get("path") or ""
-        suffix = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
-        if suffix not in self._CHART_FILES:
-            suffix = ".html"
         pipeline = self.records.get(record.get("pipeline"), {})
         for entry in record.get("snapshots") or []:
             if not entry.get("present"):
@@ -1974,10 +1965,23 @@ class ReactWriter(SphinxWriter):
                 site = site_path(record["pipeline"], entry["name"])
             except (ValueError, TypeError):  # a name no version's site can have
                 continue
-            path = html_dir / site / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
+            path = html_dir / site / "_static" / _slug(record["pipeline"]) / filename
             if path.is_file():
                 return path
         return None
+
+    def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
+        """The chart's file: the file the index names, or, from the store, the copy in its newest version's site."""
+        location = record.get("location") or {}
+        if location.get("kind") == "file" and location.get("resolved_path"):
+            return Path(location["resolved_path"])
+        if location.get("kind") != "store":
+            return None
+        declared = location.get("path") or ""
+        suffix = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
+        if suffix not in self._CHART_FILES:
+            suffix = ".html"
+        return self._stored_chart_file(record, html_dir, f"{_local_name(record)}{suffix}")
 
     def _chart(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
         from chartbook.config import untrusted_source
@@ -2021,11 +2025,10 @@ class ReactWriter(SphinxWriter):
             return
         location = record.get("location") or {}
         if location.get("kind") == "store":
-            if path is not None:
-                stored_preview = path.parent / f"{_local_name(record)}.preview{p_suffix}"
-                if stored_preview.is_file() and stored_preview.stat().st_size <= MAX_DATA_BYTES:
-                    view["preview_file"] = stored_preview.relative_to(html_dir).as_posix()
-                    view["preview_kind"] = p_kind
+            stored_preview = self._stored_chart_file(record, html_dir, f"{_local_name(record)}.preview{p_suffix}")
+            if stored_preview is not None and stored_preview.stat().st_size <= MAX_DATA_BYTES:
+                view["preview_file"] = stored_preview.relative_to(html_dir).as_posix()
+                view["preview_kind"] = p_kind
             return
         base = self._base_dir(record)
         if base is None:

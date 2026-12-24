@@ -430,7 +430,8 @@ def _pages_exist(build_dir: Path, pipeline_id: str, pipeline_manifest: dict) -> 
             continue
         if ext not in ("", ".html", ".htm"):
             # Non-HTML charts have no write_not_built placeholder; only expect copies when built
-            if not (build_dir.parent / entry["path"]).is_file():
+            base_dir = Path(pipeline_manifest.get("pipeline_base_dir") or build_dir.parent)
+            if not (base_dir / entry["path"]).is_file():
                 # Check if _static copy exists only if built; skip expectation if unbuilt
                 if not (build_dir / "_static" / slug / f"{chart_id}{ext}").is_file() and not (build_dir / "cb" / "download_chart" / slug / f"{chart_id}{ext}").is_file():
                     continue
