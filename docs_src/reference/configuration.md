@@ -454,7 +454,7 @@ docs = "The 10-year yield less the 2-year, computed when read."
 
 | Field | Meaning |
 |---|---|
-| `backend` | The engine: `duckdb` or `databricks` (`pip install "chartbook[databricks]"` — see {doc}`databricks`). Another name is refused, unless a plugin provides it, so that nothing guesses |
+| `backend` | The engine: `duckdb` or `databricks` (experimental; `pip install "chartbook[databricks]"`). Another name is refused, unless a plugin provides it, so that nothing guesses |
 | `url` | Where the engine's data is, public part only. `duckdb:///./_data/x.duckdb` is a file relative to the pipeline's root; `duckdb:////abs/path.duckdb` is absolute; `duckdb:///:memory:` is nothing on disk. A DuckDB url names the file and nothing else: no host, no user, no options after it |
 
 | On a dataframe | Meaning |
@@ -469,7 +469,7 @@ At most one of `path`, `table` and `query`; a dataframe with none is documented 
 
 **Credentials never enter the manifest.** A `url` with a user name or a password in it does not load. The machine supplies the rest, in this order: the environment variable `CHARTBOOK_SOURCE_<NAME>_URL` holding a complete URL (`CHARTBOOK_SOURCE_LOCAL_URL` for `local`); `url` under `[local]` in `~/.chartbook/sources.toml`; the manifest's URL alone, which is all a DuckDB file needs. The machine says where the engine is, not which it is: a machine URL for another engine than `backend` is refused. The index and the pages record the manifest's URL only.
 
-**Other SQL warehouses.** `backend = "databricks"` is available as an experimental extra (`pip install "chartbook[databricks]"`; see {doc}`databricks`). Support for Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
+**Other SQL warehouses.** `backend = "databricks"` is available as an experimental extra (`pip install "chartbook[databricks]"`). Support for Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
 
 **No writes.** A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in `us-treasury-curve`); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
 

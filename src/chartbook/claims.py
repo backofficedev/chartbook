@@ -1886,7 +1886,7 @@ class TexInput:
 
     @property
     def moves(self) -> bool:
-        """Whether the file read in has its own ``\\input``s looked for in its own folder first."""
+        """Whether the file read in looks for its own ``\\input`` files in its own folder first."""
         return self.command not in ("input", "include", "InputIfFileExists")
 
 
