@@ -480,7 +480,7 @@ def test_each_source_gives_a_dataframe_and_a_chart(template_dir, temp_dir, sourc
     # The chart's script reads the dataframe by its name and saves the chart the manifest names
     made = (project_dir / "src" / script).read_text(encoding="utf-8")
     assert f'data.load("{dataframe}"' in made
-    assert f'chart_id="{chart}"' in made
+    assert f'assets.path("chart/{chart}")' in made
     assert sorted(p.name for p in (project_dir / "src").glob("chart_*.py")) == [script]
 
     # The build pulls the file the chart is made from, then makes the chart

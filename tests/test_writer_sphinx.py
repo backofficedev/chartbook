@@ -639,7 +639,7 @@ class TestWhatANewUserFound:
         for row in ("| Maintainer", "| Contributors", "| Repository", "| OS Compatibility"):
             assert row not in front and row not in chart, row
         # What is there still is
-        assert "| Chart ID               | rates_chart" in chart and "| HTML Chart" in chart
+        assert "| Chart ID               | rates_chart" in chart and "| Chart File" in chart
         assert "| Data available up to (max)     | 2024-03-01 00:00:00" in dataframe
         assert "| Linked Dataframes" in front and "| Date of Last Code Update" in front
 

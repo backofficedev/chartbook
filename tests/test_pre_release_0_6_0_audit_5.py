@@ -243,13 +243,7 @@ class TestRowhashFormatsAndData:
             mock_backend.assert_not_called()
 
 
-class TestPlottingWritersAndCli:
-    def test_mpl_x_coord_positional_handles_nat_and_python_date(self):
-        s_nat = pd.Series([pd.Timestamp("2020-01-01"), pd.NaT, pd.Timestamp("2020-03-01")])
-        pos = _mpl_x_coord("2020-04-01", s_nat, use_positional_x=True)
-        assert np.isfinite(pos)
-        assert pos == pytest.approx(2.0)
-
+class TestWritersAndCli:
     def test_sphinx_trained_on_handles_missing_pin_commit(self):
         writer = object.__new__(SphinxWriter)
         writer.unpublished_ids = set()  # set by __init__ from the index (0.7.0)
