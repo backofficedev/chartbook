@@ -6,7 +6,7 @@ dataframes in `chartbook.lock`, alongside upstream dependency locks, under a uni
 `chartbook lock inputs` / `chartbook lock outputs` CLI. Read {doc}`pins-and-rebuilds`,
 {doc}`index-schema`, {doc}`one-command`, and {doc}`reviews-and-audit` alongside this document.
 
-Status: **implemented in 0.8.0.dev0 (2026-12-23).** Because
+Status: **implemented in 0.8.0 (2026-12-23).** Because
 ChartBook is pre-1.0, this design prioritizes first-principles clarity over backwards
 compatibility with earlier lockfile versions and `chartbook pin`.
 ```

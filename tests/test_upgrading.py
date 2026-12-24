@@ -54,20 +54,20 @@ requires_chartbook = ">=0.1.0"
 
 #: What ``pin``, ``update`` and ``add`` say when they have raised it
 RAISED = (
-    'chartbook.toml: requires_chartbook is now ">=0.8.0.dev0" (it was ">=0.5.0"). chartbook.lock is of a version that began '
-    "with ChartBook 0.8.0.dev0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the "
+    'chartbook.toml: requires_chartbook is now ">=0.8.0" (it was ">=0.5.0"). chartbook.lock is of a version that began '
+    "with ChartBook 0.8.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the "
     "manifest with the lockfile."
 )
 #: What a build and a read say, which write no manifest
 TOLD = (
     'chartbook.toml: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is of a '
-    "version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock inputs` raises the line to "
-    '">=0.8.0.dev0", and it is then told to upgrade, and how.'
+    "version that began with 0.8.0: such a one says only which version it reads. `chartbook lock inputs` raises the line to "
+    '">=0.8.0", and it is then told to upgrade, and how.'
 )
 #: And what any of them says of a line that cannot be rewritten where it stands
 NOT_IN_PLACE = (
-    'chartbook.toml: write requires_chartbook = ">=0.8.0.dev0" under [project] (it says ">=0.5.0"). chartbook.lock is of a '
-    "version that began with ChartBook 0.8.0.dev0, and an earlier one cannot read it: with that line it is told to "
+    'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project] (it says ">=0.5.0"). chartbook.lock is of a '
+    "version that began with ChartBook 0.8.0, and an earlier one cannot read it: with that line it is told to "
     "upgrade, and how. It was not written for you: its line there is not one that can be rewritten in place."
 )
 
@@ -169,10 +169,10 @@ class TestPinUpdateAndAddRaiseTheLine:
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-2:] == [RAISED, "Wrote chartbook.lock."]
-        assert _asked_for(report) == ">=0.8.0.dev0"
+        assert _asked_for(report) == ">=0.8.0"
         # Every other character of the file is as it was: comments, order, and the line that only looked like the key
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == REPORT.replace(
-            'requires_chartbook = ">=0.5.0"  # the ChartBook it needs', 'requires_chartbook = ">=0.8.0.dev0"  # the ChartBook it needs'
+            'requires_chartbook = ">=0.5.0"  # the ChartBook it needs', 'requires_chartbook = ">=0.8.0"  # the ChartBook it needs'
         )
         # Nothing is left beside it
         assert sorted(path.name for path in report.iterdir()) == ["chartbook.lock", "chartbook.toml"]
@@ -189,8 +189,8 @@ class TestPinUpdateAndAddRaiseTheLine:
         monkeypatch.setattr("chartbook.__about__.__version__", "0.5.1")
         with pytest.raises(manifest.RequiresChartbookError) as told:
             manifest.require_chartbook(tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8")))
-        assert "requires ChartBook >=0.8.0.dev0" in str(told.value) and '`pip install -U "chartbook>=0.8.0.dev0"`' in str(told.value)
-        assert '`uv add "chartbook>=0.8.0.dev0"`' in str(told.value)
+        assert "requires ChartBook >=0.8.0" in str(told.value) and '`pip install -U "chartbook>=0.8.0"`' in str(told.value)
+        assert '`uv add "chartbook>=0.8.0"`' in str(told.value)
 
     def test_an_earlier_lockfile_written_again_raises_it(self, report, rates, store):
         snapshot.make(rates, store=store)
@@ -199,7 +199,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert "chartbook.lock was in an earlier form" in result.output and RAISED in result.output
-        assert _asked_for(report) == ">=0.8.0.dev0"
+        assert _asked_for(report) == ">=0.8.0"
 
     def test_an_earlier_lockfile_that_is_only_checked_is_left_with_its_manifest(self, report, rates, store):
         snapshot.make(rates, store=store)
@@ -227,20 +227,20 @@ class TestPinUpdateAndAddRaiseTheLine:
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-2:] == [RAISED, "chartbook.lock is unchanged."]
-        assert _asked_for(report) == ">=0.8.0.dev0"
+        assert _asked_for(report) == ">=0.8.0"
 
     def test_update_says_it_too(self, report, rates, store):
         snapshot.make(rates, store=store)
         result = _run("lock", "inputs", "--update")
         assert result.exit_code == 0, result.output
-        assert RAISED in result.output and _asked_for(report) == ">=0.8.0.dev0"
+        assert RAISED in result.output and _asked_for(report) == ">=0.8.0"
 
     def test_add_says_it_too(self, report, rates, store):
         snapshot.make(rates, store=store)
         (report / "chartbook.toml").write_text('[project]\nid = "acme/report"\nrequires_chartbook = ">=0.5.0"\n', encoding="utf-8", newline="\n")
         result = _run("add", "acme/rates")
         assert result.exit_code == 0, result.output
-        assert RAISED in result.output and _asked_for(report) == ">=0.8.0.dev0"
+        assert RAISED in result.output and _asked_for(report) == ">=0.8.0"
         assert '"acme/rates" = {}' in (report / "chartbook.toml").read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("ignored", [True, False])
@@ -259,16 +259,16 @@ class TestPinUpdateAndAddRaiseTheLine:
             assert "requires_chartbook" not in checked and _git(report, "status", "--porcelain") == ""
         else:
             # One git would track, though it is not committed yet, is on its way to someone
-            assert RAISED in result.output.splitlines() and _asked_for(report) == ">=0.8.0.dev0"
+            assert RAISED in result.output.splitlines() and _asked_for(report) == ">=0.8.0"
             assert "requires_chartbook" not in checked
 
     def test_the_python_function_leaves_the_manifest_unless_asked(self, report, rates, store):
         snapshot.make(rates, store=store)
         found = lock.pin(report, store)
         assert found.written and found.floor is not None and not found.floor.written and not found.floor.asked
-        assert (found.floor.was, found.floor.now) == (">=0.5.0", ">=0.8.0.dev0") and _asked_for(report) == ">=0.5.0"
+        assert (found.floor.was, found.floor.now) == (">=0.5.0", ">=0.8.0") and _asked_for(report) == ">=0.5.0"
         found = lock.update(report, store=store, raise_floor=True)
-        assert found.floor.written and found.floor.asked and _asked_for(report) == ">=0.8.0.dev0"
+        assert found.floor.written and found.floor.asked and _asked_for(report) == ">=0.8.0"
 
     def test_a_pipeline_with_no_lockfile_is_left(self, report):
         """Nothing to pin, so no lockfile, so nothing an earlier ChartBook cannot read."""
@@ -332,7 +332,7 @@ class TestPinUpdateAndAddRaiseTheLine:
     @pytest.mark.parametrize(
         "enough",
         [
-            ">=0.8.0.dev0", ">=0.8.0", ">=0.8.0,<1", ">=0.8", "==0.8.*", ">=1.0", "~=0.8.0",
+            ">=0.8.0", ">=0.8.0", ">=0.8.0,<1", ">=0.8", "==0.8.*", ">=1.0", "~=0.8.0",
         ],
     )
     def test_one_that_asks_for_enough_is_left(self, enough, report, rates, store):
@@ -373,18 +373,18 @@ class TestPinUpdateAndAddRaiseTheLine:
             f.write(text)
         snapshot.make(rates, store=store)
         found = lock.pin(report, store, raise_floor=True)
-        assert found.floor is not None and found.floor.written and (found.floor.was, found.floor.now) == (">=0.5.0", ">=0.8.0.dev0")
+        assert found.floor is not None and found.floor.written and (found.floor.was, found.floor.now) == (">=0.5.0", ">=0.8.0")
         with open(report / "chartbook.toml", encoding="utf-8", newline="") as f:
             after = f.read()
         # The quotes it had, its spacing, its comment, its line endings
-        assert after == text.replace(">=0.5.0", ">=0.8.0.dev0")
+        assert after == text.replace(">=0.5.0", ">=0.8.0")
 
     def test_the_key_written_with_the_table_in_its_name(self, report, rates, store):
         text = 'project.id = "acme/report"\nproject.requires_chartbook = ">=0.5.0"\n\n[dependencies]\n"acme/rates" = { path = "../rates" }\n'
         (report / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
         snapshot.make(rates, store=store)
         assert lock.pin(report, store, raise_floor=True).floor.written
-        assert (report / "chartbook.toml").read_text(encoding="utf-8") == text.replace(">=0.5.0", ">=0.8.0.dev0")
+        assert (report / "chartbook.toml").read_text(encoding="utf-8") == text.replace(">=0.5.0", ">=0.8.0")
 
     def test_a_line_that_looks_like_the_key_comes_first(self, report, rates, store):
         """Another table's key of the same name, above the manifest's own: it is not the one written."""
@@ -396,7 +396,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         snapshot.make(rates, store=store)
         assert _run("lock", "inputs").exit_code == 0
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text.replace(
-            '[project]\nid = "acme/report"\nrequires_chartbook = ">=0.5.0"', '[project]\nid = "acme/report"\nrequires_chartbook = ">=0.8.0.dev0"'
+            '[project]\nid = "acme/report"\nrequires_chartbook = ">=0.5.0"', '[project]\nid = "acme/report"\nrequires_chartbook = ">=0.8.0"'
         )
 
     def test_a_line_that_looks_like_the_key_elsewhere_is_never_written_into(self):
@@ -405,7 +405,7 @@ class TestPinUpdateAndAddRaiseTheLine:
             'requires_chartbook = ">=0.5.0"\n"""\n\n[tool.other]\nrequires_chartbook = ">=0.5.0"\n'
         )
         # The manifest's own [project] has no such key: there is nothing to rewrite, and nothing is
-        assert manifest.with_requires_chartbook(text, ">=0.8.0.dev0") is None
+        assert manifest.with_requires_chartbook(text, ">=0.8.0") is None
 
     @pytest.mark.parametrize(
         "text",
@@ -426,7 +426,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text and (report / "chartbook.lock").is_file()
         # And the check does not name a command that cannot do it
         checked = _run("run", "--check")
-        assert checked.exit_code == 1 and 'Write ">=0.8.0.dev0", and it is told to upgrade, and how' in checked.output
+        assert checked.exit_code == 1 and 'Write ">=0.8.0", and it is told to upgrade, and how' in checked.output
         assert "`chartbook lock inputs` does" not in checked.output
 
     @pytest.mark.skipif(sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="a file's mode stops no write here")
@@ -439,7 +439,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         finally:
             os.chmod(report / "chartbook.toml", stat.S_IREAD | stat.S_IWRITE)
         assert result.exit_code == 0, result.output
-        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0.dev0" under [project]' in result.output
+        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project]' in result.output
         assert "It was not written for you: the file could not be written (Permission denied)." in result.output
         assert _asked_for(report) == ">=0.5.0" and mode == stat.S_IREAD and (report / "chartbook.lock").is_file()
 
@@ -454,17 +454,17 @@ class TestPinUpdateAndAddRaiseTheLine:
         finally:
             os.chmod(report / "chartbook.toml", stat.S_IREAD | stat.S_IWRITE)
         assert ran.exit_code == 0, ran.output
-        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0.dev0" under [project]' in ran.output
+        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project]' in ran.output
         assert "It was not written for you: the file could not be written (Permission denied)." in ran.output
         assert "`chartbook lock inputs`" not in ran.output
-        assert 'Write ">=0.8.0.dev0", and it is told to upgrade, and how' in checked.output and "`chartbook lock inputs` does" not in checked.output
+        assert 'Write ">=0.8.0", and it is told to upgrade, and how' in checked.output and "`chartbook lock inputs` does" not in checked.output
 
     @pytest.mark.skipif(sys.platform == "win32", reason="a file's mode is another thing there")
     def test_the_files_mode_is_kept(self, report, rates, store):
         snapshot.make(rates, store=store)
         os.chmod(report / "chartbook.toml", 0o640)
         assert _run("lock", "inputs").exit_code == 0
-        assert _asked_for(report) == ">=0.8.0.dev0" and stat.S_IMODE((report / "chartbook.toml").stat().st_mode) == 0o640
+        assert _asked_for(report) == ">=0.8.0" and stat.S_IMODE((report / "chartbook.toml").stat().st_mode) == 0o640
 
     def test_a_write_that_fails_half_way_leaves_the_manifest_whole(self, report, rates, store, monkeypatch):
         """The new text goes to a file beside it, moved over it only when whole: a disk that fills leaves the manifest as it was."""
@@ -477,7 +477,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         monkeypatch.setattr(lock, "replace_when_let", full)
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
-        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0.dev0" under [project]' in result.output
+        assert 'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project]' in result.output
         assert "It was not written for you: the file could not be written (No space left on device)." in result.output
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == REPORT
         # And the file it was written to beside it is gone
@@ -491,7 +491,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         (report / "chartbook.toml").symlink_to(work / "kept" / "chartbook.toml")
         snapshot.make(rates, store=store)
         assert _run("lock", "inputs").exit_code == 0
-        assert (report / "chartbook.toml").is_symlink() and _asked_for(work / "kept") == ">=0.8.0.dev0"
+        assert (report / "chartbook.toml").is_symlink() and _asked_for(work / "kept") == ">=0.8.0"
 
     def test_a_pin_stopped_by_the_stores_note_leaves_the_manifest(self, report, rates, store, monkeypatch):
         """What stops a pin after its lockfile is written stops it before the manifest is: nothing is written that is not said."""
@@ -528,7 +528,7 @@ class TestABuildAndAReadNeverWriteAManifest:
         assert again.output.splitlines()[0] == f"acme/report: {TOLD}"
         assert "pinning what it depends on" not in again.output
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text
-        assert _run("lock", "inputs").exit_code == 0 and _asked_for(report) == ">=0.8.0.dev0"
+        assert _run("lock", "inputs").exit_code == 0 and _asked_for(report) == ">=0.8.0"
         assert "requires_chartbook" not in _run("run").output
 
     def test_a_frozen_run_says_nothing_and_writes_nothing(self, report, rates, store):
@@ -584,8 +584,8 @@ class TestABuildAndAReadNeverWriteAManifest:
         # With the command to run, and where: the upstream's folder is not the one the run was started in
         told = (
             f'{b / "chartbook.toml"}: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is '
-            f"of a version that began with 0.8.0.dev0: such a one says only which version it reads. `chartbook lock inputs --project-dir {_typed(b)}` "
-            f'raises the line to ">=0.8.0.dev0", and it is then told to upgrade, and how.'
+            f"of a version that began with 0.8.0: such a one says only which version it reads. `chartbook lock inputs --project-dir {_typed(b)}` "
+            f'raises the line to ">=0.8.0", and it is then told to upgrade, and how.'
         )
         if ignored:
             assert "requires_chartbook" not in result.output and _git(work, "status", "--porcelain") == ""
@@ -636,7 +636,7 @@ class TestCheckHoldsTheManifestToItsLockfile:
 
     PROBLEM = (
         'chartbook.toml: [project] requires_chartbook: ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is '
-        'of a version that began with 0.8.0.dev0: such a one says only which version it reads. Write ">=0.8.0.dev0" (`chartbook lock inputs` '
+        'of a version that began with 0.8.0: such a one says only which version it reads. Write ">=0.8.0" (`chartbook lock inputs` '
         "does), and it is told to upgrade, and how"
     )
 
@@ -1009,7 +1009,7 @@ class TestWhatTheSecondReviewFound:
         _git(report, "add", "--force", "chartbook.lock")
         _git(report, "commit", "--quiet", "-m", "The report, its lockfile too")
         assert not snapshot.ignored_by_git(report / "chartbook.lock")
-        assert RAISED in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0.dev0"
+        assert RAISED in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0"
 
     def test_a_project_a_repository_above_it_leaves_out_whole_is_held_to_its_lockfile(self, report, rates, store, work):
         """A home folder kept in git with everything ignored: that says nothing of how this project is shared."""
@@ -1017,7 +1017,7 @@ class TestWhatTheSecondReviewFound:
         _git(work, "init", "--quiet", "-b", "main")
         snapshot.make(rates, store=store)
         assert snapshot.ignored_by_git(report / "chartbook.lock") and snapshot.ignored_by_git(report / "chartbook.toml")
-        assert RAISED in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0.dev0"
+        assert RAISED in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0"
 
     @pytest.mark.parametrize("error", [FileNotFoundError("git"), __import__("subprocess").TimeoutExpired("git", 5)])
     def test_with_no_git_to_ask_it_cannot_be_told(self, error, report, monkeypatch):
@@ -1043,7 +1043,7 @@ class TestWhatTheSecondReviewFound:
         snapshot.make(rates, store=store)
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
-        assert (RAISED not in result.output.splitlines()) == left and _asked_for(report) == (">=0.5.0" if left else ">=0.8.0.dev0")
+        assert (RAISED not in result.output.splitlines()) == left and _asked_for(report) == (">=0.5.0" if left else ">=0.8.0")
         # And the check asks the same question, and gets the same answer
         (report / "chartbook.toml").write_text(REPORT, encoding="utf-8", newline="\n")
         assert ("requires_chartbook" not in _run("run", "--check").output) == left
@@ -1076,7 +1076,7 @@ class TestWhatTheSecondReviewFound:
             os.chmod(report, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
         for told in (pinned, ran):
             assert told.exit_code == 0, told.output
-            assert 'chartbook.toml: write requires_chartbook = ">=0.8.0.dev0" under [project]' in told.output
+            assert 'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project]' in told.output
             assert "It was not written for you: the file could not be written (Permission denied)." in told.output
         assert "`chartbook lock inputs`" not in ran.output and "`chartbook lock inputs` does" not in checked.output
         assert _asked_for(report) == ">=0.5.0"
@@ -1090,13 +1090,13 @@ class TestWhatTheSecondReviewFound:
         monkeypatch.chdir(report / "notebooks")
         assert data.load("acme/rates:treasury").collect().height == 80
         said = capsys.readouterr().err
-        assert f"`chartbook lock inputs --project-dir {_typed(report)}` raises the line to \">=0.8.0.dev0\"" in said
+        assert f"`chartbook lock inputs --project-dir {_typed(report)}` raises the line to \">=0.8.0\"" in said
 
     def test_a_folder_with_a_space_in_its_name_is_quoted(self, work):
-        floor = lock.Floor(work / "my report (draft)" / "chartbook.toml", ">=0.5.0", ">=0.8.0.dev0")
+        floor = lock.Floor(work / "my report (draft)" / "chartbook.toml", ">=0.5.0", ">=0.8.0")
         assert lock.where_to_pin(floor) == f' --project-dir {_typed(work / "my report (draft)")}'
         assert _typed(work / "my report (draft)") != str(work / "my report (draft)")
-        assert lock.where_to_pin(lock.Floor(Path.cwd() / "chartbook.toml", ">=0.5.0", ">=0.8.0.dev0")) == ""
+        assert lock.where_to_pin(lock.Floor(Path.cwd() / "chartbook.toml", ">=0.5.0", ">=0.8.0")) == ""
 
     def test_a_build_and_a_read_say_what_to_write_where_no_command_can(self, report, rates, store, capsys):
         """A line written inline: `chartbook lock inputs` could not rewrite it either, so it is not named."""

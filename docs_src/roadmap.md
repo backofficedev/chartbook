@@ -97,7 +97,7 @@ who checked them:
   as regression packages write numbers, `![caption](cb:...)` live embeds, `chartbook export tex`,
   top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
 
-## 0.8.0 (in development): output locks and unified `chartbook lock`
+## 0.8.0: output locks and unified `chartbook lock`
 
 `chartbook.lock` moves to `chartbook/lock/v4` with separate `inputs` (upstream dependency snapshots)
 and `outputs` (canonical row-period and content hashes of a pipeline's own dataframes, verifiable
