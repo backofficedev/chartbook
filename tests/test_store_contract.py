@@ -55,7 +55,7 @@ class TestObjects:
         assert held.one.relative == "rates.parquet" and held.one.location.read_bytes() == b"rates-1"
         assert list(store.hashes()) == [stored.content_hash]
         assert store.size_of(stored.content_hash) == 7
-        assert store.age_of(stored.content_hash) >= 0
+        assert store.age_of(stored.content_hash) >= -1  # a clock and a file system that round apart
         assert store.verify() == []
         assert store.delete(stored.content_hash) is True
         assert not store.has(stored.content_hash) and store.delete(stored.content_hash) is False

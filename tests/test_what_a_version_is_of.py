@@ -10,6 +10,7 @@ from chartbook import claims, lock, run, sharing, snapshot
 from chartbook.gitcache import GitCache
 from chartbook.store import FolderStore, default_store
 from chartbook.utils import _matches
+from tests.fixtures import remove_tree
 from tests.test_claims_lock import _commit, _git, _statuses, _whole, _write_toml
 from tests.test_wrong_numbers_are_found import _pipeline, _problems
 
@@ -195,7 +196,7 @@ class TestMarksAndLabelsInAnotherStore:
 
     @staticmethod
     def _gone(folder, first, second, **options):
-        shutil.rmtree(folder)  # made on another computer: the records are what there is
+        remove_tree(folder)  # made on another computer: the records are what there is
         plan = snapshot.plan_removals(first, set(), keep_days=0, others=[second], **options)
         return [taken.made_at for taken, _ in plan.remove]
 
