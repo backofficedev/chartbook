@@ -154,7 +154,25 @@ def kept_out_of_home(scratch: Path):
         # test. The defaults, said in the environment, which a test changes with use_site()
         for key, value in DEFAULT_SITE.items():
             monkeypatch.setenv(config.SITE_ENV_VARS[key], value)
-        yield
+        try:
+            yield
+        finally:
+            import sys
+
+            prefixes = tuple({str(scratch), str(scratch.resolve())})
+            store_mod = sys.modules.get("chartbook.store")
+            if store_mod is not None:
+                store_mod._found_whole.difference_update({
+                    seen for seen in store_mod._found_whole
+                    if seen and isinstance(seen[0], str) and seen[0].startswith(prefixes)
+                })
+                for cache in (store_mod._read_records, store_mod._parsed_records):
+                    for key in [k for k in cache if isinstance(k, str) and k.startswith(prefixes)]:
+                        cache.pop(key, None)
+            snap_mod = sys.modules.get("chartbook.snapshot")
+            if snap_mod is not None:
+                for key in [k for k in snap_mod._read_snapshots if isinstance(k, str) and k.startswith(prefixes)]:
+                    snap_mod._read_snapshots.pop(key, None)
 
 
 #: The look every test starts with: the defaults, whatever this machine's settings say.
