@@ -115,7 +115,7 @@ record listing its snapshots, with the comparisons only a site can make
 | **note** | What a store keeps about a project that reads from it: the person, the project, the day it was last used, and the snapshots it needs. `chartbook store gc` goes by the notes |
 | **object** | An asset as the store holds it, named by its content hash: its files, each where the store keeps it, under their own names inside the asset |
 | **dependency** | Another pipeline this one reads from, declared in `[dependencies]`: its ID, and where to find it: the store alone (`"acme/rates" = {}`), a folder (`path`) or a repository (`git`) |
-| **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes locks and never moves one; `chartbook lock inputs --update` moves them |
+| **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes pins, and asks before it moves one; `chartbook lock inputs --update` moves them without asking |
 | **input lock**, **output lock** | An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of a dataframe this pipeline makes, so that another build of it can be compared |
 | **version** | A model's bytes as a snapshot first held them, named by the first twelve digits of their hash (more, if two would otherwise share a name); `[models.x.aliases]` gives labels such as `champion` |
 | **source / backend** | A named database connection in a manifest / the engine behind it. DuckDB is the engine that is built |

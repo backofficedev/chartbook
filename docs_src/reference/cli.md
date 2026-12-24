@@ -37,7 +37,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
-| `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the version `chartbook.lock` locks, else the newest. |
+| `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset. |
 | `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |

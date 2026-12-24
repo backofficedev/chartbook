@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -11,7 +12,7 @@ from click.testing import CliRunner
 from chartbook import config, lock, snapshot
 from chartbook.cli import main
 from chartbook.missing import _quoted
-from chartbook.store import FolderStore, Root, root_name
+from chartbook.store import FolderStore, Root, StoreError, root_name
 from tests.fixtures import PERSON, remove_tree
 from tests.test_dependencies_by_id import _commit, _forecast, _rates
 from tests.test_model_versions import _git
@@ -49,10 +50,10 @@ def stores(tmp_path, monkeypatch):
     rates = tmp_path / "rates"
     for at, made_at in enumerate(DATES):
         _rates(rates, 4.0 + at)
-        (rates / "notes.txt").write_text(f"{at}\n", encoding="utf-8")
+        (rates / "notes.txt").write_text(f"{at}\n", encoding="utf-8", newline="\n")  # as git keeps it, whatever its settings are later
         if at == 0:
             _git(rates, "init", "--quiet", "-b", "main")
-            (rates / ".gitignore").write_text("_data/\n", encoding="utf-8")
+            (rates / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
         _commit(rates, f"v{at}")
         snapshot.make(rates, store=personal, made_at=made_at, complete=True)
     course._check_layout(create=True)
@@ -151,6 +152,10 @@ class TestNotes:
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
         assert result.exit_code == 0 and personal.roots() == []
         assert result.output.count("personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do.") == 1
+        with open(forecast / "chartbook.toml", "a", encoding="utf-8") as manifest:
+            manifest.write('\n[scripts]\nbuild = "echo built"\n')
+        result = CliRunner().invoke(main, ["run", "--project-dir", str(forecast)])
+        assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
 
 
 class TestOwners:
@@ -786,3 +791,36 @@ def test_a_note_and_the_owner_survive_being_written_and_read():
     assert read_root(json.loads(json.dumps(root_document(root))), "n.json") == root
     with pytest.raises(ValueError):
         read_root({"hashes": []})
+
+
+def test_undo_asks_nothing_of_the_notes(stores):
+    personal, _ = stores
+    _say("own", "personal")
+    before = _held(personal)
+    _say("gc", "--yes")
+    assert _held(personal) < before
+    personal.roots_path().mkdir(parents=True, exist_ok=True)
+    (personal.roots_path() / f"{'0' * 32}.json").write_text("", encoding="utf-8")
+    assert "Put back" in _say("gc", "--undo")
+    assert _held(personal) == before
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_a_build_asks_nothing_of_another_projects_note(stores, which):
+    """One that cannot be read stopped every `chartbook run` whose answer was partial (a branch whose lockfile has a merge's marks)."""
+    from chartbook import lock
+    from chartbook.multi_store import Stores
+
+    pins = lock.NotePins({next(iter(snapshot.all_snapshots(stores[0])[0].hashes()))}, set(), set(), set(), "course/hw2", complete=False)
+    notes = stores[which].roots_path()
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / f"{'0' * 32}.json").write_text("", encoding="utf-8")
+    at = Path("/hw2/chartbook.lock")
+    assert lock._put_note(Stores.configured(), at, pins, "m", if_changed=True)
+    assert stores[0].root_of(at, machine="m").project == "course/hw2"
+    # Its own that cannot be read is not written over by a part of the answer
+    mine = stores[0].roots_path() / stores[0].root_of(at, machine="m").note
+    mine.write_text("", encoding="utf-8")
+    with pytest.raises(StoreError, match="Cannot read"):
+        lock._put_note(Stores.configured(), at, pins, "m", if_changed=True)
+    assert mine.read_text(encoding="utf-8") == ""

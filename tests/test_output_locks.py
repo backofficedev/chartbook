@@ -1097,7 +1097,7 @@ class TestFoundBeforeTheRelease:
         for _ in range(2):
             assert "differ" not in self._say("run")
         assert "no locked outputs" in self._say("lock", "outputs", "--check")
-        assert "Nothing to lock: " in self._say("lock", "outputs")
+        assert "Nothing to lock. " in self._say("lock", "outputs")
         said = self._say("lock", "outputs", "c", code=1)
         assert "is not locked, as its entry in chartbook.toml does not ask for it" in said and "lock_output = true" in said
 
@@ -1154,6 +1154,98 @@ class TestFoundBeforeTheRelease:
         )
         (repo / "_data" / "m.bin").unlink()
         assert "No snapshot holds the version chartbook.lock has" in self._say("restore")
+
+    def _growing(self, tmp_path, monkeypatch, versions, date_col=True):
+        """A kept dataframe, locked at its first version, with a snapshot of each version in *versions*: ``(rows, multiplier, compression)``."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"\nkeep = true' + ('\ndate_col = "date"' if date_col else ""),
+            "import polars as pl\nfrom datetime import date, timedelta\nn, by, how = Path('v.txt').read_text().split()\n"
+            "pl.DataFrame({'date': [date(2024, 1, 1) + timedelta(days=i) for i in range(int(n))], 'a': [i * int(by) for i in range(int(n))]})"
+            ".write_parquet('_data/d.parquet', compression=how)\n",
+        )
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        for at, (rows, by, how) in enumerate(versions):
+            (repo / "v.txt").write_text(f"{rows} {by} {how}", encoding="utf-8")
+            _commit_all(repo, f"v{at}")
+            self._say("run", "--remake")
+            if at == 0:
+                _commit_all(repo, "locked")
+                self._say("snapshot", "--as-is")
+            else:
+                from chartbook import snapshot
+
+                with monkeypatch.context() as patched:  # a version that fails the lock has a snapshot all the same: made before it was locked
+                    patched.setattr(snapshot, "_check_output_locks_for_snapshot", lambda *_: None)
+                    self._say("snapshot", "--as-is")
+        (repo / "_data" / "d.parquet").unlink()
+        return repo
+
+    def test_restore_keeps_the_newer_rows_of_a_growing_dataframe(self, tmp_path, monkeypatch):
+        """They pass the lock, so it stays at the first version: that one was put back, and a paid pull had to be paid for again."""
+        import polars as pl
+
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (30, 1, "zstd")])
+        said = self._say("run", code=1)
+        newest = _git(repo, "rev-parse", "--short=7", "HEAD").strip()
+        assert newest in said
+        said = self._say("restore")
+        assert newest in said and "chartbook.lock" not in said
+        assert pl.read_parquet(repo / "_data" / "d.parquet").height == 30
+
+    def test_restore_passes_over_newer_versions_that_fail_the_lock(self, tmp_path, monkeypatch):
+        import polars as pl
+
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (30, 1, "zstd"), (31, 2, "zstd")])
+        stopped = self._say("run", code=1)
+        assert _git(repo, "rev-parse", "--short=7", "HEAD~1").strip() in stopped  # the one `restore` takes
+        assert "chartbook.lock" not in self._say("restore")
+        assert pl.read_parquet(repo / "_data" / "d.parquet").height == 30
+
+    def test_restore_says_nothing_of_the_lock_where_the_rows_are_the_locked_ones(self, tmp_path, monkeypatch):
+        self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (3, 1, "snappy")], date_col=False)
+        assert "chartbook.lock" not in self._say("restore")
+        assert "rows match (different file bytes)" in self._say("lock", "outputs", "--check")
+
+    def test_outputs_are_locked_where_the_build_note_cannot_be_written(self, tmp_path, monkeypatch):
+        """The tip then named a command that refused, and asked for the run that had just ended."""
+        from chartbook import built
+
+        def refuse(*_):
+            raise PermissionError(13, "Permission denied")
+
+        repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true', "Path('_data/m.bin').write_bytes(b'one')\n")
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr(built, "_write", refuse)
+        assert "Locked 1 output(s)" in self._say("run")
+
+    def test_outputs_are_not_locked_where_another_run_began(self, tmp_path, monkeypatch):
+        from chartbook import built
+
+        repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true', "Path('_data/m.bin').write_bytes(b'one')\n")
+        monkeypatch.chdir(repo)
+        finished = built.finished
+
+        def after_another(building):
+            built.began(building.directory, building.pipeline)
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", after_another)
+        said = self._say("run")
+        assert "its outputs were not locked, as another run of it began" in said and "Tip:" not in said
+        assert not (repo / "chartbook.lock").exists()
+
+    def test_the_catalogs_rule_is_not_for_a_clone_of_another(self, tmp_path, monkeypatch):
+        from chartbook import lock
+
+        repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true', "")
+        catalog = tmp_path / "catalog" / "chartbook.toml"
+        catalog.parent.mkdir()
+        catalog.write_text('[project]\ntype = "catalog"\nname = "C"\n\n[policy.locks]\nrequire_outputs = true\n', encoding="utf-8")
+        monkeypatch.setattr("chartbook.config.get_default_catalog_path", lambda *_, **__: catalog)
+        assert lock.verify_outputs(repo).require_outputs
+        monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(tmp_path))
+        assert not lock.verify_outputs(repo).require_outputs
 
     def test_the_catalogs_rule_that_outputs_are_locked_holds_everywhere(self, tmp_path, monkeypatch):
         """Only `run --check` and `audit` asked the catalog."""

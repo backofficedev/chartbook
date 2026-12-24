@@ -30,7 +30,7 @@ KNOWN = [words for words, _ in cli.TO_KNOW]
 HELP = [
     "  chartbook init            Start a project from the template",
     "  chartbook run             Build pipeline, lock inputs & outputs",
-    "  chartbook lock inputs     Move upstream dependency locks forward",
+    "  chartbook lock inputs     Lock the snapshots this project reads",
     "  chartbook lock outputs    Update locked output data hashes",
     "  chartbook snapshot        Make this build what other pipelines read",
     "  chartbook catalog open    Browse every snapshot in your stores",

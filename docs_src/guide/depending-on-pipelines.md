@@ -25,7 +25,7 @@ In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 $ chartbook add backofficedev/us_treasury_curve
 Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}
 backofficedev/us_treasury_curve: 1 pinned
-  From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve.
+  From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
 ```
 
@@ -58,7 +58,7 @@ backofficedev/us_treasury_curve: 1 moved
   backofficedev/us_treasury_curve:fed_yield_curve
     sha256:68df49d4a2bd… -> sha256:5bcee1b41858…
     22 new rows, through 2026-05-02; earlier rows unchanged
-  From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve.
+  From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
 ```
 
@@ -98,8 +98,10 @@ Build it first, with the commands below, one at a time. They end with a snapshot
 
 1. backofficedev/us_treasury_curve at b3500e4    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)
      chartbook run --snapshot --project-dir /Users/you/us-treasury-curve
+
 Then here again:
      chartbook run --project-dir /Users/you/treasury-rate-forecasts
+Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.
 ```
 
 For a dependency that names its folder (`path = "../us-treasury-curve"`), `chartbook run --upstream` does these steps for you.

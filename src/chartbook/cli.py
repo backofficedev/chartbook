@@ -91,7 +91,7 @@ def _reads_as_an_argument(word: str) -> bool:
 TO_KNOW = (
     ("chartbook init", "Start a project from the template"),
     ("chartbook run", "Build pipeline, lock inputs & outputs"),
-    ("chartbook lock inputs", "Move upstream dependency locks forward"),
+    ("chartbook lock inputs", "Lock the snapshots this project reads"),
     ("chartbook lock outputs", "Update locked output data hashes"),
     ("chartbook snapshot", "Make this build what other pipelines read"),
     ("chartbook catalog open", "Browse every snapshot in your stores"),
@@ -1848,9 +1848,9 @@ def path_command(ref, kind, project_dir, list_files):
     snapshot is in the store and whole. Where it is not, the newest
     snapshot of that pipeline that holds the asset whole is printed, and
     never another pipeline's copy. Another pipeline's folder or glob of
-    files has no one path, since a store may keep each file once (a bucket
-    does), a snapshot's files then sitting in other snapshots' folders:
-    print them with --files.
+    files has no one path, since a store may keep each file once, a
+    snapshot's files then sitting in other snapshots' folders: print them
+    with --files.
 
     With --files, the asset's files are printed instead, one per line: the
     file, a folder's files, or a glob's matches, as
@@ -3991,8 +3991,8 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
             click.echo(f"No output locks in {shown}.")
         elif report.nothing_to_lock:
             click.echo(
-                "Nothing to lock: chartbook.toml declares no dataframe with a path. "
-                "A chart, a model or another file is locked where its entry says lock_output = true."
+                "Nothing to lock. A dataframe with a path is locked unless its entry says lock_output = false. "
+                "A chart, a model or another file is locked only where its entry says lock_output = true."
             )
         else:
             click.echo(f"outputs in {shown} are up to date.")
@@ -4023,7 +4023,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
         if chk.drift_source:
             click.echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
     for kind, name in report.orphans:
-        click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible")
+        click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible. {lock.ORPHAN_REMEDY}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         click.echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {shown}")
     for kind, name in req_unlocked:
@@ -5139,6 +5139,9 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
       3. Looks for what chartbook.toml declares. Something with a path
          that the build did not write, or the file of a DuckDB source,
          fails the run.
+      4. Locks the hash of each dataframe it made and has not locked yet
+         in chartbook.lock, and checks the others against it. One that
+         differs is a warning; --no-output-lock locks nothing.
 
     It makes no snapshot, which is what other pipelines read of this one
     and what the catalog shows: its last lines name the command that
@@ -5201,8 +5204,9 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     the build but, where the store can be written, its note that this
     machine reads these pins: not the lockfile, no object, and no git
     dependency is fetched or built. The build runs only if the lockfile is
-    complete and every pin is in the store (`chartbook lock inputs --check` says
-    the same without building). For CI, and for a store you may only read.
+    complete and every pin is in the store, and the run fails if an output
+    differs from its lock (`chartbook lock --check` says the same without
+    building). For CI, and for a store you may only read.
 
     An asset chartbook.toml marks `keep = true` cost something to make. If
     one is not on disk while the store has a version of it, `build` stops
@@ -5499,6 +5503,8 @@ def _run_script(
 
             shown = display_path(pins.floor.manifest, relative_to=Path.cwd())
             click.echo(f"{step.id}: {lock.floor_said(pins.floor, shown, pins.lockfile.name, lock.where_to_pin(pins.floor))}")
+        if pins.unrooted and step.source != "git":
+            click.echo(pins.unrooted, err=True)
 
     try:
         report = runner.run(
@@ -5604,9 +5610,11 @@ def restore_command(names, project_dir):
     assets to put those back, kept or not, as `chartbook path` names them,
     kind first: `dataframe/embeddings`, `model/forecaster`, `chart/curve`.
 
-    Each comes from the newest snapshot of this pipeline that holds it,
-    with its bytes in the store, and is written at the path the manifest
-    declares now; the command says which commit and date it came from.
+    Each comes from the newest snapshot of this pipeline that holds it and
+    that passes chartbook.lock (its rows, for a dataframe, so newer rows
+    are kept). If none passes, the newest is put back, and the command
+    says so. It is written at the path the manifest declares now; the
+    command says which commit and date it came from.
     The store's copy is hashed first: one that is not what its record
     says is not put back (the same bytes in an older snapshot are, where
     one holds them whole). Nothing on disk is written over: an asset that
@@ -5656,7 +5664,7 @@ def restore_command(names, project_dir):
             f"({_format_bytes(size)})"
         )
         if name in report.not_locked:
-            click.echo("  No snapshot holds the version chartbook.lock has, so this is the newest one.")
+            click.echo(f"  {_printable(report.not_locked[name])}, so this is the newest one.")
     for name, why in report.left:
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
     for path in report.arriving:
@@ -7116,8 +7124,11 @@ def _unread(entries: list, notes_only: list) -> list:
     return [(entry, why) for entry, why in asked if why]
 
 
-def _reached(entries: list) -> list:
-    """Those of these stores that can be read, with a line for each that cannot: for what one store's notes tell of no other."""
+def _reached(entries: list, notes: bool = True) -> list:
+    """Those of these stores that can be read, with a line for each that cannot: for what one store's notes tell of no other.
+
+    :param notes: Whether its notes have to be readable too. What puts back what a gc moved asks nothing of them.
+    """
     from chartbook.multi_store import why_unread
     from chartbook.store import StoreError
 
@@ -7130,7 +7141,8 @@ def _reached(entries: list) -> list:
                 continue
             if not _not_made_yet(entry):
                 entry.store.owner()
-                entry.store.roots()
+                if notes:
+                    entry.store.roots()
         except (StoreError, OSError) as error:
             click.echo(f"{entry.name} is left as it is: {_said(error)}", err=True)
             continue
@@ -7422,7 +7434,7 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
     person = _this_person()
     entries, notes_only = _all_stores()
     if undo:
-        reached = _reached(entries)
+        reached = _reached(entries, notes=False)
         _undo_gc(person, reached, dry_run, passed_over=len(reached) < len(entries))
         return
     _reach(entries, notes_only)

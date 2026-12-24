@@ -92,13 +92,14 @@ Ran build in 1 pipeline(s).
 us_macro_indicators: built.
   For other pipelines and the catalog: commit, then `chartbook snapshot`.
 
+$ git add chartbook.lock
 $ chartbook run --check
 warning: chartbook.toml: [charts.gdp_chart] frequency: recommended, but missing or empty
 ...
 chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
 ```
 
-A warning is advice, and the check still passes. A broken link, or a number that no longer matches, is an error. Before the first build, each output is listed as `not built yet`, which is no error either.
+A warning is advice, and the check still passes. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either.
 
 ## Link and embed assets in Markdown
 

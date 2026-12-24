@@ -120,6 +120,8 @@ class Building:
             its hash, size and time of last change.
         kept: Whether the note could be written. A cache that cannot be
             written keeps none, and the build runs all the same.
+        replaced: Whether another run of the folder began before this one
+            ended, and the note is that run's.
         before: The note that was there before this build began, to put
             back where its script is never started.
         links: The dependencies it reads from working folders in place
@@ -138,6 +140,7 @@ class Building:
     hashed_at: int
     source: dict = field(default_factory=dict)
     kept: bool = True
+    replaced: bool = False
     before: Optional[dict] = None
     links: tuple = ()
     inherited: dict = field(default_factory=dict)
@@ -746,6 +749,7 @@ def finished(building: Building) -> dict:
                 building.kept = False
         else:
             building.kept = False
+            building.replaced = on_disk.get("token") not in (None, building.token)
     return note
 
 

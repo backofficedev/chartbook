@@ -99,7 +99,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Callable, Iterable, Optional, Union
+from typing import Callable, Iterable, Mapping, Optional, Union
 
 from chartbook import formats, hashing
 from chartbook.identity import (
@@ -4152,7 +4152,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
     for check in report.unverifiable:
         problems.append(lock.format_output_check(check))
     for kind, name in report.orphans:
-        problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible")
+        problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible. {lock.ORPHAN_REMEDY}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
     if req_outputs and report.unlocked:
@@ -6162,7 +6162,7 @@ def _place_asset(
 NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
 
 
-def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[str] = None) -> tuple[Optional[Snapshot], str]:
+def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[Mapping] = None) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
     Walked newest first and stopped at the first that holds the asset: an
@@ -6174,15 +6174,32 @@ def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[str
     that is said, not raised.
 
     :param snapshots: The pipeline's snapshots, oldest first (:func:`history`).
-    :param locked: The hash ``chartbook.lock`` has for the asset, if it locks
-        it: the newest snapshot of that version is taken where one holds it.
-    :returns: The snapshot and ``""``, or None and the reason.
+    :param locked: What ``chartbook.lock`` records of the asset, if it locks
+        it (:func:`locked_outputs`). The newest snapshot whose version
+        passes that lock is taken: the locked bytes, or for a dataframe the
+        locked rows, with newer ones or without. Only where none can be
+        had is it the newest of all.
+    :returns: The snapshot and ``""``, or None and the reason. A snapshot
+        whose version does not pass the lock comes with why.
     """
     if locked:
-        of_it = [taken for taken in snapshots if (taken.assets.get(name) or {}).get("content_hash") == locked]
-        found = newest_holder(of_it, store, name)[0]
-        if found is not None:
-            return found, ""
+        not_had, seen = "No snapshot holds the version chartbook.lock has", set()
+        for taken in reversed(snapshots):
+            record = taken.assets.get(name) or {}
+            if not record.get("content_hash") or record["content_hash"] in seen:
+                continue
+            seen.add(record["content_hash"])
+            passes = _passes_the_lock(locked, record, taken, store)
+            if passes is False:
+                continue
+            found, why = newest_holder([taken], store, name)
+            if found is not None or passes is None:
+                # One that cannot be told is newer than any that passes: nothing older is handed over in its place
+                return found, why
+            not_had = f"The version chartbook.lock has could not be put back ({why})"
+            break
+        found, why = newest_holder(snapshots, store, name)
+        return found, why if found is None else not_had
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
         content_hash = record.get("content_hash")
@@ -6199,6 +6216,23 @@ def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[str
             return None, f"{where} names an object that {unsynced}"
         return taken, ""
     return None, NO_SNAPSHOT_HOLDS_IT
+
+
+def _passes_the_lock(locked: Mapping, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
+    """Whether the version of an output that a snapshot holds passes the lock *locked*, as ``chartbook lock outputs --check`` has it; None where its bytes are needed to tell, and the store does not have them."""
+    from chartbook import standins
+
+    if record["content_hash"] == locked.get("content_hash"):
+        return True
+    if (locked.get("ref") or {}).get("kind") != "dataframe" or not isinstance(locked.get("rows"), dict) or not locked["rows"]:
+        return False  # held to its bytes alone
+    try:
+        whole = store.has(record["content_hash"], taken.pipeline) and not not_whole(store, record, taken.pipeline)
+        return standins.rows_compared(locked, record, taken, store, read=whole).same
+    except standins._NotRead:
+        return None
+    except Exception:  # noqa: BLE001 - rows that cannot be hashed, a record written to mislead: it is not shown to pass
+        return False
 
 
 @dataclass
@@ -6229,8 +6263,8 @@ class Restored:
     #: they are not what the record says, a sync is still bringing them, or the file could not be written where
     #: it goes): a failure even where nothing was named, unlike one no snapshot holds yet
     lost: list[str] = field(default_factory=list)
-    #: Of *put_back*, the names ``chartbook.lock`` locks at another version, which no snapshot holds
-    not_locked: list[str] = field(default_factory=list)
+    #: Of *put_back*, the names whose version does not pass ``chartbook.lock``, each with why the locked one was not put back
+    not_locked: dict[str, str] = field(default_factory=dict)
 
 
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
@@ -6250,8 +6284,8 @@ def restore(
     not: any asset a snapshot holds can be put back. Each comes from the
     newest snapshot of this pipeline that holds it built, with its bytes
     in the store and whole (:func:`newest_holder`), or, where
-    ``chartbook.lock`` locks it, from the newest that holds the locked
-    version if one does; and is written at the
+    ``chartbook.lock`` locks it, from the newest whose version passes that
+    lock if one does; and is written at the
     path the manifest declares now. The store's copy is hashed before
     anything is copied: one that is not what its record says is not put
     back, and the same bytes held whole by an older snapshot are put back
@@ -6346,7 +6380,7 @@ def restore(
         if snapshots is None:
             snapshots = history(directory, store)
         if locked is None:
-            locked = _locked_outputs(directory)
+            locked = locked_outputs(directory)
         holder, why = newest_holder(snapshots, store, name, locked.get(name))
         if holder is None:
             report.left.append((name, why))
@@ -6376,15 +6410,15 @@ def restore(
                 report.lost.append(name)
             report.left.append((name, placed))
             continue
-        if locked.get(name) not in (None, record.get("content_hash")):
-            report.not_locked.append(name)
+        if why:
+            report.not_locked[name] = why
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
 
 
-def _locked_outputs(directory: Path) -> dict:
-    """The hash ``chartbook.lock`` has for each of the pipeline's own outputs, by its reference within the pipeline; empty where it cannot be read."""
+def locked_outputs(directory: Path) -> dict:
+    """What ``chartbook.lock`` records of each of the pipeline's own outputs, by its reference within the pipeline; empty where it cannot be read."""
     from chartbook import lock
 
     try:
@@ -6392,7 +6426,7 @@ def _locked_outputs(directory: Path) -> dict:
     except (lock.LockError, OSError, ValueError):
         return {}
     return {
-        name if kind == "dataframe" else f"{kind}/{name}": record.get("content_hash")
+        name if kind == "dataframe" else f"{kind}/{name}": record
         for (kind, name), record in (found.outputs if found is not None else {}).items()
     }
 

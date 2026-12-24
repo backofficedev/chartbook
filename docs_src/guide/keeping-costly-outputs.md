@@ -32,7 +32,7 @@ Nothing was built.
 chartbook restore
 ```
 
-`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the version that `chartbook.lock` locks, so an older commit gets its own data back. Where no snapshot holds that version, it takes the newest. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
+`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them. Where none passes, it takes the newest and says so. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
 :alt: Versions tab showing kept snapshots in the store ready to restore by commit

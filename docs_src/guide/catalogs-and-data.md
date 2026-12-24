@@ -12,11 +12,11 @@ Create the shared folder first, then register it once on each machine:
 chartbook store add team "~/Google Drive/chartbook-store-team"
 ```
 
-You now have two stores: your own and `team`. Reading looks in both. Writing goes to one, and the first time you snapshot a pipeline ChartBook asks which:
+You now have two stores: your own, named `default`, and `team`. Reading looks in both. Writing goes to one, and the first time you snapshot a pipeline ChartBook asks which:
 
 ```console
 $ chartbook snapshot
-Write snapshots of acme/rates to which stores? (personal, team; comma-separated) [personal]: team
+Write snapshots of acme/rates to which stores? (default, team; comma-separated) [default]: team
 ```
 
 It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`.
@@ -90,29 +90,29 @@ Another project may still use an old snapshot. `chartbook store gc` knows which 
 ```console
 $ chartbook store gc
 Stores
-  personal   yours
-  course     yours
-  lab        sam@example.edu's: skipped
+  default   yours
+  team      yours
+  lab       sam@example.edu's: skipped
 
 Kept: 35 snapshots, 20.1 GB
   14  used by a project
   21  the newest of their pipeline
 
 Can go: 9 snapshots, 6.3 GB
-  personal   acme/rates       7 snapshots   5.9 GB
-  course     course/hw-data   2 snapshots   405.2 MB
+  default   acme/rates       7 snapshots   5.9 GB
+  team      course/hw-data   2 snapshots   405.2 MB
 No project uses these, and each pipeline keeps a newer one.
 
-Move these 9 snapshots to the trash for 30 days? [y/N]
+Move these 9 snapshots to the trash for 30 days? [y/N]:
 ```
 
 It looks at every store in your catalog, and changes only the ones you own. To put everything back, run `chartbook store gc --undo` within 30 days. `--dry-run` only shows the screen, and `--verbose` lists each snapshot and who uses it.
 
 - **How it knows what is in use.** When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.
-- **Whose store it is.** A store belongs to whoever made it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours. That is a label, not a lock, and it does not change who can open the store.
+- **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever puts the first snapshot in it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours. That is a label, not a lock, and it does not change who can open the store.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
 - **A store that is still syncing.** If a store's folder has snapshots in it but no `store.json`, or a drive is not connected, `gc` and `store own` stop and change nothing. Wait for the sync to finish, and try again.
-- **A store you may only read.** ChartBook cannot leave a note there, and says so in one line when you run a project. Ask the owner to keep the snapshots you use.
+- **A store you may only read.** ChartBook cannot leave a note there, and `chartbook run` says so in one line. Ask the owner to keep the snapshots you use.
 
 For `catalog.toml`, and for sending a pipeline to several stores, see {doc}`../reference/configuration`.
 

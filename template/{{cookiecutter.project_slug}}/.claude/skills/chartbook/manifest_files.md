@@ -259,8 +259,8 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
 - `chartbook lock inputs` pins each dependency's newest snapshot (the newest at the
   commit its folder is on, else at the nearest earlier commit that has one) and
   writes the content hashes and the commit to `chartbook.lock`, which is
-  committed. With no snapshot it fails and says so. It never moves an existing
-  pin; `chartbook lock inputs --update [dep...]` does, to the newest snapshot. A rebuild with
+  committed. With no snapshot it fails and says so. It does not move an existing
+  pin unless a person says yes; `chartbook lock inputs --update [dep...]` does, to the newest snapshot. A rebuild with
   no new snapshot is not seen at all.
 - To see a change in a pipeline you are changing too: commit it, run
   `chartbook snapshot` there, then `chartbook lock inputs --update` here. A lockfile never
@@ -272,7 +272,7 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   or `chartbook path fed_yield_curve:dataframe/treasury_rates` from a shell. It never
   resolves to the other pipeline's working directory, and is read-only. An asset of
   several files (a Hive folder, a glob, a model that is a folder) has no one path there,
-  since a store may keep each file once (a bucket, a store ChartBook 0.5 laid out):
+  since a store may keep each file once (a store ChartBook 0.5 laid out, a snapshot kept as an increment):
   `data.files(...)`, `assets.files(...)` and
   `chartbook path REF --files` list the files where they are kept, `data.load`/`data.sql`
   read them, and `assets.gathered(...)` lays them out in a temporary folder for a loader.
@@ -384,7 +384,7 @@ project = ["description", "maintainer", "repo_url"]
 
 The first store is the default destination. `pipelines` routes writes, including writes to several stores; reads choose newest snapshots across all stores, within a repository. `snapshot --store NAME` overrides the destination once. `read_only` prevents writes. Relative folders are relative to this file. Missing named folders are unreachable, never silently created. Duplicate locations are rejected. `CHARTBOOK_STORE` means exactly one isolated store.
 
-`[pipelines."ID"]` accepts only `disabled` and `repository`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
+`[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
 
 For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed and the build has made its files again without it (delete what the linked build made first: doit leaves a file that is there as it is). Frozen runs and CI ignore it. Never commit it.
 

@@ -1968,6 +1968,10 @@ class Store(abc.ABC):
         """This machine's note of a lockfile (or *machine*'s), if the store has one it can read."""
         return self.note_named(root_name(lockfile, this_machine(create=False) if machine is None else machine))
 
+    def root_unread(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> str:
+        """Why this machine's note of a lockfile (or *machine*'s) cannot be read, where there is one; else empty. No other note is asked about."""
+        return ""
+
     def owner(self) -> str:
         """Who the store belongs to, as its ``store.json`` says; empty where it says no one."""
         return ""
@@ -4510,6 +4514,24 @@ class FolderStore(Store):
     def note_named(self, name: str) -> Optional[Root]:
         return _read_note(self.roots_path() / name)
 
+    def root_unread(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> str:
+        note = self.roots_path() / root_name(lockfile, this_machine(create=False) if machine is None else machine)
+        try:
+            with open(note, encoding="utf-8") as f:
+                read_root(json.load(f), note.name)
+        except FileNotFoundError:
+            return ""
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return self._unread_said(note, error)
+        return ""
+
+    def _unread_said(self, note: Path, error: Exception) -> str:
+        """That a note cannot be read, and what to do about it."""
+        return (
+            f"Cannot read {self._shown(note)}: {unreadable_detail(note, error)}."
+            f"{_unreadable_note_remedy(note.name, error, self._places().roots)}"
+        )
+
     def remove_note(self, name: str) -> bool:
         note = self.roots_path() / name
         if not note.is_file():
@@ -4598,10 +4620,7 @@ class FolderStore(Store):
                 with open(note, encoding="utf-8") as f:
                     found.append(read_root(json.load(f), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
-                raise StoreError(
-                    f"Cannot read {self._shown(note)}: {unreadable_detail(note, error)}."
-                    f"{_unreadable_note_remedy(note.name, error, self._places().roots)}"
-                ) from None
+                raise StoreError(self._unread_said(note, error)) from None
         return sorted(found, key=lambda root: (root.person.casefold(), root.project, root.lockfile, root.note))
 
     def _shown(self, path: Path) -> str:

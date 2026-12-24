@@ -3137,8 +3137,11 @@ def _put_note(
         try:
             before = one.root_of(lock_path, machine=machine)
             if before is None and not pins.complete:
-                # Written over with a partial answer, one that is there and cannot be read just now would lose the rest
-                one.roots()
+                # Written over with a partial answer, one that is there and cannot be read just now would lose the rest.
+                # Only this project's own is asked about: another's is no matter of a build of this one
+                unread = one.root_unread(lock_path, machine=machine)
+                if unread:
+                    raise StoreError(unread)
             pairs.append((one, before))
         except (StoreError, OSError) as error:
             if first_error is None:
@@ -7934,12 +7937,13 @@ def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], 
     """Whether every output has to be locked (``[policy.locks] require_outputs``).
 
     :param project_dir: The pipeline's folder, for one whose manifest may have no policy of its own: the
-        machine's catalog then gives it, as for ``chartbook run --check``.
+        machine's catalog then gives it, as for ``chartbook run --check``. Not for a clone ChartBook made of a
+        ``git`` dependency: its outputs are for its owner to lock.
     """
     if require_outputs is not None:
         return bool(require_outputs)
     policy = manifest.get("policy") or {}
-    if project_dir is not None and "policy" not in _read_manifest_file(project_dir):
+    if project_dir is not None and "policy" not in _read_manifest_file(project_dir) and not _is_a_clone(project_dir):
         from chartbook.check import read_policy
         from chartbook.config import get_default_catalog_path
 
@@ -7950,6 +7954,23 @@ def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], 
                 policy = read_policy(catalog)[0]
     locks = policy.get("locks") if isinstance(policy, dict) else None
     return bool(locks.get("require_outputs", False)) if isinstance(locks, dict) else False
+
+
+def _is_a_clone(project_dir: Path) -> bool:
+    """Whether a folder is in one of the clones ChartBook makes of ``git`` dependencies."""
+    from chartbook.config import get_git_cache_path
+
+    try:
+        return Path(project_dir).resolve().is_relative_to(get_git_cache_path().resolve())
+    except (OSError, ValueError):
+        return False
+
+
+#: What to do about an output that is locked and that ``chartbook.toml`` does not lock, to follow what says so
+ORPHAN_REMEDY = (
+    "`chartbook lock outputs --update` takes it out of the lock. For a file that is not a dataframe, "
+    "`lock_output = true` in its entry keeps it."
+)
 
 
 def _eligible_outputs(

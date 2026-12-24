@@ -3053,8 +3053,7 @@ def check_output_locks(
         problems.append(
             Problem(
                 lock_path, f"{kind}s.{name}", "lock_output",
-                f"locked in chartbook.lock outputs but no longer declared or eligible. "
-                f"Run `chartbook lock outputs` to update chartbook.lock.",
+                f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.ORPHAN_REMEDY}",
             )
         )
     for kind, name, lock_dc, man_dc in report.date_col_drift:
