@@ -13,8 +13,8 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 
 **Before your first gc with 0.8.0:** run each project that reads from a store once, so that the store knows it is in use, and run `chartbook store own NAME` for each store that is yours.
 
-- **`chartbook store gc` shows one screen and asks one question**, for every store in your catalog. What a project uses in one store is kept in all of them; before, each store was judged by its own notes, and a snapshot that a project still used could go. `--undo` puts the last gc back in every store it moved from. `--verbose` lists each snapshot and who uses it.
-- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
+- **`chartbook store gc` shows one screen and asks one question**, for every store in your catalog. What a project uses in one store is kept in all of them; before, each store was judged by its own notes, and a snapshot that a project still used could go. `--undo` puts the last gc back in every store it moved from. `--verbose` lists each snapshot and who uses it. Where a snapshot it put back builds on one that was moved to another store since, `--undo` says which pipeline lacks files and how to bring them back, and exits 1.
+- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store, and `chartbook store move` refuses to take snapshots out of someone else's; with `--keep` it still copies them. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
 - **A store's notes say who uses it**: the person's git email, the project's ID and the day it was last used, where they named a file on some computer. Everyone who can open the store can read them. `chartbook store own` turns the notes of before into new ones, and shows those it cannot.
 - **`chartbook store forget EMAIL [PROJECT]`** takes out the notes of someone who has moved on. It replaces `gc --forget-missing` and `gc --forget-note`, which are gone, as is `gc --store`.
 - A project nobody has run for a year still keeps its snapshots; gc shows it, with the command that lets it go.
@@ -25,11 +25,17 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 - **Git-committed output fingerprints:** `chartbook.lock` now uses `chartbook/lock/v4` with strictly separated top-level `inputs` (upstream dependency snapshots) and `outputs` (this pipeline's own dataframe hashes, schemas, row counts, and `as_of` dates — no data bytes committed). Anyone who clones a standalone repo and pulls licensed data can verify their build locally with no store required, and verification matches by local `(kind, name)` for fork/ZIP safety.
 - **Unified `chartbook lock` CLI (breaking):** Replaces `chartbook pin` with `chartbook lock` (`chartbook lock --check`, `chartbook lock inputs [--update] [--check]`, `chartbook lock outputs [--update|-y] [--clear] [--as-is] [--check] [--strict-dates] [--strict-bytes]`). Typing `chartbook pin` or `chartbook update` now prints a redirect pointing to the new command.
 - **Auto-lock & verify on `chartbook run`:** `chartbook run` locks any unlocked input or output and verifies every already-locked output after the build script completes — warning without failing on plain `run` (pass `--no-output-lock` to skip auto-locking) and failing on `--frozen` or `chartbook snapshot`. Added `[project] lock_outputs` (default `true`), per-asset `lock_output` (`true`/`false`/`"bytes"`), and `[policy.locks] require_outputs`. Only dataframes are locked by default; a chart, model, notebook, note or file is locked with `lock_output = true` in its entry.
-- **`chartbook restore` follows the lockfile:** it puts back the newest version that passes `chartbook.lock` (for a dataframe with a `date_col`, newer rows pass), else the newest, and says so.
+- **`chartbook restore` follows the lockfile:** it puts back the newest version that passes `chartbook.lock` (for a dataframe with a `date_col`, newer rows pass), going past one that is missing or damaged; else the newest, and says so. The format and the read options must be those of the manifest; a single file's `path` may have changed.
 - **Checks & audit integration:** `chartbook run --check`, `chartbook audit`, and `chartbook snapshot` all verify output locks, including `depends_on`-based sample-extension drift diagnostics on undated derived tables and cached column-field metadata under `~/.chartbook/cache/rows/fields/`.
+
+### Changed — `chartbook init` makes a uv project
+
+- A new project uses uv unless you choose pip, conda or pixi; pip was the default before. Its build is `uv run doit`, so type `uv run chartbook run`.
+- The example pipelines are repositories of their own now, and `examples/` is gone from this one ({doc}`tutorials/explore-a-catalog`).
 
 ### Fixed
 
+- After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
 - A project made by `chartbook init` asks for the ChartBook that made it, `chartbook>=0.8.0`; 0.7.0 wrote `>=0.6.0`.
 - `chartbook lock inputs` raises `requires_chartbook` to match the lockfile format; 0.7.0 wrote `>=0.7.0.dev0`. A manifest that says so already is right as it is.

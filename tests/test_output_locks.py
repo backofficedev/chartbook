@@ -1294,6 +1294,19 @@ class TestFoundBeforeTheRelease:
         said = self._say(*command, code=None)
         assert "chartbook.toml is not valid TOML" in said
 
+    def test_a_claim_with_grouped_values_is_shown(self, tmp_path, monkeypatch):
+        (tmp_path / "chartbook.toml").write_text(
+            '[project]\nid = "acme/x"\nname = "X"\n\n[claims.c]\nname = "C"\nstatement = "It holds."\n\n[claims.c.data]\nn = 3\n\n[claims.c.data.ols]\nbeta = 0.42\n',
+            encoding="utf-8",
+        )
+        monkeypatch.chdir(tmp_path)
+        assert "  [ols]\n    beta = 0.42" in self._say("claims", "show", "claim/c")
+
+    def test_a_manifest_for_another_chartbook_is_said_once(self, tmp_path, monkeypatch):
+        (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x"\nname = "X"\nrequires_chartbook = ">=99"\n', encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        assert self._say("lock", "--check", code=1).count("requires ChartBook >=99") == 1
+
     def test_a_file_that_is_no_table_now_is_said_to_be_that(self, tmp_path, monkeypatch):
         repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])
         (repo / "_data" / "d.parquet").write_bytes(b"garbage")

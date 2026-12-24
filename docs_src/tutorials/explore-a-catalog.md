@@ -56,7 +56,7 @@ chartbook snapshot
 
 If this is your first snapshot on the machine, ChartBook asks whether to create your catalog over the store at `~/.chartbook/store`. Press **Enter**.
 
-The run also writes `chartbook.lock` and tells you to commit it. These tutorial repositories leave that file out of git, so go straight to `chartbook snapshot`. In a project of your own, commit it first.
+The run also writes `chartbook.lock` and tells you to commit. These tutorial repositories leave that file out of git, so go straight to `chartbook snapshot`. In a project of your own, commit it first.
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
 

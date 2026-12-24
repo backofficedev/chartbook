@@ -4,8 +4,8 @@ A writer reads the index and the files the index names, write-ups, data
 files and chart files, at the paths the index gives, and nothing else: no
 manifest, no folder walk, no git (``docs_src/design/writer.md``). The
 Sphinx writer came first and replaced the page generator; the MkDocs
-writer is a subclass of it, with a theme folder of its own. ``[project]
-writer`` in a manifest names which one builds a site, and
+writer is a subclass of it, with a theme folder of its own. ``[site]
+writer`` in the settings names which one builds a site, and
 :func:`writer_class` finds it.
 """
 

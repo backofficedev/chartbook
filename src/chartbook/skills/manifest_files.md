@@ -204,7 +204,7 @@ source = "local"
 query = "select Date, SVENY10 - SVENY02 as slope from fed_yield_curve"
 ```
 
-- Exactly one of `path`, `table`, `query`. `table`/`query` need `source`; `path` forbids it.
+- At most one of `path`, `table`, `query` (with none, the dataframe is documented only). `table`/`query` need `source`; `path` forbids it.
 - A table/query dataframe has no file: `data.path()`/`chartbook path` refuse it; use
   `data.load()`, `data.sql()`, `data.ref()`. `chartbook snapshot` writes one that is in a
   DuckDB file out as parquet, and other pipelines pin and read that copy.

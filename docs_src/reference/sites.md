@@ -23,7 +23,7 @@ $ open docs/index.html                                  # 3. the site
 ```
 
 1. **Resolve.** Read `chartbook.toml` and the files it names, and write the **index**: one record
-   for every pipeline, dataframe, column, chart, notebook, note, model and files asset.
+   for every pipeline, every asset and every column.
 2. **Write.** A **writer** turns the index into Markdown **pages** for one site tool. It reads the
    index and the write-ups the index names, and nothing else.
 3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
@@ -69,7 +69,9 @@ builds.
 
 The writer reads the index and the files the index names, and nothing else: no manifest, no folder
 walk, no git. `[site] writer` in the settings chooses the React shell (the default), Sphinx or
-MkDocs, the same for every site one builds ({doc}`../reference/configuration`). One page per record:
+MkDocs, the same for every site one builds ({doc}`../reference/configuration`). The React site has no page
+files: its pages are drawn in the browser from what the writer took from the index. For Sphinx and
+MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|
@@ -77,6 +79,8 @@ MkDocs, the same for every site one builds ({doc}`../reference/configuration`). 
 | `Chart` | `cb/charts/{pipeline}.{name}.md`: the chart in an iframe, the write-up, the specs |
 | `Model` | `cb/models/{pipeline}/{name}.md`: scores, versions, what it was trained on, files |
 | `File` | `cb/files/{pipeline}/{name}.md`: the files, a preview, how to read them |
+| `Claim`, `Table` | `cb/claims/{pipeline}/{name}.md`, `cb/tables/{pipeline}/{name}.md` |
+| `Note`, `Notebook` | `cb/{name}.md`, `cb/notebooks/{pipeline}/{name}.ipynb` |
 | `Pipeline` | `index.md`: the README with the tables of contents, and what each dependency is pinned to |
 
 `{pipeline}` is the ID with `/` written `--`. Everything generated lives under `cb/`, so your own
@@ -84,7 +88,7 @@ site pages never collide with it. The build also copies the files the pages need
 into `_static/`, a notebook into `cb/notebooks/`, a dataframe's file for download when
 `enable_data_download = true`.
 
-Each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
+With Sphinx and MkDocs, each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
 pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.md` and
 `chart_entry_bottom.md`, the manifest tables (`dataframe_manifest.md`, `pipeline_manifest.md`,
 `model_manifest.md`, `file_manifest.md`), `provenance.md`, `pipeline_dependencies.md` and

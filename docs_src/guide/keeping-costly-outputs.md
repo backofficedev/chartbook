@@ -32,7 +32,7 @@ Nothing was built.
 chartbook restore
 ```
 
-`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them. Where none passes, it takes the newest and says so. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
+`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose `path` you have changed since is put back at the new one. Where a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
 :alt: Versions tab showing kept snapshots in the store ready to restore by commit

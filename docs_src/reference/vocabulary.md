@@ -107,16 +107,16 @@ record listing its snapshots, with the comparisons only a site can make
 | **reference** | The address of an asset: `[registry/][scope/]pipeline:[kind/]name[#part][@rev]` |
 | **local reference** | A reference with no `pipeline:` in front: "in the pipeline I am in" |
 | **files asset** | A file, a folder or a glob of files that a pipeline keeps whatever is inside, declared in `[files]`: `file/name`. ChartBook does not read it, but for a short preview on its page |
-| **front door** | A Python module that hands out one kind of asset: `chartbook.data` for dataframes, `chartbook.models` for models, `chartbook.files` for files assets, `chartbook.assets` for any kind |
+| **front door** | A Python module that hands out one kind of asset: `chartbook.data` for dataframes, `chartbook.models` for models, `chartbook.files` for files assets, `chartbook.claims` and `chartbook.tables` for claims and tables, `chartbook.assets` for any kind |
 | **location** | Where an asset physically is: a file, or a table or query in a source |
 | **record** | One entry in the index, a lockfile or a snapshot. Each has a `kind` (`Dataframe`, `Chart`, …) and a `version` |
 | **store** | A folder of snapshots, one folder per pipeline under `snapshots/`: `~/.chartbook/store`, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.8.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under `increments/`. ChartBook's own notes are under `_chartbook/`. A store that ChartBook 0.5 laid out (`pipelines/` at the top, each file kept once) is read as it is, and not written |
-| **owner** | The person a store belongs to, by the email git has for them: whoever made it, or whoever typed `chartbook store own`. Only the owner's `chartbook store gc` moves anything out of it. It is a label, and changes nobody's access |
+| **owner** | The person a store belongs to, by the email git has for them: whoever made it, or whoever typed `chartbook store own`. Only the owner's `chartbook store gc` and `chartbook store move` take anything out of it. It is a label, and changes nobody's access |
 | **note** | What a store keeps about a project that reads from it: the person, the project, the day it was last used, and the snapshots it needs. `chartbook store gc` goes by the notes |
 | **object** | An asset as the store holds it, named by its content hash: its files, each where the store keeps it, under their own names inside the asset |
 | **dependency** | Another pipeline this one reads from, declared in `[dependencies]`: its ID, and where to find it: the store alone (`"acme/rates" = {}`), a folder (`path`) or a repository (`git`) |
 | **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes pins, and asks before it moves one; `chartbook lock inputs --update` moves them without asking |
-| **input lock**, **output lock** | An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of a dataframe this pipeline makes, so that another build of it can be compared |
+| **input lock**, **output lock** | An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of something this pipeline makes (a dataframe, unless its entry says `lock_output`), so that another build of it can be compared |
 | **version** | A model's bytes as a snapshot first held them, named by the first twelve digits of their hash (more, if two would otherwise share a name); `[models.x.aliases]` gives labels such as `champion` |
 | **source / backend** | A named database connection in a manifest / the engine behind it. DuckDB is the engine that is built |
 | **writer** | What turns the index into pages for one site tool |
@@ -126,5 +126,5 @@ record listing its snapshots, with the comparisons only a site can make
 
 Three different things are called "kind", and they do not mix: an **asset kind**, lowercase, in
 a reference (`chart`); a **record kind**, capitalized, in the index (`Chart`, plus the non-asset
-records `Catalog`, `Pipeline`, `Series`); and a **location kind**, inside a record's `location`
+records `Catalog`, `Pipeline`, `Series`, `Review`); and a **location kind**, inside a record's `location`
 (`file`, `table`, `query`).

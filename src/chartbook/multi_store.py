@@ -249,7 +249,8 @@ def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
     once its note had gone.
 
     :param before: The note the store holds (:class:`chartbook.store.Root`).
-    :param hashes, snapshots: What the lockfile pins now.
+    :param hashes: The objects the lockfile pins now.
+    :param snapshots: The snapshots it pins now.
     :param among: The stores the lockfile's pins are read from: a catalog's
         (:class:`Stores`); the store itself by default.
     """

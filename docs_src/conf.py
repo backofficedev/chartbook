@@ -48,6 +48,7 @@ autodoc2_packages = [
 # Use MyST for docstrings
 autodoc2_render_plugin = "myst"
 autodoc2_hidden_objects = ["dunder", "private", "inherited"]
+autodoc2_skip_module_regexes = [r"chartbook\.backends\.databricks"]  # Untested; coming soon
 autodoc2_sort_names = True
 autodoc2_class_doc_style = "both"  # Include both class and __init__ docstrings
 
@@ -110,7 +111,6 @@ exclude_patterns = [
     "apidocs/chartbook/chartbook.utils.md",
     # Untested; coming soon
     "reference/databricks.md",
-    "apidocs/chartbook/chartbook.backends.databricks.md",
 ]
 
 # Date format

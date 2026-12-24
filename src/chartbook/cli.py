@@ -4084,9 +4084,11 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
     folder = resolve_project_dir(project_dir)
     inputs_failed = False
     lock_corrupt = False
+    said = ""
     try:
         in_report = lock.verify(folder, note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
+        said = _said(e)
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         inputs_failed = True
         lock_corrupt = isinstance(e, lock.LockError)
@@ -4116,7 +4118,8 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
     try:
         out_report = lock.verify_outputs(folder, strict_dates=strict_dates, strict_bytes=strict_bytes)
     except (lock.LockError, ValueError, OSError, RuntimeError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        if _said(e) != said:  # the manifest's own trouble stops both, and is said once
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     outputs_failed = _echo_output_verify_report(out_report, fail_unbuilt=False)
     if inputs_failed or outputs_failed:
@@ -4281,6 +4284,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         chartbook lock outputs --clear
         chartbook lock outputs --clear crsp_treasury_daily
         chartbook lock outputs --check
+
+    Exits 1 when nothing it would lock is built.
     """
     if clear_flag:
         conflict = [
@@ -5630,8 +5635,9 @@ def restore_command(names, project_dir):
 
     Each comes from the newest snapshot of this pipeline that holds it and
     that passes chartbook.lock (its rows, for a dataframe, so newer rows
-    are kept). If none passes, the newest is put back, and the command
-    says so. It is written at the path the manifest declares now; the
+    are kept). A newer version that is missing or damaged in the store is
+    passed over for an older one that passes, and the command says so. If
+    none passes, the newest is put back, and the command says that. It is written at the path the manifest declares now; the
     command says which commit and date it came from.
     The store's copy is hashed first: one that is not what its record
     says is not put back (the same bytes in an older snapshot are, where
@@ -7723,7 +7729,7 @@ def store_own(name):
     """Make a store yours: NAME, as your catalog names it.
 
     Every store has one owner, who is whoever made it. Only the owner's
-    `chartbook store gc` moves anything out of it. It is a label, not a
+    `chartbook store gc` or `store move` takes anything out of it. It is a label, not a
     lock: it does not change who can read or write the store.
 
     Notes from before stores had owners name a file and a computer, not a
@@ -8894,22 +8900,7 @@ def claims_show(ref, as_json, project_dir):
     if data.items:
         click.echo("")
         click.echo("Values:")
-        for k in sorted(data.items):
-            item = data.items[k]
-            if isinstance(item, claims_mod.ClaimValue):
-                u = f" {item.unit}" if item.unit else ""
-                extras = []
-                if item.se is not None:
-                    extras.append(f"se={item.se}")
-                if item.p_value is not None:
-                    extras.append(f"p={item.p_value}")
-                if item.n is not None:
-                    extras.append(f"n={item.n}")
-                suffix = f" ({', '.join(extras)})" if extras else ""
-                click.echo(f"  {k} = {item.value}{u}{suffix}")
-            else:
-                u = f" [{item.unit}]" if item.unit else ""
-                click.echo(f"  {k}{u} = {item.values}")
+        _echo_claim_items(data.items)
     elif data.table is not None:
         click.echo("")
         click.echo(f"Table ({len(data.table)} rows, key_col={data.table.key_col}):")
@@ -10009,12 +10000,16 @@ catalog.commands.pop("add", None)
 
 @store.command("move")
 @click.argument("pipeline")
-@click.option("--to", required=True)
-@click.option("--keep", is_flag=True)
-@click.option("--dry-run", is_flag=True)
-@click.option("--no-route", is_flag=True)
+@click.option("--to", required=True, help="The store to move to, by its name in the catalog")
+@click.option("--keep", is_flag=True, help="Copy, and leave the snapshots where they are too")
+@click.option("--dry-run", is_flag=True, help="Say what would move, and move nothing")
+@click.option("--no-route", is_flag=True, help="Leave where the catalog sends the pipeline's next snapshots as it is")
 def store_move(pipeline, to, keep, dry_run, no_route):
-    """Copy and verify a pipeline in the destination before removing its sources."""
+    """Copy and verify a pipeline in the destination before removing its sources.
+
+    Snapshots are taken out of a store by its owner, or by anyone where it
+    has none (`chartbook store own`); --keep copies them, whoever owns it.
+    """
     from chartbook.multi_store import Stores
     from chartbook.transfer import move, sends_to
     from chartbook.store import StoreError

@@ -1011,7 +1011,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     warnings.warn(
                         f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs` pins the newest "
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
-                        f"and so does `chartbook run` (the build). With a rev, `pin` takes the newest "
+                        f"and so does `chartbook run` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
                         f"repository there.",
                         UserWarning,

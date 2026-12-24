@@ -641,8 +641,8 @@ def glued(output: dict) -> tuple:
     """The name and value of an output that glues one (myst-nb's ``glue(name, value)``), else ``(None, None)``.
 
     The value is ``{"text": its text/plain, "out": the output it shows as}``,
-    which the notebook's markdown pastes where ``{glue:text}`name``` and the
-    other glue roles and directives name it.
+    which the notebook's markdown pastes where a ``glue:text`` role, or
+    another glue role or directive, names it.
     """
     scrapbook = (output.get("metadata") or {}).get("scrapbook") if isinstance(output, dict) else None
     data = output.get("data") if isinstance(output, dict) else None
