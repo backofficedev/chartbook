@@ -71,9 +71,10 @@ class NamedStore:
 def why_unread(entry, alone: bool = False) -> str:
     """Why the notes of a store of the catalog cannot be read now, for what must not go on without them (``store gc``); empty where they can, or it is a store yet to be made.
 
-    A folder that is there and holds nothing is what a drive that is not
-    mounted leaves of a store: one where this machine has seen a store.
-    And a store yet to be made is taken to be away where there is any doubt
+    A folder with no ``store.json`` is what a drive that is not mounted
+    leaves of a store, or a sync that has not finished: one where this
+    machine has seen a store, or that holds some of a store's folders. And
+    a store yet to be made is taken to be away where there is any doubt
     (:attr:`NamedStore.away`), but where it is the only one (*alone*):
     there is then nothing its notes could keep.
     """
@@ -87,11 +88,21 @@ def why_unread(entry, alone: bool = False) -> str:
     named = without_credentials(str(store))
     if not store.root.is_dir():
         return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
+
     try:
-        empty = not os.listdir(store.root)
+        holds = {name.casefold() for name in os.listdir(store.root)}
     except OSError as error:
         return f"{named} cannot be opened ({error.strerror or error})"
-    return f"{named} is empty, and there was a store in it" if empty and _seen_here(store.root) else ""
+    if MARKER_FILE in holds:
+        return ""
+    if holds & {V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}:
+        try:
+            store._check_layout()
+        except StoreError:
+            return ""  # laid out in two ways at once, say: whatever is asked of it next stops with those words
+        return f"{named} has no {MARKER_FILE}, which a sync may still be bringing"
+    return f"{named} has no store in it, and had one" if not alone and _seen_here(store.root) else ""
 
 
 def seen_and_missing(store) -> bool:
@@ -296,7 +307,7 @@ class Stores:
         :param ignore_env: When True, ignore ``CHARTBOOK_STORE`` so *catalog*
             itself is validated (used when editing ``catalog.toml``).
         """
-        from chartbook.config import (get_default_catalog_path, get_store_url,
+        from chartbook.config import (get_default_catalog_path, get_store_setting,
                                       folder_of_store_url, store_kind)
         from chartbook.manifest import resolve_platform_path
         override = "" if ignore_env else os.environ.get("CHARTBOOK_STORE", "").strip()
@@ -385,7 +396,6 @@ class Stores:
                 with contextlib.suppress(AttributeError):
                     entry.store.catalog_name = entry.name
         if entries:
-            from chartbook.config import get_store_setting
             setting, origin = get_store_setting()
             plain = str(Path(setting).resolve()) if store_kind(setting) == "folder" else setting.rstrip("/")
             listed = any(entry.url.rstrip("/") == plain for entry in entries)
@@ -396,7 +406,7 @@ class Stores:
                 if isinstance(entry.store, FolderStore):
                     _remember(entry.store.root)
             return cls(entries, path)
-        url = get_store_url()
+        url = get_store_setting(ignore_env=ignore_env)[0]
         stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
         stores.missing_catalog = missing
         return stores

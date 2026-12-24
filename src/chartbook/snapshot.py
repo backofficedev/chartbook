@@ -99,7 +99,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Iterable, Optional, Union
+from typing import Callable, Iterable, Optional, Union
 
 from chartbook import formats, hashing
 from chartbook.identity import (
@@ -2767,6 +2767,7 @@ def plan_removals(
     aggressive: bool = False,
     labelled: Iterable[tuple[str, str, str, str]] = (),
     elsewhere: Iterable[Snapshot] = (),
+    held_elsewhere: Optional[Callable[[set], set]] = None,
 ) -> SnapshotPlan:
     """Say which snapshots may be removed. Nothing is removed.
 
@@ -2779,7 +2780,8 @@ def plan_removals(
        version an older snapshot holds, which the pinned moment alone
        would not keep, and a dependant's next snapshot needs it;
     2b. a project uses a snapshot of its commit that this store does not
-       have, and this one stands in; or a note from before notes named
+       have, and this one stands in (where another of the catalog's
+       stores has it, only the newest of that commit does); or a note from before notes named
        their snapshots names an object it is the newest to hold;
     3. it is the newest snapshot of its pipeline, or the newest that a
        branch or a tag of the repository it came from can pin from;
@@ -2823,6 +2825,8 @@ def plan_removals(
         among every pipeline's where the moment names none the store has.
     :param elsewhere: With *keep_lineage*, the snapshots of the catalog's
         other stores, whose lineage is kept too.
+    :param held_elsewhere: Asked, of ``(commit, made_at)`` pairs this store
+        does not have, which the catalog's other stores do.
     :raises SnapshotError: If a record cannot be read.
     """
     now = now if now is not None else datetime.now(timezone.utc)
@@ -2873,8 +2877,12 @@ def plan_removals(
     # that holds what is asked for, which need not be the newest of them
     # (builds_at). They stand in, each of them, and are kept as the named one would be
     here = {(taken.commit, taken.made_at) for taken in every}
-    absent = {commit for commit, made_at in set(pinned) if (commit, made_at) not in here}
-    by_standing = {id(taken) for taken in every if taken.commit in absent and not made_in_the_future(taken, now)}
+    absent = {moment for moment in set(pinned) if moment not in here}
+    nowhere = absent - (held_elsewhere(absent) if absent and held_elsewhere is not None else set())
+    standing = [taken for taken in every if taken.commit in {commit for commit, _ in absent} and not made_in_the_future(taken, now)]
+    by_standing = {id(taken) for taken in standing if taken.commit in {commit for commit, _ in nowhere}}
+    # Where another store has the one that is named, a read has no need of these. One stays, should that store let it go
+    by_standing |= {id(taken) for taken in {(taken.pipeline, taken.subdirectory, taken.commit): taken for taken in standing}.values()}
     by_label = _holding_labelled(every, labelled)
     # An asset marked `keep = true` keeps every version of its bytes: for
     # each, the newest snapshot of the pipeline holding it, as a label keeps

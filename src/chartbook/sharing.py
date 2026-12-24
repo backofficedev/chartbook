@@ -397,7 +397,11 @@ def export(
     there = target.pipelines_path() / folder.name
     if there.exists() and any(there.iterdir()):
         raise SharingError(f"{there} is there already: export into another folder.")
-    return copy_snapshots(records, target, echo)
+    makes_it = target.layout() is None
+    done = copy_snapshots(records, target, echo)
+    if makes_it and target.layout() is not None:
+        target.set_owner("")  # it is to be sent to someone: it says nothing of who made it
+    return done
 
 
 def import_snapshots(store: FolderStore, source: Union[str, Path], echo: Callable[[str], None] = lambda line: None) -> Copied:

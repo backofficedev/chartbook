@@ -2871,20 +2871,21 @@ def does_not_match(key: str, stood) -> str:
     return "\n".join(lines)
 
 
-def _noted_as() -> Optional[str]:
-    """The name this machine's notes of its lockfiles go under: None for its own, or ``""``, the path alone, under CI with no ``CHARTBOOK_MACHINE_ID``.
+def _noted_as(project: str) -> Optional[str]:
+    """The name this machine's notes of its lockfiles go under: None for its own; under CI with no ``CHARTBOOK_MACHINE_ID``, one of the project alone.
 
     A runner with a fresh home each run would have a new name each run,
     and leave a note under each, which nothing would replace. Under the
-    path alone, as notes were named before they named machines, each run
-    at the same checkout path replaces the last one's note; and ``store
+    project and the path, each run of a project at the same checkout path
+    replaces the last one's note, and never another project's that was
+    checked out at that path (``/app`` in every container); and ``store
     gc`` on a runner whose store lasts keeps what its own checkout pins. Runners given one ``CHARTBOOK_MACHINE_ID``
     replace their note under that name.
     """
     from chartbook.config import MACHINE_ENV_VAR, in_ci
 
     if in_ci() and not os.environ.get(MACHINE_ENV_VAR, "").strip():
-        return ""
+        return f"ci {project}"
     return None
 
 
@@ -2905,7 +2906,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store) -> tuple[bool
 
     unseen: list[str] = []
     try:
-        wrote = _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(), if_changed=True, unseen=unseen)
+        wrote = _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen)
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
         said = without_credentials(str(error)).rstrip(".")
         return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
@@ -3199,7 +3200,7 @@ def write_note(lock_path: Path, locked: Lock, store: Store) -> str:
         no note can be left; empty where there is none.
     """
     unseen: list[str] = []
-    _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(), if_changed=False, unseen=unseen)
+    _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=False, unseen=unseen)
     return _unseen_said(unseen, locked.root)
 
 
@@ -7210,6 +7211,9 @@ def _plan_gc(store: Store, plan: GcPlan, looks: bool) -> None:
             store, pinned, hashes_noted, keep_days=plan.keep_days, keep_lineage=plan.keep_lineage,
             aggressive=plan.aggressive, labelled=labelled,
             elsewhere=[taken for one in plan.others for taken in snapshot.all_snapshots(one)] if plan.keep_lineage else (),
+            held_elsewhere=lambda moments: moments & {
+                (record.commit, record.made_at) for one in plan.others for record in getattr(one, "records", list)()
+            },
         )
     except snapshot.SnapshotError as error:
         raise LockError(str(error)) from None
@@ -8068,7 +8072,8 @@ def _output_unchanged(
     if kind == "dataframe" and "rows" not in old_record and "not_hashed" not in old_record:
         return False, None
     if old_record.get("content_hash") == actual_hash:
-        return True, None
+        # The same bytes have the same rows: a record that says others was edited by hand, or badly merged
+        return all(old_record.get(said) == new_record.get(said) for said in ("rows", "as_of", "row_count")), None
     if kind != "dataframe" or "rows" not in old_record or "rows" not in new_record or table is None:
         return False, None
     check = standins.compare_local_table(
@@ -8254,6 +8259,15 @@ def verify_outputs(
                             effective_man_dc = man_dc
                     if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
                         report.date_col_drift.append((kind, name, lock_dc, man_dc))
+        locked_reading = {key: value for key, value in (expected.get("location") or {}).items() if key not in ("kind", "path")}
+        if content is not None and kind == "dataframe" and lock_output != "bytes" and formats.declared(entry) != locked_reading:
+            # The same bytes read another way are another table
+            report.checks.append(standins.OutputCheck(
+                name=name, kind=kind, status="MISMATCH", expected=dict(expected),
+                actual_content_hash=content.content_hash, actual_size_bytes=content.size_bytes, as_of=expected.get("as_of"),
+                detail=f"its format or read_options in chartbook.toml changed since it was locked (`chartbook lock outputs {name}` locks it as it is read now)",
+            ))
+            continue
         if content is None:
             report.checks.append(
                 standins.compare_local_table(
@@ -8393,13 +8407,13 @@ def lock_outputs(
             return OutputLockReport(lockfile=lock_path, skipped_sources=skipped_sources)
         report = OutputLockReport(lockfile=lock_path, skipped_sources=skipped_sources)
 
+        before = read_lock(lock_path) or Lock(root=root)  # first: one that cannot be read is what is wrong, not the build
         if not auto:
             refused = _check_outputs_build_guard(project_dir, root, as_is=as_is)
             if refused:
                 report.refused = refused
                 return report
 
-        before = read_lock(lock_path) or Lock(root=root)
         if before.read_as == EVERY_ASSET_SCHEMA and before.earlier:
             if auto:
                 return report

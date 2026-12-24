@@ -1616,6 +1616,7 @@ class TestWhatThePagesSay:
         listed = {
             "used by a project": "if a project uses it",
             "the newest of their pipeline": "if it is the newest of its pipeline",
+            "made in the last hour": "if it was made in the last 7 days",
             "made in the last {days}": "if it was made in the last 7 days",
             "named by a branch, a tag or a label": "if a git branch, tag or a model label names it",
             "marked `keep = true`": "if it holds a version of an asset marked `keep = true`",

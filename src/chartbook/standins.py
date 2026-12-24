@@ -708,7 +708,7 @@ def compare_local_table(
     expected_dict = dict(expected)
 
     # 1. Existence
-    if table is None or actual_content_hash is None:
+    if actual_content_hash is None:
         return OutputCheck(
             name=name, kind=kind, status="UNBUILT", expected=expected_dict,
             as_of=as_of, detail="not built yet",
@@ -741,6 +741,8 @@ def compare_local_table(
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
             as_of=as_of, detail=f"a {kind} is verified by exact bytes only, and the file bytes differ",
         )
+    if table is None:
+        raise ValueError("a dataframe's rows are compared by its table")
     if isinstance(expected.get("not_hashed"), str):
         return OutputCheck(
             name=name, kind=kind, status="UNVERIFIABLE", expected=expected_dict,

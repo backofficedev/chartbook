@@ -282,9 +282,9 @@ def test_noted_as_false_and_zero_ci(monkeypatch):
     monkeypatch.delenv(config.MACHINE_ENV_VAR, raising=False)
     for val in ("false", "FALSE", "0", ""):
         monkeypatch.setenv("CI", val)
-        assert lock._noted_as() is None
+        assert lock._noted_as("acme/rates") is None
     monkeypatch.setenv("CI", "true")
-    assert lock._noted_as() == ""
+    assert lock._noted_as("acme/rates") == "ci acme/rates"
 
 
 # ---------------------------------------------------------------------------

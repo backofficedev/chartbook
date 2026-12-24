@@ -2970,7 +2970,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),
-        *check_output_locks(manifest, base_dir, allow_untracked=allow_untracked, not_built=not_built),
+        *check_output_locks(manifest, base_dir, allow_untracked=allow_untracked),
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
         *check_site_text(manifest, base_dir),
@@ -2990,7 +2990,6 @@ def check_output_locks(
     base_dir: Union[str, Path],
     *,
     allow_untracked: bool = False,
-    not_built: Optional[list] = None,
 ) -> list[Problem]:
     """Validate ``chartbook.lock`` ``outputs``, git-tracked status, policy, and built files."""
     if manifest["project"]["type"] != "pipeline":
@@ -3005,8 +3004,8 @@ def check_output_locks(
     toml_file = base_dir / "chartbook.toml"
     try:
         locked = lock.read_lock(lock_path)
-    except lock.LockError:
-        return []  # already reported by _pinned_keys
+    except lock.LockError as error:
+        return [Problem(lock_path, "lock", "", str(error))]
     problems: list[Problem] = []
     if locked is not None and locked.outputs and not allow_untracked:
         from chartbook import snapshot as snapshots_mod
@@ -3064,9 +3063,7 @@ def check_output_locks(
             )
     for check in report.checks:
         if check.status == "UNBUILT":
-            if not_built is not None:
-                not_built.append(f"{check.kind}/{check.name} (output lock)")
-            continue
+            continue  # listed with every declared file that is not built yet
         if check.status in ("MISMATCH", "UNVERIFIABLE"):
             problems.append(
                 Problem(

@@ -1058,3 +1058,113 @@ pl.DataFrame({"x": [1.0]}).write_parquet("_data/yields.parquet")
     res_corrupt = cli.invoke(main, ["lock", "--check", "--project-dir", str(corrupt_repo)])
     assert res_corrupt.exit_code == 1
     assert res_corrupt.output.count("Error:") == 1
+
+
+class TestFoundBeforeTheRelease:
+    """Found by a review of 0.8.0 before its release."""
+
+    def _pipeline(self, tmp_path, entry: str, build: str, script: str = ""):
+        return _write_standalone_repo(
+            tmp_path / "repo",
+            manifest=f'[project]\nid = "acme/repo"\nname = "Repo"\n\n[scripts]\nbuild = "{script or _py("build.py")}"\n\n{entry}\n',
+            build_py="from pathlib import Path\nPath('_data').mkdir(exist_ok=True)\n" + build,
+        )
+
+    def _say(self, *arguments, code: int = 0) -> str:
+        said = CliRunner().invoke(main, list(arguments))
+        assert said.exit_code == code, said.output + repr(said.exception)
+        return said.output
+
+    def test_a_model_is_held_to_its_bytes(self, tmp_path, monkeypatch):
+        """It was "not built yet", changed or not, and every gate let a changed one through."""
+        repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.pkl"\nlock_output = true', "Path('_data/m.pkl').write_bytes(b'one')\n")
+        monkeypatch.chdir(repo)
+        assert "Locked 1 output(s)" in self._say("run")
+        _commit_all(repo, "locked")
+        assert "✓ m: exact match" in self._say("lock", "outputs", "--check") and "✓ m" in self._say("run")
+        (repo / "_data" / "m.pkl").write_bytes(b"two")
+        for command in (["lock", "--check"], ["lock", "outputs", "--check"], ["run", "--check"]):
+            assert "✗ m: a model is verified by exact bytes only, and the file bytes differ" in self._say(*command, code=1)
+
+    def test_run_check_in_a_fresh_clone(self, tmp_path, monkeypatch):
+        """A traceback: the output that is not built was added to the list as text."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"\ndescription = "D"',
+            "import polars as pl\npl.DataFrame({'a': [1, 2]}).write_parquet('_data/d.parquet')\n",
+        )
+        monkeypatch.chdir(repo)
+        self._say("run")
+        _commit_all(repo, "locked")
+        _git(tmp_path, "clone", "--quiet", str(repo), "clone")
+        monkeypatch.chdir(tmp_path / "clone")
+        said = CliRunner().invoke(main, ["run", "--check"])
+        assert said.exception is None or isinstance(said.exception, SystemExit)
+        assert "1 output is not built yet" in said.output and "outputs" not in said.stdout
+
+    @pytest.mark.parametrize("text", ["<<<<<<< HEAD\n{}\n", "{", "[]", '{"schema": "chartbook/lock/v5"}'])
+    def test_a_lockfile_that_cannot_be_read_fails_run_check(self, tmp_path, monkeypatch, text):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"', "")
+        (repo / "chartbook.lock").write_text(text, encoding="utf-8", newline="\n")
+        monkeypatch.chdir(repo)
+        assert "problem(s) found" in self._say("run", "--check", code=1)
+        # And is what `lock outputs` says is wrong, before it asks whether the build is current
+        assert "Run `chartbook run` first" not in self._say("lock", "outputs", code=1)
+
+    def test_a_name_that_is_not_locked_fails_its_check(self, tmp_path, monkeypatch):
+        repo = self._pipeline(
+            tmp_path, '[dataframes.a]\npath = "./_data/a.parquet"\n[dataframes.b]\npath = "./_data/b.parquet"\nlock_output = false',
+            "import polars as pl\nfor n in 'ab':\n    pl.DataFrame({'a': [1, 2]}).write_parquet(f'_data/{n}.parquet')\n",
+        )
+        monkeypatch.chdir(repo)
+        self._say("run")
+        (repo / "chartbook.toml").write_text((repo / "chartbook.toml").read_text(encoding="utf-8").replace("lock_output = false", ""), encoding="utf-8")
+        assert "b (dataframe): not locked in chartbook.lock; `chartbook lock outputs b` locks it" in self._say("lock", "outputs", "--check", "b", code=1)
+        assert "not locked" in self._say("lock", "outputs", "--check", "a", "b", code=1)
+        self._say("lock", "outputs", "--check", "a")
+
+    def test_the_same_bytes_read_another_way_are_another_table(self, tmp_path):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "", script="")
+        (repo / "_data").mkdir()
+        (repo / "_data" / "d.csv").write_text("a;b\n1;2\n", encoding="utf-8", newline="\n")
+        lock.lock_outputs(repo, as_is=True)
+        assert lock.verify_outputs(repo).ok
+        with open(repo / "chartbook.toml", "a", encoding="utf-8") as f:
+            f.write('read_options = { separator = ";" }\n')
+        (check,) = lock.verify_outputs(repo).checks
+        assert check.status == "MISMATCH" and "read_options in chartbook.toml changed" in check.detail
+
+    def test_a_record_whose_rows_are_wrong_is_put_right(self, tmp_path):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "")
+        (repo / "_data").mkdir()
+        (repo / "_data" / "d.csv").write_text("a,b\n1,2\n", encoding="utf-8", newline="\n")
+        lock.lock_outputs(repo, as_is=True)
+        path = repo / "chartbook.lock"
+        right = path.read_text(encoding="utf-8")
+        found = json.loads(right)
+        (record,) = [one for ones in found["outputs"].values() for one in ones]
+        record["row_count"] = 7
+        path.write_text(json.dumps(found), encoding="utf-8")
+        lock.lock_outputs(repo, as_is=True, update=True)
+        assert json.loads(path.read_text(encoding="utf-8")) == json.loads(right)
+
+    def test_a_uv_lock_the_build_makes_is_what_it_ran_on(self, tmp_path, monkeypatch):
+        """`uv run doit` writes uv.lock in a new project: the run called it a changed source file, and the snapshot after it was refused."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"\ndescription = "D"',
+            "import polars as pl\npl.DataFrame({'a': [1, 2]}).write_parquet('_data/d.parquet')\nPath('uv.lock').write_text('version = 1')\n",
+        )
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        assert "changed source files" not in self._say("run")
+        _commit_all(repo, "built")
+        self._say("snapshot")
+        # One that was there, and that the build changes, is a change like any
+        (repo / "build.py").write_text((repo / "build.py").read_text(encoding="utf-8").replace("version = 1", "version = 2"), encoding="utf-8")
+        assert "changed source files: uv.lock" in self._say("run")
+
+    def test_the_way_to_write_a_switch_says_the_one_meant(self, tmp_path, monkeypatch):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "")
+        path = repo / "chartbook.toml"
+        path.write_text(path.read_text(encoding="utf-8").replace('name = "Repo"', 'name = "Repo"\nlock_outputs = "false"'), encoding="utf-8")
+        monkeypatch.chdir(repo)
+        assert "Write lock_outputs = false." in self._say("run", "--check", code=1)

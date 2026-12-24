@@ -1185,8 +1185,8 @@ class TestAReadersNote:
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         assert len(plan.snapshots_kept) == 1 and s1.made_at in [t.made_at for t, _ in plan.snapshots_delete]
 
-    def test_ci_notes_the_path_alone(self, drive, monkeypatch):
-        """With no name of its own, a runner's note is under its checkout's path alone, which the next run's replaces."""
+    def test_ci_notes_the_project_and_its_path(self, drive, monkeypatch):
+        """With no name of its own, a runner's note is under its project and its checkout's path, which the next run's replaces."""
         work, machine, rates = drive
         snapshot.make(rates)
         project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
@@ -1199,7 +1199,7 @@ class TestAReadersNote:
         assert report.problems == [] and report.noted and report.unrooted == ""
         monkeypatch.chdir(ci)
         data.load("acme/rates:treasury").collect()
-        assert default_store().root_of(ci / lock.LOCK_FILE, "") is not None and len(default_store().roots()) == 2
+        assert default_store().root_of(ci / lock.LOCK_FILE, "ci acme/forecast") is not None and len(default_store().roots()) == 2
         monkeypatch.setenv("CHARTBOOK_MACHINE_ID", "the-runner")  # a name for it: then its note is under that
         assert lock.verify(ci, note=True).noted
         assert default_store().root_of(ci / lock.LOCK_FILE, "the-runner") is not None
@@ -1438,7 +1438,7 @@ class TestAReadOnOneMachine:
         assert written == []
 
 
-class TestANoteUnderThePathAloneBesideThisMachines:
+class TestARunnersNoteBesideThisMachines:
     def test_keeps_what_it_recorded(self, drive, monkeypatch):
         """This machine pins at s1; a run under CI with no name, at the same path, updates to s2; the drive is unplugged."""
         work, machine, rates = drive
@@ -1453,7 +1453,7 @@ class TestANoteUnderThePathAloneBesideThisMachines:
         assert lock.update(project).problems == []
         monkeypatch.delenv("CI")
         lockfile = project / lock.LOCK_FILE
-        assert {r.note for r in default_store().roots()} == {root_name(lockfile, this_machine()), root_name(lockfile)}
+        assert {r.note for r in default_store().roots()} == {root_name(lockfile, this_machine()), root_name(lockfile, "ci acme/forecast")}
         away = work / "a" / "away"
         shutil.move(project, away)  # its drive unplugged
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
@@ -1484,10 +1484,10 @@ class TestARunnerWithNoName:
             assert lock.pin(checkout).problems == []
         return old, checkout
 
-    def test_its_notes_name_the_path_alone_and_replace_each_other(self, drive, monkeypatch):
+    def test_its_notes_name_the_project_and_path_and_replace_each_other(self, drive, monkeypatch):
         work, machine, rates = drive
         old, checkout = self._runs(work, machine, rates, monkeypatch, 3)
-        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE)]
+        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE, "ci acme/forecast")]
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)  # a store the workflow keeps
         assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
 
@@ -1504,7 +1504,7 @@ class TestARunnerWithNoName:
         monkeypatch.setenv("CI", "true")
         for _ in range(2):
             assert lock.pin(checkout).problems == []  # the next run's pin replaces the note: never removes it
-        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE)]
+        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE, "ci acme/forecast")]
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
         lock.run_gc(plan, default_store())

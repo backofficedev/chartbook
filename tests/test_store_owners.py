@@ -98,6 +98,21 @@ class TestNotes:
             CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
         assert len(personal.roots()) == 2
 
+    def test_projects_checked_out_at_one_path_under_ci_keep_a_note_each(self, stores, tmp_path, monkeypatch):
+        """`/app` in every container: with no computer's name to go by, the second replaced the first's note."""
+        import shutil
+
+        personal, _ = stores
+        monkeypatch.setenv("CI", "true")
+        monkeypatch.delenv("CHARTBOOK_MACHINE_ID", raising=False)
+        for project in ("acme/forecast", "acme/other", "acme/other"):
+            shutil.rmtree(tmp_path / "app", ignore_errors=True)
+            app = _forecast(tmp_path / "app", {"acme/rates": {}})
+            manifest = app / "chartbook.toml"
+            manifest.write_text(manifest.read_text(encoding="utf-8").replace("acme/forecast", project), encoding="utf-8")
+            assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(app)]).exit_code == 0
+        assert [root.project for root in personal.roots()] == ["acme/forecast", "acme/other"]
+
     def test_someone_git_does_not_know_is_named_by_their_login(self, stores, tmp_path, monkeypatch):
         _as(monkeypatch, tmp_path, "")
         monkeypatch.setattr("getpass.getuser", lambda: "maya")
@@ -150,6 +165,10 @@ class TestOwners:
         said = _say("info")
         assert "(writable, yours)" in said and f"(writable, {SAM}'s)" in said
 
+    def test_what_is_exported_to_send_names_no_one(self, stores, tmp_path):
+        _say("export", "acme/rates", "--to", str(tmp_path / "sent"))
+        assert FolderStore(tmp_path / "sent").owner() == "" and PERSON not in (tmp_path / "sent" / "store.json").read_text(encoding="utf-8")
+
     def test_an_email_is_one_in_any_letter_case(self, stores):
         stores[1].set_owner(PERSON.upper())
         assert "course     yours" in _say("gc", "--dry-run")
@@ -197,6 +216,22 @@ class TestOldNotes:
         self._old(personal, forecast / lock.LOCK_FILE, "a-test-machine", first)
         _say("own", "personal")
         assert {item[-1] for item in personal.roots()[0].snapshots} == {first.made_at, second.made_at}
+
+    def test_a_syncs_copy_of_one_is_taken_with_it(self, stores, tmp_path):
+        personal, _ = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        path = forecast / lock.LOCK_FILE
+        roots = personal.root / "_chartbook" / "roots"
+        self._old(personal, path, "a-test-machine", second)
+        name = root_name(path, "a-test-machine")
+        (roots / name).rename(roots / name.replace(".json", " (1).json"))
+        self._old(personal, path, "a-test-machine", first)
+        said = _say("own", "personal")
+        assert "2 old notes now name you and your project." in said and "Remove" not in said
+        (root,) = personal.roots()
+        assert {item[-1] for item in root.snapshots} == set(DATES)
 
     @pytest.mark.parametrize("there", [None, "<<<<<<< HEAD"])
     def test_a_project_that_is_here_is_not_said_to_be_gone(self, stores, tmp_path, there):
@@ -346,7 +381,89 @@ class TestGc:
         course.root.rename(course.root.with_name("away"))
         course.root.mkdir()
         said = _say("gc", "--yes", code=1)
-        assert f"course cannot be reached: {course.root} is empty, and there was a store in it." in said and len(_held(personal)) == 3
+        assert f"course cannot be reached: {course.root} has no store in it, and had one." in said and len(_held(personal)) == 3
+
+    @pytest.mark.parametrize("left", [".DS_Store", "desktop.ini", "snapshots/", "all but the notes"])
+    def test_so_does_a_store_that_has_not_all_arrived(self, stores, left):
+        """Its folder has something in it and no store.json: it was a store with no notes, and gc went on."""
+        import shutil
+
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+        _say("gc", "--dry-run")
+        if left == "all but the notes":
+            (course.root / "store.json").unlink()
+            shutil.rmtree(course.root / "_chartbook")
+        else:
+            shutil.rmtree(course.root)
+            (course.root / left).mkdir(parents=True) if left.endswith("/") else (course.root.mkdir(), (course.root / left).write_text("x"))
+        assert "course cannot be reached: " in _say("gc", "--yes", code=1) and len(_held(personal)) == 3
+
+    def test_the_only_store_there_is_may_be_begun_again(self, tmp_path, monkeypatch):
+        import shutil
+
+        only = FolderStore(tmp_path / "only")
+        only._check_layout(create=True)
+        configure(tmp_path, monkeypatch, {"only": {"url": str(only)}})
+        _say("gc")
+        shutil.rmtree(only.root)
+        only.root.mkdir()
+        (only.root / ".DS_Store").write_text("x")
+        assert "only   nothing in it yet" in _say("gc")
+
+    def test_a_store_the_variable_names_may_be_yet_to_be_made(self, stores, tmp_path, monkeypatch):
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "ci" / "store"))
+        assert "default    nothing in it yet" in _say("gc")
+
+    def test_the_settings_store_counts_where_the_variable_names_another(self, stores, tmp_path, monkeypatch):
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+        (tmp_path / "home" / "catalog.toml").unlink()
+        (tmp_path / "home" / "settings.toml").write_text(f"[store]\nurl = '{course}'\n", encoding="utf-8")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(personal))
+        _say("gc", "--yes")
+        assert _held(personal) == {DATES[0], DATES[2]}
+
+    def test_a_note_written_as_the_snapshot_moves_puts_everything_back(self, stores, monkeypatch):
+        """gc had read the notes, and a project took up what it was about to move."""
+        personal, course = stores
+        first = snapshot.all_snapshots(personal)[0]
+        remove = snapshot.remove
+
+        def late(store, taken):
+            _use(course, first)
+            return remove(store, taken)
+
+        monkeypatch.setattr(snapshot, "remove", late)
+        said = _say("gc", "--yes", code=1)
+        assert "A project began to use acme/rates at" in said and "Run `chartbook store gc` again." in said
+        assert _held(personal) == set(DATES) and "Nothing to put back" in _say("gc", "--undo")
+
+    def test_a_drive_that_goes_while_the_question_waits(self, stores, monkeypatch):
+        import click
+
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+
+        def asked(*args, **kwargs):
+            course.root.rename(course.root.with_name("away"))
+            return True
+
+        monkeypatch.setattr(click, "confirm", asked)
+        assert "course cannot be reached" in _say("gc", code=1) and len(_held(personal)) == 3
+
+    def test_builds_of_a_commit_another_store_has_the_pinned_one_of(self, stores, tmp_path):
+        """One stays as a stand-in, should the other store let the pinned one go; not every one."""
+        personal, course = stores
+        rates = tmp_path / "rates"
+        for at in range(4):
+            _rates(rates, 10.0 + at)  # newer data, and no commit
+            snapshot.make(rates, store=personal, made_at=f"2026-04-0{at + 1}T00:00:00.000000Z", complete=True)
+        _rates(rates, 20.0)
+        pinned = snapshot.make(rates, store=course, made_at="2026-03-20T00:00:00.000000Z", complete=True).snapshot
+        _use(course, pinned)
+        _say("gc", "--yes")
+        assert _held(personal) == {"2026-04-04T00:00:00.000000Z"} and pinned.made_at in _held(course)
 
     def test_a_new_empty_folder_does_not(self, stores, tmp_path, monkeypatch):
         personal, _ = stores
@@ -399,6 +516,15 @@ class TestGc:
         course.root.rename(course.root.with_name("away"))
         said = _say("gc", "--undo")
         assert "course cannot be reached, so it is left as it is" in said and "in personal." in said and _held(personal) == set(DATES)
+
+    def test_undo_and_forget_go_on_without_a_store_that_cannot_be_read(self, stores):
+        personal, course = stores
+        _use(personal, snapshot.all_snapshots(personal)[-1], person=SAM)
+        _say("gc", "--yes")
+        (course.root / "store.json").write_text("", encoding="utf-8")
+        said = _say("gc", "--undo")
+        assert "course is left as it is: " in said and _held(personal) == set(DATES)
+        assert "Forgotten." in _say("forget", SAM, answer="y\n")
 
     def test_undo_puts_back_one_gc_at_a_time(self, stores):
         personal, course = stores

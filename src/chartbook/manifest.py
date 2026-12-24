@@ -1686,7 +1686,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
             if not isinstance(value, bool):
                 raise ValueError(
                     f"{source}: [project]: {key} = {value!r} is {_toml_word(value)}, and {key} is "
-                    f"true or false. Write {key} = true."
+                    f"true or false. Write {key} = {'false' if str(value).strip().lower() in ('false', 'no', 'off', '0', '') else 'true'}."
                 )
         elif isinstance(default, list):
             _require_list_of_strings(value, f"{source}: [project]", key, _PROJECT_EXAMPLES[key])

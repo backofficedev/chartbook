@@ -777,7 +777,7 @@ class TestExportAndImport:
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-1] == f"Send {out / 'snapshots'}; `chartbook store import` there takes it in."
         assert sorted(p.name for p in out.iterdir()) == ["README.txt", "_chartbook", "snapshots", "store.json"]
-        assert json.loads((out / "store.json").read_text(encoding="utf-8")) == MARKER
+        assert json.loads((out / "store.json").read_text(encoding="utf-8")) == {"schema": MARKER["schema"]}  # sent to someone: no one's
         exported = out / "snapshots" / "acme+rates"
         assert _folders(exported) == [_folder_of(first).name, _folder_of(second).name]
         for name in _folders(exported):  # each complete: the table is in both

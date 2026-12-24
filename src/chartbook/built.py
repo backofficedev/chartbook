@@ -49,6 +49,7 @@ Nothing here makes a snapshot, and nothing here reads a store.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -683,6 +684,27 @@ def _note(building: Building, state: str, linked_outputs: Optional[dict] = None,
     }
 
 
+#: The lockfiles that `uv run` and `pixi run` write where there is none, before they run what they were asked to
+ENVIRONMENT_LOCKS = ("uv.lock", "pixi.lock")
+
+
+def _take_the_environments_lock(building: Building) -> None:
+    """Count a ``uv.lock`` or ``pixi.lock`` that the build's own command made as what the build ran on.
+
+    A build of ``uv run doit`` in a new project writes ``uv.lock`` first and
+    runs in the environment it names. It is source, to be committed, and
+    the snapshot after that is of this build: not one to build again for.
+    One that was there and changed as the build ran is a change like any.
+    """
+    if all(name in building.source for name in ENVIRONMENT_LOCKS):
+        return
+    source = source_files(building.directory) or {}
+    for name in ENVIRONMENT_LOCKS:
+        if name in source and name not in building.source:
+            with contextlib.suppress(OSError):
+                building.source[name] = _as_it_is(source[name])
+
+
 def finished(building: Building) -> dict:
     """Note what a build left, now that it has ended and every declared file was found; the finished note.
 
@@ -712,6 +734,7 @@ def finished(building: Building) -> dict:
                 outputs[name]["hash"] = _hash(path)
         except OSError:
             continue
+    _take_the_environments_lock(building)
     note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs)
     if building.kept:
         path = note_path(directory)

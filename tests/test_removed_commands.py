@@ -32,7 +32,7 @@ GONE = {
 }
 
 #: A sentence may name one to say what became of it
-SAYS_SO = ("is gone", "are gone", "gone too", "which is gone", "is now", "until 0.6.0", "through 0.5.1", "now says where it went", "used to mean")
+SAYS_SO = ("is gone", "are gone", "gone too", "which is gone", "is now", "until 0.6.0", "through 0.5.1", "now says where it went", "used to mean", "in place of", "removed in")
 
 #: And the code that finds a build file still calling a removed command, and says so, names it; so does the roadmap, of what was done when
 FINDS_IT = {
@@ -41,6 +41,7 @@ FINDS_IT = {
     ("docs_src/roadmap.md", r"chartbook build\b"),
     ("docs_src/roadmap.md", r"chartbook pin\b"),
     ("docs_src/upgrading-to-0.7.0.md", r"chartbook pin\b"),
+    ("docs_src/upgrading-to-0.8.0.md", r"chartbook pin\b"),
 }
 
 
