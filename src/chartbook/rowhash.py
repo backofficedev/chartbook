@@ -2243,6 +2243,14 @@ def _write_fields_cache(path: Optional[Path], key: str, value: dict) -> None:
                 temporary.unlink(missing_ok=True)
 
 
+def _in_order(fields: dict) -> dict:
+    """The fields of a record in one order, whether hashed now or read from the cache: the same data then makes the same lockfile."""
+    ordered = {name: fields[name] for name in FIELDS if name in fields}
+    if isinstance(ordered.get("rows"), dict):
+        ordered["rows"] = dict(sorted(ordered["rows"].items()))
+    return ordered
+
+
 def fields_of(
     table: "Table",
     date_col: Optional[str] = None,
@@ -2275,7 +2283,7 @@ def fields_of(
             cache_path = _fields_cache_path(cache_key)
             cached = _read_fields_cache(cache_path, cache_key)
             if cached is not None:
-                return cached
+                return _in_order(cached)
     try:
         dated = dated_by(table, date_col)
     except NotRead:
@@ -2292,7 +2300,7 @@ def fields_of(
             return {}  # no table the reader reads: nothing to say of one
         raise NotNow(f"{type(error).__name__}: {_first_line(error)}") from None
     try:
-        result = hash_rows(table, date_col).fields()
+        result = _in_order(hash_rows(table, date_col).fields())
     except NotHashed as error:
         # One the reader reads, so there is something to say: why no rebuild can meet a pin of it
         result = {**({"date_col": dated} if dated else {}), "not_hashed": _first_line(error)}

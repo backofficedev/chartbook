@@ -1246,6 +1246,8 @@ class TestTwoPipelinesOnAnS3Store:
 
         # Another machine, with nothing downloaded yet, and the store read-only for it
         monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "machine-b"))
+        for key in [key for key in _keys(client) if "/roots/" in key]:
+            client.delete_object(Bucket=BUCKET, Key=key)
         monkeypatch.setattr(S3Store, "_make_client", lambda self, url: _refusing(client))
         assert lock.verify(forecast).problems == [] and lock.verify(forecast).pins == 1
         assert data.load("rates:treasury").collect().shape == (1, 2)
@@ -1360,7 +1362,7 @@ class TestWhatTheFourthReviewFound:
             Path(target).write_text("not a lockfile", encoding="utf-8", newline="\n")
         (note,) = (work / "store" / "_chartbook" / "roots").glob("*.json")
         note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), "lockfile": target, "hashes": [stored.content_hash]}), encoding="utf-8", newline="\n")
-        assert [str(root.lockfile) for root in store.roots()] == [str(Path(target))]
+        assert [root.lockfile for root in store.roots()] == [target]
         read = []
         original = lock.read_lock
         monkeypatch.setattr(lock, "read_lock", lambda path: (read.append(str(path)), original(path))[1])

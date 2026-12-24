@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from chartbook import built
+from chartbook import built, lock
 from tests.test_lock_by_kind import _git
 from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtures among them
     BUILD,
@@ -444,12 +444,12 @@ class TestWhatIsSourceAndWhatIsBuilt:
     def test_a_lockfile_that_git_ignores_is_what_the_build_ran_on_all_the_same(self, demo, store):
         """A project that keeps its lockfile out of git: it still says what the build read."""
         _change(demo / ".gitignore", IGNORED + "/chartbook.lock\n")
-        _change(demo / "chartbook.lock", "as the build found it\n")
         _committed(demo)
         assert _run().exit_code == 0
-        assert "chartbook.lock" in _note(demo)["source"]
-        _change(demo / "chartbook.lock", "as something moved it since\n")
-        assert _snapshot().output.splitlines()[0] == "Error: acme/demo: these differ from what it was built from: chartbook.lock."
+        read = {"id": "acme/rates", "location": {"kind": "store", "commit": "a" * 40, "made_at": "2026-01-01T00:00:00.000000Z"}}
+        lock.write_lock(lock.Lock(root="acme/demo", dependencies=[read]), demo / "chartbook.lock")
+        assert "chartbook.lock" in built.source_files(demo)
+        assert _snapshot().output.splitlines()[0] == "Error: acme/demo: these differ from what it was built from: chartbook.lock (new)."
 
     def test_a_file_that_was_source_and_is_ignored_now_is_not_held_against_it(self, demo, store):
         """What is source is asked when the snapshot is made. Such a file is still there, and is not called gone."""

@@ -1,0 +1,53 @@
+# Upgrading to 0.8.0
+
+ChartBook 0.8.0 locks what your project makes as well as what it reads, and gives every store an owner. Stores from 0.7 work as they are, and `chartbook.toml` keeps its format. Coming from 0.6 or earlier, do {doc}`upgrading-to-0.7.0` first.
+
+## Once in each project
+
+Install 0.8.0 in the project's environment, build, and commit:
+
+```bash
+chartbook run
+chartbook lock inputs
+git add chartbook.lock chartbook.toml
+git commit -m "Move to ChartBook 0.8"
+chartbook snapshot
+```
+
+- `chartbook run` writes `chartbook.lock` in the new format, adds the hashes of your dataframes to it, and tells each store you read from that this project uses it.
+- `chartbook lock inputs` moves no pin unless you say yes. If your `chartbook.toml` has a `requires_chartbook` line, it raises it, so that an older ChartBook says to upgrade and does not stumble on the lockfile.
+- Everyone who works on the project needs 0.8.0 from then on.
+
+If you ran `chartbook install agents` in the project, run it again, so that your agent learns the new commands.
+
+## Once for each store
+
+After your projects have run once, take the stores that are yours:
+
+```bash
+chartbook store info            # your stores, and who owns each
+chartbook store own personal    # this one is mine
+chartbook store gc              # shows what can go, and asks
+```
+
+A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that has not run with 0.8.0 may have no note yet. A mistake can be put back with `chartbook store gc --undo` for 30 days. See {ref}`clean-up-stores`.
+
+## Commands that changed
+
+Look for these in your scripts, CI and READMEs:
+
+| Before | Now |
+|---|---|
+| `chartbook pin` | `chartbook lock inputs` |
+| `chartbook pin --update` | `chartbook lock inputs --update` |
+| `chartbook pin --check` | `chartbook lock --check` |
+| `chartbook store gc --store NAME` | `chartbook store gc`: one gc for all your stores |
+| `chartbook store gc --forget-missing`, `--forget-note` | `chartbook store forget EMAIL [PROJECT]` |
+
+## What you may notice
+
+- **CI that runs `chartbook run --frozen` fails until the outputs are locked.** Commit the new `chartbook.lock` first.
+- **`chartbook snapshot` stops when your data no longer matches the lockfile.** If you meant the change, run `chartbook lock outputs`, commit `chartbook.lock`, and snapshot again. Newer rows alone are not a mismatch where the dataframe has a `date_col`.
+- **A project that should not lock its outputs** sets `lock_outputs = false` under `[project]`, and runs `chartbook lock outputs --clear` if some are locked already.
+
+See {doc}`guide/depending-on-pipelines` for how output locks work, and {doc}`changelog` for everything else.

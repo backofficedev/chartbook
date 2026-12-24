@@ -57,14 +57,14 @@ publish = false
 ## Build and open the site
 
 ```console
-$ chartbook docs build      # builds static HTML into _docs/
-$ chartbook docs open       # builds and opens the site in your browser
+$ chartbook docs build      # builds the site into docs/
+$ chartbook docs open       # opens it in your browser
 ```
 
-When you are ready to share, `_docs/` is plain static HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. To build a shareable version that excludes any `publish = false` drafts, run `chartbook publish` (see {doc}`../reference/sites`).
+`docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {doc}`catalogs-and-data`, "Share one pipeline outside the team".
 
 ## Next
 
 - {doc}`find-your-work` — declare charts, tables, and datasets alongside your notebooks (the next step in the demo)
-- {doc}`../reference/sites` — how pipeline sites, `publish = false`, and static hosting work
+- {doc}`../reference/sites` — how a site is built, and what to look at when a page is wrong
 - {doc}`../reference/configuration` — full `[notebooks]` and `[notes]` reference

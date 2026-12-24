@@ -2,9 +2,9 @@
 
 > "I have a script that writes a dataset and a chart. I want them documented and findable, without changing how I build them."
 
-ChartBook wraps your existing scripts with three small files (`chartbook.toml`, `README.md`, and `.gitignore`) so your build tool stays as it is.
+Add three small files (`chartbook.toml`, `README.md`, and `.gitignore`) beside your scripts. Your build tool stays as it is.
 
-**Prerequisites:** Python 3.10+ and `git`.
+**Prerequisites:** Python 3.10+, `git`, and [uv](https://docs.astral.sh/uv/). Plain `pip` works too.
 
 ```{raw} html
 <div class="cb-video-wrap">
@@ -26,18 +26,6 @@ ChartBook wraps your existing scripts with three small files (`chartbook.toml`, 
 mkdir -p my-pipeline/src
 cd my-pipeline
 git init
-python -m venv .venv
-source .venv/bin/activate
-pip install chartbook
-```
-:::
-
-:::{tab-item} uv
-:sync: uv
-```bash
-mkdir -p my-pipeline/src
-cd my-pipeline
-git init
 uv venv
 source .venv/bin/activate
 uv pip install chartbook
@@ -50,13 +38,27 @@ uv pip install chartbook
 mkdir my-pipeline\src
 cd my-pipeline
 git init
-python -m venv .venv
+uv venv
 .venv\Scripts\Activate.ps1
+uv pip install chartbook
+```
+:::
+
+:::{tab-item} pip, without uv
+:sync: pip
+```bash
+mkdir -p my-pipeline/src
+cd my-pipeline
+git init
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
 pip install chartbook
 ```
 :::
 
 ::::
+
+Keep this environment active for the steps below.
 
 ## 2. Declare what your pipeline builds
 
@@ -97,9 +99,21 @@ Run the build:
 chartbook run
 ```
 
-The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py`, confirms that `_data/walks.parquet` and `_output/random_walks.html` were created, and reminds you that `chartbook snapshot` freezes the build for other pipelines.
+The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py` and checks that `_data/walks.parquet` and `_output/random_walks.html` were created:
 
-Commit your code and take a snapshot:
+```text
+my_pipeline: build
+Locked 1 output(s) in chartbook.lock:
+  walks: 365 rows, through 2024-12-30
+Commit chartbook.lock so others can verify their pulls.
+Ran build in 1 pipeline(s).
+my_pipeline: built.
+  For other pipelines and the catalog: commit, then `chartbook snapshot`.
+```
+
+`chartbook.lock` is new. It holds a fingerprint of `walks`, never the data, so that anyone who builds this project later can check that they got the same rows.
+
+Commit your code and the lockfile, and take a snapshot:
 
 ```bash
 git add -A
@@ -108,8 +122,8 @@ chartbook snapshot
 ```
 
 ```text
-my_pipeline at ad2f29a: 2 asset(s) in the store
-Snapshot made: 5 files, 18.2 KB.
+my_pipeline at b99c7e7: 2 asset(s) in the store
+Snapshot made: 6 files, 54.3 KB.
 A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
@@ -123,7 +137,7 @@ Press **Enter** to create your local catalog over your store (the folder at `~/.
 chartbook catalog open
 ```
 
-ChartBook builds your searchable catalog site and opens it in your browser.
+The first time, it asks whether to build the catalog's site. Press **Enter**. ChartBook builds the site and opens it in your browser.
 
 ```{image} _static/screenshots/quickstart-site-light.png
 :alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
@@ -183,8 +197,9 @@ If you want a ready-made project with `uv`, `uv run doit`, example notebooks, an
 
 ## Pick your use case
 
+- {doc}`guide/catalogs-and-data` — share a store with your team, and clean up old snapshots
 - {doc}`guide/find-your-work` — organize a pipeline's charts, datasets, and docs
-- {doc}`guide/depending-on-pipelines` — read another project's data at a pinned version
+- {doc}`guide/depending-on-pipelines` — read another project's data at a pinned version, and check that a fresh pull of your own data is the same
 - {doc}`guide/agents` — teach Claude Code, Cursor, or other agents to use your catalog
 - {doc}`guide/numbers-in-a-paper` — check every number in your prose and LaTeX against the build
 - {doc}`tutorials/explore-a-catalog` — tour the four example pipelines end to end

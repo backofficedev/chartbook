@@ -27,7 +27,8 @@ $ open docs/index.html                                  # 3. the site
 2. **Write.** A **writer** turns the index into Markdown **pages** for one site tool. It reads the
    index and the write-ups the index names, and nothing else.
 3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
-   written beside the site.
+   written beside the site. It is your own site, so it also has the assets marked `publish = false`;
+   {doc}`../guide/catalogs-and-data` says how to make one without them.
 
 Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until `chartbook trust` says

@@ -1,5 +1,7 @@
 # Upgrading to 0.7.0
 
+This page is for a project on 0.6 or earlier. When you are done, go on to {doc}`upgrading-to-0.8.0`.
+
 ChartBook 0.7.0 unifies the `chartbook.toml` manifest grammar across all asset kinds and adds claims, tables, LaTeX checking, and hash-bound reviews. Old manifest keys are refused with a clear message telling you what to write or to run `chartbook upgrade`.
 
 ## Upgrade a manifest with `chartbook upgrade`
@@ -30,4 +32,4 @@ chartbook upgrade --write --publish-notebooks   # writes publish = true on each 
 - **`depends_on` replaces `dataframe`, `dataframes`, `inputs`, `trained_on`, and `derived_from`:** Dependencies on local or upstream assets use explicit kinds: `depends_on = ["dataframe/yields"]` or `depends_on = ["acme/rates:dataframe/yields"]`.
 - **`mode = "results"` replaces `mode = "claims"`:** In `[dependencies]`, pin another pipeline's committed claims and tables with `mode = "results"`.
 - **Reviews move to `./reviews/*.toml`:** If you used a pre-0.7.0 development build that wrote `./claims/reviews/*.toml`, move them with `git mv claims/reviews/*.toml reviews/` and re-record any review whose `definition_hash` was replaced by `spec_hash`.
-- **Stores:** Stores from 0.6 work unchanged; `lock.SINCE` is 0.7.0. See {doc}`changelog` for the full list of changes.
+- **Stores:** Stores from 0.6 work unchanged. See {doc}`changelog` for the full list of changes.

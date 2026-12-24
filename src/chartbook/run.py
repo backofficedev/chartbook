@@ -2023,6 +2023,16 @@ def run(
                     )
                     break
 
+            elif building and step.source != "git":
+                # With nothing to pin, the lockfile is not read until its outputs are held against it: one that
+                # cannot be read (a merge's marks in it) is said before the build, and not passed over after it
+                try:
+                    lock.read_lock(step.directory)
+                except lock.LockError as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    break
+
             if building and ((snapshot and step.source == "asked") or step.snapshot_first):
                 # Its snapshot will carry its lineage: found out now, with what
                 # was just pinned, and not after the build
@@ -2225,6 +2235,13 @@ def run(
                 # A build that writes to its own source (a stamp file, a log git does not ignore): the snapshot after it
                 # would find the source changed since the build began, whatever is committed, each time
                 changed = built.changed_by_the_build(noted)
+                resolved = [name for name in changed if name in built.ENVIRONMENT_LOCKS]
+                changed = [name for name in changed if name not in resolved]
+                if resolved:
+                    echo(
+                        f"{step.id}: {' and '.join(resolved)} changed as it ran. Commit {'it' if len(resolved) == 1 else 'them'} and "
+                        f"`chartbook run` once more before `chartbook snapshot`."
+                    )
                 if changed:
                     shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
                     echo(
@@ -2237,7 +2254,9 @@ def run(
             # Post-build output locking and verification (build script only)
             if building and step.directory is not None:
                 is_linked_build = bool(linked) or (left is not None and built.linked(left) is not None)
-                skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build
+                # Another run of the folder began before this one ended: what is on disk may be half written by it
+                skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build or not_kept is not None
+                lock_command = f"chartbook lock outputs{in_its_folder(step.directory)}"
                 newly_locked: set[tuple[str, str]] = set()
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: skipping automatic output locking (dependency link active or inherited).")
@@ -2256,7 +2275,7 @@ def run(
                             for tip in out_lock.tips:
                                 echo(f"  Tip: {tip}")
                             echo(f"Commit {lock.LOCK_FILE} so others can verify their pulls.")
-                        if out_lock.floor is not None:
+                        if out_lock.floor is not None and not step.has_dependencies:  # else said as it pinned
                             echo(lock.floor_said(out_lock.floor, str(step.directory / MANIFEST_NAME), where=lock.where_to_pin(out_lock.floor)))
                     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                         echo(f"{step.id}: warning: could not lock outputs: {error}")
@@ -2291,7 +2310,7 @@ def run(
                             report.failed, report.exit_code = step, 1
                             report.reason = (
                                 f"output verification failed against {lock.LOCK_FILE}, so no snapshot was made. "
-                                f"Run `chartbook lock outputs` and commit {lock.LOCK_FILE}"
+                                f"If the change is intended, run `{lock_command}` and commit {lock.LOCK_FILE}"
                             )
                             break
                         bad_count = (
@@ -2302,7 +2321,8 @@ def run(
                             + (len(out_ver.unlocked) if out_ver.require_outputs else 0)
                         )
                         echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
-                        echo(f"  If this change is intended, run `chartbook lock outputs` to update {lock.LOCK_FILE}.")
+                        if step.source != "git" and not is_linked_build:
+                            echo(f"  If this change is intended, run `{lock_command}` to update {lock.LOCK_FILE}.")
                     elif (
                         out_ver.unlocked
                         and not newly_locked
@@ -2337,6 +2357,12 @@ def run(
                             raise snapshots.SnapshotError(
                                 f"the build rewrote {', '.join(results)}, so no snapshot was made. Review the "
                                 f"diff (`git diff`) and commit, then snapshot"
+                            )
+                        resolved = [name for name in built.ENVIRONMENT_LOCKS if any(line.split()[-1] == name for line in changed)]
+                        if len(resolved) == len(changed):
+                            raise snapshots.SnapshotError(
+                                f"its build wrote {' and '.join(resolved)}, which belongs in git, so no snapshot was made. "
+                                f"Commit it, then `chartbook run --snapshot` again"
                             )
                         rewritten = any(not line.startswith("??") for line in changed)
                         raise snapshots.SnapshotError(

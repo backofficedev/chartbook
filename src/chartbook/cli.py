@@ -3989,6 +3989,11 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
         if cleared:
             click.echo(f"No output locks in {shown}.")
+        elif report.nothing_to_lock:
+            click.echo(
+                "Nothing to lock: chartbook.toml declares no dataframe with a path. "
+                "A chart, a model or another file is locked where its entry says lock_output = true."
+            )
         else:
             click.echo(f"outputs in {shown} are up to date.")
 
@@ -5650,6 +5655,8 @@ def restore_command(names, project_dir):
             f"{name}: put back at {path} from the snapshot at {taken.commit[:7]}, made {_when(taken.made_at)} "
             f"({_format_bytes(size)})"
         )
+        if name in report.not_locked:
+            click.echo("  No snapshot holds the version chartbook.lock has, so this is the newest one.")
     for name, why in report.left:
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
     for path in report.arriving:
@@ -7036,6 +7043,8 @@ def _all_stores() -> tuple:
     :returns: The two lists of :class:`chartbook.multi_store.NamedStore`. No
         store is asked anything yet: see :func:`_reach`.
     """
+    import dataclasses
+
     from chartbook.config import get_store_setting
     from chartbook.multi_store import Stores
 
@@ -7052,7 +7061,10 @@ def _all_stores() -> tuple:
     others = [entry for entry in listed.entries if _place(entry) not in ours]
     if listed.catalog is None or not Path(listed.catalog).is_file():
         # No catalog: the one the settings name, or the default, which a user of the variable alone never made
-        others = [entry for entry in others if entry.gone_from_here or not _not_made_yet(entry)]
+        if get_store_setting(ignore_env=True)[1] == "default":
+            others = [entry for entry in others if entry.gone_from_here or not _not_made_yet(entry)]
+        # Both would be called `default`
+        others = [dataclasses.replace(entry, name=_said(entry.store)) for entry in others]
     return configured.entries, others
 
 
@@ -7074,10 +7086,21 @@ def _place(entry):
 def _reach(entries: list, notes_only: list) -> None:
     """Stop where the notes of one of these stores cannot be read: they may name what is in the others."""
     from chartbook.missing import _quoted
-    for entry, why in _unread(entries, notes_only):
-        click.echo(f"{entry.name} cannot be reached: {why.rstrip('.')}. Its notes may name snapshots in your other stores.", err=True)
+    from chartbook.store import StoreError
+
+    try:
+        unread = _unread(entries, notes_only)
+    except (StoreError, OSError) as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        click.echo("Nothing was moved.", err=True)
+        raise SystemExit(1) from None
+    for entry, why in unread:
+        others = len(entries + notes_only) > 1
+        also = " Its notes may name snapshots in your other stores." if others else ""
+        click.echo(f"{entry.name} cannot be reached: {why.rstrip('.')}.{also}", err=True)
         new = " If it is new, make that folder." if entry.create and why.endswith("is not there") else ""
-        listed = len(entries + notes_only) > 1 and (not notes_only or entry in notes_only)
+        # One that only the settings name is in no catalog, and goes by its folder
+        listed = others and (not notes_only or entry in notes_only) and entry.name != _said(entry.store)
         out = f", or take it out of your catalog: chartbook store remove {_quoted(entry.name)}" if listed else "."
         click.echo(f"Nothing was moved.{new} Connect it and try again{out}", err=True)
         raise SystemExit(1)
@@ -7100,11 +7123,11 @@ def _reached(entries: list) -> list:
 
     found = []
     for entry in entries:
-        why = why_unread(entry, alone=len(entries) == 1)
-        if why:
-            click.echo(f"{entry.name} cannot be reached, so it is left as it is: {why.rstrip('.')}.", err=True)
-            continue
         try:
+            why = why_unread(entry, alone=len(entries) == 1)
+            if why:
+                click.echo(f"{entry.name} cannot be reached, so it is left as it is: {why.rstrip('.')}.", err=True)
+                continue
             if not _not_made_yet(entry):
                 entry.store.owner()
                 entry.store.roots()
@@ -7263,8 +7286,12 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
         click.echo(f"  {count:>{width}}  {said}")
 
     def line_of(one, taken, size: int, why: str) -> tuple:
-        users = sorted({(root.person or "an old note", root.project, root.last_used) for root in one.plan.users_of(taken)})
-        if users and why.startswith("a project uses"):
+        last: dict = {}
+        for root in one.plan.kept_by(taken) if why.startswith("a project uses") else ():
+            who = (root.person or "an old note", root.project)
+            last[who] = max(last.get(who, ""), root.last_used)
+        users = sorted((*who, day) for who, day in last.items())
+        if users:
             why = "used by " + "; ".join(
                 _printable(f"{person}, {project}, last on {day}" if day else person) for person, project, day in users
             )
@@ -7395,7 +7422,8 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
     person = _this_person()
     entries, notes_only = _all_stores()
     if undo:
-        _undo_gc(person, _reached(entries), dry_run)
+        reached = _reached(entries)
+        _undo_gc(person, reached, dry_run, passed_over=len(reached) < len(entries))
         return
     _reach(entries, notes_only)
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
@@ -7487,14 +7515,22 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
         moved = moved or bool(run is not None and run.moved)
     taken_up = _taken_up_meanwhile(plans) if moved else []
     if taken_up:
-        click.echo(f"A project began to use {_printable(taken_up[0].pipeline)} at {taken_up[0].commit[:7]} while this ran, so everything is put back.")
+        stuck = []
         for one in plans:
-            with contextlib.suppress(StoreError, OSError):
+            try:
                 found = one.entry.store.next_undo()
                 if found is not None and found[1].gc == gc:
                     one.entry.store.undo_trash()
-        left = _taken_up_meanwhile(plans)
-        click.echo("Run `chartbook store gc` again." if not left else "Not all of it could be: `chartbook store gc --undo` says why.")
+            except (StoreError, OSError) as error:
+                stuck.append((one.entry.name, _said(error)))
+        began = f"A project began to use {_printable(taken_up[0].pipeline)} at {taken_up[0].commit[:7]} while this ran"
+        if not stuck:
+            click.echo(f"{began}, so everything is put back. Run `chartbook store gc` again.")
+            raise SystemExit(1)
+        click.echo(f"{began}, and what was moved could not all be put back:", err=True)
+        for name, why in stuck:
+            click.echo(f"  {name}: {why}", err=True)
+        click.echo("To put the rest back: chartbook store gc --undo", err=True)
         raise SystemExit(1)
     if moved:
         what = f"{_counted(count, 'snapshot')}, {_format_bytes(size)}" if count else f"{_format_bytes(size)} of leftover files"
@@ -7506,16 +7542,26 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
 
 
 def _taken_up_meanwhile(plans: list) -> list:
-    """The snapshots a gc has moved that a note names now: one written after the plan was made again, and before they were moved."""
+    """The snapshots a gc has moved that a note written since the plans were made needs: written after each plan was made again, and before they were moved."""
     from chartbook.store import StoreError
 
-    named: set = set()
+    before = {root for one in plans for _, root in one.plan.notes}
+    since = []
     for store in {id(store): store for one in plans for store in (one.entry.store, *one.plan.others)}.values():
         with contextlib.suppress(StoreError, OSError):
-            named |= {item[-2:] for root in store.roots() for item in root.snapshots or ()}
+            since += [root for root in store.roots() if root not in before]
+    moments = {item[-2:] for root in since for item in root.snapshots or ()}
+    commits = {commit for root in since for commit in root.commits}
+    hashes = {item[-1] for root in since for item in root.labelled or ()}
+    hashes |= {content_hash for root in since if root.keeps_newest() for content_hash in root.hashes}
+    # A labelled version, or a commit's display files, that a snapshot which stays holds too is not gone
+    for taken in [taken for one in plans for taken, _ in one.kept] if commits or hashes else ():
+        commits.discard((taken.pipeline, taken.commit))
+        hashes -= taken.hashes()
     return [
         taken for one in plans for taken, _ in one.going
-        if (taken.commit, taken.made_at) in named and not Path(taken.path).is_file()
+        if not Path(taken.path).is_file()
+        and ((taken.commit, taken.made_at) in moments or (taken.pipeline, taken.commit) in commits or taken.hashes() & hashes)
     ]
 
 
@@ -7544,8 +7590,12 @@ def _say_emptied(size: int) -> None:
         click.echo(f"Removed for good what was in the trash for over {TRASH_DAYS} days: {_format_bytes(size)}.")
 
 
-def _undo_gc(person: str, entries: list, dry_run: bool) -> None:
-    """Put back the last gc, in each of this user's stores it moved something from (`chartbook store gc --undo`)."""
+def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = False) -> None:
+    """Put back the last gc, in each of this user's stores it moved something from (`chartbook store gc --undo`).
+
+    :param passed_over: Whether a store could not be read, and was said to be left as it is: that nothing was
+        put back is then a failure, since it may be there.
+    """
     from chartbook.store import FolderStore, StoreError, TrashTakenError, _trash_when
 
     try:
@@ -7557,11 +7607,11 @@ def _undo_gc(person: str, entries: list, dry_run: bool) -> None:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
         raise SystemExit(1)
     if not mine:
-        click.echo("Nothing to put back: none of these stores is yours.")
-        return
+        click.echo("Nothing to put back: none of these stores is yours." if not passed_over else "Nothing was put back.")
+        raise SystemExit(1 if passed_over else 0)
     if not last:
-        click.echo("Nothing to put back: the trash is empty.")
-        return
+        click.echo("Nothing to put back: the trash is empty." if not passed_over else "Nothing to put back in the others: their trash is empty.")
+        raise SystemExit(1 if passed_over else 0)
     # This machine's own runs first, then the newest: the order each store puts its runs back in
     first, _, run = max(last, key=lambda found: (found[1], found[2].ran_at))
     of_it = [entry for entry, _, other in last if entry is first or (run.gc and other.gc == run.gc)]
@@ -7596,16 +7646,27 @@ def _undo_gc(person: str, entries: list, dry_run: bool) -> None:
         raise SystemExit(1)
 
 
-def _what_notes_keep(the_store, roots: list) -> str:
-    """How much of a store these notes name: ``keeps 2 snapshots, 1.1 GB``."""
-    from chartbook import snapshot as snapshots
-    from chartbook.store import _snapshot_triple
+def _plans_by_notes(person: str, entries: list) -> list:
+    """What `store gc` would keep in each of this user's stores, by the records alone: for :func:`_what_notes_keep`. Empty where that cannot be told."""
+    from chartbook import lock
+    from chartbook.store import StoreError
 
-    moments = {_snapshot_triple(item)[1:] for root in roots for item in root.snapshots or ()}
-    # A note from before notes named their snapshots names files alone
-    hashes = {content_hash for root in roots if root.snapshots is None for content_hash in root.hashes}
-    found, _ = snapshots.readable_snapshots(the_store)
-    held = [taken for taken in found if (taken.commit, taken.made_at) in moments or taken.hashes() & hashes]
+    try:
+        mine, _ = _stores_of(person, entries)
+        there = [entry for entry in entries if not _not_made_yet(entry)]
+        return [lock.plan_gc(at.store, others=[entry.store for entry in there if entry is not at], looks=False) for at in mine]
+    except (StoreError, lock.LockError, ValueError, OSError):
+        return []
+
+
+def _what_notes_keep(plans: list, roots: list) -> str:
+    """How much of all of this user's stores these notes keep: ``keeps 2 snapshots, 1.1 GB``."""
+    if not plans:
+        return ""
+    held = [
+        taken for plan in plans for taken, why in plan.snapshots_kept + plan.pinned_kept
+        if why.startswith("a project uses") and any(root in roots for root in plan.kept_by(taken))
+    ]
     return f"keeps {_counted(len(held), 'snapshot')}, {_format_bytes(sum(_own_size(taken) for taken in held))}"
 
 
@@ -7627,7 +7688,7 @@ def store_own(name):
         chartbook store own course
     """
     from chartbook.config import same_person
-    from chartbook.multi_store import Stores
+    from chartbook.multi_store import Stores, why_unread
     from chartbook.store import FolderStore, StoreError
 
     person = _this_person()
@@ -7643,6 +7704,12 @@ def store_own(name):
         raise click.ClickException(f"{entry.name} is read-only in your catalog.")
     if entry.gone_from_here:
         raise click.ClickException(f"{entry.name} cannot be reached: {_said(entry.store)} is not there.")
+    try:
+        why = why_unread(entry, alone=True)
+    except (StoreError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    if why:
+        raise click.ClickException(f"{entry.name} cannot be reached: {why.rstrip('.')}.")
     if _not_made_yet(entry):
         raise click.ClickException(f"There is nothing in {entry.name} yet. The first `chartbook snapshot` into it makes it, and it is then yours.")
     try:
@@ -7711,13 +7778,14 @@ def _convert_old_notes(entry, person: str) -> None:
         for name in were:
             if name != new.note:
                 the_store.remove_note(name)
+    plans = _plans_by_notes(person, _reached(_all_stores()[0])) if unread or left else []
     converted = sum(len(were) for _, were in changed.values())
     if converted:
         click.echo(f"{_counted(converted, 'old note')} now {'names' if converted == 1 else 'name'} you and your project.")
     if unread:
         one = len(unread) == 1
         click.echo(f"{_counted(len(unread), 'old note')} {'was' if one else 'were'} left as {'it is' if one else 'they are'}, as the project has no lockfile there that can be read (another branch, perhaps):")
-        for line in _table([(_printable(root.lockfile), _what_notes_keep(the_store, [root])) for root in unread]):
+        for line in _table([(_printable(root.lockfile), _what_notes_keep(plans, [root])) for root in unread]):
             click.echo(line)
         click.echo(f"{'It still keeps its' if one else 'They still keep their'} snapshots. Run {'the' if one else 'each'} project once, on the branch you use, and {'it is' if one else 'they are'} changed.")
     if not left:
@@ -7725,7 +7793,7 @@ def _convert_old_notes(entry, person: str) -> None:
     one = len(left) == 1
     click.echo(f"{_counted(len(left), 'old note')} could not be changed, as {'its project is' if one else 'their projects are'} not on this computer:")
     for line in _table([
-        (_printable(root.lockfile), f"on {_printable(root.host)}" if root.host else "", _what_notes_keep(the_store, [root])) for root in left
+        (_printable(root.lockfile), f"on {_printable(root.host)}" if root.host else "", _what_notes_keep(plans, [root])) for root in left
     ]):
         click.echo(line)
     click.echo("If one is still in use, answer no and run its project once on that computer.")
@@ -7758,7 +7826,8 @@ def store_forget(email, project):
 
     person = _this_person()
     try:
-        mine, _ = _stores_of(person, _reached(_all_stores()[0]))
+        there = _reached(_all_stores()[0])
+        mine, _ = _stores_of(person, there)
         noted = [(entry, root) for entry in mine for root in entry.store.roots() if not root.old]
         found: dict = {}
         for entry, root in noted:
@@ -7771,8 +7840,9 @@ def store_forget(email, project):
             if people:
                 click.echo(f"Your stores have notes of: {', '.join(_printable(one) for one in people)}", err=True)
             raise SystemExit(1)
+        plans = _plans_by_notes(person, there)
         for line in _table([
-            (name, _printable(roots[0].person), _printable(of), f"last used {_printable(max(root.last_used for root in roots))}", _what_notes_keep(entry.store, roots))
+            (name, _printable(roots[0].person), _printable(of), f"last used {_printable(max(root.last_used for root in roots))}", _what_notes_keep(plans, roots))
             for (name, of), (entry, roots) in sorted(found.items())
         ], indent=""):
             click.echo(line)
@@ -7780,11 +7850,20 @@ def store_forget(email, project):
         if not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
             click.echo("Nothing was forgotten.")
             return
-        for entry, roots in found.values():
-            for root in roots:
-                entry.store.remove_note(root.note)
+        stuck = []
+        for (name, of), (entry, roots) in sorted(found.items()):
+            try:
+                for root in roots:
+                    entry.store.remove_note(root.note)
+            except (StoreError, OSError) as error:
+                stuck.append(f"{name}, {_printable(of)}: {_said(error)}")
     except (StoreError, ValueError, OSError) as error:
         raise click.ClickException(_said(error)) from None
+    if stuck:
+        click.echo(f"{_counted(len(found) - len(stuck), 'note')} forgotten. {'This one' if len(stuck) == 1 else 'These'} could not be:", err=True)
+        for line in stuck:
+            click.echo(f"  {line}", err=True)
+        raise SystemExit(1)
     click.echo("Forgotten. `chartbook store gc` shows what can go.")
 
 

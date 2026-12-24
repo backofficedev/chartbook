@@ -289,8 +289,8 @@ version, and no absolute paths, so locking twice on unchanged data produces iden
 |---|---|---|
 | **Dataframes** (file / folder / glob) | **Yes** | Exact bytes → logical column names → canonical `rows` up to `as_of` |
 | **Dataframes** (DuckDB `table` / `query` without `path`) | **No** *(Phase 2; reported clearly as skipped)* | — |
-| **Models** | **No** *(unless `lock_output = true` or `lock = true`)* | Exact bytes (`content_hash`) |
-| **Charts, notebooks, notes, plain files** | **No** *(unless `lock_output = true` or `lock = true`)* | Exact bytes (`content_hash`) |
+| **Models** | **No** *(unless `lock_output = true`)* | Exact bytes (`content_hash`) |
+| **Charts, notebooks, notes, plain files** | **No** *(unless `lock_output = true`)* | Exact bytes (`content_hash`) |
 | **Claims and structured tables** | **No** *(already git-tracked plain text)* | `git diff` + `check_claims` |
 
 **Why models aren't auto-locked in `outputs`:** Unlike `inputs` (where trained weights travel
@@ -321,8 +321,8 @@ lock_output = true           # opt any file-backed asset (file, model, chart, no
 - `lock_output` controls **this pipeline's `outputs` locking** across every file-backed asset kind:
   - Valid values: `true`, `false`, and (on dataframes only) `"bytes"`.
   - Defaults: `true` for file-backed dataframes; `false` for models, charts, notebooks, notes, and
-    plain files — except that `lock = true` on a non-dataframe asset defaults `lock_output` to
-    `true` unless `lock_output = false` is explicitly set.
+    plain files. `lock = true` does not change this: many such files (a Plotly chart, an executed
+    notebook) have other bytes at every build, and their owner could then make no snapshot.
 - `lock = true` retains its existing meaning for **downstream `inputs` pinning** ({doc}`pins-and-rebuilds`).
 - Opting a dataframe out via `lock_output = false` never prevents a downstream pipeline from
   pinning it in `inputs`.

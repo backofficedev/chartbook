@@ -825,7 +825,7 @@ def test_environment_manager_uv(template_dir, temp_dir):
 def test_default_environment_manager_is_uv_with_uv_run_doit(template_dir, temp_dir):
     """Default `chartbook init` uses uv and sets `[scripts] build = "uv run doit"`."""
     import json
-    import tomllib
+    from chartbook import tomlfile
 
     cookiecutter_json = json.loads((template_dir / "cookiecutter.json").read_text(encoding="utf-8"))
     assert cookiecutter_json["environment_manager"][0] == "uv"
@@ -835,7 +835,7 @@ def test_default_environment_manager_is_uv_with_uv_run_doit(template_dir, temp_d
     assert (project_dir / ".python-version").is_file()
     assert not (project_dir / "requirements.txt").exists()
 
-    config = tomllib.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
+    config = tomlfile.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
     assert config["scripts"]["build"] == "uv run doit"
 
 
@@ -844,10 +844,10 @@ def test_default_environment_manager_is_uv_with_uv_run_doit(template_dir, temp_d
     [("uv", "uv run doit"), ("pip", "doit"), ("conda", "doit"), ("pixi", "pixi run doit")],
 )
 def test_build_script_matches_environment_manager(template_dir, temp_dir, manager, expected_build):
-    import tomllib
+    from chartbook import tomlfile
 
     project_dir = Path(generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": manager}))
-    config = tomllib.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
+    config = tomlfile.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
     assert config["scripts"]["build"] == expected_build
 
 
@@ -1363,6 +1363,12 @@ class TestTheQuestions:
             assert f"  {command}" in steps
         # The site comes first, before anything is installed
         assert steps.index("chartbook docs build") < steps.index("pip install -r requirements.txt")
+
+    def test_with_uv_every_next_step_is_typed_with_uv_run(self, template_dir, temp_dir, capfd):
+        generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"})
+        steps = capfd.readouterr().out.split("Next steps:")[1]
+        typed = [line.strip() for line in steps.splitlines() if "chartbook" in line and not line.strip().startswith("cd ")]
+        assert len(typed) == 4 and all(line.startswith("uv run chartbook ") for line in typed)
 
     def test_with_uv_the_readme_uses_uv_run_without_redundant_sync(self, template_dir, temp_dir):
         """`uv run` creates and syncs .venv automatically, so Quick Start does not require `uv sync`."""

@@ -6162,7 +6162,7 @@ def _place_asset(
 NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
 
 
-def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Snapshot], str]:
+def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[str] = None) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
     Walked newest first and stopped at the first that holds the asset: an
@@ -6174,8 +6174,15 @@ def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Sn
     that is said, not raised.
 
     :param snapshots: The pipeline's snapshots, oldest first (:func:`history`).
+    :param locked: The hash ``chartbook.lock`` has for the asset, if it locks
+        it: the newest snapshot of that version is taken where one holds it.
     :returns: The snapshot and ``""``, or None and the reason.
     """
+    if locked:
+        of_it = [taken for taken in snapshots if (taken.assets.get(name) or {}).get("content_hash") == locked]
+        found = newest_holder(of_it, store, name)[0]
+        if found is not None:
+            return found, ""
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
         content_hash = record.get("content_hash")
@@ -6222,6 +6229,8 @@ class Restored:
     #: they are not what the record says, a sync is still bringing them, or the file could not be written where
     #: it goes): a failure even where nothing was named, unlike one no snapshot holds yet
     lost: list[str] = field(default_factory=list)
+    #: Of *put_back*, the names ``chartbook.lock`` locks at another version, which no snapshot holds
+    not_locked: list[str] = field(default_factory=list)
 
 
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
@@ -6240,7 +6249,9 @@ def restore(
     has no file, is passed over. With *names*, those assets, marked or
     not: any asset a snapshot holds can be put back. Each comes from the
     newest snapshot of this pipeline that holds it built, with its bytes
-    in the store and whole (:func:`newest_holder`), and is written at the
+    in the store and whole (:func:`newest_holder`), or, where
+    ``chartbook.lock`` locks it, from the newest that holds the locked
+    version if one does; and is written at the
     path the manifest declares now. The store's copy is hashed before
     anything is copied: one that is not what its record says is not put
     back, and the same bytes held whole by an older snapshot are put back
@@ -6294,7 +6305,7 @@ def restore(
                     f"assets back; another pipeline's are read where they are pinned."
                 )
             wanted.append(str(ref))
-    snapshots = None  # read once, when an asset needs one
+    snapshots = locked = None  # read once, when an asset needs one
     for name in wanted:
         table_entry = structured_table_entry(raw, name)
         if table_entry is not None:
@@ -6334,7 +6345,9 @@ def restore(
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
-        holder, why = newest_holder(snapshots, store, name)
+        if locked is None:
+            locked = _locked_outputs(directory)
+        holder, why = newest_holder(snapshots, store, name, locked.get(name))
         if holder is None:
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
@@ -6363,9 +6376,25 @@ def restore(
                 report.lost.append(name)
             report.left.append((name, placed))
             continue
+        if locked.get(name) not in (None, record.get("content_hash")):
+            report.not_locked.append(name)
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def _locked_outputs(directory: Path) -> dict:
+    """The hash ``chartbook.lock`` has for each of the pipeline's own outputs, by its reference within the pipeline; empty where it cannot be read."""
+    from chartbook import lock
+
+    try:
+        found = lock.read_lock(directory / lock.LOCK_FILE)
+    except (lock.LockError, OSError, ValueError):
+        return {}
+    return {
+        name if kind == "dataframe" else f"{kind}/{name}": record.get("content_hash")
+        for (kind, name), record in (found.outputs if found is not None else {}).items()
+    }
 
 
 def structured_table_entry(raw: dict, name: str) -> Optional[dict]:

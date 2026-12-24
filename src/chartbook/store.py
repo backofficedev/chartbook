@@ -4275,6 +4275,12 @@ class FolderStore(Store):
         if seen_and_missing(self):
             raise StoreUnreachableError(seen_and_missing_said(getattr(self, "catalog_name", None), self))
 
+    def has_no_marker_yet(self) -> bool:
+        """Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""
+        if (self.root / MARKER_FILE).is_file():
+            return False
+        return any((self.root / name).is_dir() for name in (V3_LAYOUT.pipelines, INCREMENTS_DIR, OWN_DIR))
+
     def layout(self) -> Optional[str]:
         """The layout the store's marker names; None if it has none yet."""
         try:
@@ -4362,6 +4368,8 @@ class FolderStore(Store):
                 # A store of 0.5 whose store.json has not arrived, or was removed: no store is made over
                 # it, and nothing is remembered, since its store.json may arrive at any moment
                 return
+            if self.has_no_marker_yet():
+                return  # likewise one of this layout: a store.json written now would name another owner, and be synced over it
             # A store in too long a folder is said as such, where Windows would say only that the path is not there
             _check_length(marker)
             self.root.mkdir(parents=True, exist_ok=True)

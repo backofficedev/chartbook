@@ -9,7 +9,7 @@ Six words cover the whole model:
 | **Pipeline** | A git folder with a `chartbook.toml` that builds datasets, charts, tables, claims, or models. | Your repository |
 | **Asset** | One declared output of a pipeline (`dataframe/...`, `chart/...`, `table/...`, `claim/...`, `model/...`, `notebook/...`, `note/...`, `file/...`). | Declared in `chartbook.toml` |
 | **Snapshot** | An immutable, content-hashed copy of a committed pipeline's outputs. | Your store |
-| **Store** | A folder (local, Google Drive, Dropbox, or S3) holding snapshots by hash. | `~/.chartbook/store` or a shared folder |
+| **Store** | A folder (on your computer, Google Drive, Dropbox, or a network share) that holds snapshots. It has one owner, whoever made it. | `~/.chartbook/store` or a shared folder |
 | **Lockfile** | `chartbook.lock`: has two halves — `inputs` (exact upstream snapshot hashes and commits this pipeline reads) and `outputs` (canonical row-period and content hashes of this pipeline's own dataframes, even with no `[dependencies]`). | Committed in git |
 | **Catalog** | One searchable site built across every pipeline and version in your stores. | `chartbook catalog open` |
 

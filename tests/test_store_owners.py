@@ -10,8 +10,9 @@ from click.testing import CliRunner
 
 from chartbook import config, lock, snapshot
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from chartbook.store import FolderStore, Root, root_name
-from tests.fixtures import PERSON
+from tests.fixtures import PERSON, remove_tree
 from tests.test_dependencies_by_id import _commit, _forecast, _rates
 from tests.test_model_versions import _git
 from tests.test_several_stores import configure
@@ -133,6 +134,16 @@ class TestNotes:
         assert result.exit_code == 0, result.output
         assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
 
+    def test_a_note_held_open_for_a_moment_is_not_said_to_be_read_only(self, stores, tmp_path, monkeypatch):
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+
+        def held(path, text):
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr("chartbook.store._write_whole", held)
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        assert "read-only for you" not in result.output and "Permission denied" in result.output
+
     def test_so_is_one_the_catalog_says_is_read_only(self, stores, tmp_path, monkeypatch):
         personal, course = stores
         configure(tmp_path, monkeypatch, {"course": {"url": str(course)}, "personal": {"url": str(personal), "read_only": True}})
@@ -168,6 +179,20 @@ class TestOwners:
     def test_what_is_exported_to_send_names_no_one(self, stores, tmp_path):
         _say("export", "acme/rates", "--to", str(tmp_path / "sent"))
         assert FolderStore(tmp_path / "sent").owner() == "" and PERSON not in (tmp_path / "sent" / "store.json").read_text(encoding="utf-8")
+
+    def test_a_read_takes_no_store_whose_store_json_has_not_arrived(self, stores, tmp_path, monkeypatch):
+        """It made one, naming the reader, and gc then moved what a note yet to arrive keeps."""
+        personal, _ = stores
+        (personal.root / "store.json").unlink()
+        _as(monkeypatch, tmp_path, SAM)
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)]).exit_code == 0
+        assert not (personal.root / "store.json").exists() and [root.person for root in personal.roots()] == [SAM]
+        assert "a sync may still be bringing" in _say("gc", "--yes", code=1)
+        assert "a sync may still be bringing" in _say("own", "personal", code=1)
+        _rates(tmp_path / "rates", 9.0)
+        snapshot.make(tmp_path / "rates", store=FolderStore(personal.root), made_at="2026-04-01T00:00:00.000000Z", complete=True)
+        assert not (personal.root / "store.json").exists() and len(_held(personal)) == 4
 
     def test_an_email_is_one_in_any_letter_case(self, stores):
         stores[1].set_owner(PERSON.upper())
@@ -280,6 +305,34 @@ class TestForget:
         course.set_owner(SAM)
         assert f"No note of {SAM} in your stores." in _say("forget", SAM, code=1)
         assert len(course.roots()) == 1
+
+
+    def test_what_a_note_keeps_is_counted_in_every_store_and_by_every_pin(self, stores):
+        personal, course = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        _use(course, first, "course/hw1", SAM, at="/hw1/chartbook.lock")
+        assert "keeps 1 snapshot, " in _say("forget", SAM, answer="n\n")
+        label = min(second.hashes() - snapshot.all_snapshots(personal)[-1].hashes())
+        course.add_root(
+            "/hw1/chartbook.lock", [label], [], machine="its-computer", project="course/hw1", person=SAM,
+            labelled=[(second.commit, second.made_at, "v1", label)],
+        )
+        assert "keeps 1 snapshot, " in _say("forget", SAM, answer="n\n")
+
+    def test_one_that_cannot_go_does_not_stop_the_others(self, stores, monkeypatch):
+        personal, course = stores
+        for store in stores:
+            _use(store, snapshot.all_snapshots(personal)[0], person=SAM)
+        remove = FolderStore.remove_note
+
+        def refuses(self, name):
+            if self.root == course.root:
+                raise PermissionError(13, "Permission denied")
+            return remove(self, name)
+
+        monkeypatch.setattr(FolderStore, "remove_note", refuses)
+        said = _say("forget", SAM, answer="y\n", code=1)
+        assert "1 note forgotten. This one could not be:\n  course, course/hw2: " in said and personal.roots() == []
 
 
 class TestGc:
@@ -424,6 +477,24 @@ class TestGc:
         _say("gc", "--yes")
         assert _held(personal) == {DATES[0], DATES[2]}
 
+    def test_and_stops_gc_where_its_drive_is_gone(self, stores, tmp_path, monkeypatch):
+        personal, course = stores
+        drive = tmp_path / "Volumes" / "disk"
+        drive.parent.mkdir()
+        (tmp_path / "home" / "catalog.toml").unlink()
+        (tmp_path / "home" / "settings.toml").write_text(f"[store]\nurl = '{drive / 'course'}'\n", encoding="utf-8")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(personal))
+        said = _say("gc", "--yes", code=1)
+        assert "is not there" in said and "store remove" not in said and _held(personal) == set(DATES)
+
+    def test_one_whose_move_from_0_5_was_cut_short_stops_it(self, stores):
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+        (course.root / "store.json").unlink()
+        (course.root / "_chartbook" / "move-to-v3.jsonl").write_text("", encoding="utf-8")
+        said = _say("gc", "--yes", code=1)
+        assert "Nothing was moved." in said and "nothing in it yet" not in said and _held(personal) == set(DATES)
+
     def test_a_note_written_as_the_snapshot_moves_puts_everything_back(self, stores, monkeypatch):
         """gc had read the notes, and a project took up what it was about to move."""
         personal, course = stores
@@ -438,6 +509,41 @@ class TestGc:
         said = _say("gc", "--yes", code=1)
         assert "A project began to use acme/rates at" in said and "Run `chartbook store gc` again." in said
         assert _held(personal) == set(DATES) and "Nothing to put back" in _say("gc", "--undo")
+
+    def test_so_does_one_that_takes_up_a_version_by_label_or_a_commit(self, stores, monkeypatch):
+        personal, course = stores
+        first, second, newest = snapshot.all_snapshots(personal)
+        label = min(first.hashes() - newest.hashes())
+        remove = snapshot.remove
+        late = [
+            {"labelled": [(first.commit, first.made_at, "v1", label)]},
+            {"commits": [(second.pipeline, second.commit)]},
+        ]
+        for extra in late:
+            def noted(store, taken, extra=extra):
+                course.add_root(
+                    "/late/chartbook.lock", newest.hashes(), [(newest.pipeline, newest.commit, newest.made_at)], machine="m",
+                    project="course/late", person=PERSON, **extra,
+                )
+                return remove(store, taken)
+
+            monkeypatch.setattr(snapshot, "remove", noted)
+            assert "so everything is put back" in _say("gc", "--yes", code=1) and _held(personal) == set(DATES)
+            for root in course.roots():
+                course.remove_note(root.note)
+
+    def test_what_could_not_be_put_back_is_said(self, stores, monkeypatch):
+        personal, course = stores
+        first = snapshot.all_snapshots(personal)[0]
+        remove = snapshot.remove
+        monkeypatch.setattr(snapshot, "remove", lambda store, taken: (_use(course, first), remove(store, taken))[1])
+
+        def refuses(self, dry_run=False):
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(FolderStore, "undo_trash", refuses)
+        said = _say("gc", "--yes", code=1)
+        assert "could not all be put back:\n  personal: " in said and "everything is put back" not in said
 
     def test_a_drive_that_goes_while_the_question_waits(self, stores, monkeypatch):
         import click
@@ -534,7 +640,7 @@ class TestGc:
         shutil.copytree(personal.root / "_chartbook" / "trash", course.root / "x")
         run = next(path for path in (course.root / "x").iterdir())
         shutil.copytree(run / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
-        shutil.rmtree(course.root / "x")
+        remove_tree(course.root / "x")
         shutil.copytree(personal.root / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
         _say("gc", "--yes")  # and then from course alone
         assert _held(personal) == _held(course) == {DATES[2]}
@@ -548,7 +654,7 @@ class TestGc:
         _use(personal, snapshot.all_snapshots(personal)[0], "course/hw1", SAM, last_used="2020-01-01")
         said = _say("gc", "--yes")
         assert "Not used for a year, still kept: 1 snapshot, " in said
-        assert f"  {SAM}   course/hw1   last used 2020-01-01\n  To let it go: chartbook store forget {SAM} course/hw1\n" in said
+        assert f"  {SAM}   course/hw1   last used 2020-01-01\n  To let it go: chartbook store forget {_quoted(SAM)} course/hw1\n" in said
         assert DATES[0] in _held(personal)
         _say("forget", SAM, "course/hw1", answer="y\n")
         assert "Moved 1 snapshot" in _say("gc", "--yes")
@@ -570,7 +676,7 @@ class TestGc:
         personal, _ = stores
         newest = snapshot.all_snapshots(personal)[-1]
         _use(personal, newest, "course/hw1", SAM, last_used="2020-01-01")
-        next(newest.path.parent.parent.rglob("*.parquet")).unlink()
+        remove_tree(next(path for path in newest.path.parent.parent.rglob("*.parquet")).parent)
         said = _say("gc", "--dry-run")
         assert "Left alone: acme/rates in personal. Its snapshot of 2026-03-01 lacks" in said and "Not used for a year" not in said
 

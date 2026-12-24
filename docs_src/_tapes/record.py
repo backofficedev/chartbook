@@ -8,9 +8,10 @@ Each ``*.tape`` here is a script of what is typed and when; ``_settings.tape`` i
 They are recorded in an image of VHS with Python and this checkout's ChartBook (built into a
 wheel here, so the recordings show the ChartBook of the checkout; ``--wheel`` gives another), and written to
 ``docs_src/_static/tapes/``, which the pages embed. Each runs in a container of its own, from
-nothing: the Quickstart's files (``docs_src/_examples/quickstart/``) are all it is given, and the
-tapes of the tutorial clone its three pipelines from GitHub and build them, which pulls from the
-Federal Reserve Board and FRED. Nothing imports this.
+nothing: the Quickstart's files (``docs_src/_examples/quickstart/``) are all it is given. The
+tutorial's tapes read a store and clones that are made beforehand: ``--store`` is a store that holds
+snapshots of the tutorial's four pipelines, and ``--repos`` the folder their clones are in. Nothing
+imports this.
 """
 
 import argparse

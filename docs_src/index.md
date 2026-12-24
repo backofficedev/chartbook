@@ -9,7 +9,7 @@ audit every result.</p>
 
 ```{code-block} bash
 :class: cb-hero-install
-pip install chartbook
+uv pip install chartbook
 ```
 
 <div class="cb-hero-bar">
@@ -289,6 +289,7 @@ reference/stability
 :hidden:
 :caption: Project
 
+upgrading-to-0.8.0
 upgrading-to-0.7.0
 changelog
 roadmap

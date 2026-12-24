@@ -60,66 +60,19 @@ Released 2026-11-30. Two things. Where no store is shared, each person builds th
 depend on themselves, and what they build now meets a pin: a lockfile holds dataframes and models
 only, and a dataframe is pinned by its rows as well as its file ({design}`pins-and-rebuilds`). And
 the commands are fewer to learn: `chartbook run` builds and checks what it built; `chartbook
-snapshot` puts the build in your store, for other pipelines; `chartbook pin --update` takes newer
-data; `chartbook catalog open` shows it all ({design}`one-command`).
+snapshot` puts the build in your store, for other pipelines; `chartbook pin --update` (now
+`chartbook lock inputs --update`) takes newer data; `chartbook catalog open` shows it all ({design}`one-command`).
 
 A store in a bucket is withdrawn in this version. 0.6.0 lays a store out anew (complete snapshots
 and increments), and a bucket has not been brought to that layout: a command that meets one stops
 and says so, and says to use a store in a folder. The bucket is as it was, and 0.5 still reads and
 writes it.
 
-## 0.7.0 (planned): React default, units, `cb:` links, claims, tables and one asset grammar
+## 0.7.0: React sites, units, `cb:` links, claims and tables
 
-0.7.0 carries out {design}`plan-0.7.0` (design settled 2026-12-07), lumping everything since
-0.6.0 into one release across five phased slices:
-
-### 1. The React site by default, Sphinx as an extra (Slice 0)
-
-- **Today:** a site is built with Sphinx unless the user's or the organization's settings say
-  `[site] writer = "react"`, and `pip install chartbook` brings the whole Sphinx stack (Sphinx,
-  pydata-sphinx-theme, sphinx-book-theme, myst-nb, ablog, sphinx_design and the rest).
-- **The plan:** the default of the `[site] writer` setting becomes `"react"`, and Sphinx moves to
-  an extra: `pip install "chartbook[sphinx]"`. The Sphinx site keeps working, with both of its
-  themes (`[site] theme = "classic"` and `"report"`), for anyone who installs the extra and sets
-  `[site] writer = "sphinx"`.
-- **Why:** the React site already looks like the catalog and needs none of those packages. The
-  gain is fewer packages that pin one another (pydata-sphinx-theme, sphinx-book-theme and Sphinx
-  have to agree on versions) more than size: tried on 2026-12-04 with the Sphinx stack uninstalled,
-  the install went from 714 MB to 636 MB and about 30 packages fewer, and a React site built.
-
-The steps, in order:
-
-1. **The Sphinx check runs only for the Sphinx writer.** `_check_sphinx_installed()` in `cli.py`
-   runs before every docs build, whatever the writer, and is the only thing that stopped a React
-   build without Sphinx. Ask it only when the writer is `sphinx`, and keep every Sphinx import
-   inside the Sphinx path (`build_docs.py` imports docutils inside a function today). A test builds
-   a React site with Sphinx made unimportable. This step can ship in any release.
-2. **Check the fleet for what only Sphinx does.** Build each pipeline and catalog with
-   `CHARTBOOK_SITE_WRITER=react` and list what is lost: `docs_src` pages written for Sphinx (MyST directives,
-   `toctree`, cross-references), ablog posts, notebooks with outputs only Sphinx renders. Each is
-   made to work in React or named in the release notes: a project that needs Sphinx is not the
-   point of ChartBook, which indexes assets, and is pointed at a site tool of its own.
-
-   **Done 2026-12-04.** Every pipeline with a current (v2) manifest built with React: 44 of 44 in
-   the research repositories and 29 of 31 in the course ones (`hw2` and `hw3` fail with Sphinx
-   too: notebooks missing). Nothing a manifest declares went missing. What React drew less than
-   Sphinx was fixed in one change: a `{toctree}` in a page, `index_toc.md` (its page list and
-   captions, which had become one tab per page), a bare `@word`, `{glue:text}`, an `align` with
-   several `\tag`, an unknown `{ref}` or a bare `{doc}`, and a warning that names, by page and
-   line, the Sphinx syntax it still does not draw. About 58 folders still have a v1 manifest and
-   build with neither writer; that is unrelated to React.
-3. **The extra and the new default, in one release (0.7.0).** Move the Sphinx packages to a
-   `sphinx` extra (keeping `markdown-it-py`, `Jinja2`, and `pandas` in core), make `"react"` the
-   default of `[site] writer`, and have a build with `[site] writer = "sphinx"` and no Sphinx stop
-   with the command to install it. Settings that set a Sphinx theme without a writer stop with a
-   message saying to add `writer = "sphinx"`. Changelog, the configuration reference, the
-   installation page and the skill's `manifest_files.md` say so. The `[sphinx]` name was an old
-   alias removed earlier; it comes back as a real extra.
-
-To confirm before 0.7.0: that step 2 finds nothing that blocks, and that `chartbook init`'s
-template and the examples build with React.
-
-### 2. Dimensional units, universal `cb:` links, Claims, and reviews (Slices 1–4)
+Released 2026-12-21, from {design}`plan-0.7.0`. A site is the React site unless your settings say
+otherwise, and Sphinx is an extra: `pip install "chartbook[sphinx]"`. The rest is about numbers and
+who checked them:
 
 - **Gradual dimensional units ({design}`units-and-types`):** optional unit and bound declarations
   shared across `[dataframes.x.series.*]` and `[claims.*]` (`decimal`/`pct`/`bps`, scaled
@@ -143,7 +96,6 @@ template and the examples build with React.
   `[tables.*]` asset in three tiers, `.tex` tables drawn with no TeX installed, `\cbcheck` read
   as regression packages write numbers, `![caption](cb:...)` live embeds, `chartbook export tex`,
   top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
-  Built on the 0.7.0 branch (2026-12-11).
 
 ## 0.8.0 (in development): output locks and unified `chartbook lock`
 
@@ -274,12 +226,6 @@ Found by reviews and by the first runs on Windows, and left for a later version:
   folder (`\\server\…`), where the letter was typed.
 - A pipeline that another one depends on, in a network folder with no drive letter, is refused
   when its build is reached, and not before the run starts.
-- `doit` in `examples/`, typed a second time with nothing changed, types two of its three
-  `chartbook snapshot` commands again, and they make nothing: each is asked again when any
-  snapshot was made in the store since, and another example's was. `uv run doit` at the top of
-  the repository runs nothing the second time.
-- The `dodo.py` in `examples/` hands its commands their folders unquoted, so the examples do not
-  build in a checkout whose path has a space.
 - In a network folder that git does not trust, a clone that is beside the pipeline is not taken
   for one, and the list of what is not in your store says to clone it again under another name.
   A clone the list has made there is such a folder too: its own build says the command that

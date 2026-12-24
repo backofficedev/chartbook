@@ -1,4 +1,4 @@
-{{ cookiecutter.project_name }}
+{% set run = {'uv': 'uv run ', 'pixi': 'pixi run '}.get(cookiecutter.environment_manager, '') %}{{ cookiecutter.project_name }}
 {{ '=' * cookiecutter.project_name|length }}
 
 ## About this project
@@ -12,7 +12,7 @@ The quickest way to run code in this repo is to use the following steps.
 To compile the LaTeX reports you need TexLive (or another LaTeX distribution) installed on your computer and available in your path.
 You can do this by downloading and installing it from here ([windows](https://tug.org/texlive/windows.html#install)
 and [mac](https://tug.org/mactex/mactex-download.html) installers). Without it, the rest of the project
-still builds, and `doit` says that the reports were not compiled.
+still builds, and the build says that the reports were not compiled.
 {% endif %}
 {% if cookiecutter.environment_manager == "pip" %}
 First, create a virtual environment and activate it:
@@ -27,7 +27,7 @@ pip install -r requirements.txt
 {% elif cookiecutter.environment_manager == "uv" %}
 This project uses [uv](https://docs.astral.sh/uv/) for dependency management. First, install uv if you haven't already:
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh   # macOS and Linux; for Windows see the link above
 ```
 `uv run` creates and syncs `.venv` automatically when needed—no separate install or activation step is required.
 {% elif cookiecutter.environment_manager == "conda" %}
@@ -53,7 +53,7 @@ Finally, run the project tasks:
 {% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% elif cookiecutter.environment_manager == "uv" %}uv run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
 ```
 {% if cookiecutter.include_chartbook %}`chartbook run` runs `doit` (every task in `dodo.py` but the tests), whose final task renders
-the documentation site into `docs/`. Open it with `chartbook docs open`.
+the documentation site into `docs/`. Open it with `{{ run }}chartbook docs open`.
 {% endif %}And that's it!
 {% if cookiecutter.include_r_scripts %}
 
@@ -76,14 +76,14 @@ You can run the unit tests with the following command:
 ```
 {% if cookiecutter.environment_manager == "pixi" %}pixi run test{% elif cookiecutter.environment_manager == "uv" %}uv run pytest{% else %}pytest{% endif %}
 ```
-`doit run_pytest` runs the same tests as a task, and saves the results in `_output`.
-A plain `doit` does not run them.
+`{{ run }}doit run_pytest` runs the same tests as a task, and saves the results in `_output`.
+A plain `{{ run }}doit` does not run them.
 {% if cookiecutter.include_chartbook %}
 You can render the documentation site, without running anything, with:
 ```
-chartbook docs build -f
+{{ run }}chartbook docs build -f
 ```
-`chartbook run` runs `doit`, including its final documentation task, and `chartbook run --check`
+`{{ run }}chartbook run` runs `doit`, including its final documentation task, and `{{ run }}chartbook run --check`
 says what `chartbook.toml` is missing.
 {% endif %}
 
@@ -107,13 +107,13 @@ This project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formattin
 
 ```bash
 # Auto-fix linting issues (e.g., unused imports, undefined names)
-ruff check . --fix
+{{ run }}ruff check . --fix
 
 # Format code (consistent style, spacing, line length)
-ruff format .
+{{ run }}ruff format .
 
 # Sort imports, then fix linting issues, then format
-ruff format . && ruff check --select I --fix . && ruff check --fix .
+{{ run }}ruff format . && {{ run }}ruff check --select I --fix . && {{ run }}ruff check --fix .
 ```
 
 - `ruff check --fix` applies safe auto-fixes for linting violations
@@ -136,9 +136,8 @@ ruff format . && ruff check --select I --fix . && ruff check --fix .
    and can safely be deleted.
 
  - I'm using the `doit` Python module as a task runner. It works like `make` and
-   the associated `Makefile`s. To rerun the code, install `doit`
-   (https://pydoit.org/) and execute the command `doit` in the project's
-   folder, where `dodo.py` is. Note that doit is very flexible and can be used to run code
+   the associated `Makefile`s. To rerun the code, type `{{ run }}doit` in the project's
+   folder, where `dodo.py` is (see https://pydoit.org/). Note that doit is very flexible and can be used to run code
    commands from the command prompt, thus making it suitable for projects that
    use scripts written in multiple different programming languages.
 
@@ -203,7 +202,7 @@ pip freeze > requirements.txt
 {% elif cookiecutter.environment_manager == "uv" %}
 #### Working with `uv`
 
-This project uses [uv](https://docs.astral.sh/uv/) for fast, reliable Python package management. Dependencies are defined in `pyproject.toml` and locked in `uv.lock`.
+This project uses [uv](https://docs.astral.sh/uv/) for fast, reliable Python package management. Dependencies are defined in `pyproject.toml` and locked in `uv.lock`, which the first `uv run` makes. Commit both.
 
 `uv run` creates and syncs `.venv` automatically:
 ```bash

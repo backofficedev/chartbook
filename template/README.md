@@ -2,7 +2,7 @@
 
 A [Cookiecutter](https://github.com/cookiecutter/cookiecutter)-compatible template for creating reproducible data science projects with optional features for LaTeX reports, Jupyter notebooks, R scripts, Stata scripts, and various data sources.
 
-We recommend using [cruft](https://cruft.github.io/cruft/) instead of cookiecutter to generate projects from this template. Cruft is fully compatible with cookiecutter templates but adds the ability to keep your project synchronized with template updates over time.
+`chartbook init` makes a project from it. [cruft](https://cruft.github.io/cruft/) then keeps that project up to date with later versions of the template.
 
 ## Features
 
@@ -33,17 +33,13 @@ This template allows you to generate a customized data science project with:
 
 ### Prerequisites
 
-1. Install [cruft](https://cruft.github.io/cruft/):
-   ```bash
-   pip install cruft
-   ```
-
-2. (Optional) Install [miniforge](https://github.com/conda-forge/miniforge) for conda environment management.
+1. [uv](https://docs.astral.sh/uv/), which the generated project uses unless you choose pip, conda or pixi.
+2. ChartBook, which `uvx` runs without installing it.
 
 ### Generate a New Project
 
 ```bash
-chartbook init
+uvx chartbook init      # or `chartbook init`, where ChartBook is installed
 ```
 
 `chartbook init` renders the copy of this template that came with your ChartBook, with no network,
@@ -52,9 +48,9 @@ it knows the commit the template is at; otherwise it says how to link the projec
 The project's environment files ask for the template's private variable `_chartbook_version` or later,
 which is the version of the ChartBook it came with: a test keeps `cookiecutter.json`'s value equal to
 `chartbook.__about__.__version__`, so a release changes both. Between releases, when `main` is a
-development version such as `0.6.1.dev0`, it stays at the last release, which can be installed.
+development version such as `0.8.0.dev0`, it stays at the last release, which can be installed.
 
-Rendered with cruft instead, it comes from GitHub's main branch:
+To render what is on GitHub's main branch instead, use cruft (`uvx cruft`, or `uv tool install cruft`):
 
 ```bash
 cruft create https://github.com/backofficedev/chartbook --directory template
@@ -110,8 +106,9 @@ The generated project will have this structure (files vary based on options):
 my_project/
 ├── README.md
 ├── dodo.py                 # PyDoit task definitions
-├── requirements.txt        # Python dependencies
-├── environment.yml         # Conda environment
+├── pyproject.toml          # Python dependencies, for uv (requirements.txt for pip,
+│                           # environment.yml for conda, pixi.toml for pixi)
+├── chartbook.toml          # What the project makes, for ChartBook
 ├── .gitignore
 ├── .env.example
 ├── src/
@@ -135,26 +132,22 @@ After generating a project:
 ```bash
 cd my_project
 
-# Create and activate environment
-conda create -n my_project python=3.12
-conda activate my_project
-pip install -r requirements.txt
+# Build: every task but the tests, the ChartBook site last. uv makes the environment
+uv run chartbook run
 
-# Run every task but the tests, then render the ChartBook site
-chartbook run
-
-# Or run every task but the tests, without the site
-doit
+# Look at the site
+uv run chartbook docs open
 
 # Run the tests
-doit run_pytest
+uv run pytest
 
-# List available tasks
-doit list
-
-# Run specific task
-doit pull:fred
+# List the tasks, or run one
+uv run doit list
+uv run doit pull:fred
 ```
+
+With pip or conda, make and activate the environment first, and leave out `uv run`; with pixi, type
+`pixi run`. The project's own README has the steps for the one you chose.
 
 ## Development
 
@@ -195,7 +188,7 @@ cruft link https://github.com/backofficedev/chartbook --directory template
 
 ```bash
 # Format code, sort imports, and fix linting issues
-ruff format . && ruff check --select I --fix . && ruff check --fix .
+uv run ruff format . && uv run ruff check --select I --fix . && uv run ruff check --fix .
 ```
 
 ### Running Template Tests
@@ -204,7 +197,7 @@ The template's tests are part of ChartBook's own, in `tests/test_template.py`,
 and run with the rest:
 
 ```bash
-hatch test tests/test_template.py
+uv run pytest -q tests/test_template.py
 ```
 
 They render projects with different options and check what comes out. One
@@ -234,7 +227,7 @@ cruft create . --directory template --no-input --output-dir ./tmp/ --extra-conte
 
 # Verify generated project works
 cd ./tmp/minimal_test  # or ./tmp/full_test
-doit list
+uv run doit list   # the full one is conda's: activate its environment, then `doit list`
 ```
 
 ## License

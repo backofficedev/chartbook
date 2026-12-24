@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import os
 import re
 import warnings
@@ -77,6 +78,9 @@ def why_unread(entry, alone: bool = False) -> str:
     a store yet to be made is taken to be away where there is any doubt
     (:attr:`NamedStore.away`), but where it is the only one (*alone*):
     there is then nothing its notes could keep.
+
+    :raises StoreError: If it is laid out in two ways at once, or a move of
+        it was cut short: saying so, and what to do.
     """
     if entry.unavailable:
         return "it does not answer"
@@ -97,11 +101,11 @@ def why_unread(entry, alone: bool = False) -> str:
     if MARKER_FILE in holds:
         return ""
     if holds & {V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}:
-        try:
-            store._check_layout()
-        except StoreError:
-            return ""  # laid out in two ways at once, say: whatever is asked of it next stops with those words
-        return f"{named} has no {MARKER_FILE}, which a sync may still be bringing"
+        store._check_layout()
+        return (
+            f"{named} has no {MARKER_FILE}, which a sync may still be bringing. If it is lost for good, put one there "
+            f"that holds {json.dumps({'schema': V3_LAYOUT.schema})}"
+        )
     return f"{named} has no store in it, and had one" if not alone and _seen_here(store.root) else ""
 
 
@@ -406,9 +410,11 @@ class Stores:
                 if isinstance(entry.store, FolderStore):
                     _remember(entry.store.root)
             return cls(entries, path)
-        url = get_store_setting(ignore_env=ignore_env)[0]
+        url, origin = get_store_setting(ignore_env=ignore_env)
         stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
         stores.missing_catalog = missing
+        if origin in ("user", "system") and isinstance(stores.entries[0].store, FolderStore):
+            _remember(stores.entries[0].store.root)
         return stores
 
     def refuse_a_missing_catalog(self) -> None:

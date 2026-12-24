@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -1086,6 +1087,81 @@ class TestFoundBeforeTheRelease:
         for command in (["lock", "--check"], ["lock", "outputs", "--check"], ["run", "--check"]):
             assert "✗ m: a model is verified by exact bytes only, and the file bytes differ" in self._say(*command, code=1)
 
+    def test_lock_true_alone_locks_no_output(self, tmp_path, monkeypatch):
+        """It says what another pipeline pins. A Plotly chart has other bytes at every build, and its owner could make no snapshot."""
+        repo = self._pipeline(
+            tmp_path, '[charts.c]\npath = "./_data/c.html"\nlock = true',
+            "import uuid\nPath('_data/c.html').write_text(f'<div id=\"{uuid.uuid4()}\"></div>')\n",
+        )
+        monkeypatch.chdir(repo)
+        for _ in range(2):
+            assert "differ" not in self._say("run")
+        assert "no locked outputs" in self._say("lock", "outputs", "--check")
+        assert "Nothing to lock: " in self._say("lock", "outputs")
+        said = self._say("lock", "outputs", "c", code=1)
+        assert "is not locked, as its entry in chartbook.toml does not ask for it" in said and "lock_output = true" in said
+
+    def test_the_same_data_makes_the_same_lockfile(self, tmp_path, monkeypatch):
+        """Its lines were in another order where the rows were hashed before."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"\ndate_col = "date"',
+            "import polars as pl\nfrom datetime import date\npl.DataFrame({'date': [date(2024, 1, 1), date(2025, 1, 1)], 'a': [1, 2]}).write_parquet('_data/d.parquet')\n",
+        )
+        monkeypatch.chdir(repo)
+        self._say("run")
+        first = (repo / "chartbook.lock").read_bytes()
+        self._say("lock", "outputs", "--clear")
+        self._say("lock", "outputs", "--as-is")
+        assert (repo / "chartbook.lock").read_bytes() == first
+
+    def test_a_dataframe_that_is_no_table_settles(self, tmp_path, monkeypatch):
+        repo = self._pipeline(tmp_path, '[dataframes.x]\npath = "./_data/x.xlsx"', "Path('_data/x.xlsx').write_bytes(b'PK not a table')\n")
+        monkeypatch.chdir(repo)
+        self._say("run")
+        assert "are up to date" in self._say("lock", "outputs") and "✓ x: exact match" in self._say("lock", "outputs", "--check")
+
+    def test_how_it_is_read_is_compared_and_not_how_that_is_written(self, tmp_path, monkeypatch):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "for e in ('csv', 'tsv'):\n    Path(f'_data/d.{e}').write_text('a,b\\n1,2\\n')\n")
+        monkeypatch.chdir(repo)
+        self._say("run")
+        manifest = repo / "chartbook.toml"
+        text = manifest.read_text(encoding="utf-8")
+        manifest.write_text(text + 'format = "csv"\nread_options = { separator = "," }\n', encoding="utf-8")
+        assert "✓ d: exact match" in self._say("lock", "outputs", "--check")
+        manifest.write_text(text.replace("d.csv", "d.tsv"), encoding="utf-8")
+        assert "its format or read_options" in self._say("lock", "outputs", "--check", code=1)
+
+    def test_restore_takes_the_locked_version_where_a_snapshot_holds_it(self, tmp_path, monkeypatch):
+        repo = self._pipeline(
+            tmp_path, '[models.m]\npath = "./_data/m.bin"\nkeep = true\nlock_output = true',
+            "Path('_data/m.bin').write_bytes(Path('v.txt').read_bytes())\n",
+        )
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        for version in ("one", "two"):
+            (repo / "v.txt").write_text(version, encoding="utf-8")
+            _commit_all(repo, version)
+            self._say("run", "--remake")
+            self._say("lock", "outputs", "--update")
+            _commit_all(repo, f"{version} locked")
+            self._say("snapshot", "--as-is")
+        _git(repo, "checkout", "--quiet", "HEAD~2")
+        (repo / "_data" / "m.bin").unlink()
+        self._say("restore")
+        assert (repo / "_data" / "m.bin").read_bytes() == b"one"
+        (repo / "chartbook.lock").write_text(
+            (repo / "chartbook.lock").read_text(encoding="utf-8").replace(hashlib.sha256(b"one").hexdigest(), "0" * 64), encoding="utf-8"
+        )
+        (repo / "_data" / "m.bin").unlink()
+        assert "No snapshot holds the version chartbook.lock has" in self._say("restore")
+
+    def test_a_lockfile_with_a_merges_marks_stops_the_build(self, tmp_path, monkeypatch):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")
+        (repo / "chartbook.lock").write_text("<<<<<<< HEAD\n{}\n=======\n", encoding="utf-8")
+        monkeypatch.chdir(repo)
+        said = self._say("run", code=1)
+        assert "the marks a git merge leaves" in said and "It was not built" in said and not (repo / "_data").exists()
+
     def test_run_check_in_a_fresh_clone(self, tmp_path, monkeypatch):
         """A traceback: the output that is not built was added to the list as text."""
         repo = self._pipeline(
@@ -1160,7 +1236,10 @@ class TestFoundBeforeTheRelease:
         self._say("snapshot")
         # One that was there, and that the build changes, is a change like any
         (repo / "build.py").write_text((repo / "build.py").read_text(encoding="utf-8").replace("version = 1", "version = 2"), encoding="utf-8")
-        assert "changed source files: uv.lock" in self._say("run")
+        assert "uv.lock changed as it ran. Commit it and `chartbook run` once more" in self._say("run")
+        _commit_all(repo, "resolved again")
+        assert "changed as it ran" not in self._say("run")
+        self._say("snapshot")
 
     def test_the_way_to_write_a_switch_says_the_one_meant(self, tmp_path, monkeypatch):
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "")

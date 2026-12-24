@@ -12,7 +12,7 @@ Coding agents make analysis cheap to produce and hard to trust. A chart appears,
 ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and its own pulled dataframe hashes (`outputs`), so anyone who clones a repo can verify their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
-pip install chartbook
+uv pip install chartbook     # or: pip install chartbook
 ```
 
 One install includes everything: the CLI, data loading, plotting, and the catalog site builder.
@@ -124,7 +124,9 @@ Full documentation is at [backofficedev.github.io/chartbook](https://backofficed
 - [Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) — build, snapshot, and browse your first pipeline in 5 minutes
 - [Working with AI Agents](https://backofficedev.github.io/chartbook/guide/agents.html) — turn your catalog into a skills layer for coding agents
 - [Linking Pipelines Together](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
-- [Explore a Catalog](https://backofficedev.github.io/chartbook/tutorials/explore-a-catalog.html) — hands-on tutorial connecting three public-data pipelines
+- [Share With Your Team](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — shared stores, who owns one, and cleaning up old snapshots
+- [Upgrading to 0.8.0](https://backofficedev.github.io/chartbook/upgrading-to-0.8.0.html) — what to do once in each project and for each store
+- [Explore a Catalog](https://backofficedev.github.io/chartbook/tutorials/explore-a-catalog.html) — hands-on tutorial with four public-data pipelines
 - [CLI Reference](https://backofficedev.github.io/chartbook/reference/cli.html) and [Configuration Reference](https://backofficedev.github.io/chartbook/reference/configuration.html)
 
 ## Contributing
@@ -135,14 +137,14 @@ To work on ChartBook itself you only need [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync          # install editable package and dev toolchain from uv.lock
-uv run doit      # run notebooks, docs, package build, and test matrix
+uv run doit      # docs, package build, and test matrix
 ```
 
 `uv run doit build_package` skips the test matrix, and `uv run doit test` runs the suite on one Python.
 
 ### Building from source needs Node for one part
 
-A site built with `writer = "react"` (under `[site]` in your settings) is drawn by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and a site with `writer = "react"` says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
+A site is drawn, unless your settings name another writer, by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and building a site says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
 
 ## License
 

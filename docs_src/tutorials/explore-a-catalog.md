@@ -32,9 +32,10 @@ This tutorial walks through four connected repositories—from raw economic seri
 
 ## 1. Clone the repositories
 
-Create a working folder, activate your environment, and clone the four tutorial repositories:
+You need `git` and [uv](https://docs.astral.sh/uv/). Install the `chartbook` command, make a working folder, and clone the four tutorial repositories. Each one's build makes its own environment with uv, so there is nothing else to install:
 
 ```bash
+uv tool install chartbook
 mkdir chartbook-tutorial && cd chartbook-tutorial
 git clone https://github.com/backofficedev/us-treasury-curve.git
 git clone https://github.com/backofficedev/treasury-rate-forecasts.git
@@ -53,11 +54,13 @@ chartbook run
 chartbook snapshot
 ```
 
-If this is your first snapshot on the machine, press **Enter** when ChartBook prompts to initialize your local catalog over `~/.chartbook/store`.
+If this is your first snapshot on the machine, ChartBook asks whether to create your catalog over the store at `~/.chartbook/store`. Press **Enter**.
+
+The run also writes `chartbook.lock` and tells you to commit it. These tutorial repositories leave that file out of git, so go straight to `chartbook snapshot`. In a project of your own, commit it first.
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
 
-[`backofficedev/treasury-rate-forecasts`](https://github.com/backofficedev/treasury-rate-forecasts) depends on `backofficedev/us_treasury_curve`. Its `chartbook.lock` pins the exact snapshot of `fed_yield_curve` it reads from your store, evaluates forecast errors across horizons, and writes `table/forecast_eval` and `claim/forecast_vs_random_walk`:
+[`backofficedev/treasury-rate-forecasts`](https://github.com/backofficedev/treasury-rate-forecasts) depends on `backofficedev/us_treasury_curve`. The run pins the snapshot of `fed_yield_curve` that you just made in `chartbook.lock`, reads it from your store, evaluates forecast errors across horizons, and writes `table/forecast_eval` and `claim/forecast_vs_random_walk`:
 
 ```bash
 cd ../treasury-rate-forecasts
@@ -99,7 +102,7 @@ chartbook snapshot
 
 ## 6. Open your catalog and query it as an agent
 
-Your local catalog now holds snapshots of all four repositories. Build and open it with `chartbook catalog open`:
+Your local catalog now holds snapshots of all four repositories. Open it, and press **Enter** when it asks whether to build the site first:
 
 ```bash
 chartbook catalog open

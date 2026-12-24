@@ -42,7 +42,7 @@ from chartbook.cli import main
 from chartbook.errors import AssetNotPinnedError
 from chartbook.gitcache import GitCache
 from chartbook.multi_store import NamedStore, Stores, with_dependencies
-from chartbook.store import FolderStore, StoreError, this_machine
+from chartbook.store import FolderStore, ReadOnlyStoreError, StoreError, this_machine
 
 
 def _git(folder: Path, *args: str) -> None:
@@ -572,7 +572,8 @@ def test_write_note_cleans_stale_store_and_goes_on_past_one_it_cannot_write(tmp_
 
     # And if s1 may only be read, that is said, and is no failure
     s2.remove_root(lf, m)
-    with patch.object(s1, "add_root", side_effect=PermissionError(errno.EACCES, "Permission denied")):
+    s1.remove_root(lf, m)
+    with patch.object(s1, "add_root", side_effect=ReadOnlyStoreError("Permission denied")):
         said = lock.write_note(lf, locked_both, stores)
     assert said == f"The store at {s1} is read-only for you, so its owner cannot see that consumer uses it. Nothing to do."
     assert s2.root_of(lf, m) is not None

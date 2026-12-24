@@ -12,7 +12,16 @@ Create the shared folder first, then register it once on each machine:
 chartbook store add team "~/Google Drive/chartbook-store-team"
 ```
 
-When a teammate runs `chartbook snapshot` in an upstream pipeline, the snapshot lands in that shared folder. When you run `chartbook lock inputs --update` or `chartbook catalog open`, you see it immediately.
+You now have two stores: your own and `team`. Reading looks in both. Writing goes to one, and the first time you snapshot a pipeline ChartBook asks which:
+
+```console
+$ chartbook snapshot
+Write snapshots of acme/rates to which stores? (personal, team; comma-separated) [personal]: team
+```
+
+It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`.
+
+Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read.
 
 ## 2. Open the team catalog
 
@@ -60,15 +69,16 @@ Click **Versions** on any pipeline page to see every snapshot in the store by co
 :align: center
 ```
 
-## 3. Publish a site outside the team
+## 3. Share one pipeline outside the team
 
-To share a pipeline's site with people who do not have access to your store, export its publishable files into a folder you can host anywhere:
+For people who cannot open your store, copy what the pipeline may show into a folder of its own, and build a site there:
 
 ```bash
-chartbook publish ./public-site
+chartbook publish --publish-dir ~/public-site
+chartbook docs build --project-dir ~/public-site/acme/rates
 ```
 
-Any asset marked `publish = false` in `chartbook.toml` is left out of the published site.
+`publish` copies the declared files, the README and the manifest into `~/public-site/<pipeline ID>`, and leaves out every asset marked `publish = false`. `docs build` then makes the site in the `docs/` folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command.
 
 :::{warning} Never delete snapshot folders by hand
 Another project may still use an old snapshot. `chartbook store gc` knows which ones are in use, and it can be undone.
@@ -96,13 +106,15 @@ No project uses these, and each pipeline keeps a newer one.
 Move these 9 snapshots to the trash for 30 days? [y/N]
 ```
 
-It looks at every store in your catalog, and changes only the ones you own. To put everything back, run `chartbook store gc --undo` within 30 days.
+It looks at every store in your catalog, and changes only the ones you own. To put everything back, run `chartbook store gc --undo` within 30 days. `--dry-run` only shows the screen, and `--verbose` lists each snapshot and who uses it.
 
 - **How it knows what is in use.** When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.
 - **Whose store it is.** A store belongs to whoever made it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours. That is a label, not a lock, and it does not change who can open the store.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
+- **A store that is still syncing.** If a store's folder has snapshots in it but no `store.json`, or a drive is not connected, `gc` and `store own` stop and change nothing. Wait for the sync to finish, and try again.
+- **A store you may only read.** ChartBook cannot leave a note there, and says so in one line when you run a project. Ask the owner to keep the snapshots you use.
 
-For routing multiple stores, `catalog.toml`, and S3 stores, see {doc}`../reference/configuration` and {doc}`../reference/cli`.
+For `catalog.toml`, and for sending a pipeline to several stores, see {doc}`../reference/configuration`.
 
 ## Next
 

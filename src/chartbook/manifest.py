@@ -3763,6 +3763,10 @@ def effective_lock_output(
     When *auto* is False (explicit ``chartbook lock outputs`` and orphan checks),
     dataframes remain eligible so explicit locking works and locked entries are never
     falsely flagged as orphans.
+
+    A chart, model or other file is locked only where its entry says ``lock_output = true``:
+    ``lock = true`` is about what another pipeline pins, and many such files (a Plotly chart,
+    an executed notebook) have other bytes at every build.
     """
     if table in ("claims", "tables"):
         return False
@@ -3774,7 +3778,7 @@ def effective_lock_output(
         if auto:
             return True if (project.get("lock_outputs", True) or require_outputs) else False
         return True
-    return True if entry.get("lock") is True else False
+    return False
 
 
 #: Keys inside [pipelines] that configure the registry itself rather than

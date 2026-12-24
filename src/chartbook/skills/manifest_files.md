@@ -5,11 +5,12 @@ Complete reference for configuring `chartbook.toml` manifest files — both pipe
 ## Installation
 
 ```bash
-# One install, everything included (data loading, plotting, CLI, scaffolder)
-pip install chartbook
+# One install, everything included (data loading, plotting, CLI, scaffolder).
+# In an environment (`uv venv`); in a project with a pyproject.toml, `uv add chartbook`
+uv pip install chartbook
 
-# Isolated CLI install via pipx
-pipx install chartbook
+# Without uv
+pip install chartbook
 
 # Development (in a clone of the ChartBook repository, with uv)
 uv sync
@@ -24,16 +25,14 @@ uv sync
   the loader and `chartbook snapshot` refuse the pair, since macOS and Windows
   would keep the two as one file and one page. Rename one.
 - There is **no format version key**. (Legacy v1 files — recognizable by a
-  top-level `config` section — are rejected by the loader with a pointer to
-  the migration script. Never write the old v1 section names or prefixed
+  top-level `config` section — are rejected by the loader; `chartbook
+  upgrade --write` rewrites one. Never write the old v1 section names or prefixed
   field names.)
-- **Project type is inferred**: a manifest with a `[pipelines]` registry table
-  is a **catalog**; otherwise it is a **pipeline**. You may set
-  `type = "pipeline"` or `type = "catalog"` explicitly in `[project]`, but a
-  `type` that contradicts the file structure (e.g. `type = "pipeline"` with a
-  `[pipelines]` table, or `type = "catalog"` with `[charts]`/`[dataframes]`
-  sections) is an error. A file with both a `[pipelines]` table and entity
-  sections and no explicit `type` is also an error — set `type` explicitly.
+- **The file's name says what it is**: `chartbook.toml` is a **pipeline**,
+  `catalog.toml` a **catalog**. `type` in `[project]` is not needed; one that
+  contradicts the file is an error. A `chartbook.toml` with a `[pipelines]`
+  table is a catalog from before 0.4 and is refused: `chartbook catalog
+  migrate` moves it.
 - The minimal valid pipeline manifest is an **empty file** — its presence
   alone marks a directory as a ChartBook pipeline. Defaults cover everything
   else (name from the directory name, copyright from the current year, and so
@@ -61,7 +60,7 @@ All keys are optional:
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook lock inputs` and `lock inputs --update` raise it in place when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook lock inputs` does) | `""` (any) |
-| `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half (even when `false`, per-asset `lock_output = true`/`"bytes"`, `[policy.locks] require_outputs = true`, and non-dataframe `lock = true` still apply) | `true` |
+| `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half (even when `false`, per-asset `lock_output = true`/`"bytes"` and `[policy.locks] require_outputs = true` still apply) | `true` |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
@@ -207,7 +206,8 @@ query = "select Date, SVENY10 - SVENY02 as slope from fed_yield_curve"
 
 - Exactly one of `path`, `table`, `query`. `table`/`query` need `source`; `path` forbids it.
 - A table/query dataframe has no file: `data.path()`/`chartbook path` refuse it; use
-  `data.load()`, `data.sql()`, `data.ref()`. It is not pinned and not in a snapshot.
+  `data.load()`, `data.sql()`, `data.ref()`. `chartbook snapshot` writes one that is in a
+  DuckDB file out as parquet, and other pipelines pin and read that copy.
 - The URL is relative to the pipeline root (`duckdb:///./x.duckdb`), absolute with four
   slashes, or `duckdb:///:memory:`. Credentials come from `CHARTBOOK_SOURCE_<NAME>_URL`,
   then `~/.chartbook/sources.toml`, then the manifest URL. Connections are read-only and
@@ -390,10 +390,9 @@ For local development, `chartbook.links.toml` in a consumer explicitly maps upst
 
 ## Required Fields
 
-The v2 format makes everything optional except one rule: **each chart and each
-dataframe must have exactly one of `docs_path` or `docs`** (external markdown
-file vs. inline markdown string — mutually exclusive). Any further
-requiredness comes from a `[policy]` section, the catalog's or a lone pipeline's
+The v2 format makes everything optional. One rule: **a write-up is `docs_path`
+(a markdown file) or `docs` (inline markdown), never both**. Give each chart and
+each dataframe one; ChartBook recommends it. Anything required comes from a `[policy]` section, the catalog's or a lone pipeline's
 own, not the format. `[policy.required]` lists fail `chartbook run --check`;
 `[policy.recommended]` lists (ChartBook's recommended fields for a kind it leaves
 out) are warnings. A policy requires nothing it does not write; `[policy] mode`
@@ -486,7 +485,7 @@ path = "_output/my_notebook.ipynb"
 | `date_col` | Date column name |
 | `path` | Path to Parquet file or glob pattern (e.g., `_data/**/*.parquet` for hive-partitioned data) |
 | `keep` | `true` for an output that cost money or compute to make: every version stays in the store, `chartbook restore` puts it back on disk, and `chartbook run` stops before remaking it. Also on notebooks, notes, models (a trained model's weights) and files assets |
-| `lock_output` | `true`/`false` to opt any file-backed asset in or out of `chartbook.lock`'s `outputs` half, or `"bytes"` (dataframes only) for an exact byte-for-byte `content_hash` match; non-dataframe assets with `lock = true` default to `true`; disallowed on `claims` and `tables` |
+| `lock_output` | `true`/`false` to opt any file-backed asset in or out of `chartbook.lock`'s `outputs` half, or `"bytes"` (dataframes only) for an exact byte-for-byte `content_hash` match; only dataframes are locked without it, and `lock = true` (what pipelines that depend on this one pin) does not change that; disallowed on `claims` and `tables` |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |
 | `docs` | Inline markdown documentation (mutually exclusive with `docs_path`) |

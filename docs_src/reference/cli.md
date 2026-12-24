@@ -37,12 +37,12 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
-| `chartbook restore` | Restore `keep = true` or missing outputs on disk from this pipeline's snapshots. |
+| `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the version `chartbook.lock` locks, else the newest. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset. |
 | `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
-| `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`) stores. |
+| `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`, `store forget`) stores. |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |
 | `chartbook trust` | Mark a pipeline folder as trusted so its build scripts can run as yours. |
 | `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in current grammar. |

@@ -41,7 +41,7 @@ organization (scope)        ftsfr
     notebook                …:notebook/analysis
     note                    …:note/methodology             a page of prose
     model                   …:model/rate_forecaster        a trained model
-    claim                   …:claim/peak_10y_yield         a git-committed claim & values (planned 0.7.0)
+    claim                   …:claim/peak_10y_yield         a git-committed claim & values (0.7.0)
 
 catalog                     many pipelines, browsed and searched as one site
 ```
@@ -53,7 +53,7 @@ assets alike.
 
 ## Words
 
-The vocabulary is a page of the documentation, {doc}`../guide/vocabulary`, and that page is the
+The vocabulary is a page of the documentation, {doc}`../reference/vocabulary`, and that page is the
 one place the words are defined; the design documents use them in those senses. The sentence to
 keep in mind, the maintainer's (2026-10-14): *a manifest asks, a lockfile records what was got,
 a snapshot records what was made, and an index records what a site shows.* The chain is
@@ -113,9 +113,11 @@ Decided by the maintainer, 2026-10-12.
   ({doc}`cross-links`), first-class `[claims.*]` with `mode = "claims"` git dependencies
   ({doc}`claims`), and append-only free-form `[[review]]` logs with Layer 1 pedigree auditing and
   the `chartbook.auditors` plugin seam ({doc}`reviews-and-audit`). *Released 2026-12-21.*
-- **0.8.0.dev0** ({doc}`output-locks`): single `chartbook.lock` (`chartbook/lock/v4`) with separate
+- **0.8.0.dev0** ({doc}`output-locks`, {doc}`store-owners-and-gc`): single `chartbook.lock` (`chartbook/lock/v4`) with separate
   `inputs` and `outputs` halves so standalone pipelines verify their own pulled dataframes without a
-  store, unified `chartbook lock` CLI replacing `chartbook pin`, and auto-lock/verify on `chartbook run`.
+  store, unified `chartbook lock` CLI replacing `chartbook pin`, and auto-lock/verify on `chartbook run`;
+  and stores that have an owner and notes that say who uses them, with one `chartbook store gc` over all
+  of them. *Built; not released yet.*
 - **1.0 is a long way off**, on purpose: there is room for many more changes before any promise
   of stability. Nothing here should be planned as "the last thing before 1.0".
 
@@ -136,16 +138,16 @@ Decided by the maintainer, 2026-10-12.
 | 11 | {doc}`plan-0.3.0` | What 0.3.0 is for: the store laid out by pipeline, each file stored once, sharing one pipeline's folder, and the issues after 0.2.0 | Proposed 2026-10-28; built by 2026-10-29 |
 | 12 | {doc}`plan-0.4.0` | What 0.4.0 is for: a catalog is its stores and a machine may have several; the catalog's pages as hubs over versions; a link file for two pipelines at once; `run`, `docs build`, `catalog build` | Proposed and built 2026-10-30 |
 | 13 | {doc}`plan-data-reads` | The store hands out files, never a gathered folder; the catalog reads no data; `data.path`, `data.files`, `data.load`; standalone and shared snapshots; the guide rewritten around use cases | Proposed 2026-10-31; built and released as 0.5.0, 2026-11-01 |
-| 14 | {doc}`pins-and-rebuilds` | A lockfile that a rebuild can meet: only dataframes and models in it; a dataframe pinned by its rows in periods, up to its last date; what each command and read then does | Decided 2026-11-15 and 16; being built, the lockfile by kind first |
-| 15 | {doc}`one-command` | A smaller surface: `chartbook run` builds and checks what it built, and `chartbook snapshot`, typed, makes the snapshot other pipelines read; `pin` is the word for the lockfile; what is not in your store is listed in the order to build it | Decided 2026-11-18 to 20; built for 0.6.0 but for the Quickstart's walk-through |
-| 16 | {doc}`snapshots-and-increments` | A store a person can read: `snapshots/` holds only complete snapshots and `increments/` those kept as what differs from one of them; `chartbook snapshot` chooses which to make, and `--complete` asks for a complete one; a store of 0.5 is moved once. Nothing but `store gc` removes a snapshot: three forms of a run that clears were broken by review before anything was built, a plain run no longer makes a snapshot, and `store gc` is given better evidence, the store's notes of what each project pins on every branch and tag | Decided 2026-11-19 and 20; to be built for 0.6.0 |
-| 17 | {doc}`gc-one-cycle-and-extends` | After 0.6: `keep_days` as a user setting; with it at 0, gc keeps the latest complete snapshot and its increments (plus pins and `keep = true`); the word `extends` for a snapshot whose dated dataframes hold another's rows unchanged and may add later ones | Decided 2026-11-20; proposed, not for 0.6.0 unless he says |
-| 18 | {doc}`units-and-types` | Gradual dimensional unit & type system shared across dataframe series and claims; exact base-10 conversions, domain bounds, rounding & date-granularity rules | Decided 2026-12-07 for 0.7.0 (Slice 1) |
-| 19 | {doc}`cross-links` | Universal `cb:<ref>` Markdown links across prose and notebooks, inline value checking, writer-agnostic URL resolution, and automatic "Cited by" backlinks | Decided 2026-12-07 for 0.7.0 (Slices 1–2) |
-| 20 | {doc}`claims` | First-class `[claims.*]` committed in git as TOML + small keyed CSV, `{ value / values, unit }`, `chartbook.claims`, LaTeX `\cbcheck`, `chartbook.lock` & `mode = "claims"`, catalog diffs | Decided 2026-12-07 for 0.7.0 (Slices 2–3) |
-| 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07 for 0.7.0 (Slice 4) |
-| 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Reviewed 2026-12-07; implementing |
-| 23 | {doc}`tables-and-unified-grammar-0.7.0` | `[tables.*]` in three tiers, zero-TeX `.tex` IR, `![caption](cb:...)` live embeds, `chartbook export tex`, top-level `chartbook audit`, one asset grammar (`depends_on`, `publish`, `[project] includes`), snapshot/v3 and lock/v3 with `mode = "results"` (its review is {doc}`tables-and-unified-grammar-0.7.0-review`) | Rev 3 decided 2026-12-10; built on the 0.7.0 branch 2026-12-11 |
+| 14 | {doc}`pins-and-rebuilds` | A lockfile that a rebuild can meet: only dataframes and models in it; a dataframe pinned by its rows in periods, up to its last date; what each command and read then does | Decided 2026-11-15 and 16; released in 0.6.0 |
+| 15 | {doc}`one-command` | A smaller surface: `chartbook run` builds and checks what it built, and `chartbook snapshot`, typed, makes the snapshot other pipelines read; `pin` is the word for the lockfile; what is not in your store is listed in the order to build it | Decided 2026-11-18 to 20; released in 0.6.0 |
+| 16 | {doc}`snapshots-and-increments` | A store a person can read: `snapshots/` holds only complete snapshots and `increments/` those kept as what differs from one of them; `chartbook snapshot` chooses which to make, and `--complete` asks for a complete one; a store of 0.5 is moved once. Nothing but `store gc` removes a snapshot: three forms of a run that clears were broken by review before anything was built, a plain run no longer makes a snapshot, and `store gc` is given better evidence, the store's notes of what each project pins on every branch and tag | Decided 2026-11-19 and 20; released in 0.6.0 |
+| 17 | {doc}`gc-one-cycle-and-extends` | After 0.6: `keep_days` as a user setting; with it at 0, gc keeps the latest complete snapshot and its increments (plus pins and `keep = true`); the word `extends` for a snapshot whose dated dataframes hold another's rows unchanged and may add later ones | Proposed 2026-11-20; not built |
+| 18 | {doc}`units-and-types` | Gradual dimensional unit & type system shared across dataframe series and claims; exact base-10 conversions, domain bounds, rounding & date-granularity rules | Decided 2026-12-07; released in 0.7.0 |
+| 19 | {doc}`cross-links` | Universal `cb:<ref>` Markdown links across prose and notebooks, inline value checking, writer-agnostic URL resolution, and automatic "Cited by" backlinks | Decided 2026-12-07; released in 0.7.0 |
+| 20 | {doc}`claims` | First-class `[claims.*]` committed in git as TOML + small keyed CSV, `{ value / values, unit }`, `chartbook.claims`, LaTeX `\cbcheck`, `chartbook.lock` & `mode = "claims"`, catalog diffs | Decided 2026-12-07; released in 0.7.0 |
+| 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07; released in 0.7.0 |
+| 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Released 2026-12-21 |
+| 23 | {doc}`tables-and-unified-grammar-0.7.0` | `[tables.*]` in three tiers, zero-TeX `.tex` IR, `![caption](cb:...)` live embeds, `chartbook export tex`, top-level `chartbook audit`, one asset grammar (`depends_on`, `publish`, `[project] includes`), snapshot/v3 and lock/v3 with `mode = "results"` (its review is {doc}`tables-and-unified-grammar-0.7.0-review`) | Rev 3 decided 2026-12-10; released in 0.7.0 |
 | 24 | {doc}`output-locks` | `chartbook/lock/v4` (`inputs` and `outputs` halves), unified `chartbook lock` CLI replacing `chartbook pin`, zero-store verification of a pipeline's own pulled dataframes, auto-lock/verify in `chartbook run`, `[project] lock_outputs`, `lock_output`, and `[policy.locks] require_outputs` | Implemented in 0.8.0.dev0 (2026-12-23) |
 | 25 | {doc}`store-owners-and-gc` | Who uses a store (notes that name a person, a project and a day), who owns it, and one `chartbook store gc` over every store in the catalog with one question; `store own`, `store forget` | Decided and built 2026-12-23 for 0.8.0 |
 
@@ -2030,7 +2032,7 @@ provenance panel on each page, a diff of two indexes. Each is a reader of one fi
 ({doc}`index-schema`, "What this unblocks").
 
 **Direction, decided by the maintainer 2026-10-14.** The four documents stay as they are:
-manifest, lockfile, snapshot, index ({doc}`../guide/vocabulary`). The lockfile is never merged
+manifest, lockfile, snapshot, index ({doc}`../reference/vocabulary`). The lockfile is never merged
 into the index: it is an input to a build and the index is its output, it has no timestamp on
 purpose so that a diff of it means "a pin moved", and it stays committed; the index reports pins
 and never makes one. The pair that converges is snapshot and index: a snapshot is one pipeline's

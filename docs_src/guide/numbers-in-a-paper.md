@@ -19,6 +19,8 @@ data_path = "./claims/forecast_band.toml"
 Write each number in `body` as `[displayed value](#key)` so ChartBook can check it against that key in `data_path`. Your build script writes the values with `claims.write`:
 
 ```python
+from datetime import date
+
 from chartbook import claims
 
 claims.write("forecast_band", {
@@ -38,7 +40,7 @@ $ chartbook run
 backofficedev/us_rates_outlook: build
 Error: backofficedev/us_rates_outlook: post-build check failed:
   chartbook.toml: [claims.forecast_band] body: line 1: [4.26%](#ten_year): Value mismatch: prose wrote
-  '4.26%', expected 4.31 pct (exact 4.3120 pct, stored 4.3120 pct). Nothing after it was run.
+  '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
 ```
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.

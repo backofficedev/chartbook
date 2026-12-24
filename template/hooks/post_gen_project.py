@@ -206,8 +206,10 @@ for chosen, script in (
 print("Project configuration complete!")
 print("\nNext steps:")
 print("  cd {{ cookiecutter.project_slug }}")
+# `uv run` needs no environment made or activated first
+typed = "uv run chartbook" if environment_manager == "uv" else "chartbook"
 if include_chartbook:
-    print("  chartbook docs build   # its site already, with nothing built yet")
+    print(f"  {typed} docs build    # its site already, with nothing built yet")
 
 
 if environment_manager == "pip":
@@ -225,9 +227,9 @@ elif environment_manager == "pixi":
     print("  pixi shell")
 
 if include_chartbook:
-    print("  chartbook run        # runs the build script, whose final task renders the site")
-    print("  chartbook docs open       # opens the site")
-    print("  chartbook run --check     # what chartbook.toml still needs")
+    print(f"  {typed} run           # runs the build script, whose final task renders the site")
+    print(f"  {typed} docs open     # opens the site")
+    print(f"  {typed} run --check   # what chartbook.toml still needs")
 elif environment_manager == "uv":
     print("  uv run doit")
 else:

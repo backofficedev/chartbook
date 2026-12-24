@@ -511,7 +511,7 @@ def _not_json_remedy(path: Path) -> str:
     if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
         return (
             "It holds the marks a git merge leaves where it could not join two changes: take one side "
-            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock inputs` (and `chartbook lock outputs`) and `git add chartbook.lock`"
+            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock inputs`, `chartbook run` and `chartbook lock outputs`, and `git add chartbook.lock`"
         )
     return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock inputs` (or `chartbook lock outputs`)"
 
@@ -2560,6 +2560,22 @@ def is_read_only(error: Exception) -> bool:
     )
 
 
+def _may_not_write_notes(store, error: Exception) -> bool:
+    """Whether a note could not be written because this user may only read the store, and not because its file was held open for a moment (by a sync service, say, on Windows)."""
+    if not is_read_only(error):
+        return False
+    if isinstance(error, ReadOnlyStoreError) or not hasattr(store, "roots_path"):
+        return True
+    folder = store.roots_path()
+    while not folder.is_dir() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            return False
+    except OSError:
+        return True
+
+
 @dataclass
 class FrozenProblem:
     """One reason a pipeline cannot be built from its lockfile alone.
@@ -3119,7 +3135,11 @@ def _put_note(
     first_error = None
     for one in _writable_stores(store):
         try:
-            pairs.append((one, one.root_of(lock_path, machine=machine)))
+            before = one.root_of(lock_path, machine=machine)
+            if before is None and not pins.complete:
+                # Written over with a partial answer, one that is there and cannot be read just now would lose the rest
+                one.roots()
+            pairs.append((one, before))
         except (StoreError, OSError) as error:
             if first_error is None:
                 first_error = error
@@ -3176,8 +3196,10 @@ def _put_note(
             )
             wrote = True
         except (StoreError, OSError) as error:
-            if is_read_only(error):
-                if shows_a_pin(one, merged.hashes, merged.snapshots):
+            if _may_not_write_notes(one, error):
+                # A note that is there and names these pins says to the owner all but the day
+                seen = before is not None and merged.hashes <= set(before.hashes) and merged.snapshots <= set(before.snapshots or ())
+                if not seen and shows_a_pin(one, merged.hashes, merged.snapshots):
                     unseen.append(_store_named(one))
             elif first_error is None:
                 first_error = error
@@ -7827,6 +7849,8 @@ class OutputLockReport:
     tips: list[str] = field(default_factory=list)
     skipped_sources: list[str] = field(default_factory=list)
     up_to_date: bool = False
+    #: Whether the manifest declares no output that is locked, and none is
+    nothing_to_lock: bool = False
 
 
 @dataclass
@@ -7942,9 +7966,39 @@ def _eligible_outputs(
     return eligible, sorted(skipped_sources)
 
 
+def _read_as(entry: dict) -> object:
+    """How a dataframe's file is read, all told: the format its ending or its entry gives, and its options, a tab for a ``.tsv`` among them. What the entry gives, where that cannot be read."""
+    path = str(entry.get("path") or "")
+    try:
+        read = formats.reading(path, entry.get("format"), entry.get("read_options"))
+    except (ValueError, TypeError):
+        return formats.declared(entry)
+    options = dict(read.options)
+    if read.format == "csv" and "separator" not in options:
+        options["separator"] = "\t" if formats._tab_separated(path) else ","
+    return read.format, options
+
+
+def _why_not_locked(manifest: dict, raw: str, asked: str) -> str:
+    """Why an output asked for by name is not one that is locked: it is not declared, or is of a kind that is not, or has to say so."""
+    kind, _, name = asked.rpartition("/")
+    declared = {**{table: of for table, of in _OUTPUT_TABLE_TO_KIND}, "claims": "claim", "tables": "table"}
+    for table, of in declared.items():
+        entry = (manifest.get(table) or {}).get(name.strip()) if isinstance(manifest.get(table), dict) else None
+        if not isinstance(entry, dict) or kind.strip() not in ("", of):
+            continue
+        if table in ("claims", "tables"):
+            return f"{raw!r} is a {of}, which is text in git, so {LOCK_FILE} does not lock it."
+        if table == "dataframes" and not entry.get("path"):
+            return f"{raw!r} is read from a database, so it has no file to lock."
+        return f"{raw!r} is not locked, as its entry in {MANIFEST_NAME} does not ask for it. To lock it, add: lock_output = true"
+    return f"Unknown output {raw!r}."
+
+
 def _match_output_names(
     requested: Iterable[str],
     known_keys: Iterable[tuple[str, str]],
+    manifest: Optional[dict] = None,
 ) -> set[tuple[str, str]]:
     """Match user-supplied output names (bare ``name`` or ``kind/name``) to ``(kind, name)`` keys."""
     keys = list(known_keys)
@@ -7956,12 +8010,12 @@ def _match_output_names(
             k, _, n = text.partition("/")
             pair = (k.strip(), n.strip())
             if pair not in by_pair:
-                raise LockError(f"Unknown output {raw!r}.")
+                raise LockError(_why_not_locked(manifest or {}, raw, text))
             selected.add(pair)
             continue
         matches = [pair for pair in keys if pair[1] == text]
         if not matches:
-            raise LockError(f"Unknown output {raw!r}.")
+            raise LockError(_why_not_locked(manifest or {}, raw, text))
         if len(matches) > 1:
             choices = ", ".join(f"{k}/{n}" for k, n in sorted(matches))
             raise LockError(f"Output name {raw!r} is ambiguous; specify one of: {choices}.")
@@ -8069,7 +8123,7 @@ def _output_unchanged(
         return old_record.get("content_hash") == actual_hash, None
     if strict_bytes:
         return old_record.get("content_hash") == actual_hash, None
-    if kind == "dataframe" and "rows" not in old_record and "not_hashed" not in old_record:
+    if kind == "dataframe" and "rows" not in old_record and "not_hashed" not in old_record and "rows" in new_record:
         return False, None
     if old_record.get("content_hash") == actual_hash:
         # The same bytes have the same rows: a record that says others was edited by hand, or badly merged
@@ -8212,7 +8266,7 @@ def verify_outputs(
     if names is not None:
         raw_names = list(names)
         if raw_names:
-            selected = _match_output_names(raw_names, set(eligible) | set(outputs))
+            selected = _match_output_names(raw_names, set(eligible) | set(outputs), manifest)
 
     report = OutputVerifyReport(lockfile=lock_path, skipped_sources=skipped_sources)
     report.orphans = sorted(
@@ -8259,8 +8313,7 @@ def verify_outputs(
                             effective_man_dc = man_dc
                     if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
                         report.date_col_drift.append((kind, name, lock_dc, man_dc))
-        locked_reading = {key: value for key, value in (expected.get("location") or {}).items() if key not in ("kind", "path")}
-        if content is not None and kind == "dataframe" and lock_output != "bytes" and formats.declared(entry) != locked_reading:
+        if content is not None and kind == "dataframe" and lock_output != "bytes" and _read_as(entry) != _read_as(expected.get("location") or {}):
             # The same bytes read another way are another table
             report.checks.append(standins.OutputCheck(
                 name=name, kind=kind, status="MISMATCH", expected=dict(expected),
@@ -8393,7 +8446,7 @@ def lock_outputs(
     eligible outputs present on disk are added; existing locks are never moved
     or deleted, and ``[project] lock_outputs = false`` skips auto-locking unless
     overridden by per-asset ``lock_output = true``/``"bytes"``, ``[policy.locks]
-    require_outputs = true``, or non-dataframe ``lock = true``.
+    require_outputs = true``.
     """
     project_dir = Path(project_dir).resolve()
     lock_path = project_dir / LOCK_FILE
@@ -8426,8 +8479,9 @@ def lock_outputs(
         if names is not None:
             raw_names = list(names)
             if raw_names:
-                selected = _match_output_names(raw_names, set(eligible) | set(before.outputs))
+                selected = _match_output_names(raw_names, set(eligible) | set(before.outputs), manifest)
 
+        report.nothing_to_lock = not eligible and not before.outputs
         new_outputs = dict(before.outputs)
         new_additions: dict[tuple[str, str], dict] = {}
         pending: list[OutputEvent] = []

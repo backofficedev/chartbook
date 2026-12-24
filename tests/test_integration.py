@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -411,7 +412,7 @@ c.write_text("<html><body>gdp</body></html>\\n", encoding="utf-8")
         )
         self._init_git(d, "https://github.com/acme/us-macro-indicators")
 
-        assert subprocess.run(["python", "src/build.py"], cwd=d, env=env, check=True).returncode == 0
+        assert subprocess.run([sys.executable, "src/build.py"], cwd=d, env=env, check=True).returncode == 0
         assert self._run_cli(d, env, "docs", "build", "-f").returncode == 0
         assert (d / "docs" / "index.html").is_file()
         snap = self._run_cli(d, env, "snapshot", "--as-is")

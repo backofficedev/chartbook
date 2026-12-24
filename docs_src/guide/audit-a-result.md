@@ -7,8 +7,8 @@
 ## 1. Record a review
 
 ```console
-$ chartbook review add claim/error_growth --scope definition --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
-Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth in ./reviews/error_growth.toml
+$ chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved
+Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth (sha256:0a8bb3652c1f…) in reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -20,16 +20,22 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 ```console
 $ chartbook audit
-us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
+backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
   LaTeX checks:   OK (1 \cbcheck)
-  Reviews:        1 current  def: jeremy
+  Reviews:        1 current  def: maya
   Upstream cone:  1 table
     ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
   Licenses:       OK (0 expired)
 ```
 
-If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold. It also reports the status of this pipeline's own `outputs` locks in `chartbook.lock` (even on pipelines with no claims or tables yet).
+If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
+The audit prints one such entry for each claim and table. If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
+
+```console
+Output locks: OK
+  ✓ filings_extracted: exact match
+```
 
 ```{image} ../_static/screenshots/guide-claim-light.png
 :alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
