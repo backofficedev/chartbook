@@ -35,6 +35,14 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 
 ### Fixed
 
+- `chartbook run --check` finds a wrong number in Markdown where its paragraph or bullet begins with inline code or math. The link was read as a block of code, and passed.
+- `chartbook run --check` and `claims check-tex` check the files a paper reads with `\subfile`, `\import`, `\subimport` and `\InputIfFileExists`, and the `\cbval`s of every file read in; a `%` in a `\url` no longer hides the rest of its line.
+- `chartbook audit` fails for a wrong number in a note or a page, as `chartbook run --check` does. It said OK.
+- `tables.load(...).to_dataframe()` keeps the fractions of a column whose first 100 rows are integers; 0.75 became 0.
+- `tables.write` of a list of rows keeps a column that only later rows have.
+- A dataframe's date range is right for text dates such as `01/31/2020`, and is not shown where day and month cannot be told apart. A date stored as a number (`20200131`) is no longer shown as one in 1970.
+- `chartbook run --check` warns that `bounds` and `range` are not checked on a dataframe read from a source. It said nothing.
+- A snapshot's site that took too long to build is tried again at the next catalog build.
 - After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
 - `chartbook run --frozen` checks numbers and `cb:` links against what is pinned; it followed `chartbook.links.toml`, so a number could be checked against a linked folder.
 - Two `claims write --set` (or `tables write`, `add`, `link`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.

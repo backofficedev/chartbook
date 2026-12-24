@@ -1940,6 +1940,13 @@ def check_series_bounds(
                 continue
             path = entry.get("path")
             if not isinstance(path, str) or not path.strip():
+                if entry.get("source"):
+                    warnings.warn(
+                        f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] is read from a source, so its "
+                        f"series' bounds/range were not checked: they are checked on a file.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
                 continue
             resolved = Path(os.path.normpath(os.path.join(pipeline_dir, path)))
             # A glob (data/part-*.parquet) is read as one frame, as data.load reads it: its

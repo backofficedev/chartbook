@@ -572,7 +572,8 @@ class ClaimTable:
         rows = [self.rows_by_key[k] for k in self.rows_by_key]
         if not rows:
             return pl.DataFrame({c: [] for c in self.columns})
-        return pl.DataFrame(rows).select(self.columns)
+        # Every row is read for a column's type: from the first 100, 0.75 after 100 integers is 0
+        return pl.DataFrame(rows, infer_schema_length=None).select(self.columns)
 
     def check_bounds(self) -> list[str]:
         errors: list[str] = []
@@ -1253,7 +1254,8 @@ def _dataframe_or_rows_to_csv(
         rows = [dict(r) for r in payload]
         if not rows:
             raise ValueError(f"{where}: cannot write empty row list without columns.")
-        columns = list(rows[0].keys())
+        # Every row's keys, in the order they come: a column only a later row has is a column
+        columns = list(dict.fromkeys(key for row in rows for key in row))
     else:
         raise TypeError(
             f"{where}: table_path claim expects a Polars DataFrame, Pandas DataFrame, or list of row dicts; "
@@ -1713,6 +1715,34 @@ def _skip_ws_and_comments(text: str, pos: int) -> int:
     return i
 
 
+#: Commands whose first argument is an address, in which % is a character and no comment
+_ADDRESS_MACROS = frozenset({"url", "nolinkurl", "path", "href"})
+
+
+def _after_address(text: str, pos: int) -> int:
+    """Past the ``{...}`` at *pos*, read as an address: a ``%`` in it is itself. *pos* where there is none, or it does not close in its paragraph."""
+    start = pos
+    while start < len(text) and text[start] in " \t":
+        start += 1
+    if start >= len(text) or text[start] != "{":
+        return pos
+    paragraph = re.compile(r"\n[ \t]*\n").search(text, start)
+    depth = 0
+    for i in range(start, paragraph.start() if paragraph else len(text)):
+        if text[i] in "{}" and not _is_escaped(text, i):
+            depth += 1 if text[i] == "{" else -1
+            if depth == 0:
+                return i + 1
+    return pos
+
+
+#: Commands that read another file in, by how many arguments name it: \import{folder/}{file} takes two
+_INPUT_MACROS = {
+    "input": 1, "include": 1, "subfile": 1, "subfileinclude": 1, "InputIfFileExists": 1,
+    "import": 2, "subimport": 2, "inputfrom": 2, "subinputfrom": 2, "includefrom": 2, "subincludefrom": 2,
+}
+
+
 def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     """Split ``ref[?as=...&tol=...&scale=...]`` into ``(ref_str, query_dict)``."""
     from urllib.parse import parse_qsl
@@ -1845,8 +1875,12 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             i = after
             continue
 
-        # Track \input{...} and \include{...} for document-order traversal
-        if cmd in ("input", "include"):
+        if cmd in _ADDRESS_MACROS:
+            i = _after_address(text, cmd_end)
+            continue
+
+        # Track \input{...}, \include{...} and their kin for document-order traversal
+        if cmd in _INPUT_MACROS:
             j = _skip_ws_and_comments(text, cmd_end)
             target, after = _read_brace_group(text, j)
             if target is None and cmd == "input":
@@ -1854,12 +1888,19 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 bare = _BARE_INPUT_RE.match(text, j)
                 if bare:
                     target, after = bare.group(0), bare.end()
+            folder = ""
+            if target is not None and _INPUT_MACROS[cmd] == 2:
+                folder = target.strip()
+                target, after = _read_brace_group(text, _skip_ws_and_comments(text, after))
             if target is not None:
                 # `\input{"sub dir/part"}`: the quotes a path with a space is written in are not of the name
                 name = target.strip()
                 if len(name) >= 2 and name[0] == name[-1] == '"':
                     name = name[1:-1]
-                events.append(("input", (name, _line_at(i))))
+                if folder:
+                    name = f"{folder.rstrip('/')}/{name}"
+                # \InputIfFileExists says itself that the file may not be there
+                events.append(("input", (name, _line_at(i), cmd == "InputIfFileExists")))
                 i = after
                 continue
 
@@ -2036,11 +2077,13 @@ def scan_tex_cbchecks(
     root_dir: Optional[Union[str, Path]] = None,
     follow_inputs: bool = True,
     notes: Optional[list] = None,
+    read: Optional[list] = None,
 ) -> list[TexCheckHit]:
     """Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros.
 
     :param notes: A list to append a :class:`TexNote` to for each ``\\input`` that found
         no file to read and is no failure (a file not made yet, one outside the project).
+    :param read: A list to append each file read to, in reading order.
     """
     hits: list[TexCheckHit] = []
     visited: set[Path] = set()
@@ -2055,13 +2098,17 @@ def scan_tex_cbchecks(
             return
         active_stack.add(resolved)
         visited.add(resolved)
+        if read is not None:
+            read.append(resolved)
         try:
             for kind, payload in _scan_single_tex(resolved):
                 if kind == "cbcheck":
                     hits.append(payload)
                 elif kind == "input" and follow_inputs:
-                    target, at = payload
+                    target, at, may_be_absent = payload
                     child = _resolve_tex_include(target, resolved, root, main_dir)
+                    if child is None and may_be_absent:
+                        continue
                     if child is None:
                         # Not a failure: an export git ignores and the build has not written (a fresh clone),
                         # or a file outside the project. Any other project file not there is one
@@ -2200,6 +2247,9 @@ def _blank_tex_non_code(text: str) -> str:
             blank(i, end)
             i = end
             continue
+        if cmd in _ADDRESS_MACROS:
+            i = _after_address(text, cmd_end)
+            continue
         if cmd == "iffalse":
             end = _iffalse_end(text, cmd_end)
             blank(i, end)
@@ -2219,9 +2269,10 @@ def _blank_tex_non_code(text: str) -> str:
 
 
 def check_tex_macros(
-    tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any]
+    tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any],
+    *, follow_inputs: bool = True,
 ) -> list[TexMacroProblem]:
-    """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files.
+    """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files, and of those they read in.
 
     A value must be one the claim or table holds; a table or chart must be
     one this pipeline declares, with a file LaTeX includes (as ``chartbook
@@ -2234,8 +2285,9 @@ def check_tex_macros(
     base_dir = Path(project_dir).resolve()
     problems: list[TexMacroProblem] = []
     loaded: dict[str, Any] = {}
-    for path in tex_paths:
-        path = Path(path)
+    files: list[Path] = []
+    scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs, read=files)
+    for path in files:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:

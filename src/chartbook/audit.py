@@ -1485,6 +1485,7 @@ def _audit(
     tex_warned: list[str] = []
     tex_notes: list[claims_mod.TexNote] = []
     tex_macro_problems: list[str] = []
+    prose_problems: list[str] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
         for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
@@ -1498,6 +1499,9 @@ def _audit(
                 # A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures
                 # are said below, by the asset they cite)
                 tex_macro_problems.append(f"{_rel(prob.file)}:{prob.field.removeprefix('line ')}: {prob.message}")
+            elif prob.table != "tex":
+                # A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does
+                prose_problems.append(prob.format(base))
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
             if tex_files:
@@ -1721,6 +1725,7 @@ def _audit(
                 tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
         report_problems.extend(tex_macro_problems)
+        report_problems.extend(prose_problems)
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)

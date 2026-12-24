@@ -275,7 +275,7 @@ def write(name: Union[str, AssetRef], payload: Any, *, project_dir: Optional[Uni
         if len(key_cols) != 1:
             raise ValueError(
                 f"{where}: tables.write() writes a CSV keyed by one key_col, and this one has {len(key_cols)} (key_cols). "
-                f"Write the file with your own script, e.g. df.write_csv(chartbook.tables.path({asset.name!r})), "
+                f"Write the file with your own script, e.g. df.write_csv(chartbook.tables.data_path({asset.name!r})), "
                 f"or keep the table's data in a .toml (data_path)."
             )
         rendered = _dataframe_or_rows_to_csv(payload, key_cols[0], units_map=entry.get("units"), bounds_map=entry.get("bounds"), where=where)

@@ -9379,7 +9379,9 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
     with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
         results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
-        macro_problems = claims_mod.check_tex_macros(tex_files, base, macro_manifest) if macro_manifest is not None else []
+        macro_problems = claims_mod.check_tex_macros(
+            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs
+        ) if macro_manifest is not None else []
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
     writing = {Path(a).resolve() for a in appendices}
     for note in tex_notes:

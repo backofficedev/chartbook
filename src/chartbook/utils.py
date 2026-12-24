@@ -429,6 +429,43 @@ def source_glimpse(record: dict, base_dir) -> str:
     return cap_glimpse("\n".join(lines))
 
 
+#: A date with its year last: 01/02/2020, which is January 2 or February 1
+_YEAR_LAST = r"^\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?:\D|$)"
+
+
+def text_dates(column: pl.Series) -> Optional[pl.Series]:
+    """A text column's dates, as datetimes; None where the text does not say which they are.
+
+    A date with its year first is read as it is. One with its year last is
+    read only where the whole column holds in one order of day and month
+    (``01/13/2020`` is no 1st of a thirteenth month) and not in the other.
+    What is no date at all is null.
+    """
+    import polars as pl
+
+    # A Series' own methods find it by its name, in which "*" and "^date$" are patterns: named plainly here
+    column = column.alias("dates")
+    text = column.str.strip_chars()
+    if not text.str.contains(_YEAR_LAST).any():
+        try:
+            return text.str.to_datetime(strict=False)
+        except pl.exceptions.ComputeError:  # no date polars knows the form of
+            return None
+    text = text.filter(text.str.contains(r"^\d")).str.replace_all(r"^(\d+)[.-](\d+)[.-]", "${1}/${2}/")
+    for clock in ("", " %H:%M", " %H:%M:%S"):
+        held = []
+        for order in ("%m/%d/%Y", "%d/%m/%Y"):
+            as_dates = text.str.to_datetime(order + clock, strict=False)
+            if as_dates.null_count() == 0:
+                held.append((order + clock))
+        if len(held) == 1:
+            whole = column.str.strip_chars().str.replace_all(r"^(\d+)[.-](\d+)[.-]", "${1}/${2}/")
+            return whole.str.to_datetime(held[0], strict=False)
+        if held:
+            return None
+    return None
+
+
 def most_recent_valid_datapoints(
     path,
     date_col: str = "date",
@@ -457,8 +494,13 @@ def most_recent_valid_datapoints(
         return "N/A (large file)", "N/A (large file)"
     frame = formats.scan(path, format, read_options).collect()
     date_expr = formats._this_column(date_col)
-    if frame[date_col].dtype == pl.String:
-        frame = frame.with_columns(date_expr.str.to_datetime(strict=False).alias(date_col))  # text dates, as a CSV has them
+    if frame[date_col].dtype == pl.String:  # text dates, as a CSV has them
+        dates_of = text_dates(frame[date_col])
+        if dates_of is None:
+            return "N/A", "N/A"
+        frame = frame.with_columns(dates_of.alias(date_col))
+    elif not frame[date_col].dtype.is_temporal():
+        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds
     elif frame[date_col].dtype != pl.Datetime:
         frame = frame.with_columns(date_expr.cast(pl.Datetime, strict=False).alias(date_col))
     other_cols = [col for col in frame.columns if col != date_col]

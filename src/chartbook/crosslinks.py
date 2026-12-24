@@ -116,6 +116,11 @@ class ProseEmbed:
     style: str = "inline"
 
 
+def _filled(text: str, fill: str) -> str:
+    """*text* with every character but its line breaks replaced by *fill*."""
+    return re.sub(r"[^\r\n]", fill, text)
+
+
 def _blank_preserving_newlines(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
@@ -227,17 +232,29 @@ def _blank_fences(text: str) -> str:
     return "".join(_blank_preserving_newlines(line) if blank[k] else line for k, line in enumerate(lines))
 
 
-def blank_non_prose(markdown: str) -> str:
+def blank_non_prose(markdown: str, *, fill: str = " ") -> str:
     """Return a same-length string with comments, code, and math blanked out.
 
     Newlines are preserved so character offsets and 1-based line numbers match
     the original *markdown* verbatim.
+
+    :param fill: What code spans and math become. A Markdown parser is given
+        :data:`_AS_TEXT`: a line that begins with a code span would, as spaces, begin
+        with four or more of them, which is a code block, and its links none.
+        Fences and comments are always spaces.
     """
     s = _blank_fences(markdown)
-    s = _COMMENT_OR_CODE_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
-    s = _DISPLAY_MATH_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
-    s = _INLINE_MATH_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
+    s = _COMMENT_OR_CODE_RE.sub(
+        lambda m: _filled(m.group(0), " " if m.group(0).startswith("<!--") else fill), s
+    )
+    s = _DISPLAY_MATH_RE.sub(lambda m: _filled(m.group(0), fill), s)
+    s = _INLINE_MATH_RE.sub(lambda m: _filled(m.group(0), fill), s)
     return s
+
+
+#: What a code span or math is to the Markdown parser: a character of no meaning, and no space, so that the
+#: text it is in stays text (one of Unicode's private characters, which no prose has)
+_AS_TEXT = "\ue000"
 
 
 def _parse_query(query_str: str, raw_href: str) -> dict[str, str]:
@@ -352,7 +369,7 @@ def extract_links(
     if CB_SCHEME not in blanked and (owner_claim is None or "#" not in blanked):
         return []
 
-    ast_hrefs = _ast_verified_hrefs(blanked)
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
     links: list[ProseLink] = []
 
     # 1. Inline links: [label](href)
@@ -640,7 +657,7 @@ def extract_embeds(
     """
     if not markdown:
         return []
-    blanked = blank_non_prose(markdown)
+    blanked = blank_non_prose(markdown, fill=_AS_TEXT)
     if CB_SCHEME not in blanked:
         return []
     # markdown-it reads each line break as a \n: positions are found in that text, then given in *markdown*'s
@@ -685,7 +702,7 @@ def extract_embeds(
             src = child.attrs.get("src", "") if child.attrs else ""
             if not html.unescape(src).strip().startswith(CB_SCHEME):
                 continue
-            caption = child.content or ""
+            caption = (child.content or "").replace(_AS_TEXT, " ")
             span = child.meta.get("cb_span")
             written = tok.content[span[0]:span[1]] if span else ""
             style = "inline" if written.endswith(")") else "reference"

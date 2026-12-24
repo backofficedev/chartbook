@@ -235,7 +235,8 @@ def _date_range(resolved: str, date_col: str, entry: Optional[dict] = None) -> O
     A date or datetime column is read as it is. A text column is parsed as
     dates first, since its least and greatest text need not be its first
     and last date; what does not parse is left out, and a column with no
-    date in it gives nothing. One column is read, lazily, so a large
+    date in it, or whose days and months cannot be told apart, gives nothing
+    (:func:`chartbook.utils.text_dates`). One column is read, lazily, so a large
     parquet file costs one column and not the whole. The file is read as
     its entry's ``format`` and ``read_options`` say (:mod:`chartbook.formats`).
     None when the column is not there, holds no dates, or cannot be read.
@@ -253,7 +254,12 @@ def _date_range(resolved: str, date_col: str, entry: Optional[dict] = None) -> O
             return None
         column = pl.nth(names.index(date_col))
         if schema[date_col] == pl.String:
-            column = column.str.to_datetime(strict=False)
+            from chartbook.utils import text_dates
+
+            dates = text_dates(frame.select(column).collect().to_series())
+            if dates is None:
+                return None
+            return _span_as_text(dates.min(), dates.max())
         elif not schema[date_col].is_temporal():
             return None
         first, last = (

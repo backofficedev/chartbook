@@ -445,6 +445,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                     )
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
+                    again = True  # a machine that slept, or was busy
                 else:
                     from chartbook.manifest import OF_A_STORED_VERSION
 
