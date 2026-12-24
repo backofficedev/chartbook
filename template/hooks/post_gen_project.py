@@ -226,8 +226,10 @@ elif environment_manager == "pixi":
     print("  pixi shell")
 
 if include_chartbook:
-    print("  chartbook run        # runs doit, whose final task renders the site")
+    print("  chartbook run        # runs the build script, whose final task renders the site")
     print("  chartbook docs open       # opens the site")
     print("  chartbook run --check     # what chartbook.toml still needs")
+elif environment_manager == "uv":
+    print("  uv run doit")
 else:
     print("  doit")
