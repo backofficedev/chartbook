@@ -7930,10 +7930,24 @@ def _output_manifest(project_dir: Path, manifest: Optional[dict] = None) -> tupl
     return root, manifest
 
 
-def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool]) -> bool:
+def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], project_dir: Optional[Path] = None) -> bool:
+    """Whether every output has to be locked (``[policy.locks] require_outputs``).
+
+    :param project_dir: The pipeline's folder, for one whose manifest may have no policy of its own: the
+        machine's catalog then gives it, as for ``chartbook run --check``.
+    """
     if require_outputs is not None:
         return bool(require_outputs)
     policy = manifest.get("policy") or {}
+    if project_dir is not None and "policy" not in _read_manifest_file(project_dir):
+        from chartbook.check import read_policy
+        from chartbook.config import get_default_catalog_path
+
+        # One that is not there or cannot be read stops no build and no snapshot: `run --check` says what is wrong with it
+        with contextlib.suppress(OSError, ValueError):
+            catalog = get_default_catalog_path()
+            if catalog is not None:
+                policy = read_policy(catalog)[0]
     locks = policy.get("locks") if isinstance(policy, dict) else None
     return bool(locks.get("require_outputs", False)) if isinstance(locks, dict) else False
 
@@ -8256,7 +8270,7 @@ def verify_outputs(
     project_dir = Path(project_dir).resolve()
     lock_path = project_dir / LOCK_FILE
     _, manifest = _output_manifest(project_dir, manifest)
-    req_outputs = _effective_require_outputs(manifest, require_outputs)
+    req_outputs = _effective_require_outputs(manifest, require_outputs, project_dir)
     eligible, skipped_sources = _eligible_outputs(manifest, require_outputs=req_outputs, auto=False)
     required_eligible, _ = _eligible_outputs(manifest, require_outputs=req_outputs, auto=True)
     locked = read_lock(lock_path)
@@ -8452,7 +8466,7 @@ def lock_outputs(
     lock_path = project_dir / LOCK_FILE
     with _one_at_a_time(lock_path):
         root, manifest = _output_manifest(project_dir)
-        req_outputs = _effective_require_outputs(manifest, None)
+        req_outputs = _effective_require_outputs(manifest, None, project_dir)
         eligible, skipped_sources = _eligible_outputs(
             manifest, require_outputs=req_outputs, auto=auto
         )

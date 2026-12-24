@@ -2358,7 +2358,7 @@ def run(
                                 f"the build rewrote {', '.join(results)}, so no snapshot was made. Review the "
                                 f"diff (`git diff`) and commit, then snapshot"
                             )
-                        resolved = [name for name in built.ENVIRONMENT_LOCKS if any(line.split()[-1] == name for line in changed)]
+                        resolved = [name for line in changed for name in built.ENVIRONMENT_LOCKS if re.split(r'[/ "]', line.rstrip('"'))[-1] == name]
                         if len(resolved) == len(changed):
                             raise snapshots.SnapshotError(
                                 f"its build wrote {' and '.join(resolved)}, which belongs in git, so no snapshot was made. "

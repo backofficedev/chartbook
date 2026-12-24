@@ -1139,7 +1139,7 @@ def _read_marker_document(marker: Path) -> dict:
     """
     for attempt in range(20):
         try:
-            with open(marker, encoding="utf-8") as f:
+            with open(marker, encoding="utf-8-sig") as f:  # one written by hand may begin with a byte-order mark
                 return json.load(f)
         except PermissionError:
             if os.name != "nt" or attempt == 19:
@@ -4279,7 +4279,10 @@ class FolderStore(Store):
         """Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""
         if (self.root / MARKER_FILE).is_file():
             return False
-        return any((self.root / name).is_dir() for name in (V3_LAYOUT.pipelines, INCREMENTS_DIR, OWN_DIR))
+        return (
+            any(_snapshot_folder_in(self.root, V3_LAYOUT, tree) is not None for tree in (None, INCREMENTS_DIR))
+            or next(_files_in(self.root / OWN_DIR), None) is not None
+        )
 
     def layout(self) -> Optional[str]:
         """The layout the store's marker names; None if it has none yet."""
@@ -6470,7 +6473,7 @@ def store_for_url(url: str) -> Store:
         # write. Refused here, the one place a URL becomes a store, before anything of it is loaded or contacted
         raise StoreNotAvailableError(
             f"The store {shown_store_url(url)} is a store in a bucket, and a store in a bucket is not available in "
-            f"ChartBook 0.6: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "
+            f"ChartBook 0.6 or later: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "
             f"store in a folder ([store] url in your settings, or CHARTBOOK_STORE; in a catalog, that store's url): one "
             f"on a network drive or in a synced folder is shared between machines. Nothing is lost: the bucket is as it "
             f"was, and ChartBook 0.5 still reads and writes it."

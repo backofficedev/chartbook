@@ -699,6 +699,16 @@ def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict) -> Optional[Pat
     return None
 
 
+def _cloned_here(pipeline_dir: Path, entry: dict) -> bool:
+    """Whether the git cache has the clone of a ``git`` dependency, with a checkout of it or not."""
+    from chartbook.gitcache import default_git_cache, local_url
+
+    try:
+        return default_git_cache().repo_path(local_url(entry["git"], pipeline_dir)).is_dir()
+    except ValueError:
+        return False
+
+
 @functools.lru_cache(maxsize=256)
 def _repository_top(directory: str) -> Optional[Path]:
     """The top of the git repository a directory is in, a submodule's superproject's if it is one; None if in none."""
@@ -1012,6 +1022,8 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 checkout = _fetched_checkout(pipeline_dir, key, entry)
                 if checkout is None and pinned is None:
                     continue  # the lockfile could not be read, and that was said
+                if checkout is None and entry.get("mode") == "results" and _cloned_here(pipeline_dir, entry):
+                    continue  # its results are read from the clone: no checkout of it is ever made
                 if checkout is None:
                     warnings.warn(
                         f"{toml_file}: [{table}] git: not checked. "
@@ -3031,7 +3043,9 @@ def check_output_locks(
                     )
                 )
     try:
-        report = lock.verify_outputs(base_dir, manifest=manifest)
+        # The policy of this check was put in the manifest: `--policy`, the pipeline's own or the catalog's
+        req_outputs = lock._effective_require_outputs(manifest, None)
+        report = lock.verify_outputs(base_dir, manifest=manifest, require_outputs=req_outputs)
     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
         problems.append(Problem(lock_path, "lock.outputs", "", str(error)))
         return problems
@@ -3051,7 +3065,6 @@ def check_output_locks(
                 f"Run `chartbook lock outputs {name}` to update chartbook.lock.",
             )
         )
-    req_outputs = lock._effective_require_outputs(manifest, None)
     if req_outputs and report.unlocked:
         for kind, name in report.unlocked:
             problems.append(

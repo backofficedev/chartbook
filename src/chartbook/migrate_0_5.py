@@ -321,7 +321,7 @@ def under(paths, so_far: Optional[dict] = None) -> list:
 def marker_of(root: Path) -> Optional[str]:
     """What a store's ``store.json`` says its layout is; None where it is not there or does not say."""
     try:
-        said = json.loads((Path(root) / "store.json").read_text(encoding="utf-8")).get("schema")
+        said = json.loads((Path(root) / "store.json").read_text(encoding="utf-8-sig")).get("schema")
     except (OSError, ValueError, AttributeError):
         return None
     return said if isinstance(said, str) else None

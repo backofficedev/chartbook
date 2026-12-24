@@ -7,13 +7,14 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import warnings
 from pathlib import Path
 
 import jsonschema
 import pytest
 import tomli_w
 
-from chartbook import claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot, tables
+from chartbook import check, claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot, tables
 from chartbook.errors import AssetNotPinnedError
 from chartbook.gitcache import GitCache, GitError
 from chartbook.manifest import load_manifest
@@ -219,6 +220,12 @@ class TestModeClaimsGit:
         verified = lock.verify(downstream, store)
         assert verified.problems == [], [p.message for p in verified.problems]
         assert verified.pins == 3
+
+        # and `run --check` does not ask for a fetch that would never come
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            check.check_dependencies(load_manifest(downstream), downstream)
+        assert not [one for one in said if "fetched here" in str(one.message)]
 
         # 5. run.plan skips mode="results" dependencies completely (zero upstream build)
         steps = run.plan(downstream, git_cache=cache)

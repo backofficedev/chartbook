@@ -7059,8 +7059,8 @@ def _all_stores() -> tuple:
         raise click.ClickException(_said(error)) from None
     ours = {_place(entry) for entry in configured.entries}
     others = [entry for entry in listed.entries if _place(entry) not in ours]
-    if listed.catalog is None or not Path(listed.catalog).is_file():
-        # No catalog: the one the settings name, or the default, which a user of the variable alone never made
+    if listed.from_settings:
+        # No catalog, or one that lists no store: the one the settings name, or the default, which a user of the variable alone never made
         if get_store_setting(ignore_env=True)[1] == "default":
             others = [entry for entry in others if entry.gone_from_here or not _not_made_yet(entry)]
         # Both would be called `default`
@@ -7546,14 +7546,22 @@ def _taken_up_meanwhile(plans: list) -> list:
     from chartbook.store import StoreError
 
     before = {root for one in plans for _, root in one.plan.notes}
+
+    def also_named(roots) -> tuple:
+        # What a note names beside its snapshots: commits, and the versions a label points at
+        return (
+            {commit for root in roots for commit in root.commits},
+            {item[-1] for root in roots for item in root.labelled or ()}
+            | {content_hash for root in roots if root.keeps_newest() for content_hash in root.hashes},
+        )
+
     since = []
     for store in {id(store): store for one in plans for store in (one.entry.store, *one.plan.others)}.values():
         with contextlib.suppress(StoreError, OSError):
             since += [root for root in store.roots() if root not in before]
     moments = {item[-2:] for root in since for item in root.snapshots or ()}
-    commits = {commit for root in since for commit in root.commits}
-    hashes = {item[-1] for root in since for item in root.labelled or ()}
-    hashes |= {content_hash for root in since if root.keeps_newest() for content_hash in root.hashes}
+    # What a note named already, the plans were made with
+    commits, hashes = (now - then for now, then in zip(also_named(since), also_named(before)))
     # A labelled version, or a commit's display files, that a snapshot which stays holds too is not gone
     for taken in [taken for one in plans for taken, _ in one.kept] if commits or hashes else ():
         commits.discard((taken.pipeline, taken.commit))
@@ -9709,16 +9717,19 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
-        from chartbook.store import FolderStore
+        from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore
         if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
             raise ValueError(f"Store folder does not exist: {candidate}")
-        if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(candidate.root.iterdir()):
+        if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(
+            not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
+        ):
+            from chartbook.multi_store import NamedStore, why_unread
             from chartbook.store import holds_v1
             if holds_v1(candidate.root):
                 raise ValueError(f"{candidate} uses the old layout; run `chartbook store migrate` first")
-            raise ValueError(f"{candidate} is not a store (no store.json)")
+            raise ValueError(why_unread(NamedStore(name, url, candidate), alone=True) or f"{candidate} is not a store (no store.json)")
         found, errors = readable_snapshots(candidate)
         if errors:
             raise ValueError(f"Store has unreadable records: {errors[0][1]}")
@@ -9847,6 +9858,7 @@ def _store_selection(command, all_stores=False):
         from chartbook.multi_store import Stores, selected_store
         try:
             configured = Stores.configured()
+            configured.refuse_a_missing_catalog()
             chosen = configured.named(store_name) if store_name else None
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None

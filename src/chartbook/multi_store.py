@@ -92,7 +92,7 @@ def why_unread(entry, alone: bool = False) -> str:
     named = without_credentials(str(store))
     if not store.root.is_dir():
         return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, holds_v2
 
     try:
         holds = {name.casefold() for name in os.listdir(store.root)}
@@ -102,9 +102,11 @@ def why_unread(entry, alone: bool = False) -> str:
         return ""
     if holds & {V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}:
         store._check_layout()
+        # The layout its folders have: under another's, its snapshots would be passed over
+        schema = (V2_LAYOUT if holds_v2(store.root) else V3_LAYOUT).schema
         return (
             f"{named} has no {MARKER_FILE}, which a sync may still be bringing. If it is lost for good, put one there "
-            f"that holds {json.dumps({'schema': V3_LAYOUT.schema})}"
+            f"that holds {json.dumps({'schema': schema})}"
         )
     return f"{named} has no store in it, and had one" if not alone and _seen_here(store.root) else ""
 
@@ -298,6 +300,7 @@ class Stores:
         self.entries = list(entries)
         self.catalog = catalog
         self.missing_catalog = None
+        self.from_settings = False  #: whether no catalog lists it: the one store the settings, or CHARTBOOK_STORE, name
         self._warned = set()
         if not self.entries:
             raise ValueError("At least one store is required")
@@ -413,6 +416,7 @@ class Stores:
         url, origin = get_store_setting(ignore_env=ignore_env)
         stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
         stores.missing_catalog = missing
+        stores.from_settings = True
         if origin in ("user", "system") and isinstance(stores.entries[0].store, FolderStore):
             _remember(stores.entries[0].store.root)
         return stores

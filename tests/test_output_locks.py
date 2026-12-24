@@ -1155,6 +1155,42 @@ class TestFoundBeforeTheRelease:
         (repo / "_data" / "m.bin").unlink()
         assert "No snapshot holds the version chartbook.lock has" in self._say("restore")
 
+    def test_the_catalogs_rule_that_outputs_are_locked_holds_everywhere(self, tmp_path, monkeypatch):
+        """Only `run --check` and `audit` asked the catalog."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.csv"\ndescription = "D"', "Path('_data/d.csv').write_text('a\\n1\\n')\n",
+        )
+        manifest = repo / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('name = "Repo"', 'name = "Repo"\nlock_outputs = false'), encoding="utf-8")
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        self._say("run")
+        _commit_all(repo, "built")
+        self._say("lock", "--check")
+        catalog = tmp_path / "catalog.toml"
+        catalog.write_text("[policy.locks]\nrequire_outputs = true\n", encoding="utf-8")
+        monkeypatch.setattr("chartbook.config.get_default_catalog_path", lambda: catalog)
+        for command in (["lock", "--check"], ["lock", "outputs", "--check"], ["snapshot"], ["run", "--frozen"], ["run", "--check"]):
+            assert "locked" in self._say(*command, code=1)
+        assert "Locked 1 output(s)" in self._say("run")
+
+    @pytest.mark.parametrize("folder", ["", "mono/a pipe"])
+    def test_a_uv_lock_is_to_be_committed_wherever_the_pipeline_is(self, tmp_path, monkeypatch, folder):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"\ndescription = "D"', "Path('_data/d.csv').write_text('a\\n1\\n')\nPath('uv.lock').write_text('version = 1')\n")
+        if folder:
+            _git(repo, "rm", "-r", "--quiet", "--cached", ".")
+            (repo / folder).mkdir(parents=True)
+            for name in ("chartbook.toml", "build.py", "README.md", ".gitignore"):
+                if (repo / name).exists():
+                    (repo / name).rename(repo / folder / name)
+            _commit_all(repo, "moved")
+        monkeypatch.chdir(repo / folder)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        self._say("run")
+        (repo / folder / "uv.lock").unlink()
+        _commit_all(repo, "locked")
+        assert "its build wrote uv.lock, which belongs in git" in self._say("run", "--snapshot", code=1)
+
     def test_a_lockfile_with_a_merges_marks_stops_the_build(self, tmp_path, monkeypatch):
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")
         (repo / "chartbook.lock").write_text("<<<<<<< HEAD\n{}\n=======\n", encoding="utf-8")

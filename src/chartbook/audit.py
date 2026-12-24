@@ -1807,7 +1807,7 @@ def _audit(
             else:
                 rel_unlocked = list(over.unlocked)
                 outputs_ok = over.ok
-            for chk in over.unbuilt_checks:
+            for chk in over.unbuilt_checks if cone_local is None else [c for c in over.unbuilt_checks if (c.kind, c.name) in cone_local]:
                 report_warnings.append(f"output {chk.name}: unbuilt (not verified against chartbook.lock)")
             output_locks_data = {
                 "ok": outputs_ok,

@@ -194,6 +194,24 @@ class TestOwners:
         snapshot.make(tmp_path / "rates", store=FolderStore(personal.root), made_at="2026-04-01T00:00:00.000000Z", complete=True)
         assert not (personal.root / "store.json").exists() and len(_held(personal)) == 4
 
+    def test_a_folder_that_only_has_the_name_of_one_of_a_stores_is_made_a_store(self, stores, tmp_path, monkeypatch):
+        (tmp_path / "work" / "snapshots").mkdir(parents=True)
+        snapshot.make(tmp_path / "rates", store=FolderStore(tmp_path / "work"), complete=True)
+        assert FolderStore(tmp_path / "work").owner() == PERSON
+
+    def test_a_store_of_0_5_is_given_back_the_store_json_of_0_5(self, stores):
+        """Told to write this version's, `store migrate` then put its snapshots aside."""
+        from tests.store_of_0_5 import laid_out_as_0_5
+
+        personal, _ = stores
+        laid_out_as_0_5(personal.root)
+        (personal.root / "store.json").unlink()
+        said = _say("own", "personal", code=1)
+        assert '{"schema": "chartbook/store/v2"}' in said
+        (personal.root / "store.json").write_bytes(b"\xef\xbb\xbf" + b'{"schema": "chartbook/store/v2"}')  # as Notepad may
+        _say("migrate", "--store", "personal", answer="y\n")
+        assert _held(FolderStore(personal.root)) == set(DATES)
+
     def test_an_email_is_one_in_any_letter_case(self, stores):
         stores[1].set_owner(PERSON.upper())
         assert "course     yours" in _say("gc", "--dry-run")
@@ -487,6 +505,13 @@ class TestGc:
         said = _say("gc", "--yes", code=1)
         assert "is not there" in said and "store remove" not in said and _held(personal) == set(DATES)
 
+    def test_nor_is_it_said_to_be_in_a_catalog_that_lists_none(self, stores, tmp_path, monkeypatch):
+        personal, _ = stores
+        (tmp_path / "home" / "catalog.toml").write_text("", encoding="utf-8")
+        (tmp_path / "home" / "settings.toml").write_text(f"[store]\nurl = '{tmp_path / 'gone' / 'course'}'\n", encoding="utf-8")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(personal))
+        assert "store remove" not in _say("gc", "--yes", code=1)
+
     def test_one_whose_move_from_0_5_was_cut_short_stops_it(self, stores):
         personal, course = stores
         _use(course, snapshot.all_snapshots(personal)[0])
@@ -531,6 +556,18 @@ class TestGc:
             assert "so everything is put back" in _say("gc", "--yes", code=1) and _held(personal) == set(DATES)
             for root in course.roots():
                 course.remove_note(root.note)
+
+    def test_a_note_that_only_says_a_new_day_puts_nothing_back(self, stores, monkeypatch):
+        personal, course = stores
+        first, _, newest = snapshot.all_snapshots(personal)
+        noted = lambda day: course.add_root(  # noqa: E731
+            "/hw/chartbook.lock", newest.hashes(), [(newest.pipeline, newest.commit, newest.made_at)], machine="m",
+            project="course/hw", person=PERSON, commits=[(first.pipeline, first.commit)], last_used=day,
+        )
+        noted("2026-12-01")
+        remove = snapshot.remove
+        monkeypatch.setattr(snapshot, "remove", lambda store, taken: (noted("2026-12-02"), remove(store, taken))[1])
+        assert "Moved " in _say("gc", "--yes")
 
     def test_what_could_not_be_put_back_is_said(self, stores, monkeypatch):
         personal, course = stores

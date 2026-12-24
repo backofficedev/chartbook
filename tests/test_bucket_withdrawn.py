@@ -23,7 +23,7 @@ from chartbook.store import StoreNotAvailableError
 
 URL = "s3://team-bucket/chartbook"
 LINE = (
-    f"The store {URL} is a store in a bucket, and a store in a bucket is not available in ChartBook 0.6: it has not been "
+    f"The store {URL} is a store in a bucket, and a store in a bucket is not available in ChartBook 0.6 or later: it has not been "
     f"brought to this version's store layout yet, and is on the roadmap. Use a store in a folder ([store] url in your "
     f"settings, or CHARTBOOK_STORE; in a catalog, that store's url): one on a network drive or in a synced folder is "
     f"shared between machines. Nothing is lost: the bucket is as it was, and ChartBook 0.5 still reads and writes it."

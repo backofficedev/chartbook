@@ -4145,7 +4145,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         report = lock.verify_outputs(directory, manifest=manifest)
     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
         raise SnapshotError(f"Cannot verify output locks before snapshot: {error}") from None
-    req_outputs = lock._effective_require_outputs(manifest, None)
+    req_outputs = report.require_outputs
     problems = []
     for check in report.mismatches:
         problems.append(lock.format_output_check(check))
