@@ -138,7 +138,7 @@ $ chartbook run
 Verified against chartbook.lock:
   ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02
 Warning: 1 output(s) differ from or could not be verified against chartbook.lock.
-  If this change is intended, run `chartbook lock outputs` to update chartbook.lock.
+  If this change is intended, run `chartbook lock outputs --update` to update chartbook.lock.
 ```
 
 What to do then:

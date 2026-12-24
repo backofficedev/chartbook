@@ -110,7 +110,7 @@ Verified against chartbook.lock:
   ✓ crsp_treasury_monthly: exact match
   ✗ crsp_treasury_daily:   the rows of 2022-01-03 to 2022-12-30 differ; 412 newer rows through 2025-03-14
 Warning: 1 output(s) differ from or could not be verified against chartbook.lock.
-  If this change is intended, run `chartbook lock outputs` to update chartbook.lock.
+  If this change is intended, run `chartbook lock outputs --update` to update chartbook.lock.
 ```
 
 **Maintainer intentionally changing code or advancing the locked sample:**

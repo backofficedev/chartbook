@@ -215,6 +215,12 @@ Found by a review of 0.8.0:
   of your own store either. It could move yours, leave theirs, and say so.
 - Where a pinned snapshot is in the trash of a store that is yours, a run says how to build it
   again, and not that `chartbook store gc --undo` brings it back.
+- `chartbook store gc --undo` can refuse for 15 minutes after a gc was killed outright.
+- With no terminal, `chartbook lock outputs` keeps a lock that differs and exits 0. A script has to use
+  `chartbook lock --check` to be told. `chartbook lock inputs` keeps a pin whose pipeline has a newer
+  snapshot, says so and exits 0, and `lock --check` does not mention it.
+- `chartbook ls` says nothing of a newest snapshot whose record cannot be read.
+- Git LFS files are not fetched for a `git` dependency. They are refused, by name.
 
 Found by reviews and by the first runs on Windows, and left for a later version:
 
