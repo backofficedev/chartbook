@@ -82,6 +82,8 @@ Sites and charts:
 - On Sphinx and MkDocs sites a table cut at 200 rows, or at 20 where it is embedded, says so, and an empty cell is empty; it was `None`.
 - A dataframe's date range is right for text dates such as `01/31/2020`, and is not shown where day and month cannot be told apart. A date stored as a number (`20200131`) is no longer shown as one in 1970.
 - A snapshot's site that took too long to build is tried again at the next catalog build.
+- One private note (`publish = false`), or a private asset with a `docs_path`, no longer takes its pipeline's whole site out of every catalog.
+- A MkDocs site lists its tables and claims, and a `cb:` link in a notebook opens its page there. A chart with no `name` is titled by its key on MkDocs and Sphinx sites.
 - A catalog shows the pictures in a notebook that a snapshot holds. They were broken links.
 - A chart card's bars are drawn from zero; the smallest bar had no height, whatever its value.
 - A link to one value of a claim or a table, or to one column of a dataframe, opens the page at that row and marks it, also where its name is a number (`#2020`). A link to a column opened the overview, and a search for a number from the address bar stopped the page.
@@ -93,6 +95,8 @@ Commands and files:
 - Two `claims write --set` (or `tables write`, `add`, `link`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
 - `store add` and `store move` keep the permissions of `catalog.toml`, and a symbolic link to it; a shared catalog became unreadable to others. `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
 - `chartbook add` without `--commit`, and `chartbook run --frozen` at an output that is not locked or no longer declared, name the commands that put it right.
+- `chartbook publish` refuses a model, notebook, note or files asset, or a preview, that is not there, as it does a chart. It said they were staged.
+- `chartbook catalog disable NAME` stops where the pipeline's ID is another (`acme/NAME`), and says so. It said it was disabled, and the catalog still showed it.
 - Ctrl-C at the question of `chartbook lock outputs` stops it, and says so.
 - A new uv project with CRSP data reads and writes parquet. Its pin of `wrds` held NumPy at 1.26, which pyarrow no longer takes.
 - The commands ChartBook prints to install an extra are quoted, `pip install "chartbook[mkdocs]"`: zsh refuses them without.

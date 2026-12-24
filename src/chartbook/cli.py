@@ -2913,6 +2913,36 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
         _set_disabled_now(pipeline_id, catalog_path, disabled)
 
 
+def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
+    """Whether the stores of a catalog can all be read and none has a pipeline of this ID.
+
+    :raises ValueError: If one has a pipeline that this is the name part of, or that differs by letter case: hiding
+        nothing, and saying it was hidden, left it in the catalog.
+    """
+    from chartbook.identity import in_another_case
+    from chartbook.missing import _quoted
+    from chartbook.multi_store import Stores
+    from chartbook.snapshot import readable_snapshots
+    from chartbook.store import StoreError
+
+    stores = Stores.configured(catalog_toml)
+    if not stores.entries or not all(entry.reachable for entry in stores.entries):
+        return False  # it may be in one that cannot be read now
+    try:
+        held = sorted({taken.pipeline for taken in readable_snapshots(stores)[0]})
+    except (StoreError, OSError):
+        return False
+    if pipeline_id in held:
+        return False
+    meant = [one for one in held if one.rsplit("/", 1)[-1] == pipeline_id] or [one for one in [in_another_case(held, pipeline_id)] if one]
+    if meant:
+        raise ValueError(
+            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}: "
+            f"`chartbook catalog disable {_quoted(meant[0])}`. Nothing was changed."
+        )
+    return True
+
+
 def _set_disabled_now(pipeline_id, catalog_path, disabled):
     """Set or clear the disabled flag on a pipeline in the catalog.
 
@@ -2947,6 +2977,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
 
             document = tomlfile.parse_for_edit(catalog_toml)
             if disabled:
+                unheld = _held_by_no_store(pipeline_id, catalog_toml)
                 notes = document.setdefault("pipelines", tomlkit.table())
                 if not isinstance(notes, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
@@ -2959,6 +2990,10 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
                 notes = document.get("pipelines")
                 if notes is not None and not isinstance(notes, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
+                noted = (notes or {}).get(pipeline_id)
+                if noted is None or (isinstance(noted, dict) and not noted.get("disabled")):
+                    click.echo(f"{pipeline_id} is not disabled in {catalog_toml}: nothing to enable")
+                    return
                 if isinstance(notes, dict) and pipeline_id in notes:
                     note = notes[pipeline_id]
                     if not isinstance(note, dict):
@@ -2969,6 +3004,8 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None
         click.echo(f"{pipeline_id}: {'disabled' if disabled else 'enabled'} in {catalog_toml}")
+        if disabled and unheld:
+            click.echo(f"No store of this catalog has a pipeline called {pipeline_id}, so this hides nothing now.", err=True)
         return
 
     raise click.ClickException(f"{catalog_toml} is an old catalog. Run `chartbook catalog migrate`.")

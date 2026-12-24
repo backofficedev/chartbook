@@ -36,6 +36,18 @@ Last updated: {{ today }}
 {% for page in dataframes %}- [{{ page.title | link_text }}]({{ page.link }})
 {% endfor %}
 {% endif %}
+{% if tables %}
+## Tables
+
+{% for page in tables %}- [{{ page.title | link_text }}]({{ page.link }})
+{% endfor %}
+{% endif %}
+{% if claims %}
+## Claims
+
+{% for page in claims %}- [{{ page.title | link_text }}]({{ page.link }})
+{% endfor %}
+{% endif %}
 {% if models %}
 ## Models 🤖
 

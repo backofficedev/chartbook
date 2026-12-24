@@ -90,6 +90,18 @@ class MkDocsWriter(SphinxWriter):
             return self._charts_page()
         return self.catalog_page(page_path)
 
+    def resolve_cb_url(self, link, from_page: str, pipeline_id: str):
+        """As Sphinx's, but for a link in a notebook: the notebook plugin leaves it as written, so it names the page as built."""
+        resolved = super().resolve_cb_url(link, from_page, pipeline_id)
+        if resolved is None or not resolved[0] or not from_page.endswith(".ipynb"):
+            return resolved
+        path, hash_mark, part = resolved[0].partition("#")
+        for ending in (".md", ".ipynb"):
+            if path.endswith(ending):
+                path = path.removesuffix(ending) + ".html"
+                break
+        return (path + hash_mark + part, *resolved[1:])
+
     def _pages(self, kind: str, from_root: bool = True, plain: bool = False) -> list:
         """The pages of one kind, as a list of titles and links, by pipeline then name."""
         records = sorted(
@@ -183,6 +195,8 @@ class MkDocsWriter(SphinxWriter):
             notes=notes,
             charts=[{"title": "All charts", "link": "cb/charts.md"}, *self._pages("Chart")],
             dataframes=self._pages("Dataframe"),
+            tables=self._pages("Table"),
+            claims=self._pages("Claim"),
             models=self._pages("Model"),
             files=self._pages("File"),
             freshness=[fact for fact in [_freshness_of(pipeline)] if fact],
@@ -274,6 +288,8 @@ class MkDocsWriter(SphinxWriter):
             charts = [{p["title"]: p["link"]} for p in self._pages("Chart", plain=True)]
             nav.append({"Charts": [{"All charts": "cb/charts.md"}, *charts]})
             _append(nav, "Dataframes", self._pages("Dataframe", plain=True))
+            _append(nav, "Tables", self._pages("Table", plain=True))
+            _append(nav, "Claims", self._pages("Claim", plain=True))
             _append(nav, "Models", self._pages("Model", plain=True))
             _append(nav, "Files", self._pages("File", plain=True))
             _append(
@@ -296,6 +312,10 @@ class MkDocsWriter(SphinxWriter):
 
             nav.append({"Charts": [{"All charts": "cb/charts.md"}, *titled(self._pages("Chart", plain=True))]})
             nav.append({"Dataframes": [{"All dataframes": "cb/dataframes.md"}, *titled(self._pages("Dataframe", plain=True))]})
+            for heading, kind in (("Tables", "Table"), ("Claims", "Claim")):
+                pages = titled(self._pages(kind, plain=True))
+                if pages:
+                    nav.append({heading: pages})
             if any(r["kind"] == "Model" for r in self.records.values()):
                 nav.append({"Models": [{"All models": "cb/models.md"}, *titled(self._pages("Model", plain=True))]})
             if any(r["kind"] == "File" for r in self.records.values()):

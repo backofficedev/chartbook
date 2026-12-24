@@ -2656,6 +2656,7 @@ class SphinxWriter:
                 "inputs", "docs", "spec_hash", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         shown["path"] = (record.get("location") or {}).get("path", "")
+        shown["name"] = shown.get("name") or _local_name(record)  # a name is optional: `Chart: `, with nothing after it
         if dataframe is not None:
             shown["dataframe"] = _local_name(dataframe)
         return shown

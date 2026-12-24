@@ -360,16 +360,18 @@ def unbuilt_outputs(manifest) -> list:
     for pipeline_id in _working_pipeline_ids(manifest):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         base_dir = Path(pipeline_manifest["pipeline_base_dir"])
-        for table in ("dataframes", "charts", "tables"):
+        for table in ("dataframes", "charts", "tables", "models", "notebooks", "notes", "files"):
             for name, entry in (pipeline_manifest.get(table) or {}).items():
                 if not isinstance(entry, dict) or entry.get("publish") is False:
                     continue
-                declared = entry.get("path")
-                if not declared:
-                    continue  # a table or query in a source: nothing to stage
-                found = hashing.find_files(base_dir / declared)
-                if found is None or not found.files:
-                    missing.append(f"[{table}.{name}]")
+                # A table or query in a source has no path, and nothing to stage
+                for declared in (entry.get("path"), entry.get("preview_path") if table in ("charts", "tables") else None):
+                    if not isinstance(declared, str) or not declared:
+                        continue
+                    found = hashing.find_files(base_dir / declared)
+                    if found is None or not found.files:
+                        missing.append(f"[{table}.{name}]")
+                        break
     return missing
 
 
