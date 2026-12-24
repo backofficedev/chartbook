@@ -29,11 +29,7 @@ This project uses [uv](https://docs.astral.sh/uv/) for dependency management. Fi
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
-Then sync the environment and activate it, so that the commands below find its tools:
-```bash
-uv sync
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
+`uv run` creates and syncs `.venv` automatically when needed—no separate install or activation step is required.
 {% elif cookiecutter.environment_manager == "conda" %}
 First, you must have the `conda` package manager installed (e.g., via Anaconda). However, I recommend using `mamba`, via [miniforge](https://github.com/conda-forge/miniforge) as it is faster and more lightweight than `conda`.
 
@@ -54,7 +50,7 @@ pixi install
 {% endif %}
 Finally, run the project tasks:
 ```bash
-{% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
+{% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% elif cookiecutter.environment_manager == "uv" %}uv run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
 ```
 {% if cookiecutter.include_chartbook %}`chartbook run` runs `doit` (every task in `dodo.py` but the tests), whose final task renders
 the documentation site into `docs/`. Open it with `chartbook docs open`.
@@ -209,12 +205,7 @@ pip freeze > requirements.txt
 
 This project uses [uv](https://docs.astral.sh/uv/) for fast, reliable Python package management. Dependencies are defined in `pyproject.toml` and locked in `uv.lock`.
 
-To sync your environment with the lockfile:
-```bash
-uv sync
-```
-
-To run a command in it without activating it first, put `uv run` before it:
+`uv run` creates and syncs `.venv` automatically:
 ```bash
 {% if cookiecutter.include_chartbook %}uv run chartbook run{% else %}uv run doit{% endif %}
 ```

@@ -215,8 +215,7 @@ if environment_manager == "pip":
     print("  source .venv/bin/activate  # Windows: .venv\\Scripts\\activate")
     print("  pip install -r requirements.txt")
 elif environment_manager == "uv":
-    print("  uv sync")
-    print("  source .venv/bin/activate  # Windows: .venv\\Scripts\\activate")
+    pass  # `uv run` creates and syncs .venv automatically
 elif environment_manager == "conda":
     print(
         "  conda env create -f environment.yml"

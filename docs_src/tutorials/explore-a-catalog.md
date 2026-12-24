@@ -66,19 +66,19 @@ chartbook run
 chartbook snapshot
 ```
 
-## 4. Build `us-macro-indicators` (`--as-is`)
+## 4. Build and snapshot `us-macro-indicators`
 
-Some pipelines use their own task runner (`doit`) rather than `chartbook run`. For [`backofficedev/us-macro-indicators`](https://github.com/backofficedev/us-macro-indicators), run `uv run doit` directly and take a snapshot with `--as-is`:
+[`backofficedev/us-macro-indicators`](https://github.com/backofficedev/us-macro-indicators) builds core US macroeconomic charts and interactive Plotly notebooks from FRED:
 
 ```bash
 cd ../us-macro-indicators
-uv run doit
-chartbook snapshot --as-is
+chartbook trust .
+chartbook run
+chartbook snapshot
 ```
 
-:::{note} Two ways to a snapshot
-- **`chartbook run` then `chartbook snapshot`:** ChartBook runs the build (`uv run doit`), verifies every declared output, and lets you snapshot without extra flags.
-- **Your own build tool then `chartbook snapshot --as-is`:** Use `--as-is` when you ran `uv run doit`, `make`, or a script directly instead of `chartbook run`.
+:::{note} Already using another build tool?
+If a pipeline is built directly with `uv run doit`, `make`, or another script instead of `chartbook run`, you can still snapshot what is on disk with `chartbook snapshot --as-is`.
 :::
 
 ## 5. Build and audit `us-rates-outlook`

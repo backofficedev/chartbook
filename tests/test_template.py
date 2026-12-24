@@ -817,7 +817,7 @@ def test_environment_manager_uv(template_dir, temp_dir):
 
     # Check README mentions uv
     readme = (project_dir / "README.md").read_text(encoding="utf-8")
-    assert "uv sync" in readme
+    assert "uv run" in readme
     assert "uv run doit" in readme
     assert "uv run pytest" in readme
 
@@ -1364,13 +1364,13 @@ class TestTheQuestions:
         # The site comes first, before anything is installed
         assert steps.index("chartbook docs build") < steps.index("pip install -r requirements.txt")
 
-    def test_with_uv_the_readme_activates_the_environment_before_chartbook_build(self, template_dir, temp_dir):
-        """After `uv sync` alone, a chartbook installed elsewhere ran a `doit` that is not on PATH."""
+    def test_with_uv_the_readme_uses_uv_run_without_redundant_sync(self, template_dir, temp_dir):
+        """`uv run` creates and syncs .venv automatically, so Quick Start does not require `uv sync`."""
         project = Path(generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"}))
         readme = (project / "README.md").read_text(encoding="utf-8")
-        quick_start = readme[readme.index("uv sync"):readme.index("And that's it!")]
-        assert quick_start.index("source .venv/bin/activate") < quick_start.index("chartbook run")
-        assert "uv run chartbook run" in readme
+        quick_start = readme[readme.index("## Quick Start"):readme.index("And that's it!")]
+        assert "uv run chartbook run" in quick_start
+        assert "uv sync" not in quick_start
 
     def test_without_chartbook_the_next_step_is_doit(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, MINIMAL_CONTEXT)
