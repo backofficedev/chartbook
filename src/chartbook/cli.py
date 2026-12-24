@@ -919,7 +919,7 @@ def _wrote_or_unchanged(path, before) -> str:
 def _stat_or_none(path):
     try:
         return Path(path).stat()
-    except OSError:
+    except (OSError, TypeError):  # TypeError: a claim that declares no data file has no path
         return None
 
 
@@ -2906,6 +2906,14 @@ def catalog_init(title):
 
 
 def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
+    """Set or clear the flag (:func:`_set_disabled_now`), one edit of the catalog at a time: two at once would each keep only their own."""
+    from chartbook.lock import _one_at_a_time
+
+    with _one_at_a_time(_resolve_catalog_toml_path(catalog_path)):
+        _set_disabled_now(pipeline_id, catalog_path, disabled)
+
+
+def _set_disabled_now(pipeline_id, catalog_path, disabled):
     """Set or clear the disabled flag on a pipeline in the catalog.
 
     :param pipeline_id: The pipeline key in the catalog.
@@ -2932,6 +2940,7 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
     if catalog_toml.name == "catalog.toml":
         import tomlkit
         from chartbook.identity import validate_pipeline_id
+        from chartbook.lock import _write_in_its_place
         try:
             validate_pipeline_id(pipeline_id)
             from chartbook import tomlfile
@@ -2945,7 +2954,7 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
                 if not isinstance(note, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines.{pipeline_id!r}] must be a table.")
                 note["disabled"] = True
-                catalog_toml.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+                _write_in_its_place(catalog_toml, tomlkit.dumps(document))
             else:
                 notes = document.get("pipelines")
                 if notes is not None and not isinstance(notes, dict):
@@ -2956,7 +2965,7 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
                         raise ValueError(f"{catalog_toml}: [pipelines.{pipeline_id!r}] must be a table.")
                     if "disabled" in note:
                         note.pop("disabled", None)
-                        catalog_toml.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+                        _write_in_its_place(catalog_toml, tomlkit.dumps(document))
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None
         click.echo(f"{pipeline_id}: {'disabled' if disabled else 'enabled'} in {catalog_toml}")
@@ -4650,8 +4659,9 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
     try:
-        with open(manifest_file, "w", encoding="utf-8", newline="") as f:
-            f.write(changed)
+        from chartbook.lock import _write_in_its_place
+
+        _write_in_its_place(manifest_file, changed)
     except OSError as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + f"{manifest_file} could not be written: {_explain_os_error(e)}", err=True)
         raise SystemExit(1)
@@ -4693,8 +4703,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
                 lock_file.unlink(missing_ok=True)
             else:
                 lock_file.write_bytes(lock_before)
-        with open(manifest_file, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
+        _lock._write_in_its_place(manifest_file, text)
         if relocked and lock_before is not None:
             # The pin wrote the store's note of the lockfile it put back, for `store gc`: the note goes back to
             # what the lockfile pins, so a pin it dropped is kept again. Best done: a note left as the pin wrote it
@@ -9038,6 +9047,7 @@ def claims_write(name, sets, from_json, project_dir):
     import json as _json
 
     from chartbook import claims as claims_mod
+    from chartbook.lock import _one_at_a_time
 
     if not sets and from_json is None:
         raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
@@ -9051,9 +9061,13 @@ def claims_write(name, sets, from_json, project_dir):
         else:
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
-            payload = _set_into(_items_before(claims_mod.load, name, base), sets)
-        before = _stat_or_none(_data_file_of("claim", name, base))
-        written_path = claims_mod.write(name, payload, project_dir=base)
+            payload = None
+        data_file = _data_file_of("claim", name, base)
+        with _one_at_a_time(data_file or base):  # two at once would each keep only what it set
+            if payload is None:
+                payload = _set_into(_items_before(claims_mod.load, name, base), sets)
+            before = _stat_or_none(data_file)
+            written_path = claims_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(_wrote_or_unchanged(written_path, before))
@@ -9269,6 +9283,7 @@ def tables_write(name, sets, from_json, project_dir):
     import json as _json
 
     from chartbook import tables as tables_mod
+    from chartbook.lock import _one_at_a_time
 
     if not sets and from_json is None:
         raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
@@ -9280,9 +9295,13 @@ def tables_write(name, sets, from_json, project_dir):
             payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
-            payload = _set_into(_items_before(tables_mod.load, name, base), sets)
-        before = _stat_or_none(_data_file_of("table", name, base))
-        written_path = tables_mod.write(name, payload, project_dir=base)
+            payload = None
+        data_file = _data_file_of("table", name, base)
+        with _one_at_a_time(data_file or base):
+            if payload is None:
+                payload = _set_into(_items_before(tables_mod.load, name, base), sets)
+            before = _stat_or_none(data_file)
+            written_path = tables_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(_wrote_or_unchanged(written_path, before))

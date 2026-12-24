@@ -1017,12 +1017,21 @@ def _write_in_its_place(path: Path, text: str) -> None:
 
     A manifest opened for writing is empty until its text is in it, and a
     disk that fills then leaves it cut short. The file a link points at is
-    the one replaced, so the link stays; its mode is kept. What cannot be
-    written this way is asked first (:func:`cannot_be_raised`).
+    the one replaced, so the link stays; its mode is kept. A file with a
+    second name (a hard link), or in a folder that takes no new file, is
+    written over where it is.
+
+    :raises PermissionError: If the file is read-only.
     """
     import shutil
 
     target = Path(os.path.realpath(path))
+    if not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+    if target.stat().st_nlink > 1 or not os.access(target.parent, os.W_OK):
+        with open(target, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        return
     temporary = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(temporary, "w", encoding="utf-8", newline="") as f:  # the text has its own line endings

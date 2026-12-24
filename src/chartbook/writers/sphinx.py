@@ -686,6 +686,10 @@ class SphinxWriter:
         filename = Path(loc["path"]).name if isinstance(loc.get("path"), str) and loc["path"] else f"{_local_name(record)}.ipynb"
         return f"cb/notebooks/{_slug(record['pipeline'])}/{filename}"
 
+    def has_page(self, record: dict) -> bool:
+        """Whether this site has a page of the record: a catalog has none of a note or a notebook, which are on their pipeline's own site."""
+        return self.theme == "pipeline" or record.get("kind") not in ("Note", "Notebook")
+
     def series_page_path(self, record: dict) -> str:
         """A series lives on its parent dataframe's page."""
         parent = self.records.get(record.get("dataframe", ""))
@@ -728,6 +732,8 @@ class SphinxWriter:
                 return None
             target_rec = self.records[shown_pipe]
             part = None
+        if not self.has_page(target_rec):
+            return None, False
         try:
             target_path = self.page_path(target_rec)
         except KeyError:
@@ -1002,7 +1008,9 @@ class SphinxWriter:
         lines = ["", "## Cited By", ""]
         for source_id in sources:
             src_rec = self.records.get(source_id)
-            if src_rec is not None:
+            if src_rec is not None and not self.has_page(src_rec):
+                lines.append(f"- {_code(source_id)}")
+            elif src_rec is not None:
                 try:
                     rel = posixpath.relpath(self.page_path(src_rec), from_dir)
                 except KeyError:

@@ -473,6 +473,22 @@ def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[st
 
 
 @contextlib.contextmanager
+def _no_links(frozen: bool):
+    """Under ``--frozen``, read what is pinned and follow no link (:func:`chartbook.links.read`), here and in what is started here."""
+    before = os.environ.get("CHARTBOOK_FROZEN")
+    if frozen:
+        os.environ["CHARTBOOK_FROZEN"] = "1"
+    try:
+        yield
+    finally:
+        if frozen:
+            if before is None:
+                os.environ.pop("CHARTBOOK_FROZEN", None)
+            else:
+                os.environ["CHARTBOOK_FROZEN"] = before
+
+
+@contextlib.contextmanager
 def _checks_warnings(said: list):
     """Record the warnings the post-build checks give, into *said*, for the run to say in its own words.
 
@@ -2075,27 +2091,19 @@ def run(
 
             where = "" if step.directory == here else f"    in {step.directory}"
             echo(f"{step.id}: {script}{where}")
-            old_frozen = os.environ.get("CHARTBOOK_FROZEN")
-            if frozen:
-                os.environ["CHARTBOOK_FROZEN"] = "1"
             refused: list = []
             try:
-                code = execute(
-                    command, step.directory, script, foreign=step.source == "git",
-                    undeclared=refused if building and step.source == "asked" else None,
-                )
+                with _no_links(frozen):
+                    code = execute(
+                        command, step.directory, script, foreign=step.source == "git",
+                        undeclared=refused if building and step.source == "asked" else None,
+                    )
             except RunError:
                 # Refused as its script was to be started (a share with no drive letter, a line cmd cannot
                 # read): nothing was built, and the note is as it was
                 if noted is not None:
                     built.never_started(noted)
                 raise
-            finally:
-                if frozen:
-                    if old_frozen is None:
-                        os.environ.pop("CHARTBOOK_FROZEN", None)
-                    else:
-                        os.environ["CHARTBOOK_FROZEN"] = old_frozen
             # What its own code read and its manifest does not declare: only reads made from this
             # pipeline's folder, since another's manifest is not this run's to write. Said of a build
             # that fails, by its script or by what it did not write
@@ -2177,7 +2185,8 @@ def run(
                 try:
                     _said: list = []
                     try:
-                        with _checks_warnings(_said):
+                        # Under --frozen they read the pins, as the build did
+                        with _no_links(frozen), _checks_warnings(_said):
                             _post_problems = [] if _step_manifest is None else [
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),

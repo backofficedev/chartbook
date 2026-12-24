@@ -136,13 +136,19 @@ def _same_store(one: str, other: str, catalog: Path) -> bool:
 
 
 def edit_store(name, spec=None, catalog=None, said=None):
-    """Edit one store table, preserving all other TOML and comments."""
-    import tomlkit
+    """Edit one store table, preserving all other TOML and comments; one edit of the file at a time, as two at once would each keep only their own."""
     from chartbook.config import get_default_catalog_path, get_global_catalog_path
-    from chartbook.multi_store import Stores
+    from chartbook.lock import _one_at_a_time
     path = Path(catalog) if catalog else (get_default_catalog_path() or get_global_catalog_path())
     if path.is_dir():
         path /= "catalog.toml"
+    with _one_at_a_time(path):
+        return _edit_store(name, spec, path, said)
+
+
+def _edit_store(name, spec, path, said):
+    import tomlkit
+    from chartbook.multi_store import Stores
     if not path.is_file():
         # Never a bare catalog made in a pipeline's folder or wherever --catalog pointed: the machine's own is
         # made by `chartbook catalog init` (or the first command that needs it), another by hand
@@ -249,12 +255,14 @@ def check_route(pipeline, names, catalog):
 def route(pipeline, names, catalog):
     """Set one pipeline's write destinations, preserving comments."""
     import tempfile
+    from chartbook.lock import _one_at_a_time
     from chartbook.replacing import replace_when_let
-    path, text = _routed(pipeline, names, catalog)
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
-        staged = Path(stream.name)
-        stream.write(text)
-    try:
-        replace_when_let(staged, path)
-    finally:
-        staged.unlink(missing_ok=True)
+    with _one_at_a_time(Path(catalog)):
+        path, text = _routed(pipeline, names, catalog)
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
+            staged = Path(stream.name)
+            stream.write(text)
+        try:
+            replace_when_let(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)

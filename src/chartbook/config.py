@@ -1137,6 +1137,18 @@ def _ci_checkout() -> Path:
     return Path(top).resolve() if top else cwd.resolve()
 
 
+def _one_edit_at_a_time(edit):
+    """Hold the trust record while *edit* reads and writes it: two at once would each keep only their own entry."""
+    @functools.wraps(edit)
+    def held(*args, **kwargs):
+        from chartbook.lock import _one_at_a_time
+
+        with _one_at_a_time(get_trust_path()):
+            return edit(*args, **kwargs)
+    return held
+
+
+@_one_edit_at_a_time
 def record_trust(path, level: str, id: Optional[str] = None, repository: Optional[str] = None) -> Path:
     """Record in the trust file that a build of *path*, and of the folders inside it, is trusted at *level*.
 
@@ -1163,6 +1175,7 @@ def record_trust(path, level: str, id: Optional[str] = None, repository: Optiona
     return _write_trust(raw)
 
 
+@_one_edit_at_a_time
 def record_repository_trust(url: str, level: str) -> Path:
     """Record that a build of any clone whose ``origin`` remote is *url* is trusted at *level*.
 
@@ -1190,6 +1203,7 @@ def record_repository_trust(url: str, level: str) -> Path:
     return _write_trust(raw)
 
 
+@_one_edit_at_a_time
 def forget_trust(path=None, url: Optional[str] = None) -> int:
     """Take a folder's entries, or a repository's, out of the trust record.
 
