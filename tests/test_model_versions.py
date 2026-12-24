@@ -509,7 +509,7 @@ class TestStaleness:
         monkeypatch.chdir(forecast)
         result = CliRunner().invoke(main, ["run", "--check"])
         assert result.exception is None or isinstance(result.exception, SystemExit), result.output
-        assert "trained_on: not checked" in result.output
+        assert "depends_on: not checked" in result.output
         # A site of a pipeline with a model needs the store: it stops, saying what to do
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 1 and isinstance(result.exception, SystemExit), result.output
