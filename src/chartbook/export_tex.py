@@ -150,6 +150,15 @@ def _paper_text(tex_files: list[Path]) -> Iterator[str]:
         yield _strip_comments(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
+def _is_an_export(path: Path) -> bool:
+    """Whether *path* is a file ``chartbook export tex`` wrote, under this name or another."""
+    try:
+        with open(path, "rb") as file:
+            return file.read(64).startswith(b"% Written by `chartbook export tex`")
+    except OSError:
+        return False
+
+
 def _cited(tex_files: list[Path]) -> list[str]:
     """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""
     from chartbook import claims as claims_mod
@@ -159,7 +168,7 @@ def _cited(tex_files: list[Path]) -> list[str]:
     for text in _paper_text(tex_files):
         for m in _CBVAL_RE.finditer(text):
             written.setdefault(unescape_ref(m.group(1)), None)
-    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):
+    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):  # already with every file they read in
         if hit.raw_ref:
             written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)
     return list(written)
@@ -356,6 +365,10 @@ def export_tex(
     tex_files = claims_mod.tex_scan_paths(manifest, base)
     # The export itself is no part of the paper: its own comments name \cbval{claim/<name>}
     scanned = [path for path in tex_files if path.resolve() != out.resolve()]
+    # And every file the paper reads in: a section's citations need their values too
+    read: list[Path] = []
+    claims_mod.scan_tex_cbchecks(scanned, root_dir=base, read=read)
+    scanned = [path for path in read if path.resolve() != out.resolve() and not _is_an_export(path)]
     patterns = (manifest.get("project") or {}).get("tex_files") or []
     paper_dir = tex_files[0].parent if patterns and tex_files else None
     warnings: list[str] = []
@@ -423,7 +436,7 @@ def export_tex(
                 url_defs[f"{asset}\\#{part}"] = url
                 url_defs[escaped_ref] = url
     if norm_catalog is not None:
-        for hit in claims_mod.scan_tex_cbchecks(scanned, follow_inputs=True):
+        for hit in claims_mod.scan_tex_cbchecks(scanned, follow_inputs=False):
             if hit.raw_ref and hit.raw_ref not in url_defs:
                 q = _qualify_for_url(hit.raw_ref, pipeline_id, deps, known_ids)
                 if q:

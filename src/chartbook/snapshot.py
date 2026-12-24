@@ -4259,7 +4259,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         more = f"\n  and {len(problems) - 10} more" if len(problems) > 10 else ""
         raise SnapshotError(
             f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
-            f"Run `chartbook lock outputs`, commit chartbook.lock, and snapshot again."
+            f"If the change is meant, run `chartbook lock outputs --update`, commit chartbook.lock, and snapshot again."
         )
 
 

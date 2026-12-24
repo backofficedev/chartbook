@@ -4845,7 +4845,10 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                     f"  Or, for this one snapshot: `chartbook snapshot --store {other}{here}`.",
                     err=True,
                 )
-        if _only_the_lockfile_is_uncommitted(project_dir, e):
+        marks = _a_merge_left_marks(project_dir)
+        if marks is not None:
+            click.echo(f"  {marks}", err=True)
+        elif _only_the_lockfile_is_uncommitted(project_dir, e):
             # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
             # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
             click.echo(
@@ -4998,6 +5001,19 @@ def _a_store_to_send_it_to(project_dir):
         return None
     other = runner._a_store_to_send_it_to(None, pipeline)
     return (runner.way_out_said(None, pipeline), other) if other is not None else None
+
+
+def _a_merge_left_marks(project_dir) -> "str | None":
+    """What to do about a lockfile that holds a git merge's conflict marks; None where it holds none."""
+    from chartbook import lock
+
+    path = Path(project_dir or ".") / lock.LOCK_FILE
+    try:
+        if not any(line.startswith("<<<<<<< ") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()):
+            return None
+    except OSError:
+        return None
+    return f"{lock.LOCK_FILE}: {lock._not_json_remedy(path)}."
 
 
 def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:
@@ -5666,10 +5682,12 @@ def restore_command(names, project_dir):
 
     Each comes from the newest snapshot of this pipeline that holds it and
     that passes chartbook.lock (its rows, for a dataframe, so newer rows
-    are kept). A newer version that is missing or damaged in the store is
-    passed over for an older one that passes, and the command says so. If
-    none passes, the newest is put back, and the command says that. It is written at the path the manifest declares now; the
-    command says which commit and date it came from.
+    are kept). A newer version whose file is missing or damaged in the store
+    is passed over for an older one that passes, and the command says so. If
+    none passes, the newest is put back, and the command says that. Where the
+    newest snapshot's record cannot be read, nothing is put back. An asset is
+    written at the path the manifest declares now; the command says which
+    commit and date it came from.
     The store's copy is hashed first: one that is not what its record
     says is not put back (the same bytes in an older snapshot are, where
     one holds them whole). Nothing on disk is written over: an asset that
@@ -7437,7 +7455,7 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
     type=_Days(min=0),
     default=None,
     metavar="DAYS",
-    help="Keep every snapshot made in the last DAYS days (default: 7)",
+    help="Keep every snapshot made in the last DAYS days (default: 7). One made in the last hour is always kept",
 )
 @click.option(
     "--keep-lineage",
@@ -10091,6 +10109,9 @@ def _others_who_read(stores, pipeline: str, to: str) -> list:
 @click.option("--no-route", is_flag=True, help="Leave where the catalog sends the pipeline's next snapshots as it is")
 def store_move(pipeline, to, keep, dry_run, no_route):
     """Copy and verify a pipeline in the destination before removing its sources.
+
+    The pipeline's next snapshots go to the new store too, with --keep as
+    well, unless --no-route is given.
 
     Snapshots are taken out of a store by its owner, or by anyone where it
     has none (`chartbook store own`); --keep copies them, whoever owns it.

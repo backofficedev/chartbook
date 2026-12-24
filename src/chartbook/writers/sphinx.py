@@ -972,17 +972,19 @@ class SphinxWriter:
                 f"<tr><th>{_html_line(part)}</th><td>{_html_line(_shown_value(leaf))}</td></tr>"
                 for part, leaf in rows
             )
-            return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>'
+            more = _first_of(self.EMBED_ROWS, len(_leaves(values)), "values", tag=True)
+            return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>{more}'
         table = record.get("table") if isinstance(record.get("table"), dict) else None
         if kind in ("Table", "Claim") and table and isinstance(table.get("columns"), list):
             columns = [c for c in table["columns"] if isinstance(c, str)]
             units = table.get("units") if isinstance(table.get("units"), dict) else {}
             head = "".join(f"<th>{_html_line(_column_head(c, units))}</th>" for c in columns)
             body = "".join(
-                "<tr>" + "".join(f"<td>{_html_line(row.get(c, ''))}</td>" for c in columns) + "</tr>"
+                "<tr>" + "".join(f"<td>{_html_line('' if row.get(c) is None else row[c])}</td>" for c in columns) + "</tr>"
                 for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
             )
-            return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+            more = _first_of(self.EMBED_ROWS, len(table.get("rows") or []), "rows", tag=True)
+            return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>{more}'
         return None
 
     def _md_table_cb(self, href: str, record: dict, from_dir: str) -> Optional[tuple]:
@@ -1420,12 +1422,15 @@ class SphinxWriter:
                 (f'<tr id="{_html_line(values_mod.row_key(row, key_cols))}">' if key_cols else "<tr>")
                 + "".join(f"<td>{_html_line(values_mod.cell_text(row.get(c)) if row.get(c) is not None else '')}</td>" for c in cols)
                 + "</tr>"
-                for row in (table.get("rows") or [])[:200] if isinstance(row, dict)
+                for row in (table.get("rows") or [])[:PAGE_ROWS] if isinstance(row, dict)
             )
             lines += [
                 _one_html_line(f'<table class="cb-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'),
                 "",
             ]
+            more = _first_of(PAGE_ROWS, len(table.get("rows") or []), "rows")
+            if more:
+                lines += [more, ""]
 
         return lines
 
@@ -2919,10 +2924,13 @@ class SphinxWriter:
             if isinstance(tbl.get("columns"), list) and tbl["columns"]:
                 cols = [str(c) for c in tbl["columns"]]
                 lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
-                for row in (tbl.get("rows") or [])[:200]:
+                for row in (tbl.get("rows") or [])[:PAGE_ROWS]:
                     if isinstance(row, dict):
                         lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
                 lines += [""]
+                more = _first_of(PAGE_ROWS, len(tbl.get("rows") or []), "rows")
+                if more:
+                    lines += [more, ""]
             lines += [*panel_lines, ""]
         lines += ["## Pipeline Manifest", ""]
         lines += [environment.get_template("pipeline_manifest.md").render(dot_or_dotdot=".." if kind == "Chart" else "../..", **common), ""]
@@ -3385,6 +3393,18 @@ def _slug(pipeline_id: str) -> str:
 
 #: What a link's fragment keeps as written: a part's ``/`` and the punctuation a URL fragment allows
 _FRAGMENT_SAFE = "/!$&'()*+,;=:@-._~"
+
+
+#: The most rows of a table's data its own page shows
+PAGE_ROWS = 200
+
+
+def _first_of(shown: int, there: int, what: str, tag: bool = False) -> str:
+    """The line under a table that is cut, saying so; empty where all of it is shown."""
+    if there <= shown:
+        return ""
+    said = f"The first {shown} of {there} {what}."
+    return f'<p class="cb-more">{said}</p>' if tag else f"*{said}*"
 
 
 def _html_line(value: object) -> str:

@@ -211,7 +211,7 @@ def _fetch_nothing_from_elsewhere(index: Path) -> None:
 
 def _put_text(path: Path, text: str) -> None:
     """Write *text* to *path*, unless it holds that text already: a file left as it was keeps its time, and a site built
-    again copies none of what did not change (:func:`chartbook.incremental.same_size_and_not_newer`)."""
+    again copies none of what did not change (:func:`chartbook.incremental.same_as_copied`)."""
     data = text.encode("utf-8")
     try:
         if path.stat().st_size == len(data) and path.read_bytes() == data:
@@ -1771,6 +1771,8 @@ class ReactWriter(SphinxWriter):
                 files.add(f"data/notebooks/{key}.js")
             if isinstance(view.get("file"), str) and not view["file"].startswith("versions/"):
                 files.add(view["file"])
+            if isinstance(view.get("preview_file"), str) and not view["preview_file"].startswith("versions/"):
+                files.add(view["preview_file"])
             if isinstance(view.get("download"), dict):
                 files.add(view["download"]["href"])
             # the front text's links (index_toc.md's) are copies too, and swept if left out here

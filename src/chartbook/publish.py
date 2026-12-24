@@ -401,16 +401,21 @@ def _check_publish_crossrefs(
 
     embed_errors: list[str] = []
     link_errors: list[str] = []
+    own_id = (manifest.get("project") or {}).get("id")
+
+    def _unpublished(ref) -> bool:
+        # cb:claim/x and cb:<this pipeline's ID>:claim/x name the same asset
+        return ref is not None and (ref.is_local or (own_id and ref.pipeline_id == own_id)) and (ref.kind, ref.name) in omitted
 
     def _scan(label: str, text: str, *, owner_claim: str | None = None) -> None:
         for emb in crosslinks.extract_embeds(text, require_kind=True):
-            if emb.ref is not None and emb.ref.is_local and (emb.ref.kind, emb.ref.name) in omitted:
+            if _unpublished(emb.ref):
                 embed_errors.append(
                     f"{label} (line {emb.line}): live-embeds unpublished asset '{emb.ref.kind}/{emb.ref.name}' (publish = false)"
                 )
         if not allow_unpublished_links:
             for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True):
-                if link.ref is not None and link.ref.is_local and (link.ref.kind, link.ref.name) in omitted:
+                if _unpublished(link.ref):
                     link_errors.append(
                         f"{label} (line {link.line}): links to unpublished asset '{link.ref.kind}/{link.ref.name}' (publish = false)"
                     )

@@ -37,6 +37,14 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 
 - `chartbook run --check` finds a wrong number in Markdown where its paragraph or bullet begins with inline code or math. The link was read as a block of code, and passed.
 - `chartbook run --check` and `claims check-tex` check the files a paper reads with `\subfile`, `\import`, `\subimport` and `\InputIfFileExists`, and the `\cbval`s of every file read in; a `%` in a `\url` no longer hides the rest of its line.
+- A paper whose `\input` path is made of a macro (`\input{\PathToOutput/t.tex}`), or is inside `\IfFileExists`, passes `chartbook run --check`, with a note that the file was not read. Nothing after `\end{document}` or `\endinput` is checked.
+- `chartbook export tex` writes the values cited in the sections a paper reads in with `\input`. It left them out, and LaTeX stopped on them.
+- A LaTeX table drawn on the site shows `\textminus 0.5` with its sign and `\nicefrac{1}{2}` as 1/2, not 12. A table with a command of several arguments that ChartBook does not know is not drawn, and its file or preview is shown.
+- `chartbook docs build --incremental` writes a page again where `git checkout` put an older one of the same size back. It kept the old number.
+- A table's `preview_path` is shown where its `.tex` cannot be drawn, and an incremental build keeps the picture.
+- On Sphinx and MkDocs sites a table cut at 200 rows, or at 20 where it is embedded, says so, and an empty cell is empty; it was `None`.
+- `chartbook publish` refuses a link to a `publish = false` asset written with the pipeline's own ID too. It staged the name.
+- `chartbook docs build --watch` builds again for a file saved during its first build.
 - `chartbook audit` fails for a wrong number in a note or a page, as `chartbook run --check` does. It said OK.
 - `tables.load(...).to_dataframe()` keeps the fractions of a column whose first 100 rows are integers; 0.75 became 0.
 - `tables.write` of a list of rows keeps a column that only later rows have.

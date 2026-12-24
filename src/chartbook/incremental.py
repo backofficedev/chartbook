@@ -1061,6 +1061,7 @@ def sync_tree(
     destination: Path,
     preserve: Iterable[Path] = (),
     same: Optional[Callable[[Path, Path], bool]] = None,
+    keep_time: bool = False,
 ) -> SyncResult:
     """Make *destination* mirror *source*, touching only what differs.
 
@@ -1074,6 +1075,8 @@ def sync_tree(
         though *source* lacks them. A directory covers everything under it.
     :param same: Decides whether two existing files are identical. Defaults
         to a byte-for-byte comparison.
+    :param keep_time: Whether a copy is given its source's time, which
+        :func:`same_as_copied` reads.
     """
     source, destination = Path(source), Path(destination)
     preserve = frozenset(Path(p).as_posix() for p in preserve)
@@ -1105,6 +1108,8 @@ def sync_tree(
             continue
         dst_file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src_file, dst_file)
+        if keep_time:
+            give_time_of(src_file, dst_file)
         result.written.append(relative)
         if not existed:
             result.added.append(relative)
@@ -1128,15 +1133,35 @@ def sync_tree(
     return result
 
 
-def same_size_and_not_newer(source_file: Path, destination_file: Path) -> bool:
-    """Cheap sameness test for rendered output: same size, and not newer.
+def give_time_of(source_file: Path, destination_file: Path) -> None:
+    """Give a copy its source's time of change, by which :func:`same_as_copied` knows it; a disk that refuses costs a reading later."""
+    try:
+        os.utime(destination_file, ns=(time.time_ns(), source_file.stat().st_mtime_ns))
+    except OSError:
+        pass
+
+
+def same_bytes(source_file: Path, destination_file: Path) -> bool:
+    """Whether a copy holds its source's bytes; one that does is given its time, so the next build need not read it."""
+    if not filecmp.cmp(source_file, destination_file, shallow=False):
+        return False
+    give_time_of(source_file, destination_file)
+    return True
+
+
+def same_as_copied(source_file: Path, destination_file: Path) -> bool:
+    """Sameness test for rendered output: the size and time the copy was given, else its bytes.
 
     Used to copy built HTML to the output directory without reading every
-    file. Sphinx rewrites a page only when it re-renders it, and a copy is
-    always newer than its source, so an untouched page compares as the same.
+    file. Sphinx rewrites a page only when it re-renders it, so an untouched
+    page and its copy (``sync_tree(keep_time=True)``) have one time. A copy
+    changed since, by ``git checkout`` of an older site, say, has another,
+    and is read: newer is not the same.
     """
     src, dst = source_file.stat(), destination_file.stat()
-    return src.st_size == dst.st_size and src.st_mtime_ns <= dst.st_mtime_ns
+    if src.st_size != dst.st_size:
+        return False
+    return src.st_mtime_ns == dst.st_mtime_ns or same_bytes(source_file, destination_file)
 
 
 def snapshot_inputs(manifest: dict, project_dir: Path) -> dict[str, Optional[tuple]]:
@@ -1240,8 +1265,9 @@ def watch(
         sleep = time.sleep
 
     builds = 1
-    run_build()
+    # Before the first build too: an edit saved while it runs is picked up at the next poll
     seen = take_snapshot({})
+    run_build()
     echo(f"Watching for changes every {interval:g}s. Press Ctrl-C to stop.")
     polls = 0
     try:

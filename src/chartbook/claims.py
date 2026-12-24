@@ -1720,20 +1720,43 @@ _ADDRESS_MACROS = frozenset({"url", "nolinkurl", "path", "href"})
 
 
 def _after_address(text: str, pos: int) -> int:
-    """Past the ``{...}`` at *pos*, read as an address: a ``%`` in it is itself. *pos* where there is none, or it does not close in its paragraph."""
-    start = pos
-    while start < len(text) and text[start] in " \t":
-        start += 1
+    """Past the ``{...}`` at *pos*, read as an address: a ``%`` in it is itself. *pos* where there is none, or it does not close in its paragraph.
+
+    ``\\href``'s options before it (``[page=2]``) are passed, and
+    ``\\url|...|`` is read to its second bar.
+    """
+    options = _ADDRESS_OPTIONS.match(text, pos)
+    start = options.end() if options else pos
+    if start < len(text) and text[start] in "|!+":
+        ends = re.compile(r"[\n" + re.escape(text[start]) + "]").search(text, start + 1)
+        return ends.end() if ends and ends.group(0) != "\n" else pos
     if start >= len(text) or text[start] != "{":
         return pos
-    paragraph = re.compile(r"\n[ \t]*\n").search(text, start)
     depth = 0
-    for i in range(start, paragraph.start() if paragraph else len(text)):
-        if text[i] in "{}" and not _is_escaped(text, i):
-            depth += 1 if text[i] == "{" else -1
+    for found in _ADDRESS_ENDS.finditer(text, start):
+        if found.group(0) not in "{}":
+            break
+        if not _is_escaped(text, found.start()):
+            depth += 1 if found.group(0) == "{" else -1
             if depth == 0:
-                return i + 1
+                return found.end()
     return pos
+
+
+#: \href's options, on the line, before its address
+_ADDRESS_OPTIONS = re.compile(r"[ \t]*(?:\[[^\]\n]*\][ \t]*)?")
+#: A brace, or a blank line, which ends any argument
+_ADDRESS_ENDS = re.compile(r"[{}]|\n[ \t]*\n")
+#: What follows an \endinput that is said only on a condition: the rest of the file may be read
+_ON_A_CONDITION = re.compile(r"\s*(?:\\(?:fi|else|or)(?![A-Za-z@])|\})")
+
+
+def _ends_the_file(text: str, cmd: str, start: int, cmd_end: int) -> bool:
+    """Whether the command *cmd* at *start* is one LaTeX reads nothing after: ``\\end{document}``, or ``\\endinput`` on no condition."""
+    if cmd == "endinput":
+        line = text[text.rfind("\n", 0, start) + 1:start]
+        return "\\if" not in line and _ON_A_CONDITION.match(text, cmd_end) is None
+    return cmd == "end" and re.compile(r"\s*\{\s*document\s*\}").match(text, cmd_end) is not None
 
 
 #: Commands that read another file in, by how many arguments name it: \import{folder/}{file} takes two
@@ -1757,6 +1780,22 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     return ref_part.strip(), query
 
 
+@dataclass(frozen=True)
+class TexInput:
+    """An ``\\input``, or another command that reads a file in."""
+
+    target: str
+    line: int
+    #: The paper says itself that the file need not be there
+    may_be_absent: bool = False
+    command: str = "input"
+
+    @property
+    def moves(self) -> bool:
+        """Whether the file read in has its own ``\\input``s looked for in its own folder first."""
+        return self.command not in ("input", "include", "InputIfFileExists")
+
+
 def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
     raw = tex_path.read_bytes()
@@ -1768,6 +1807,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
         text = raw.decode("latin-1")
     text = text.replace("\r\n", "\n")
     events: list[tuple[str, Any]] = []
+    may_be_absent: set[str] = set()
     n = len(text)
     i = 0
 
@@ -1808,6 +1848,17 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 i = n if close == -1 else close + 1
             else:
                 i = cmd_end
+            continue
+
+        if _ends_the_file(text, cmd, i, cmd_end):
+            break
+
+        # \IfFileExists{x}{\input{x}}{}: the paper itself says x may not be there
+        if cmd == "IfFileExists":
+            asked, _ = _read_brace_group(text, _skip_ws_and_comments(text, cmd_end))
+            if asked is not None:
+                may_be_absent.add(asked.strip().removesuffix(".tex"))
+            i = cmd_end
             continue
 
         # Skip \iffalse ... \fi, which LaTeX never typesets
@@ -1900,7 +1951,8 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 if folder:
                     name = f"{folder.rstrip('/')}/{name}"
                 # \InputIfFileExists says itself that the file may not be there
-                events.append(("input", (name, _line_at(i), cmd == "InputIfFileExists")))
+                absent = cmd == "InputIfFileExists" or name.removesuffix(".tex") in may_be_absent
+                events.append(("input", TexInput(name, _line_at(i), absent, cmd)))
                 i = after
                 continue
 
@@ -1950,15 +2002,16 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     return events
 
 
-def _resolve_tex_include(target: str, current_file: Path, root_dir: Path, main_dir: Optional[Path] = None) -> Optional[Path]:
+def _resolve_tex_include(target: str, current_file: Path, root_dir: Path, folders: Sequence[Path] = ()) -> Optional[Path]:
     """Resolve a LaTeX ``\\input`` / ``\\include`` path as LaTeX does.
 
-    LaTeX reads a path against the folder it runs in, the main file's
-    (*main_dir*); the including file's folder and *root_dir* are tried after,
-    for papers built from elsewhere. A file outside *root_dir* is never read.
+    LaTeX reads a path against the folder it runs in, the main file's, and
+    in an imported file against that file's folder before it (*folders*, in
+    order); the including file's folder and *root_dir* are tried after, for
+    papers built from elsewhere. A file outside *root_dir* is never read.
     """
     candidates = []
-    bases = [b for b in (main_dir, current_file.parent, root_dir) if b is not None]
+    bases = [*folders, current_file.parent, root_dir]
     for base in dict.fromkeys(bases):
         p = base / target
         candidates.append(p)
@@ -2012,7 +2065,19 @@ def _who_writes_it(shown: str) -> str:
     )
 
 
-def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, root_dir: Path) -> Union[TexNote, str, None]:
+def _ignored(root_dir: Path, written: Path) -> bool:
+    """Whether git ignores *written*, a file of the project that is not there."""
+    from chartbook.identity import git_ignores
+
+    # The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses
+    try:
+        asked = os.path.relpath(written.absolute(), root_dir.absolute())
+    except ValueError:
+        asked = str(written)
+    return git_ignores(root_dir, asked)
+
+
+def _unread_input_note(target: str, including: Path, line: int, folders: Sequence[Path], root_dir: Path) -> Union[TexNote, str, None]:
     """What is said of an ``\\input`` that found no file to read; None for a name TeX finds on its own path.
 
     A file of the project that git ignores, as the export ``chartbook export
@@ -2020,23 +2085,36 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
     command that writes it. A file outside the project is never read: a
     note. Any other file of the project that is not there (a misspelled
     ``\\input{sections/intor}``) is a failure: the message (a str) is returned.
-    In a project that is not in git, any file of it not there is a note.
+    In a project that is not in git, any file of it not there is a note, and
+    so is a path made of a macro (``\\input{\\PathToOutput/t.tex}``), whose
+    file is not known here.
+
+    :param folders: Where LaTeX looks, in order, as for :func:`_resolve_tex_include`.
     """
-    from chartbook.identity import git_ignores, in_git_work_tree
-    from chartbook.missing import _quoted
+    from chartbook.identity import in_git_work_tree
 
     text = target.strip()
     if not text:
         return None
-    if _a_project_file(target, main_dir, root_dir):
-        written = main_dir / text
-        if written.suffix == "":
-            written = written.with_suffix(".tex")
+    if _CONTROL_RE.search(text):
+        return TexNote(
+            including, line,
+            f"\\input{{{target}}} has a path made of a macro, which is not followed, so its citations are unchecked. "
+            f"List the file in [project] tex_files to have them checked.",
+        )
+    looked_in = [folder for folder in dict.fromkeys([*folders, including.parent]) if _a_project_file(target, folder, root_dir)]
+    if looked_in:
+        places = [folder / text for folder in looked_in]
+        places = [place if place.suffix else place.with_suffix(".tex") for place in places]
+        in_git = in_git_work_tree(root_dir)
+        # Where the build writes it, by what git ignores, may be beside the file that reads it in
+        ignored = next((place for place in places if _ignored(root_dir, place)), None) if in_git else None
+        written = ignored or places[0]
         try:
             shown = written.resolve().relative_to(root_dir.resolve()).as_posix()
         except ValueError:
             shown = text
-        if not in_git_work_tree(root_dir):
+        if not in_git:
             # No git to say what the build writes: a file not there yet is noted, as an export before its build
             return TexNote(
                 including, line,
@@ -2044,12 +2122,7 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
                 f"{_who_writes_it(shown)} Else correct the path.",
                 written.resolve(),
             )
-        # The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses
-        try:
-            asked = os.path.relpath(written.absolute(), root_dir.absolute())
-        except ValueError:
-            asked = str(written)
-        if git_ignores(root_dir, asked):
+        if ignored is not None:
             return TexNote(
                 including, line,
                 f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "
@@ -2062,7 +2135,7 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
             f"`chartbook export tex`, git-ignore it, and it is noted until the build writes it."
         )
     if ("/" in text or "\\" in text or text.lower().endswith(".tex")) and (
-        Path(text).is_absolute() or hashing.escapes(main_dir / text, root_dir) is not None
+        Path(text).is_absolute() or hashing.escapes((folders[0] if folders else including.parent) / text, root_dir) is not None
     ):
         return TexNote(
             including, line,
@@ -2090,7 +2163,7 @@ def scan_tex_cbchecks(
     # What `chartbook export tex` says each \cbtable inputs, by the table's name
     table_inputs: dict[str, str] = {}
 
-    def _walk(tex_file: Path, root: Path, active_stack: set[Path], main_dir: Path) -> None:
+    def _walk(tex_file: Path, root: Path, active_stack: set[Path], folders: tuple[Path, ...]) -> None:
         resolved = tex_file.resolve()
         # Read once: a file both listed (`tex_files = ["paper/*.tex"]`) and \input from another
         # is one file, its citations checked and numbered once
@@ -2105,36 +2178,34 @@ def scan_tex_cbchecks(
                 if kind == "cbcheck":
                     hits.append(payload)
                 elif kind == "input" and follow_inputs:
-                    target, at, may_be_absent = payload
-                    child = _resolve_tex_include(target, resolved, root, main_dir)
-                    if child is None and may_be_absent:
-                        continue
+                    target, at = payload.target, payload.line
+                    child = _resolve_tex_include(target, resolved, root, folders)
                     if child is None:
                         # Not a failure: an export git ignores and the build has not written (a fresh clone),
                         # or a file outside the project. Any other project file not there is one
-                        note = _unread_input_note(target, resolved, at, main_dir, root)
-                        if isinstance(note, str):
+                        note = _unread_input_note(target, resolved, at, folders, root)
+                        if isinstance(note, str) and not payload.may_be_absent:
                             hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note))
-                        elif note is not None and notes is not None:
+                        elif isinstance(note, TexNote) and notes is not None:
                             notes.append(note)
                     elif child not in active_stack:
-                        _walk(child, root, active_stack, main_dir)
+                        _walk(child, root, active_stack, (child.parent, *folders) if payload.moves else folders)
                 elif kind == "cbtable_def":
                     table_inputs[payload[0]] = payload[1]
                 elif kind == "cbtable" and follow_inputs:
                     # Where the paper uses the table, its citations are read; another pipeline's file in
                     # the store is outside the project, and is not
                     target = table_inputs.get(payload[0])
-                    child = _resolve_tex_include(target, resolved, root, main_dir) if target else None
+                    child = _resolve_tex_include(target, resolved, root, folders) if target else None
                     if child is not None and child not in active_stack:
-                        _walk(child, root, active_stack, main_dir)
+                        _walk(child, root, active_stack, folders)
         finally:
             active_stack.discard(resolved)
 
     for raw_p in tex_paths:
         p = Path(raw_p).resolve()
         r = Path(root_dir).resolve() if root_dir is not None else p.parent
-        _walk(p, r, set(), p.parent)
+        _walk(p, r, set(), (p.parent,))
     return hits
 
 
@@ -2247,6 +2318,9 @@ def _blank_tex_non_code(text: str) -> str:
             blank(i, end)
             i = end
             continue
+        if _ends_the_file(text, cmd, i, cmd_end):
+            blank(i, n)
+            break
         if cmd in _ADDRESS_MACROS:
             i = _after_address(text, cmd_end)
             continue

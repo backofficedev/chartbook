@@ -2012,7 +2012,7 @@ def run(
                         report.failed, report.exit_code = step, 1
                         report.reason = (
                             f"{'; '.join(parts)}, and --frozen locks nothing. "
-                            f"Run `chartbook lock outputs` and commit chartbook.lock first"
+                            f"Run `chartbook lock outputs --update` and commit chartbook.lock first"
                         )
                         break
             elif building and step.has_dependencies:

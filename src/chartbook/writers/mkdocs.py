@@ -238,7 +238,7 @@ class MkDocsWriter(SphinxWriter):
         toc = site_root / "index_toc.md" if site_root else None
         if toc is not None and toc.is_file() and (not untrusted or escapes(toc, site_root) is None):
             listed = []
-            for line in toc.read_text(encoding="utf-8").splitlines():
+            for line in toc.read_text(encoding="utf-8", errors="replace").splitlines():
                 entry = line.strip()
                 if not entry or entry.startswith((":", "```", "#", "%")):
                     continue

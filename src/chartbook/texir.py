@@ -268,8 +268,18 @@ def _columns(spec: str, depth: int = 0) -> list[str]:
 _UNWRAP = frozenset({
     "textbf", "textit", "textsl", "textsc", "textup", "textmd", "textrm", "textsf", "texttt", "textnormal",
     "emph", "underline", "text", "mbox", "hbox", "makebox", "fbox", "num", "makecell", "shortstack",
-    "thead", "mathrm", "mathbf", "mathit", "parbox", "raisebox", "si", "SI", "tablenum",
+    "thead", "mathrm", "mathbf", "mathit", "parbox", "raisebox", "si", "SI", "tablenum", "unit", "qty",
 })
+#: Commands whose text is their last argument, by how many come before it: \rotatebox{90}{2020}
+_LAST_ARGUMENT = {
+    "rotatebox": 1, "colorbox": 1, "fcolorbox": 2, "hyperlink": 1, "hypertarget": 1, "href": 1, "hyperref": 0,
+    "scalebox": 1, "resizebox": 2, "adjustbox": 1, "textcolor": 1, "foreignlanguage": 1,
+}
+#: Commands of two arguments with a character between them; a range of units has the unit after
+_BETWEEN = {
+    "nicefrac": "/", "sfrac": "/", "frac": "/", "tfrac": "/", "dfrac": "/",
+    "numrange": "–", "SIrange": "–", "qtyrange": "–",
+}
 #: Commands whose arguments are dropped: (optional arguments, arguments)
 _DROP = {
     "hspace": (0, 1), "vspace": (0, 1), "rule": (1, 2), "label": (0, 1), "phantom": (0, 1), "hphantom": (0, 1),
@@ -278,6 +288,8 @@ _DROP = {
     "footnote": (1, 1), "footnotetext": (1, 1), "setlength": (0, 2), "addtolength": (0, 2),
     "renewcommand": (0, 2), "arraybackslash": (0, 0), "centering": (0, 0), "raggedright": (0, 0),
     "raggedleft": (0, 0), "footnotemark": (1, 0), "linebreak": (1, 0), "nopagebreak": (1, 0),
+    "fontsize": (0, 2), "selectfont": (0, 0), "bgroup": (0, 0), "egroup": (0, 0), "begingroup": (0, 0),
+    "endgroup": (0, 0), "tablefootnote": (1, 1), "footnotetextsuperscript": (0, 1),
     "strut": (0, 0), "bigstrut": (1, 0), "relax": (0, 0), "noindent": (0, 0), "vfill": (0, 0), "hfill": (0, 0),
 }
 #: Commands whose argument is bold or italic: kept as a run of that style (one style: bold inside italic stays italic)
@@ -290,6 +302,7 @@ _SYMBOLS = {
     "textdagger": "†", "textdaggerdbl": "‡", "S": "§", "P": "¶", "textbar": "|", "textbackslash": "\\",
     "textless": "<", "textgreater": ">", "quad": " ", "qquad": " ", "enspace": " ", "thinspace": " ",
     "newline": "\n", "cr": "\n", "par": "\n", "textpm": "±", "texttimes": "×", "textperthousand": "‰",
+    "textminus": "−", "minus": "−", "textpercent": "%", "textdollar": "$", "textunderscore": "_",
 }
 _ESCAPES = {"%": "%", "$": "$", "&": "&", "#": "#", "_": "_", "{": "{", "}": "}", ",": " ", ";": " ",
             ":": " ", " ": " ", "!": "", "-": "", "/": ""}
@@ -479,10 +492,25 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         arg, j = _group(text, j)
         _inline(arg or "", cell, depth + 1, kind)
         return j
-    if name in ("textcolor",):
+    if name in _BETWEEN:
         _, j = _optional(text, i)
-        _, j = _group(text, j)
-        arg, j = _group(text, j)
+        first, j = _group(text, j)
+        second, j = _group(text, j)
+        _inline(first or "", cell, depth + 1, kind)
+        cell.add(kind, _BETWEEN[name])
+        _inline(second or "", cell, depth + 1, kind)
+        if name in ("SIrange", "qtyrange"):
+            unit, k = _group(text, j)
+            if unit is not None:
+                cell.add(kind, " " + _si_unit(unit))
+                j = k
+        return j
+    if name in _LAST_ARGUMENT:
+        j = i
+        for _ in range(_LAST_ARGUMENT[name] + 1):
+            _, j = _optional(text, j)
+            arg, j = _group(text, j)
+        # \adjustbox and \href may have options between; the text is the last argument there
         _inline(arg or "", cell, depth + 1, kind)
         return j
     if name in ("begin", "end"):
@@ -512,10 +540,10 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         if arg is None:
             return j
         _inline(arg, cell, depth + 1, _STYLES[name] if kind == "text" and name in _STYLES else kind)
-        if name in ("SI", "si"):  # \SI{3.2}{\percent}: the unit after
+        if name in ("SI", "si", "qty"):  # \SI{3.2}{\percent}: the unit after
             unit, k = _group(text, j)
             if unit is not None:
-                cell.add(kind, " " + _si_unit(unit) if name == "SI" else _si_unit(unit))
+                cell.add(kind, " " + _si_unit(unit) if name != "si" else _si_unit(unit))
                 j = k
         return j
     if name in _DROP:
@@ -534,7 +562,11 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         return i
     if name in _SWITCHES:
         return i
-    # Anything else: the command is markup, and whatever follows it is read as text
+    # Anything else: the command is markup, and whatever follows it is read as text. Of two arguments, which is
+    # the text is not known, and both run together would be a number nobody wrote: \cbval{claim/fit}{r2}
+    first, j = _group(text, _optional(text, i)[1])
+    if first is not None and first.strip() and (_group(text, j)[0] or "").strip():
+        raise TexTableError(f"\\{name} takes several arguments, and ChartBook does not know which is its text")
     return i
 
 

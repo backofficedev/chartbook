@@ -23,7 +23,7 @@ from chartbook.incremental import (
     plan_build,
     prepare_build_tree,
     read_state,
-    same_size_and_not_newer,
+    same_as_copied,
     snapshot_inputs,
     sync_tree,
     watch,
@@ -303,15 +303,26 @@ class TestSyncTree:
     def test_cheap_comparison_for_rendered_output(self, tmp_path):
         source = self._tree(tmp_path / "src", {"page.html": "<p>one</p>"})
         destination = tmp_path / "dst"
-        first = sync_tree(source, destination, same=same_size_and_not_newer)
+        first = sync_tree(source, destination, same=same_as_copied, keep_time=True)
         assert len(first.written) == 1
         # Untouched since it was copied: not copied again
-        second = sync_tree(source, destination, same=same_size_and_not_newer)
+        second = sync_tree(source, destination, same=same_as_copied, keep_time=True)
         assert second.written == [] and second.unchanged == 1
         # Re-rendered, even to the same size: copied again
+        (source / "page.html").write_text("<p>two</p>", encoding="utf-8", newline="\n")
         _bump(source / "page.html", seconds=60)
-        third = sync_tree(source, destination, same=same_size_and_not_newer)
+        third = sync_tree(source, destination, same=same_as_copied, keep_time=True)
         assert len(third.written) == 1
+
+    def test_an_older_copy_put_back_with_a_newer_time_is_not_the_same(self, tmp_path):
+        """`git checkout -- docs` puts the old site back, each file as new as now and often of the same size."""
+        source = self._tree(tmp_path / "src", {"page.html": "<p>4.97</p>"})
+        destination = tmp_path / "dst"
+        sync_tree(source, destination, same=same_as_copied, keep_time=True)
+        (destination / "page.html").write_text("<p>4.98</p>", encoding="utf-8", newline="\n")
+        _bump(destination / "page.html", seconds=60)
+        assert len(sync_tree(source, destination, same=same_as_copied, keep_time=True).written) == 1
+        assert (destination / "page.html").read_text(encoding="utf-8") == "<p>4.97</p>"
 
 
 # --------------------------------------------------------------------------

@@ -193,3 +193,171 @@ def test_a_snapshots_site_that_took_too_long_is_tried_again(tmp_path, monkeypatc
         first, second = versions.render(taken, timeout=1), versions.render(taken, timeout=1)
     assert "took longer" in first.why and "took longer" in second.why
     assert second.now and len(calls) == 2
+
+
+class TestWhereAPaperLooksForItsFiles:
+    WRONG = "It is \\cbcheck{9.99\\%}{claim/s#y}."
+
+    def _in_git(self, tmp_path, tex, ignore=""):
+        base = _pipeline(tmp_path, tex=tex)
+        _write(base / ".gitignore", ignore)
+        subprocess.run(["git", "init", "-q"], cwd=base, check=True)
+        return base
+
+    def _said(self, base):
+        notes = []
+        results = claims.check_tex_files([base / "paper.tex"], base, notes=notes)
+        return [r.message for r in results if not r.ok], [n.message for n in notes]
+
+    @pytest.mark.parametrize(
+        "tex",
+        ["\\input{\\PathToOutput/t.tex}", "\\import{\\PathToOutput/}{t.tex}", "\\subimport{\\currfiledir/x/}{t}", "\\input{tables/t\\i.tex}"],
+    )
+    def test_a_path_made_of_a_macro_is_noted_and_fails_nothing(self, tmp_path, tex):
+        failed, noted = self._said(self._in_git(tmp_path, "\\newcommand{\\PathToOutput}{../_output}\n" + tex))
+        assert failed == [] and len(noted) == 1 and "a path made of a macro" in noted[0]
+
+    def test_a_file_the_paper_asks_for_first_need_not_be_there(self, tmp_path):
+        base = self._in_git(tmp_path, "\\IfFileExists{sections/draft.tex}{\\input{sections/draft}}{}\n\\input{sections/intor}")
+        failed, noted = self._said(base)
+        assert len(failed) == 1 and "intor" in failed[0] and noted == []
+
+    @pytest.mark.parametrize("read_in", ["\\import{sections/}{a}", "\\subfile{sections/a}"])
+    def test_what_the_build_writes_beside_an_imported_file_is_noted_until_it_does(self, tmp_path, read_in):
+        base = self._in_git(tmp_path, read_in, ignore="/sections/gen/\n")
+        _write(base / "sections" / "a.tex", "\\input{gen/t.tex}")
+        failed, noted = self._said(base)
+        assert failed == [] and len(noted) == 1 and "sections/gen/t.tex" in noted[0]
+
+    def test_an_imported_file_looks_in_its_own_folder_first(self, tmp_path):
+        base = _pipeline(tmp_path, tex="\\import{sections/}{a}")
+        _write(base / "sections" / "a.tex", "\\input{intro}")
+        _write(base / "intro.tex", "Another paper's.")
+        _write(base / "sections" / "intro.tex", self.WRONG)
+        assert len(_problems(base)) == 1
+
+    def test_nothing_after_the_end_is_read(self, tmp_path):
+        base = _pipeline(tmp_path, tex="\\input{a}\n\\end{document}\n" + self.WRONG + " \\cbval{claim/s}{nope}")
+        _write(base / "a.tex", "Text.\n\\endinput\n" + self.WRONG + " \\cbval{claim/s}{nope}")
+        assert _problems(base) == []
+
+    @pytest.mark.parametrize("start", ["\\ifdraft\\endinput\\fi", "\\ifdraft\n\\endinput\n\\fi", "\\IfFileExists{x}{\\endinput}{}"])
+    def test_an_end_on_a_condition_ends_nothing(self, tmp_path, start):
+        base = _pipeline(tmp_path, tex="\\input{a}")
+        _write(base / "a.tex", start + "\n" + self.WRONG)
+        assert len(_problems(base)) == 1
+
+    @pytest.mark.parametrize("address", ["\\href[page=2]{https://x.org/a%20b}{t}", "\\url|https://x.org/a%20b|"])
+    def test_the_other_forms_of_an_address(self, tmp_path, address):
+        assert len(_problems(_pipeline(tmp_path, tex=f"See {address}. {self.WRONG}"))) == 1
+
+    def test_the_export_has_the_values_a_section_cites(self, tmp_path):
+        from chartbook import export_tex
+
+        base = _pipeline(tmp_path, tex="\\input{sections/a}")
+        _write(base / "sections" / "a.tex", "\\cbtable{nope} \\cbval{acme/up:claim/fit}{r2}")
+        report = export_tex.export_tex(base, base / "values.tex")
+        assert any("acme/up:claim/fit" in said for said in report.warnings)  # asked for, and said to be unpinned
+
+
+class TestTheDrawnTable:
+    @pytest.mark.parametrize(
+        ("cell", "drawn"),
+        [
+            ("\\textminus 0.5", "−0.5"), ("\\minus0.5", "−0.5"), ("\\nicefrac{1}{2}", "1/2"), ("\\sfrac{1}{2}", "1/2"),
+            ("\\numrange{10}{20}", "10–20"), ("\\SIrange{1}{2}{\\percent}", "1–2 %"), ("\\qty{3.2}{\\percent}", "3.2 %"),
+            ("\\tablefootnote{3}0.5", "0.5"), ("\\bgroup\\fontsize{14}{16}\\selectfont 0.5\\egroup{}", "0.5"),
+            ("\\rotatebox{90}{2020}", "2020"), ("\\rotatebox[origin=c]{90}{2020}", "2020"), ("\\hyperlink{t1}{0.5}", "0.5"),
+            ("\\colorbox{red}{0.5}", "0.5"), ("\\href{https://x.org}{0.5}", "0.5"), ("\\hyperref[t1]{0.5}", "0.5"),
+            ("\\textcolor[HTML]{FF0000}{0.5}", "0.5"), ("\\best{0.5}", "0.5"), ("\\best{}0.5", "0.5"),
+        ],
+    )
+    def test_a_cell_shows_the_number_latex_shows(self, cell, drawn):
+        from chartbook import texir
+
+        runs = texir._runs(cell)
+        assert "".join(run["v"] for run in runs).replace("- ", "-").replace("− ", "−") == drawn
+
+    def test_a_command_of_two_arguments_nobody_knows_is_not_guessed_at(self):
+        from chartbook import texir
+
+        with pytest.raises(texir.TexTableError, match=r"\\withse takes several arguments"):
+            texir._runs("\\withse{0.5}{0.1}")
+
+
+def test_years_of_two_digits_are_not_the_first_century(tmp_path):
+    days = [datetime.date(1995, 1, 1) + datetime.timedelta(days=30 * n) for n in range(350)]
+    pl.DataFrame({"date": [d.strftime("%m/%d/%y") for d in days], "v": range(350)}).write_csv(tmp_path / "d.csv")
+    assert most_recent_valid_datapoints(tmp_path / "d.csv") == ("N/A", "N/A")
+    for written in (["20-01-31", "20-02-28"], ["01/31/2020", "02/28/20"]):
+        dates = text_dates(pl.Series(written))
+        assert dates is None or dates.null_count() == 2
+
+
+def test_a_picture_tables_preview_is_in_the_index_and_is_kept(tmp_path):
+    from pathlib import Path
+
+    from chartbook.writers.react import ReactWriter
+
+    base = _pipeline(tmp_path, extra={"tables": {"t": {"path": "./t.tex", "preview_path": "./t.png"}}})
+    _write(base / "t.tex", "\\begin{tblr}{ll} a & b \\end{tblr}\n")
+    record = next(r for r in index.build_index(load_manifest(base))["records"] if r.get("kind") == "Table")
+    assert record["preview_path"] == "./t.png"
+    assert "_static/t.preview.png" in ReactWriter._files_of([{"key": "t", "preview_file": "_static/t.preview.png"}], Path("."))
+
+
+def test_an_unpublished_asset_is_refused_by_the_projects_own_id_too(tmp_path):
+    from chartbook import publish
+
+    secret = {"claims": {"secret": {"name": "S", "body": "b", "publish": False, "data": {"y": {"value": 4.98, "unit": "pct"}}}}}
+    base = _pipeline(tmp_path, extra=secret)
+    _write(base / "README.md", "# P\n\n[4.98](cb:acme/p:claim/secret#y)\n")
+    manifest = load_manifest(base)
+    manifest["project"].setdefault("readme", "README.md")
+    with pytest.raises(Exception, match="unpublished asset 'claim/secret'"):
+        publish._check_publish_crossrefs(manifest, base)
+
+
+def test_an_edit_saved_during_the_first_build_is_built(tmp_path):
+    from chartbook.incremental import watch
+
+    state = {"file": 1}
+    built = []
+
+    def build():
+        built.append(state["file"])
+        state["file"] = 2
+
+    assert watch(build, lambda: dict(state), echo=lambda _: None, sleep=lambda _: None, max_polls=3) == 2
+    assert built == [1, 2]
+
+
+def test_a_glob_that_is_no_pattern_stops_no_build():
+    from chartbook.writers.react_nav import glob_regex
+
+    assert glob_regex("ch[9-1]*").match("ch5") is None and glob_regex("ch[1-9]*").match("ch5")
+
+
+def test_a_cut_table_says_so_and_an_empty_cell_is_empty():
+    from chartbook.writers import sphinx
+
+    assert sphinx._first_of(200, 200, "rows") == ""
+    assert sphinx._first_of(200, 301, "rows") == "*The first 200 of 301 rows.*"
+
+
+def test_a_snapshot_during_a_merge_names_the_way_out_and_not_a_commit(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+
+    base = _pipeline(tmp_path)
+    git = ["git", "-c", "user.name=Lee", "-c", "user.email=lee@example.edu"]
+    _write(base / "chartbook.lock", "{}\n")
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]):
+        subprocess.run([*git, *step], cwd=base, check=True)
+    _write(base / "chartbook.lock", "<<<<<<< HEAD\n{}\n=======\n{ }\n>>>>>>> theirs\n")
+    monkeypatch.chdir(base)
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    result = CliRunner().invoke(main, ["snapshot"])
+    assert result.exit_code == 1
+    assert "git checkout --ours chartbook.lock" in result.output and "is not committed: commit it" not in result.output

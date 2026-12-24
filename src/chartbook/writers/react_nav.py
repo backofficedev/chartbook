@@ -184,7 +184,10 @@ def glob_regex(pattern: str) -> "re.Pattern":
                 out.append(f"[{stuff}]")
         else:
             out.append(re.escape(c))
-    return re.compile("".join(out) + r"\Z")
+    try:
+        return re.compile("".join(out) + r"\Z")
+    except re.error:  # a class that is none, [9-1]: it names no page but its own text
+        return re.compile(re.escape(pattern) + r"\Z")
 
 
 def is_web(target: str) -> bool:

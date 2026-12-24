@@ -430,7 +430,7 @@ def source_glimpse(record: dict, base_dir) -> str:
 
 
 #: A date with its year last: 01/02/2020, which is January 2 or February 1
-_YEAR_LAST = r"^\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?:\D|$)"
+_YEAR_LAST = r"^\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{4}(?:\D|$)"
 
 
 def text_dates(column: pl.Series) -> Optional[pl.Series]:
@@ -439,7 +439,7 @@ def text_dates(column: pl.Series) -> Optional[pl.Series]:
     A date with its year first is read as it is. One with its year last is
     read only where the whole column holds in one order of day and month
     (``01/13/2020`` is no 1st of a thirteenth month) and not in the other.
-    What is no date at all is null.
+    A year of two digits (``01/13/20``) is not read. What is no date is null.
     """
     import polars as pl
 
@@ -458,7 +458,7 @@ def text_dates(column: pl.Series) -> Optional[pl.Series]:
             as_dates = text.str.to_datetime(order + clock, strict=False)
             if as_dates.null_count() == 0:
                 held.append((order + clock))
-        if len(held) == 1:
+        if len(held) == 1 and not text.str.contains(r"^\d+/\d+/\d{1,3}(?:\D|$)").any():
             whole = column.str.strip_chars().str.replace_all(r"^(\d+)[.-](\d+)[.-]", "${1}/${2}/")
             return whole.str.to_datetime(held[0], strict=False)
         if held:

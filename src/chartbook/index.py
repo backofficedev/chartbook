@@ -1239,6 +1239,8 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
     record["tier"] = tier
     record["data_format"] = data_format
     _tex_facts(record, entry, base_dir)
+    if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
+        record["preview_path"] = entry["preview_path"]
     if tier == 1:
         return
     key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
@@ -1247,8 +1249,6 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
     data_file = hashing.table_data_file(entry)
     if data_file is not None and tier == 3:
         record["data_path"] = data_file
-    if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
-        record["preview_path"] = entry["preview_path"]
     try:
         spec_hash, bundle = hashing.hash_table(entry, base_dir)
     except OSError:

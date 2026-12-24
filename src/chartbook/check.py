@@ -3068,7 +3068,7 @@ def check_output_locks(
             Problem(
                 toml_file, f"{kind}s.{name}", "date_col",
                 f"date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock. "
-                f"Run `chartbook lock outputs {name}` to update chartbook.lock.",
+                f"Run `chartbook lock outputs --update {name}` to update chartbook.lock.",
             )
         )
     if req_outputs and report.unlocked:

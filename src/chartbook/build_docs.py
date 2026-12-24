@@ -1111,25 +1111,6 @@ def _sweep(html_dir: Path, produced: set) -> None:
             folder.rmdir()
 
 
-def _same_bytes_and_now_current(source: Path, copy: Path) -> bool:
-    """Whether *copy* holds *source*'s bytes; one that does is given the time of now.
-
-    A fresh tree's files are newer than the site's copies of them, and the
-    next build compares by size and time: a copy left as it was would be
-    taken as out of date and written again, every file of the site once.
-    """
-    import filecmp
-    import os
-
-    if not filecmp.cmp(source, copy, shallow=False):
-        return False
-    try:
-        os.utime(copy)
-    except OSError:
-        pass  # written again by the next build: no harm
-    return True
-
-
 def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> None:
     """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
 
@@ -1152,7 +1133,8 @@ def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> No
             Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
             *(Path(name) for name in incremental.KEPT_IN_A_SITE),
         ],
-        same=_same_bytes_and_now_current if by_content else incremental.same_size_and_not_newer,
+        same=incremental.same_bytes if by_content else incremental.same_as_copied,
+        keep_time=True,
     )
     (output_dir / ".nojekyll").touch()
     click.echo(
@@ -1565,7 +1547,9 @@ def _generate_docs_incremental(
                     Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
                     *(Path(name) for name in incremental.KEPT_IN_A_SITE),
                 ],
-                same=incremental.same_size_and_not_newer,
+                # A fresh tree's static files have the times of the release they came with, as another release's may
+                same=incremental.same_bytes if plan.fresh else incremental.same_as_copied,
+                keep_time=True,
             )
             (output_dir / ".nojekyll").touch()
             output_written = len(output.written)
