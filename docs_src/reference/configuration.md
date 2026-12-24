@@ -1044,7 +1044,10 @@ A store's owner and its notes name people by their git email (`git config --glob
 **Synced folders (Google Drive, Dropbox, OneDrive):**
 - Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.
 - ChartBook checks file names and byte sizes before reading or pinning, waits out partial syncs, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
-- Lockfile notes under `_chartbook/roots/` are keyed by `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI); never copy `machine-id` or sync `~/.chartbook` itself.
+- The notes of who uses a snapshot are in the store, under `_chartbook/roots/`, one for each clone on each computer. `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI) tells computers apart: never copy it, and never sync `~/.chartbook` itself.
+- If the store's folder has snapshots in it but no `store.json`, or a drive is not connected, `chartbook store gc` and `chartbook store own` stop and change nothing. Wait for the sync to finish, and try again.
+
+If `chartbook store gc --undo` says that a pipeline lacks files, they were moved to another store since; it names the `chartbook store move` that brings them back.
 
 **A store in S3 is not available in ChartBook 0.8.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.8.0) used `pip install chartbook[s3]` and:
 

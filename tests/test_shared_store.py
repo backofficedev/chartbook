@@ -821,7 +821,7 @@ class TestAMachineThatOnlyReads:
         assert not lock.lock_outputs(clone, as_is=True).refused
         result = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert result.exit_code == 0, result.output
-        assert "Nothing written but the store's note that this machine reads these pins." in result.output
+        assert "Nothing written but the store's note that this project uses these pins." in result.output
         again = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert "all in the store. Nothing written." in again.output  # the note names it all already
         self._a_moves_on_and_clears(machine, rates, project)

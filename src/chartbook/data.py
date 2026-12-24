@@ -2,7 +2,7 @@
 
 This is the front door for **dataframes**. Every function here takes a
 dataframe and nothing else; :mod:`chartbook.assets` is the general module,
-for charts, notebooks and notes as well.
+for assets of every kind.
 
 Ask the manifest where a dataframe of the current pipeline belongs, instead
 of repeating its path in code::

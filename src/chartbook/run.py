@@ -1629,7 +1629,7 @@ def run(
     :param on_snapshot: Called with a pipeline's step and its
         :class:`chartbook.snapshot.SnapshotReport` after its snapshot is made.
     :param frozen: Write nothing before the build but, where the store can
-        be written, its note that this machine reads these pins
+        be written, its note that this project uses these pins
         (:func:`chartbook.lock.note_this_machine`): no pin, no fetch, no
         lockfile, no object. Instead check that the lockfile is complete and
         every pin is in the store (:func:`chartbook.lock.verify`), and

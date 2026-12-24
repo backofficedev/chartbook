@@ -9,7 +9,7 @@
 
 Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and its own pulled dataframe hashes (`outputs`), so anyone who clones a repo can verify their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` records the upstream snapshots it reads (`inputs`) and the hashes of its own dataframes (`outputs`), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
 uv pip install chartbook     # or: pip install chartbook

@@ -47,6 +47,10 @@ autodoc2_packages = [
 
 # Use MyST for docstrings
 autodoc2_render_plugin = "myst"
+# These modules write reStructuredText (:func:`...`, :param x:); the others are read as MyST
+autodoc2_docstring_parser_regexes = [
+    (r"chartbook\.(data|assets|files|claims|tables)(\..*)?", "rst"),
+]
 autodoc2_hidden_objects = ["dunder", "private", "inherited"]
 autodoc2_skip_module_regexes = [r"chartbook\.backends\.databricks"]  # Untested; coming soon
 autodoc2_sort_names = True
@@ -104,6 +108,8 @@ exclude_patterns = [
     "apidocs/chartbook/chartbook.__about__.md",
     "apidocs/chartbook/chartbook.build_markdown.md",
     "apidocs/chartbook/chartbook.create_data_glimpses.md",
+    # One of its values is a <script>, which a browser would run in place of the rest of the page
+    "apidocs/chartbook/chartbook.framepolicy.md",
     "apidocs/chartbook/chartbook.orgvars.md",
     "apidocs/chartbook/chartbook.publish.md",
     "apidocs/chartbook/chartbook.scripts.md",

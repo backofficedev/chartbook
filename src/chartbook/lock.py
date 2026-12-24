@@ -30,7 +30,9 @@ The file is JSON in the index's own format: the same envelope, and records
 with the same field names (``docs_src/design/index-schema.md``). It holds
 this pipeline's ``Pipeline`` record, cut down to its ``dependencies``, and
 one record for each asset of each dependency that code reads, cut down to
-its ``id``, its declared ``path`` and its ``content_hash``. There is no
+its ``id``, its declared ``path`` and its ``content_hash``: its
+``inputs``. Its ``outputs`` are the hashes of this pipeline's own
+dataframes (``chartbook lock outputs``). There is no
 timestamp, no ChartBook version and no absolute path in it, so pinning
 twice with nothing changed writes the same bytes.
 

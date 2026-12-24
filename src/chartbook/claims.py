@@ -2095,7 +2095,7 @@ def tex_scan_paths(manifest: Mapping[str, Any], base_dir: Union[str, Path], *, s
     """The ``.tex`` files whose ``\\cbcheck`` citations a pipeline checks, in reading order.
 
     ``[project] tex_files`` first, then each ``[tables.*]`` whose display file
-    is a ``.tex`` file, so a paper that ``\\input``s a table reads it where the
+    is a ``.tex`` file, so a paper that reads a table with ``\\input`` has it read where the
     paper does (a file is read once, :func:`scan_tex_cbchecks`). A table not
     yet built, as a git-ignored output is before ``chartbook run``, is left
     out here: ``chartbook run --check`` says it is missing.

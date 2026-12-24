@@ -111,7 +111,7 @@ Each guide below follows one continuous, runnable demo (`us-macro-indicators` & 
 
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and this pipeline's own pulled dataframe hashes (`outputs`), so clones can verify their data without a shared store. Your code and your build tool stay as they are. From that you can:
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` records the upstream snapshots it reads (`inputs`) and the hashes of its own dataframes (`outputs`), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are. From that you can:
 
 ::::{grid} 1 2 2 2
 :gutter: 3

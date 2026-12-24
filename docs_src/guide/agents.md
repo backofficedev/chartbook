@@ -29,7 +29,7 @@ Once taught, an agent follows four steps before writing analysis code:
 |---|---|---|
 | 1. Search | `chartbook ls --json` | Every pipeline, dataframe, chart, table, and claim in your stores |
 | 2. Read docs | `chartbook get-docs us_treasury_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
-| 3. Depend & load | `chartbook add backofficedev/us_treasury_curve` + `data.load(...)` | Adds the dependency, pins `chartbook.lock`, and loads pinned bytes |
+| 3. Depend & load | `chartbook add backofficedev/us_treasury_curve` + `data.load(...)` | Adds the dependency, locks its newest snapshot in `chartbook.lock`, and loads that data |
 | 4. Trace | `chartbook lineage --json` | Verifies upstream commits, hashes, and freshness |
 
 For example:

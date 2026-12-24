@@ -3889,7 +3889,7 @@ def _echo_frozen_report(step, report):
         return
     if report.unrooted:
         click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
-    written = "Nothing written but the store's note that this machine reads these pins." if report.noted else "Nothing written."
+    written = "Nothing written but the store's note that this project uses these pins." if report.noted else "Nothing written."
     if report.earlier:
         from chartbook import lock
 
@@ -5130,7 +5130,7 @@ def lineage_command(project_dir, check, rehash, as_json):
 @click.option(
     "--frozen",
     is_flag=True,
-    help="Pin nothing and write nothing before the build but the store's note for gc; refuse unless every pin is in the store",
+    help="Pin nothing and write nothing before the build but the store's note for gc; refuse unless every pin is in the store and every output is locked",
 )
 @click.option(
     "--remake",
@@ -5255,11 +5255,12 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
 
     --frozen pins nothing, and writes nothing before
     the build but, where the store can be written, its note that this
-    machine reads these pins: not the lockfile, no object, and no git
+    project uses these pins: not the lockfile, no object, and no git
     dependency is fetched or built. The build runs only if the lockfile is
-    complete and every pin is in the store, and the run fails if an output
-    differs from its lock (`chartbook lock --check` says the same without
-    building). For CI, and for a store you may only read.
+    complete, every pin is in the store and every output is locked, and
+    the run fails if an output differs from its lock (`chartbook lock
+    --check` says the same without building). For CI, and for a store you
+    may only read.
 
     An asset chartbook.toml marks `keep = true` cost something to make. If
     one is not on disk while the store has a version of it, `build` stops
@@ -5848,7 +5849,8 @@ def store():
     command that meets one says so). CHARTBOOK_STORE selects the process's only
     store. Without catalog stores, [store] url in user or system settings
     is the fallback, then ~/.chartbook/store. `chartbook store info` lists
-    the configured stores; --store NAME selects one for maintenance.
+    the configured stores; --store NAME selects one for
+    ls, info and verify.
     """
 
 

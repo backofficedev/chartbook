@@ -2,7 +2,7 @@
 
 > Package management for data science projects. Each project declares what it makes (datasets, charts, models) and what it depends on; ChartBook locks the versions, traces the lineage and catalogs it all, so people and coding agents can find, reuse and audit every result.
 
-A **pipeline** is a folder in git with a `chartbook.toml` manifest declaring what it builds (dataframes, charts, models, files, notebooks, notes) and how to build it (`[scripts] build`). A **snapshot** freezes everything one pipeline built at a commit by content hash in a **store**; downstream pipelines **pin** it in `chartbook.lock` and load it by name. A **catalog** is one searchable website and CLI over every snapshot in your stores. Every page is also published as Markdown: `guide/agents.html` is `guide/agents.md`.
+A **pipeline** is a folder in git with a `chartbook.toml` manifest declaring what it builds (dataframes, charts, models, files, notebooks, notes, tables, claims) and how to build it (`[scripts] build`). A **snapshot** freezes everything one pipeline built at a commit by content hash in a **store**; downstream pipelines **pin** it in `chartbook.lock` and load it by name. A **catalog** is one searchable website and CLI over every snapshot in your stores. Every page is also published as Markdown: `guide/agents.html` is `guide/agents.md`.
 
 ## Everyday commands
 
@@ -35,7 +35,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Share With Your Team](docs_src/guide/catalogs-and-data.md): shared stores in Google Drive, Dropbox, or a network folder; `chartbook catalog open`; `chartbook publish --publish-dir`; who owns a store (`store own`), and cleaning up (`store gc`, `store forget`)
 - [Keep the Numbers in Your Paper True](docs_src/guide/numbers-in-a-paper.md): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
 - [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
-- [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` refuses to overwrite; `chartbook restore` restores from your store
+- [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` stops before it makes a missing one again while your store has it; `chartbook restore` puts it back
 - [Make a Chart](docs_src/guide/plotting.md): one call produces interactive HTML plus static PNG/PDF
 - [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md): what to do once in each project and for each store; the commands that changed
 - [Upgrading to 0.7.0](docs_src/upgrading-to-0.7.0.md): breaking changes and `chartbook upgrade`, for a project on 0.6 or earlier
@@ -56,7 +56,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 chartbook init            # Scaffold a new pipeline project
 chartbook init --github   # ...then git init, commit, create a private GitHub repo with gh, and push
 chartbook docs build      # Render the HTML documentation website
-chartbook run             # Build: pin what has no pin, run [scripts] build, fail if a declared output was not written. Makes no snapshot
+chartbook run             # Build: lock what is not locked yet, run [scripts] build, fail if a declared output was not written. Makes no snapshot
 chartbook docs build -f   # Force overwrite existing docs
 chartbook docs build -f --watch  # Rebuild incrementally on every file change
 chartbook docs open          # Open the generated site
@@ -70,7 +70,7 @@ chartbook path chart/<name>      # ...for a chart (also notebook/<name>, note/<n
 chartbook path file/<name> --files  # the asset's files, one per line, sorted: a folder's files, a glob's matches
 chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy in the store (a first read pins it)
 chartbook path model/<name>@<version>  # a version of a model: by the start of its hash, or by a label from [models.<name>.aliases]
-chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version, as pinned in chartbook.lock (pin reads labels from the snapshot; lock inputs --update moves them)
+chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version, as pinned in chartbook.lock (lock inputs reads labels from the snapshot; lock inputs --update moves them)
 chartbook index diff BEFORE AFTER [--json] [--exit-code]  # what changed between two builds, from their index.json: data, pins, versions, labels, staleness
 # A model is out of date when what it was trained on has moved: its page says so, index.json has stale_inputs, `chartbook run --check` warns; `chartbook run` retrains
 # In Python: data.sql("select * from {df_a} join {df_b} using (date)") runs SQL with dataframes named in braces (DuckDB, or the warehouse of a databricks source);
@@ -84,23 +84,23 @@ chartbook upgrade            # A chartbook.toml from an older ChartBook (v1 too)
 chartbook lineage            # Every snapshot upstream, walked through the pins and checked by hash; --check exits 1 on a gap, --rehash re-hashes the bytes, --json; `chartbook snapshot --deep` refuses on an upstream gap
 chartbook add acme/rates     # Declare a dependency by its ID ("acme/rates" = {}) and pin its newest snapshot from the store, no folder or clone; --as NAME, --commit C; a bare name (rates) writes the one stored ID ending in it, else nothing
 chartbook lock                # Manage chartbook.lock (inputs + outputs)
-chartbook lock --check        # Write nothing; exit 1 unless every input and output lock is met (--strict-dates, --strict-bytes)
+chartbook lock --check        # Write nothing; exit 1 unless every input lock is met and every built output matches; an output not built or not locked yet is said, and is no failure (--strict-dates, --strict-bytes)
 chartbook lock inputs         # Freeze what [dependencies] have: each one's newest snapshot, into chartbook.lock `inputs`
 chartbook lock inputs --check # Write nothing; exit 1 unless every input lock is met: in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date
 chartbook lock inputs --update [dep...]    # Move input locks forward to each dependency's newest snapshot; says of each dataframe whether it gained rows or its earlier rows changed
 chartbook lock outputs        # Record this pipeline's own dataframe hashes in chartbook.lock `outputs`; another kind only with `lock_output = true` in its entry (no store needed; --update/-y, --clear, --as-is, --check, --strict-dates, --strict-bytes)
 chartbook lock outputs --update  # Update changed output hashes without prompting
 chartbook lock outputs --clear   # Remove the `outputs` half of chartbook.lock (or the entries named) without touching `inputs`
-chartbook lock outputs --check   # Verify outputs on disk against `chartbook.lock`
+chartbook lock outputs --check   # Verify outputs on disk against `chartbook.lock`; here a locked output that is not built exits 1 too
 # A git merge conflict in chartbook.lock: take one side (git checkout --ours chartbook.lock, or --theirs), then chartbook lock inputs, chartbook run, chartbook lock outputs, git add chartbook.lock
 chartbook run [script]        # Run a [scripts] entry here (default: build). For build: lock unlocked inputs and outputs, run it, verify already-locked outputs (warn without failing; --no-output-lock skips auto-locking), exit 1 if a declared output is missing. Makes no snapshot; --upstream builds and snapshots one with no snapshot
-chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store
+chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store and every output is locked; exit 1 if one then differs
 chartbook run --remake       # Build even though a `keep = true` asset is missing while the store has it; without it, run stops and says `chartbook restore`
 chartbook trust              # Say this folder's pipeline is yours to build (at a terminal the first `run` or `docs build` asks: y trusts, Enter stops; `docs build` also offers r, which renders without its code); until then a build of it runs as a build of files from a store (--render, --repository, --list, --forget)
 chartbook store ls [ID]      # Every snapshot, each complete (its folder holds every file of its version) or an increment (its folder holds the files that the complete one it builds on does not have), with what its folder holds; remove snapshots with gc, never by hand (a store that ChartBook 0.5 laid out is read and not written, and is listed in the same two words: there a snapshot that keeps files in another's folder is an increment)
 chartbook store info         # Your stores: where each is, whose it is, how many snapshots it holds (under CHARTBOOK_STORE, that one store, what set it, and the cache folder)
 chartbook store verify       # Re-hash everything in the store; exit 1 if an object changed
-chartbook store gc           # Clear old snapshots out of the stores you own, into each store's trash for 30 days: looks at every store in the catalog, shows one screen, asks once (--dry-run, --yes, --verbose: who uses each). Kept: used by a project, newest of its pipeline, made in the last 7 days (--keep-days), named by a git branch, tag or model label (not with --aggressive), a version of a `keep = true` asset, needed by one that stays (--keep-lineage: everything upstream too). It goes by the notes that run, lock inputs and reads leave in a store (person's git email, project, last used), in every store; a store that cannot be reached stops it. --undo puts the last gc back, and exits 1 naming a pipeline that lacks files because they were moved to another store since
+chartbook store gc           # Clear old snapshots out of the stores you own, into each store's trash for 30 days: looks at every store in the catalog, shows one screen, asks once (--dry-run, --yes, --verbose: who uses each). Kept: used by a project, newest of its pipeline, made in the last 7 days (--keep-days) or dated after today (a clock is wrong), named by a git branch, tag or model label (not with --aggressive), a version of a `keep = true` asset, needed by one that stays (--keep-lineage: everything upstream too). It goes by the notes that run, lock inputs and reads leave in a store (person's git email, project, last used), in every store; a store that cannot be reached stops it. --undo puts the last gc back, and exits 1 naming a pipeline that lacks files because they were moved to another store since
 chartbook store own NAME     # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out. Also turns notes from before 0.8.0 into new ones
 chartbook store forget EMAIL [PROJECT]  # Take a person's notes out of the stores you own, when they have moved on; the next gc can then move what only they used
 chartbook store migrate      # Move a store of ChartBook 0.5 to this version's layout (snapshots/ and increments/): once, on one machine, after every machine that uses it has this ChartBook; files change folder by rename, and a file two folders must each hold is copied; --dry-run first (a store made by 0.2 takes two runs)
