@@ -217,6 +217,7 @@ def _one_note(one, other):
 def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     from chartbook.config import get_person, same_person
     from chartbook.identity import validate_pipeline_id
+    from chartbook.multi_store import why_unread
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
     stores.for_writing(pipeline, [to])
@@ -277,6 +278,9 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             raise StoreError(f"Source store {entry.name!r} is read-only; use --keep")
         if chosen and not keep:
             # As for `store gc`: what is in a store is its owner's to take out. One of before owners has none
+            unread = why_unread(entry)  # its store.json, which says whose it is, may not be there yet
+            if unread:
+                raise StoreError(f"Whose store {entry.name!r} is cannot be told: {unread}. Nothing was moved; `--keep` copies.")
             owner = entry.store.owner()
             if owner and not same_person(owner, get_person()):
                 raise StoreError(

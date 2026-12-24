@@ -1266,6 +1266,38 @@ class TestFoundBeforeTheRelease:
         self._say("restore")
         assert pl.read_parquet(repo / path).height == 30
 
+    def test_restore_gives_the_newest_rows_where_the_file_is_read_another_way_now(self, tmp_path, monkeypatch):
+        """The locked bytes passed, though `lock outputs --check` refused them: the oldest version, with nothing said."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.csv"\ndate_col = "date"\nkeep = true',
+            "n = int(Path('v.txt').read_text())\nPath('_data/d.csv').write_text('date,a\\n' + ''.join(f'2024-01-{i + 1:02d},{i}\\n' for i in range(n)))\n",
+        )
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        for rows in (3, 20):
+            (repo / "v.txt").write_text(str(rows), encoding="utf-8")
+            _commit_all(repo, str(rows))
+            self._say("run", "--remake")
+            if rows == 3:
+                _commit_all(repo, "locked")
+            self._say("snapshot", "--as-is")
+        with open(repo / "chartbook.toml", "a", encoding="utf-8") as manifest:
+            manifest.write('read_options = { null_values = ["NA"] }\n')
+        _commit_all(repo, "NA is null")
+        (repo / "_data" / "d.csv").unlink()
+        said = self._say("restore")
+        assert len((repo / "_data" / "d.csv").read_text(encoding="utf-8").splitlines()) == 21
+        assert "No snapshot holds the version chartbook.lock has, so this is the newest one." in said
+
+    def test_clear_takes_a_bare_name_for_what_is_locked(self, tmp_path, monkeypatch):
+        repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")
+        monkeypatch.chdir(repo)
+        self._say("run")
+        with open(repo / "chartbook.toml", "a", encoding="utf-8") as manifest:
+            manifest.write('\n[models.d]\npath = "./_data/d.bin"\nlock_output = true\n')
+        self._say("lock", "outputs", "--clear", "d")
+        assert not (repo / "chartbook.lock").exists()
+
     def test_a_build_before_there_was_a_repository_is_said_to_need_another(self, tmp_path, monkeypatch):
         folder = tmp_path / "new"
         folder.mkdir()

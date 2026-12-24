@@ -6290,7 +6290,8 @@ def version_to_restore(
 def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
     """Whether the version of an output that a snapshot holds passes its lock where it would be put back; None where its bytes are needed to tell, and cannot be read in the store.
 
-    The locked bytes pass. Another file does only for a dataframe locked by
+    The locked bytes pass, unless a dataframe locked by its rows is read
+    another way now. Another file does only for a dataframe locked by
     its rows, read the way that the manifest says now, with those rows, or
     with newer ones after them. Its bytes are read only
     where the two records cannot tell: a period both name alike with
@@ -6299,6 +6300,8 @@ def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, sto
     from chartbook import lock, standins
 
     pinned, location = locked.record, record.get("location") or {}
+    if locked.by_rows and lock._read_as(pinned.get("location") or {}) != lock._read_as(locked.entry):
+        return False  # the manifest reads it another way since it was locked: no version is the locked one, the same bytes included
     if record["content_hash"] == pinned.get("content_hash"):
         return True
     rows, own = pinned.get("rows"), record.get("rows")

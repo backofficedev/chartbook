@@ -950,6 +950,14 @@ class TestMovingAPipeline:
         _say("move", "acme/rates", "--to", "course")
         assert _held(personal) == set()
 
+    def test_takes_nothing_out_of_a_store_whose_owner_cannot_be_told(self, stores):
+        personal, course = stores
+        held = _held(personal)
+        (personal.root / "store.json").unlink()  # a sync that has not brought it yet
+        said = _say("move", "acme/rates", "--to", "course", code=1)
+        assert "Whose store 'personal' is cannot be told" in said and "has no store.json" in said
+        assert _held(personal) == held and _held(course) == set()
+
     def test_undo_says_what_a_snapshot_put_back_lacks(self, stores, tmp_path):
         personal, course = stores
         for made in snapshot.all_snapshots(personal):

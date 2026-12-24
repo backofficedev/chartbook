@@ -8779,7 +8779,11 @@ def clear_outputs(
         before = read_lock(lock_path)
         outputs = before.outputs if before is not None else {}
         raw_names = list(names or ())
-        targets = _match_output_names(raw_names, {*outputs, *_eligible_outputs(manifest)[0]}, manifest) if raw_names else set(outputs)
+        declared = {*outputs, *_eligible_outputs(manifest)[0]}
+        locked_names = {name for _, name in outputs}
+        targets = set() if raw_names else set(outputs)
+        for name in raw_names:  # a bare name is of what is locked, where something of that name is
+            targets |= _match_output_names([name], outputs if str(name).strip() in locked_names else declared, manifest)
         if not outputs:
             report.up_to_date = True
             return report
