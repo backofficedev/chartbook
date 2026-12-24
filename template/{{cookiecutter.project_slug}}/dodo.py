@@ -187,7 +187,7 @@ def task_charts():
         "name": "policy_rates",
         "actions": ["python ./src/chart_fred.py"],
         "file_dep": ["./src/chart_fred.py", DATA_DIR / "fred.parquet"],
-        "targets": [OUTPUT_DIR / "policy_rates.html", OUTPUT_DIR / "policy_rates.png"],
+        "targets": [OUTPUT_DIR / "policy_rates.html"],
         "clean": True,
     }
 {%- endif %}
@@ -196,7 +196,7 @@ def task_charts():
         "name": "treasury_yields",
         "actions": ["python ./src/chart_fed_yield_curve.py"],
         "file_dep": ["./src/chart_fed_yield_curve.py", DATA_DIR / "fed_yield_curve.parquet"],
-        "targets": [OUTPUT_DIR / "treasury_yields.html", OUTPUT_DIR / "treasury_yields.png"],
+        "targets": [OUTPUT_DIR / "treasury_yields.html"],
         "clean": True,
     }
 {%- endif %}
@@ -205,7 +205,7 @@ def task_charts():
         "name": "repo_reference_rates",
         "actions": ["python ./src/chart_ofr.py"],
         "file_dep": ["./src/chart_ofr.py", DATA_DIR / "ofr_public_repo_data.parquet"],
-        "targets": [OUTPUT_DIR / "repo_reference_rates.html", OUTPUT_DIR / "repo_reference_rates.png"],
+        "targets": [OUTPUT_DIR / "repo_reference_rates.html"],
         "clean": True,
     }
 {%- endif %}
@@ -214,7 +214,7 @@ def task_charts():
         "name": "sp500",
         "actions": ["python ./src/chart_bloomberg.py"],
         "file_dep": ["./src/chart_bloomberg.py", DATA_DIR / "bloomberg.parquet"],
-        "targets": [OUTPUT_DIR / "sp500.html", OUTPUT_DIR / "sp500.png"],
+        "targets": [OUTPUT_DIR / "sp500.html"],
         "clean": True,
     }
 {%- endif %}
@@ -223,7 +223,7 @@ def task_charts():
         "name": "crsp_value_weighted",
         "actions": ["python ./src/chart_crsp_stock.py"],
         "file_dep": ["./src/chart_crsp_stock.py", DATA_DIR / "CRSP_MSIX.parquet"],
-        "targets": [OUTPUT_DIR / "crsp_value_weighted.html", OUTPUT_DIR / "crsp_value_weighted.png"],
+        "targets": [OUTPUT_DIR / "crsp_value_weighted.html"],
         "clean": True,
     }
 {%- endif %}
@@ -232,7 +232,7 @@ def task_charts():
         "name": "fama_french_factors",
         "actions": ["python ./src/chart_crsp_compustat.py"],
         "file_dep": ["./src/chart_crsp_compustat.py", DATA_DIR / "FF_FACTORS.parquet"],
-        "targets": [OUTPUT_DIR / "fama_french_factors.html", OUTPUT_DIR / "fama_french_factors.png"],
+        "targets": [OUTPUT_DIR / "fama_french_factors.html"],
         "clean": True,
     }
 {%- endif %}

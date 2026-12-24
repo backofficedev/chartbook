@@ -88,7 +88,7 @@ Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script t
 ```{literalinclude} _examples/quickstart/src/build_chart.py
 :language: python
 :caption: src/build_chart.py
-:emphasize-lines: 12
+:emphasize-lines: 15
 ```
 
 ## 4. Run, commit, and snapshot
@@ -154,13 +154,13 @@ The first time, it asks whether to build the catalog's site. Press **Enter**. Ch
 Each chart page renders the figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:
 
 ```{image} _static/screenshots/quickstart-chart-light.png
-:alt: A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency
+:alt: A chart page showing the Two Random Walks plot and its upstream dataframe dependency
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} _static/screenshots/quickstart-chart-dark.png
-:alt: A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency
+:alt: A chart page showing the Two Random Walks plot and its upstream dataframe dependency
 :class: only-dark cb-screenshot
 :align: center
 ```

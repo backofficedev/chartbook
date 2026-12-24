@@ -16,12 +16,15 @@ date: "{{chart_date | yaml_escape}}"
 :::{container} rp-figure
 ```{raw} html
 <p class="rp-figure-title"><span class="rp-figure-label">Figure</span> {{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}</p>
-{% if chart_kind == "image" %}<div class="rp-figure-frame"><img src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" alt="{{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}" style="max-width: 100%; height: auto;"></div>
+{% if chart_kind == "svg_withheld" %}SVG chart withheld on untrusted store builds.
+{% else %}{% if chart_kind == "image" %}<div class="rp-figure-frame"><img src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" alt="{{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}" style="max-width: 100%; height: auto;"></div>
 {% elif chart_kind == "pdf" %}<div class="rp-figure-frame"><iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%" title="{{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}"></iframe></div>
+{% elif chart_kind == "pdf_link" %}<div class="rp-figure-frame"><a href="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" target="_blank" rel="noopener noreferrer">Open PDF chart</a></div>
 {% else %}<div class="rp-figure-frame"><iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%" sandbox="allow-scripts" title="{{ name | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}"></iframe></div>
 {% endif %}{% if dataframe_manifest.sources %}<p class="rp-figure-source"><span class="rp-figure-source-label">{% if dataframe_manifest.sources | length > 1 %}Sources{% else %}Source{% endif %}:</span> {{ dataframe_manifest.sources | join(', ') | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}</p>
 {% endif %}```
 
 [Full Screen Chart](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}})
+{% endif %}
 :::
 

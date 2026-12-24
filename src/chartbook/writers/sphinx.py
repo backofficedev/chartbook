@@ -943,7 +943,20 @@ class SphinxWriter:
         kind = record.get("kind")
         location = record.get("location") or {}
         if kind == "Chart" and location.get("kind") == "file" and location.get("resolved_path"):
-            src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html", from_dir)
+            from chartbook.sitefiles import TABLE_FILES
+
+            suffix = Path(location["resolved_path"]).suffix.lower() or ".html"
+            chart_kind = TABLE_FILES.get(suffix)
+            if chart_kind is None or (untrusted_source() and suffix == ".svg"):
+                return None
+            src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}{suffix}", from_dir)
+            name = _html_line(record.get("name") or _local_name(record))
+            if chart_kind == "image":
+                return f'<img src="{html_mod.escape(src, quote=True)}" alt="{name}" style="max-width:100%">'
+            if chart_kind == "pdf":
+                if untrusted_source():
+                    return f'<p class="cb-embed-pdf"><a href="{html_mod.escape(src, quote=True)}">Open the PDF of {name}</a></p>'
+                return f'<iframe src="{html_mod.escape(src, quote=True)}" title="{name}" height="480px" width="100%"></iframe>'
             return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
         if kind == "Table" and texir.well_formed(record.get("tex")):
             return texir.to_html(record["tex"]) or None
@@ -1218,10 +1231,16 @@ class SphinxWriter:
             _freshness("Data updated", data_updated),
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
+        from chartbook.config import untrusted_source
         from chartbook.sitefiles import TABLE_FILES
 
         chart_ext = Path(location.get("path", "") or ".html").suffix.lower() or ".html"
         chart_kind = TABLE_FILES.get(chart_ext, "html")
+        if untrusted_source():
+            if chart_ext == ".svg":
+                chart_kind = "svg_withheld"
+            elif chart_kind == "pdf":
+                chart_kind = "pdf_link"
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
@@ -3370,9 +3389,11 @@ class SphinxWriter:
             site = prefix + site_path(record["pipeline"], entry["name"])
             declared = (record.get("location") or {}).get("path") or ""
             ext = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
-            kind = TABLE_FILES.get(ext) or "html"
-            if kind not in TABLE_FILES.values():
+            if ext not in TABLE_FILES:
                 ext = ".html"
+            if ext == ".svg":
+                return []
+            kind = TABLE_FILES[ext]
             chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}"
             if kind == "image":
                 embed = f'<img src="{chart}" alt="{_local_name(record)}" style="max-width: 100%; height: auto;">'

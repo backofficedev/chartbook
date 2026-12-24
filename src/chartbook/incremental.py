@@ -416,10 +416,24 @@ def _pages_exist(build_dir: Path, pipeline_id: str, pipeline_manifest: dict) -> 
         build_dir / "cb" / "charts" / f"{slug}.{chart_id}.md"
         for chart_id in charts
     ]
+    from chartbook.config import untrusted_source
+    from chartbook.sitefiles import TABLE_FILES
+
+    untrusted = untrusted_source()
     for chart_id, entry in charts.items():
         if not _has_path(entry):
             continue
         ext = Path(entry["path"]).suffix.lower() or ".html"
+        if ext not in TABLE_FILES:
+            continue
+        if untrusted and ext == ".svg":
+            continue
+        if ext not in ("", ".html", ".htm"):
+            # Non-HTML charts have no write_not_built placeholder; only expect copies when built
+            if not (build_dir.parent / entry["path"]).is_file():
+                # Check if _static copy exists only if built; skip expectation if unbuilt
+                if not (build_dir / "_static" / slug / f"{chart_id}{ext}").is_file() and not (build_dir / "cb" / "download_chart" / slug / f"{chart_id}{ext}").is_file():
+                    continue
         expected += [
             build_dir / "cb" / "download_chart" / slug / f"{chart_id}{ext}",
             build_dir / "_static" / slug / f"{chart_id}{ext}",

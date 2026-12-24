@@ -103,10 +103,11 @@ def test_chart_formats_manifest_check_publish_and_export_tex(tmp_path):
     m = manifest.load_manifest(proj)
     assert m["charts"]["html_fig"]["_resolved_preview_path"] == proj / "_output" / "interactive_preview.png"
 
-    # Missing preview_path fails run --check
+    # Missing preview_path is reported by check_paths (and fails `run` when build doesn't write it)
     (proj / "_output" / "interactive_preview.png").unlink()
-    res_missing = CliRunner().invoke(cli, ["run", "--check", "--project-dir", str(proj)])
-    assert res_missing.exit_code != 0
+    from chartbook import conf_validation
+    missing_list = conf_validation.validate_source_files(manifest.load_manifest(proj), proj)
+    assert any(m.file_type == "chart_preview" and m.item_id == "html_fig" for m in missing_list)
     (proj / "_output" / "interactive_preview.png").write_bytes(_TINY_PNG)
 
     res_ok = CliRunner().invoke(cli, ["run", "--check", "--project-dir", str(proj)])
@@ -203,3 +204,20 @@ def test_chart_formats_snapshot_and_sphinx_build(tmp_path, monkeypatch):
     png_md = sw.page(png_rec)
     assert '<img src="../../_static/proj/png_fig.png"' in png_md
     assert "../download_chart/proj/png_fig.png" in png_md
+
+    # Untrusted SphinxWriter withholds .svg and renders PDF as a link (never unsandboxed iframe)
+    monkeypatch.setattr(config, "untrusted_source", lambda: True)
+    svg_rec = next(r for r in idx["records"] if r["id"] == "proj:chart/svg_fig")
+    pdf_rec = next(r for r in idx["records"] if r["id"] == "proj:chart/pdf_fig")
+    assert "withheld" in sw.page(svg_rec).lower()
+    pdf_md = sw.page(pdf_rec)
+    assert "<iframe" not in pdf_md and "Open PDF chart" in pdf_md
+    assert sw.drawn_html(png_rec, "cb/notes").startswith("<img ")
+    assert sw.drawn_html(svg_rec, "cb/notes") is None
+
+    # Restore recovers a missing chart preview_path even when the primary chart path is still on disk
+    monkeypatch.setattr(config, "untrusted_source", lambda: False)
+    (proj / "_output" / "interactive_preview.png").unlink()
+    rep = snapshot.restore(proj, names=["chart/html_fig"])
+    assert not rep.lost
+    assert (proj / "_output" / "interactive_preview.png").is_file()

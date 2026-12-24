@@ -1983,7 +1983,7 @@ class ReactWriter(SphinxWriter):
         from chartbook.config import untrusted_source
         from chartbook.hashing import escapes
 
-        untrusted = untrusted_source()
+        untrusted = untrusted_source() or bool(view.get("from_store"))
         path = self._chart_file(record, html_dir)
         if path is not None and path.is_file():
             suffix = path.suffix.lower()
@@ -2012,16 +2012,28 @@ class ReactWriter(SphinxWriter):
                     view.update({k: v for k, v in shown.items() if k != "size"})
                     if shown.get("figure"):
                         sizes[key] = shown["size"]
-        base = self._base_dir(record)
         preview = record.get("preview_path")
-        if base is None or not isinstance(preview, str) or not preview:
+        if not isinstance(preview, str) or not preview:
+            return
+        p_suffix = Path(preview).suffix.lower()
+        p_kind = self._CHART_FILES.get(p_suffix)
+        if p_kind is None or (untrusted and p_suffix == ".svg"):
+            return
+        location = record.get("location") or {}
+        if location.get("kind") == "store":
+            if path is not None:
+                stored_preview = path.parent / f"{_local_name(record)}.preview{p_suffix}"
+                if stored_preview.is_file() and stored_preview.stat().st_size <= MAX_DATA_BYTES:
+                    view["preview_file"] = stored_preview.relative_to(html_dir).as_posix()
+                    view["preview_kind"] = p_kind
+            return
+        base = self._base_dir(record)
+        if base is None:
             return
         preview_path = base / preview
-        p_suffix = preview_path.suffix.lower()
-        p_kind = self._CHART_FILES.get(p_suffix)
-        if p_kind is None or not preview_path.is_file() or preview_path.stat().st_size > MAX_DATA_BYTES:
+        if not preview_path.is_file() or preview_path.stat().st_size > MAX_DATA_BYTES:
             return
-        if untrusted and (p_suffix == ".svg" or escapes(preview_path, base) is not None):
+        if untrusted and escapes(preview_path, base) is not None:
             return
         copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.preview{p_suffix}"
         self._copy(preview_path, copy)

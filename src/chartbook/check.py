@@ -61,6 +61,7 @@ _FILE_TYPE_FIELDS = {
     "dataframe": ("dataframes", "path"),
     "dataframe_docs": ("dataframes", "docs_path"),
     "chart": ("charts", "path"),
+    "chart_preview": ("charts", "preview_path"),
     "chart_docs": ("charts", "docs_path"),
     "table": ("tables", "path"),
     "table_data": ("tables", "data_path"),
