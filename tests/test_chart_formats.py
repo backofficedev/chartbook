@@ -11,7 +11,7 @@ from click.testing import CliRunner
 
 from chartbook import build_docs, config, export_tex, index, manifest, publish, snapshot
 from chartbook.cli import main as cli
-from chartbook.writers.react import ReactWriter
+from chartbook.writers.react import SHELL_FILES, ReactWriter
 
 
 def _init_git(repo: Path) -> None:
@@ -139,7 +139,11 @@ def test_chart_formats_react_site_and_untrusted_svg_guard(tmp_path, monkeypatch)
     proj = _make_chart_project(tmp_path / "proj")
     idx = index.build_index(manifest.load_manifest(proj))
     site_dir = tmp_path / "site"
-    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(site_dir)
+    shell = tmp_path / "shell"  # a stand-in: a checkout has none until web/ is built, as in CI
+    for name in SHELL_FILES:
+        (shell / name).parent.mkdir(parents=True, exist_ok=True)
+        (shell / name).write_text("ok", encoding="utf-8")
+    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(site_dir, shell=shell)
     site = _read_site_js(site_dir)
     by_key = {r["id"]: r for r in site["records"]}
 
@@ -172,7 +176,7 @@ def test_chart_formats_react_site_and_untrusted_svg_guard(tmp_path, monkeypatch)
     # Untrusted store build must withhold raw .svg files
     untrusted_dir = tmp_path / "untrusted_site"
     monkeypatch.setattr(config, "untrusted_source", lambda: True)
-    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(untrusted_dir)
+    ReactWriter(idx, docs_src_dir=proj / "docs_src").write(untrusted_dir, shell=shell)
     untrusted_site = _read_site_js(untrusted_dir)
     u_by_key = {r["id"]: r for r in untrusted_site["records"]}
     assert u_by_key["proj:chart/svg_fig"].get("file") is None
