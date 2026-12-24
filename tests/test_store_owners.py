@@ -1018,3 +1018,77 @@ def _rates_value(folder, value: float) -> None:
     import polars as pl
 
     pl.DataFrame({"d": ["2024-01-01"], "r": [value]}).write_parquet(folder / "_data" / "treasury.parquet")
+
+
+def _cut_short(record: Path) -> bytes:
+    """Leave half of a record, as a sync that has not finished does; what it was."""
+    from chartbook import store as store_module
+
+    whole = record.read_bytes()
+    record.chmod(0o644)
+    record.write_bytes(whole[: len(whole) // 2])
+    store_module._read_records.clear()
+    store_module._parsed_records.clear()
+    return whole
+
+
+class TestWhatCannotBeReadOrDated:
+    """A record that is not whole, one that comes late, and a clock that is wrong: none of them costs a snapshot."""
+
+    @pytest.mark.parametrize("options", [[], ["--dry-run"], ["--keep"]])
+    def test_a_move_stops_at_a_record_that_cannot_be_read(self, stores, options):
+        """It passed the increment over, and removed the complete snapshot whose files it needs."""
+        from tests.increments import with_increments
+
+        personal, course = stores
+        ((_, (_, increments)),) = with_increments(personal.root).items()
+        whole = _cut_short(increments[-1] / "_chartbook" / "snapshot.json")
+        before = sorted(p for p in personal.root.rglob("*") if p.is_file())
+        said = _say("move", "acme/rates", "--to", "course", *options, code=1)
+        assert "A snapshot of acme/rates in 'personal' cannot be read, so nothing was moved" in said
+        assert sorted(p for p in personal.root.rglob("*") if p.is_file()) == before and _held(course) == set()
+        (increments[-1] / "_chartbook" / "snapshot.json").write_bytes(whole)
+        _say("move", "acme/rates", "--to", "course")
+        assert _held(personal) == set() and _held(course) == set(DATES)
+        assert not course.verify()
+
+    def test_a_tidy_removes_nothing_an_unread_increment_may_need(self, stores):
+        from tests.increments import with_increments
+
+        personal, _ = stores
+        ((_, (base, increments)),) = with_increments(personal.root).items()
+        _cut_short(increments[0] / "_chartbook" / "snapshot.json")
+        (base / "_chartbook" / "snapshot.json").chmod(0o644)  # Windows removes no read-only file
+        (base / "_chartbook" / "snapshot.json").unlink()
+        files = sorted(p for p in base.rglob("*") if p.is_file())
+        with pytest.warns(UserWarning, match="Nothing in .* is removed"):
+            assert personal.sweep(base.parent, older_than=0) == ([], [])
+        assert files and sorted(p for p in base.rglob("*") if p.is_file()) == files
+
+    def test_a_tidy_leaves_a_snapshot_whose_record_came_after_the_records_were_read(self, stores, monkeypatch):
+        personal, _ = stores
+        late = snapshot.all_snapshots(personal)[-1].path
+        files = sorted(p for p in late.parent.parent.rglob("*") if p.is_file())
+        read = FolderStore.records
+        monkeypatch.setattr(FolderStore, "records", lambda self: [r for r in read(self) if r.path != late])
+        personal.sweep(late.parent.parent.parent, older_than=0)
+        assert sorted(p for p in late.parent.parent.rglob("*") if p.is_file()) == files
+
+    def test_gc_with_a_clock_that_is_behind_removes_no_snapshot(self, stores, monkeypatch):
+        """Every snapshot was "dated after now", so each of them went, the newest too."""
+        from datetime import datetime
+
+        from chartbook import store as store_module
+
+        personal, _ = stores
+
+        class Behind(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2025, 6, 1, tzinfo=tz)
+
+        monkeypatch.setattr(snapshot, "datetime", Behind)
+        monkeypatch.setattr(store_module, "_trash_clock", lambda: datetime(2025, 6, 1).timestamp())
+        said = _say("gc", "--yes", "--keep-days", "0")
+        assert _held(personal) == set(DATES)
+        assert "dated after today: check this computer's clock" in said

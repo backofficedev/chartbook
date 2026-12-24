@@ -834,6 +834,8 @@ def compare_local_table(
             compared = _read(remembered, answers)
             if compared is None:
                 compared = rowhash.hash_in(table, date_col, rows, as_of)
+                if table.still is not None:
+                    table.still()  # else the answer would be remembered for bytes it is not of
                 _write(remembered, answers, compared)
             _compared[answers] = compared
     except rowhash.NotRead as error:

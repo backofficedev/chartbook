@@ -600,6 +600,9 @@ class Table:
         read_options: Its entry's ``read_options``, if it has them.
         files, listed, inside: For one read from a store, as
             :func:`chartbook.formats.scan` takes them.
+        still: Raises :class:`NotNow` where its files are no longer the ones
+            whose hash what is read of them is kept under: a build that
+            writes a file between its hash and its rows.
     """
 
     path: Union[str, Path]
@@ -608,6 +611,7 @@ class Table:
     files: tuple = ()
     listed: tuple = ()
     inside: Optional[dict] = None
+    still: Optional[Callable[[], None]] = field(default=None, repr=False, compare=False)
     _schema: object = field(default=None, repr=False)
     _added: dict = field(default_factory=dict, repr=False)
     _read_together: list = field(default_factory=list, repr=False)
@@ -2272,6 +2276,7 @@ def fields_of(
     :raises NotNow: If they could not be hashed this time, for no fault of
         the table's.
     """
+    verify = verify if verify is not None else table.still
     cache_key: Optional[str] = None
     cache_path: Optional[Path] = None
     if isinstance(content_hash, str) and content_hash:

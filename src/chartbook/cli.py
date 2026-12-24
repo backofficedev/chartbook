@@ -7251,6 +7251,7 @@ _KEPT_FOR = (
     ("the newest of their pipeline", ("it is the newest of its pipeline",)),
     ("made in the last hour", ("it was made in the last hour",)),
     ("made in the last {days}", ("it was made in the last", "it is dated after now")),
+    ("dated after today: check this computer's clock", ("it is dated more than",)),
     ("named by a branch, a tag or a label", ("it is the newest a branch or tag", "a label points")),
     ("marked `keep = true`", ("it holds a version of",)),
     ("left alone, as said below", ("a snapshot of its pipeline that stays",)),
@@ -7467,6 +7468,9 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
     there for 30 days: `chartbook store gc --undo` puts it all back, in
     every store it came from. The first gc after 30 days removes it for
     good.
+
+    A snapshot dated after today is kept too: a clock is wrong, and it may
+    be this computer's.
 
     While a snapshot that stays lacks one of its files (a sync that has not
     finished, a file removed by hand), nothing of its pipeline is moved.

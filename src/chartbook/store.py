@@ -845,6 +845,21 @@ def _check_length(path: Union[str, Path], folder: bool = False) -> None:
         _check_length(Path(path).parent, folder=True)
 
 
+def _is_there(path: Union[str, Path]) -> bool:
+    """Whether a snapshot's record is there: no only where the disk says there is no such file.
+
+    A drive that does not answer just now says neither, and a record taken
+    to be missing for it would leave its snapshot's files to a tidy.
+    """
+    try:
+        os.stat(_any_length(path))
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def _any_length(path: Union[str, Path]) -> str:
     """*path* in the form Windows takes whatever its length, for ChartBook's own questions and reads of the store.
 
@@ -3652,7 +3667,7 @@ class FolderStore(Store):
         found = []
         for snapshot_name in snapshots:
             path = pipeline_path / snapshot_name / OWN_DIR / RECORD_FILE
-            if not os.path.isfile(_any_length(path)):  # a record past Windows' limit is there, not being made
+            if not _is_there(path):  # a record past Windows' limit is there, not being made
                 continue  # being made, or cleared
             kept = read_kept_record(path)
             if kept.readable and (pipeline_folder(kept.pipeline) != name or not snapshot_name.endswith("_" + kept.commit[:12])):
@@ -3916,10 +3931,12 @@ class FolderStore(Store):
         folders, noted = self._notes()
         self._forget()
         # With the pipeline's increments, where this is its folder of complete snapshots: each keeps files in one of them
+        # An increment by the folder it is in: one whose record cannot be read says nothing of what it is
+        increments = self.increments_path()
         here = [
             record for record in self.records()
             if record.path.parent.parent.parent == pipeline_path
-            or (record.increment and pipeline_path == self.pipelines_path() / record.path.parent.parent.parent.name)
+            or (record.path.parent.parent.parent.parent == increments and pipeline_path == self.pipelines_path() / record.path.parent.parent.parent.name)
         ]
         # And the increments of a snapshot the pipeline also has complete, which are not read: their files count as used,
         # and nothing of them is removed. If the complete one has a hole, such a folder may hold the last copy
@@ -3938,6 +3955,7 @@ class FolderStore(Store):
         used = {path for record in here for path in record.mentioned}
         used |= noted | {str(self.root / name) for name in keep}
         used_ids = {identity for identity in map(_identity, used) if identity is not None}
+        read = {str(record.path) for record in here}
         # As a disk that tells neither letter case nor Unicode's two forms apart reads them: another
         # machine syncing this store may have one, where these names are the same file
         used_folded = {_folded(path) for path in used}
@@ -3953,7 +3971,9 @@ class FolderStore(Store):
                 continue
             if not folder.is_dir() or folder.is_symlink():
                 continue
-            recorded = os.path.isfile(_any_length(folder / OWN_DIR / RECORD_FILE))
+            recorded = _is_there(folder / OWN_DIR / RECORD_FILE)
+            if recorded and str(folder / OWN_DIR / RECORD_FILE) not in read:
+                continue  # its record came after the records were read (a sync's): what it names is not known
             cleared = os.path.isfile(_any_length(folder / OWN_DIR / CLEARED_FILE))
             if not recorded and not cleared:
                 if str(folder) in folders or (older_than and now - _newest_in(folder) < PENDING_FOLDER_SECONDS):
@@ -4002,7 +4022,7 @@ class FolderStore(Store):
                 continue
             cleared = folder / OWN_DIR / CLEARED_FILE
             has_cleared = os.path.isfile(_any_length(cleared))
-            has_record = os.path.isfile(_any_length(folder / OWN_DIR / RECORD_FILE))
+            has_record = _is_there(folder / OWN_DIR / RECORD_FILE)
             if not has_record and not has_cleared and older_than and now - _newest_in(folder) < PENDING_FOLDER_SECONDS:
                 continue  # an unrecorded, uncleared snapshot folder still within its pending window
             if has_cleared and not has_record and not any(
@@ -4025,7 +4045,7 @@ class FolderStore(Store):
                 except OSError:
                     pass
         if not dry_run and not any(
-            is_snapshot_folder(name) and os.path.isfile(_any_length(pipeline_path / name / OWN_DIR / RECORD_FILE))
+            is_snapshot_folder(name) and _is_there(pipeline_path / name / OWN_DIR / RECORD_FILE)
             for name in (os.listdir(pipeline_path) if pipeline_path.is_dir() else [])
         ):
             # The last snapshot gone, the note for a person who finds the folder goes with it

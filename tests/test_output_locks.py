@@ -1102,6 +1102,50 @@ class TestFoundBeforeTheRelease:
         said = self._say("lock", "outputs", "c", code=1)
         assert "is not locked, as its entry in chartbook.toml does not ask for it" in said and "lock_output = true" in said
 
+    @pytest.mark.parametrize("what", ["locked", "checked"])
+    def test_a_file_written_while_it_is_read_is_neither_locked_nor_taken_as_a_match(self, tmp_path, monkeypatch, what):
+        """The one file's hash was kept with the other's rows, and every later look went by it."""
+        from chartbook import lock, rowhash, standins
+
+        write = "import polars as pl\npl.DataFrame({'d': ['a', 'b'], 'v': [%s, 2.0]}).write_parquet('_data/t.parquet', compression='%s')\n"
+        repo = self._pipeline(tmp_path, '[dataframes.t]\npath = "./_data/t.parquet"\nlock_output = true', write % ("1.0", "zstd"))
+        monkeypatch.chdir(repo)
+        built = repo / "_data" / "t.parquet"
+
+        def put(value: float, compression: str) -> None:
+            pl.DataFrame({"d": ["a", "b"], "v": [value, 2.0]}).write_parquet(built, compression=compression)
+
+        if what == "checked":
+            self._say("run")
+            put(9.0, "snappy")  # other data: to be hashed, and then replaced by the locked data in other bytes
+        else:
+            built.parent.mkdir()
+            put(9.0, "snappy")
+        standins._compared.clear()
+        name = "hash_in" if what == "checked" else "hash_rows"
+        real = getattr(rowhash, name)
+
+        def meanwhile(*arguments, **options):
+            put(1.0, "uncompressed")
+            return real(*arguments, **options)
+
+        monkeypatch.setattr(rowhash, name, meanwhile)
+        if what == "checked":
+            (check,) = lock.verify_outputs(repo).checks
+            assert check.status == "UNVERIFIABLE" and "changed while it was read" in check.detail
+        else:
+            assert "changed while it was read" in self._say("lock", "outputs", "--as-is", code=1)
+        monkeypatch.setattr(rowhash, name, real)
+        put(9.0, "snappy")
+        if what == "checked":
+            (check,) = lock.verify_outputs(repo).checks
+            assert check.status == "MISMATCH"
+        else:
+            self._say("lock", "outputs", "--as-is")
+            put(1.0, "uncompressed")
+            (check,) = lock.verify_outputs(repo).checks
+            assert check.status == "MISMATCH"
+
     def test_the_same_data_makes_the_same_lockfile(self, tmp_path, monkeypatch):
         """Its lines were in another order where the rows were hashed before."""
         repo = self._pipeline(

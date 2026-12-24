@@ -2827,13 +2827,10 @@ def plan_removals(
        an asset is kept, with *aggressive* or without, since the mark is a
        cost and not a name (``docs_src/design/keep.md``); each is in
        :attr:`SnapshotPlan.kept_versions`;
-    5. it was made in the last *keep_days* days, or is dated after now by
-       less than :data:`KEEP_DAYS` days, whatever *keep_days* is, as a
-       snapshot made on a machine whose clock is ahead is; one dated
-       further ahead is removed if nothing pins it. So a snapshot made a
-       moment ago on a machine whose clock is ahead, the newest or the
-       only holder of a version of an asset marked ``keep = true``, is
-       kept under ``--keep-days 0`` too;
+    5. it was made in the last *keep_days* days, or is dated after now,
+       whatever *keep_days* is and however far after: the clock that made
+       it is ahead, or this computer's is behind, and then the real newest
+       is dated after now too;
     6. with *keep_lineage*: a snapshot kept for any of these reasons was
        made from it, or from a label pointing into it, and so on up, so
        that a kept snapshot's lineage stays whole (:func:`_keep_lineage`).
@@ -2976,10 +2973,7 @@ def plan_removals(
             ):
                 why = "a label points at a version in it"
             elif made_in_the_future(taken, now) and _ahead(taken, now) > KEEP_DAYS * 86400:
-                plan.remove.append(
-                    (taken, f"no project uses it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
-                )
-                continue
+                why = f"it is dated more than {KEEP_DAYS:g} days after now, so a clock is wrong: this computer's, or the one that made it"
             elif made_in_the_future(taken, now):
                 # A clock behind the one that made it: kept as a new snapshot is, for a window of its own, since a
                 # --keep-days shorter than two clocks differ would remove what was made a moment ago

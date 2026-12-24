@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 from chartbook import snapshot
-from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, snapshot_parts
+from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, pipeline_folder, snapshot_parts
 
 
 class NotWholeThere(StoreError):
@@ -68,6 +68,18 @@ def _readable_snapshots(store) -> list:
             found.append(snapshot.read(p))
         except snapshot.SnapshotError:
             continue
+    return found
+
+
+def _unread_of(store, pipeline: str) -> list:
+    """The records in a pipeline's folders of a store that cannot be read: a sync that has not finished, or a later ChartBook's."""
+    found = []
+    for path in store.all_snapshot_files() + store.pinned_snapshot_files():
+        if path.parent.parent.parent.name == pipeline_folder(pipeline):
+            try:
+                snapshot.read(path)
+            except snapshot.SnapshotError as error:
+                found.append((path, error))
     return found
 
 
@@ -267,6 +279,14 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     moments: set = set()
     sizes: dict = {}
     for entry in stores.entries:
+        unread = _unread_of(entry.store, pipeline)
+        if unread:
+            # Moved without it, it would be left there, and the files it shares with the others removed. In the
+            # store moved to, it may be one of those that are to be copied
+            raise StoreError(
+                f"A snapshot of {pipeline} in {entry.name!r} cannot be read, so nothing was moved: {str(unread[0][1]).rstrip('.')}. "
+                f"If a sync is still bringing it, move again once it has finished; `chartbook store verify` says more."
+            )
         if entry is target_entry:
             continue
         found = _readable_snapshots(entry.store)

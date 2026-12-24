@@ -531,7 +531,7 @@ class TestAfterReview:
         kept = {t.made_at: why for t, why in plan.keep}
         assert kept[OLDEST].startswith("it holds a version of embeddings")
         assert kept[OLDER] == "it is the newest of its pipeline"
-        assert {t.made_at for t, _ in plan.remove} == {"2099-01-01T00:00:00.000000Z"}
+        assert not plan.remove and "a clock is wrong" in kept["2099-01-01T00:00:00.000000Z"]
         assert {k.snapshot.made_at for k in plan.kept_versions} == {OLDEST, OLDER}
 
     def test_a_label_pin_does_not_carry_the_mark(self, work):

@@ -8164,6 +8164,26 @@ def _local_target_path(project_dir: Path, declared_path: str) -> Path:
     return path if path.is_absolute() else project_dir / path
 
 
+def _hashed(target: Path, kind: str, entry: dict, cache: hashing.HashCache) -> tuple:
+    """An output's hash (None where it is not built), and for a dataframe its table, which knows whether its files are still the ones hashed."""
+    from chartbook import rowhash
+
+    def as_now():
+        found = hashing.find_files(target)
+        return None if found is None else snapshot._as_they_are(found.files)
+
+    before = as_now()
+    content = hashing.hash_path(target, cache)
+    if content is None or kind != "dataframe":
+        return content, None
+
+    def still() -> None:
+        if before is None or as_now() != before:
+            raise rowhash.NotNow("its file changed while it was read; try again once nothing writes it")
+
+    return content, rowhash.Table(target, entry.get("format"), entry.get("read_options"), still=still)
+
+
 def _build_output_record(
     project_dir: Path,
     root: str,
@@ -8178,7 +8198,7 @@ def _build_output_record(
 
     declared_path = str(entry["path"])
     target = _local_target_path(project_dir, declared_path)
-    content = hashing.hash_path(target, cache)
+    content, table = _hashed(target, kind, entry, cache)
     if content is None:
         return None, [], None
     ref = AssetRef(kind=kind, name=name).in_pipeline(root)
@@ -8194,9 +8214,7 @@ def _build_output_record(
         "size_bytes": content.size_bytes,
     }
     tips: list[str] = []
-    table: Optional[rowhash.Table] = None
-    if kind == "dataframe":
-        table = rowhash.Table(target, entry.get("format"), entry.get("read_options"))
+    if table is not None:
         if lock_output != "bytes":
             date_col = entry.get("date_col")
             try:
@@ -8231,6 +8249,10 @@ def _build_output_record(
             idx_cols = rowhash.index_columns_of(table)
             if idx_cols:
                 tips.append(f"{name}: {rowhash.index_column_said(idx_cols)}")
+        try:
+            table.still()
+        except rowhash.NotNow as error:
+            raise LockError(f"{name}: could not be locked ({error})") from None
     return record, tips, table
 
 
@@ -8451,8 +8473,7 @@ def verify_outputs(
         _, entry, lock_output = eligible[key]
         expected = outputs[key]
         target = _local_target_path(project_dir, str(entry["path"]))
-        content = hashing.hash_path(target, cache)
-        table = rowhash.Table(target, entry.get("format"), entry.get("read_options")) if (kind == "dataframe" and content is not None) else None
+        content, table = _hashed(target, kind, entry, cache)
         if kind == "dataframe" and lock_output != "bytes" and "rows" in expected:
             man_dc = entry.get("date_col")
             lock_dc = expected.get("date_col")
