@@ -134,7 +134,7 @@ READS = (EVERY_ASSET_SCHEMA, "chartbook/lock/v2", "chartbook/lock/v3", SCHEMA)
 #: reads; told by the manifest's ``requires_chartbook`` that it is too old,
 #: it says how to upgrade. So a manifest that says which ChartBook it needs
 #: is kept to this one or later (:func:`see_to_the_floor`).
-SINCE = "0.8.0.dev0"
+SINCE = "0.8.0"
 
 #: The first ChartBook whose snapshots record a dataframe's rows (lockfile v2): one made before it is pinned by its file alone
 ROWS_SINCE = "0.6.0"
