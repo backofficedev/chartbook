@@ -1751,39 +1751,56 @@ def _after_address(text: str, pos: int) -> int:
 _ADDRESS_OPTIONS = re.compile(r"[ \t]*(?:\[[^\]\n]*\][ \t]*)?")
 #: A brace, or a blank line, which ends any argument
 _ADDRESS_ENDS = re.compile(r"[{}]|\n[ \t]*\n")
-_COMMENT_TO_LINE_END = re.compile(r"(?<!\\)((?:\\\\)*)%[^\n]*")
-#: A conditional's name where it is made or set, and not used: \\newif\\ifdraft
-_NEW_CONDITIONAL = re.compile(r"\\newif\s*\\if[A-Za-z@]*")
-
-
-def _on_a_condition(text: str, at: int) -> bool:
-    """Whether what is at *at* is inside a ``\\if…`` that is still open, or a group: LaTeX may pass over it.
-
-    Counted roughly, and to the safe side: a ``{`` in a ``\\verb`` makes it
-    so, and what follows is then read, and checked, for nothing.
-    """
-    before = _NEW_CONDITIONAL.sub("", _COMMENT_TO_LINE_END.sub(r"\1", text[:at]))
-    depth = 0
-    for found in _TEX_CONDITIONAL.finditer(before):
-        if _is_escaped(before, found.start()):
-            continue
-        if found.group(1) == "fi":
-            depth = max(0, depth - 1)
-        # \ifthenelse{...}, \iftoggle{...}: their branches are groups, and they have no \fi
-        elif found.group(1) not in _NOT_CONDITIONALS and before[found.end():found.end() + 1] != "{":
-            depth += 1
-    groups = sum((1 if m.group(0) == "{" else -1) for m in re.finditer(r"[{}]", before) if not _is_escaped(before, m.start()))
-    return depth > 0 or groups > 0
-
-
-def _ends_the_file(text: str, cmd: str, start: int, cmd_end: int) -> bool:
-    """Whether the command *cmd* at *start* is one LaTeX reads nothing after: ``\\end{document}``, or ``\\endinput`` on no condition."""
-    if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
-        return False
-    return not _on_a_condition(text, start)
-
-
 _END_DOCUMENT = re.compile(r"\s*\{\s*document\s*\}")
+#: Commands that a name follows, which is made or set there and not used: \\newif\\ifdraft, \\let\\code\\lstinline
+_NAMES_FOLLOW = {"newif": 1, "let": 2}
+
+
+class _Nesting:
+    """How deep a scan of a ``.tex`` file is in groups and in ``\\if…`` … ``\\fi``, told of each brace and command it passes.
+
+    The scan passes over comments, verbatim text, addresses and
+    ``\\iffalse`` blocks itself, so what is in them is not counted.
+    """
+
+    def __init__(self) -> None:
+        self.groups = 0
+        self.conditionals = 0
+
+    def character(self, ch: str) -> None:
+        if ch == "{":
+            self.groups += 1
+        elif ch == "}":
+            self.groups = max(0, self.groups - 1)
+
+    def command(self, text: str, cmd: str, cmd_end: int) -> None:
+        if cmd == "fi":
+            self.conditionals = max(0, self.conditionals - 1)
+        elif cmd.startswith("if") and cmd not in _NOT_CONDITIONALS:
+            # \ifthenelse{...}, \ifstrequal {a}...: their branches are groups, and they have no \fi.
+            # \newcommand{\ifempty}: a name, and no condition
+            after = _skip_ws_and_comments(text, cmd_end)
+            if text[after:after + 1] not in ("{", "}"):
+                self.conditionals += 1
+
+    def ends_the_file(self, text: str, cmd: str, cmd_end: int) -> bool:
+        """Whether LaTeX reads nothing after this command: ``\\end{document}`` or ``\\endinput``, on no condition and in no group."""
+        if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
+            return False
+        return self.groups == 0 and self.conditionals == 0
+
+
+def _after_names(text: str, cmd: str, pos: int) -> int:
+    """Past the names that follow ``\\newif``, ``\\let`` or a definition's command."""
+    for _ in range(_NAMES_FOLLOW.get(cmd, 1)):
+        at = _skip_ws_and_comments(text, pos)
+        if text[at:at + 1] == "=":
+            at = _skip_ws_and_comments(text, at + 1)
+        name = _NAME_ONLY_RE.match(text, at)
+        if name is None:
+            break
+        pos = name.end()
+    return pos
 
 
 def _after_verbatim(text: str, cmd: str, pos: int) -> int:
@@ -1794,10 +1811,11 @@ def _after_verbatim(text: str, cmd: str, pos: int) -> int:
         pos = options.end() if options else pos
         if text[pos:pos + 1] == "{":
             return _after_address(text, pos)
-    if pos >= n:
-        return pos
+    if pos >= n or text[pos] in "\n }":
+        return pos  # named, and not used
     close = text.find(text[pos], pos + 1)
-    return n if close == -1 else close + 1
+    line_end = text.find("\n", pos)
+    return pos if close == -1 or -1 < line_end < close else close + 1  # it closes on its line
 
 
 #: Commands that read another file in, by how many arguments name it: \import{folder/}{file} takes two
@@ -1856,6 +1874,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     text = text.replace("\r\n", "\n")
     events: list[tuple[str, Any]] = []
     may_be_absent: set[str] = set()
+    nesting = _Nesting()
     n = len(text)
     i = 0
 
@@ -1874,6 +1893,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             i = n if nl == -1 else nl + 1
             continue
         if ch != "\\":
+            nesting.character(ch)
             i += 1
             continue
         # Handle \\ line break
@@ -1893,8 +1913,13 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             i = _after_verbatim(text, cmd, cmd_end)
             continue
 
-        if _ends_the_file(text, cmd, i, cmd_end):
+        if nesting.ends_the_file(text, cmd, cmd_end):
             break
+        if cmd != "iffalse":  # its block is passed over whole, below
+            nesting.command(text, cmd, cmd_end)
+        if cmd in _NAMES_FOLLOW:
+            i = _after_names(text, cmd, cmd_end)
+            continue
 
         # \IfFileExists{x}{\input{x}}{}: the paper itself says x may not be there
         if cmd == "IfFileExists":
@@ -2156,8 +2181,9 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
     if text.startswith("|"):
         return None  # a command's output, \\input{|"date"}: no file
     looked_in = [folder for folder in dict.fromkeys(folders) if _a_project_file(target, folder, root_dir)]
-    if len(looked_in) < len(dict.fromkeys(folders)):
-        looked_in = []  # one of the places LaTeX looks is outside the project: it may be there
+    outside = [folder for folder in dict.fromkeys(folders) if hashing.escapes(folder / text, root_dir) is not None]
+    if any(place.is_file() for folder in outside for place in _as_written(folder / text)):
+        looked_in = []  # one of the places LaTeX looks is outside the project, and it is there
     # Where the build writes it, by what git ignores, may be beside the file that reads it in
     beside = [folder for folder in [including.parent] if folder not in folders and _a_project_file(target, folder, root_dir)]
     in_git = in_git_work_tree(root_dir) if looked_in or beside else False
@@ -2191,7 +2217,7 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
             f"`chartbook export tex`, git-ignore it, and it is noted until the build writes it."
         )
     if ("/" in text or "\\" in text or text.lower().endswith(".tex")) and (
-        Path(text).is_absolute() or hashing.escapes((folders[0] if folders else including.parent) / text, root_dir) is not None
+        Path(text).is_absolute() or outside
     ):
         return TexNote(
             including, line,
@@ -2341,6 +2367,7 @@ def _blank_tex_non_code(text: str) -> str:
     is a line break, then one); after an odd number it is a percent sign.
     """
     out = list(text)
+    nesting = _Nesting()
     n = len(text)
 
     def blank(start: int, end: int) -> None:
@@ -2358,6 +2385,7 @@ def _blank_tex_non_code(text: str) -> str:
             i = end
             continue
         if ch != "\\":
+            nesting.character(ch)
             i += 1
             continue
         if i + 1 < n and text[i + 1] == "\\":
@@ -2373,9 +2401,14 @@ def _blank_tex_non_code(text: str) -> str:
             blank(i, end)
             i = end
             continue
-        if _ends_the_file(text, cmd, i, cmd_end):
+        if nesting.ends_the_file(text, cmd, cmd_end):
             blank(i, n)
             break
+        if cmd != "iffalse":  # its block is passed over whole, below
+            nesting.command(text, cmd, cmd_end)
+        if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
+            i = _after_names(text, cmd, cmd_end)
+            continue
         if cmd in _ADDRESS_MACROS:
             i = _after_address(text, cmd_end)
             continue

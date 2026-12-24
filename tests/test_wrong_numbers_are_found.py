@@ -369,7 +369,7 @@ class TestWhatIsSaid:
         [
             ("1\\nicefrac{1}{2}", "1 1/2"), ("\\SI{3.2}{\\kilo\\metre}", "3.2 km"), ("\\qty{3.2}{\\milli\\second}", "3.2 ms"),
             ("\\SI{90}{\\kilo\\metre\\per\\hour}", "90 km/h"), ("\\SI{2}{\\metre\\squared}", "2 m²"), ("\\SI{5}{\\%}", "5 %"),
-            ("\\SI{3}{\\USD\\per\\hour}", "3 USD/h"), ("\\SI{3}{\\million\\USD}", "3 million USD"), ("\\SI{4}{km/h}", "4 km/h"),
+            ("\\SI{3}{\\USD\\per\\hour}", "3 USD/h"), ("\\SI{3}{\\million\\USD}", "3 million USD"), ("\\SI{4}{km/h}", "4 km/h"), ("\\SI{25}{\\text{bps}}", "25 bps"),
         ],
     )
     def test_a_unit_is_drawn_and_a_mixed_number_is_two(self, cell, drawn):
@@ -409,6 +409,34 @@ class TestTheEndOfAPaper:
         tex = "\\newif\\ifdraft\n\\ifdraft a\\else b\\fi \\ifthenelse{a}{b}{c} % \\ifx {\n\\end{document}\n" + self.WRONG
         assert _problems(_pipeline(tmp_path, tex=tex)) == []
 
+    @pytest.mark.parametrize(
+        "before",
+        [
+            "\\url{https://x.org/a%20b.pdf}", "\\verb|{| \\lstinline|\\ifx|", "\\begin{verbatim}\n{ \\ifx\n\\end{verbatim}",
+            "\\newcommand{\\ifempty}[1]{#1}", "\\ifstrequal {a}{b}{c}{d}", "\\iffalse { \\fi", "\\ifx\\a\\b a\\fi", "% {",
+            "\\let\\ifold\\ifnew", "\\newcommand\\ifempty[1]{#1}",
+        ],
+    )
+    def test_nothing_after_it_is_read_whatever_came_before(self, tmp_path, before):
+        tex = f"{before}\n\\end{{document}}\n{self.WRONG} \\cbval{{claim/s}}{{nope}}"
+        assert _problems(_pipeline(tmp_path, tex=tex)) == []
+
+    @pytest.mark.parametrize("line", ["\\let\\code\\lstinline", "\\newcommand{\\code}{\\lstinline}", "\\lstinline"])
+    def test_a_verbatim_command_only_named_hides_nothing(self, tmp_path, line):
+        base = _pipeline(tmp_path, tex=f"{line}\n{self.WRONG} \\cbval{{claim/s}}{{nope}}")
+        assert len(_problems(base)) == 2
+
+    def test_a_missing_file_of_an_imported_one_is_not_passed_over(self, tmp_path):
+        base = _pipeline(tmp_path, tex="\\import{sections/}{intro}")
+        subprocess.run(["git", "init", "-q"], cwd=base, check=True)
+        _write(base / "sections" / "intro.tex", "\\input{../tables/gone.tex}")
+        (found,) = claims.check_tex_files([base / "paper.tex"], base, notes=[])
+        assert not found.ok and "tables/gone.tex, which is not in the project" in found.message
+        # Beside the project, where the main file's own folder leads, it is outside it
+        _write(base.parent / "tables" / "gone.tex", "x")
+        notes = []
+        assert claims.check_tex_files([base / "paper.tex"], base, notes=notes) == [] and "outside the project" in notes[0].message
+
     @pytest.mark.parametrize("name", ["table_0.5", "sections/res_v1.2", "a.b.tex"])
     def test_a_dot_in_a_files_name_is_no_ending(self, tmp_path, name):
         base = _pipeline(tmp_path, tex=f"\\input{{{name}}}")
@@ -437,3 +465,5 @@ def test_what_sets_a_cell_is_not_drawn_in_it(cell, drawn):
 
 def test_an_indented_block_after_display_math_is_code():
     assert crosslinks.extract_links("$$\nx\n$$\n    [9.99%](cb:claim/s#y)\n") == []
+    # In a paragraph it is text, and so is the line after it
+    assert len(crosslinks.extract_links("Text\n$$x$$\n    so [9.99%](cb:claim/s#y)\n")) == 1

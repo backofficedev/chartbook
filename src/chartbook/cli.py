@@ -7455,7 +7455,7 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
     type=_Days(min=0),
     default=None,
     metavar="DAYS",
-    help="Keep every snapshot made in the last DAYS days (default: 7). One made in the last hour is always kept",
+    help="Keep every snapshot made in the last DAYS days (default: 7)",
 )
 @click.option(
     "--keep-lineage",

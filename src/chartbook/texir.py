@@ -594,7 +594,7 @@ _SI_UNITS = {
     "percent": "%", "metre": "m", "meter": "m", "second": "s", "gram": "g", "kilogram": "kg", "kelvin": "K",
     "ampere": "A", "mole": "mol", "hertz": "Hz", "newton": "N", "pascal": "Pa", "joule": "J", "watt": "W", "volt": "V",
     "litre": "L", "liter": "L", "tonne": "t", "hectare": "ha", "minute": "min", "hour": "h", "day": "d", "degree": "°",
-    "celsius": "°C", "degreeCelsius": "°C", "squared": "²", "cubed": "³", "tothe": "^", "of": "",
+    "celsius": "°C", "degreeCelsius": "°C", "text": "", "textrm": "", "mathrm": "", "mbox": "", "squared": "²", "cubed": "³", "tothe": "^", "of": "",
 }
 
 
