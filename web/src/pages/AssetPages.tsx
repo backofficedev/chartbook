@@ -1,5 +1,5 @@
 import { paramText, yearOf } from "../text";
-import { Link, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
@@ -356,9 +356,12 @@ function DtypeBadge({ t }: { t: string }) {
   return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
 }
 
-/** Which visit of a page this is: a link followed again, to the address the page has already, is another. */
-function useVisit(): string {
-  return useRouterState({ select: (s) => (s.location.state as { __TSR_key?: string } | undefined)?.__TSR_key ?? "" });
+/** How often a link to the very address the page has already was followed: nothing else of the page changes then. */
+function useFollowedAgain(): number {
+  const router = useRouter();
+  const [times, setTimes] = useState(0);
+  useEffect(() => router.subscribe("onBeforeNavigate", (to) => void (to.hrefChanged || setTimes((n) => n + 1))), [router]);
+  return times;
 }
 
 /**
@@ -367,7 +370,7 @@ function useVisit(): string {
  */
 function useScrollToPart(part: string | undefined, id: string | undefined, drawn = true) {
   const router = useRouter();
-  const visit = useVisit();
+  const visit = `${id}#${part}, ${useFollowedAgain()}`;
   const shown = useRef<string | null>(null);
   useEffect(() => {
     if (!part || !drawn || shown.current === visit) return;
@@ -384,7 +387,7 @@ function useScrollToPart(part: string | undefined, id: string | undefined, drawn
       cancelAnimationFrame(frame);
       off();
     };
-  }, [router, visit, part, id, drawn]);
+  }, [router, visit, part, drawn]);
 }
 
 const DATA_TABS = ["overview", "columns", "preview", "use", "versions"] as const;
@@ -396,11 +399,11 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
   const asked = DATA_TABS.find((t) => t === search?.tab);
   const activePart = paramText(search?.part);
-  const visit = useVisit();
+  const again = useFollowedAgain();
   const [tab, setTab] = useState<DataTab>(asked ?? "overview");
   useEffect(() => {
     if (asked) setTab(asked);
-  }, [asked, activePart, r?.id, visit]);
+  }, [asked, activePart, r?.id, again]);
   useScrollToPart(activePart, r?.id, tab === "columns");
   if (!r) return <Empty>No dataset is called “{name}”.</Empty>;
   const feeds = usedBy.get(r.id) ?? [];
@@ -1305,8 +1308,8 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
   const asked = typeof search?.tab === "string" ? (search.tab as TableTab) : undefined;
   const [chosen, setTab] = useState<TableTab | undefined>(undefined);
   // a link to a part, followed again after another tab was opened by hand, opens the part's tab again
-  const visit = useVisit();
-  useEffect(() => setTab(undefined), [visit]);
+  const again = useFollowedAgain();
+  useEffect(() => setTab(undefined), [again, activePart]);
   useScrollToPart(activePart, r?.id, chosen === undefined);
   if (!r) return <Empty>No table is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
