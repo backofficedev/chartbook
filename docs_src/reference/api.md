@@ -41,9 +41,6 @@ chartbook
 ../apidocs/chartbook/chartbook.writers.mkdocs
 ../apidocs/chartbook/chartbook.writers.stored
 ../apidocs/chartbook/chartbook.writers.values
-../apidocs/chartbook/chartbook.publish
-../apidocs/chartbook/chartbook.create_data_glimpses
-../apidocs/chartbook/chartbook.framepolicy
 ../apidocs/chartbook/chartbook.hashing
 ../apidocs/chartbook/chartbook.rowhash
 ../apidocs/chartbook/chartbook.standins
