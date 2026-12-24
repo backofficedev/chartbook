@@ -3676,6 +3676,22 @@ class FolderStore(Store):
             found.append(kept)
         return found
 
+    def unrecorded(self, pipeline: str) -> list[Path]:
+        """The folders of a pipeline's snapshots that hold files and no record: one being made, one a sync is still bringing, one whose making was stopped."""
+        found = []
+        for tree in self._trees():
+            place = tree / pipeline_folder(pipeline)
+            try:
+                names = sorted(name for name in os.listdir(place) if is_snapshot_folder(name))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            for folder in (place / name for name in names):
+                if _is_there(folder / OWN_DIR / RECORD_FILE) or _is_there(folder / OWN_DIR / CLEARED_FILE):
+                    continue
+                if any(not hashing.is_ignored(name) for _, _, files in os.walk(_any_length(folder)) for name in files):
+                    found.append(folder)
+        return found
+
     def _forget(self) -> None:
         """Read the records again next time: this process has just written or removed one."""
         self._memo = None
@@ -3872,13 +3888,14 @@ class FolderStore(Store):
             try:
                 if now - note.stat().st_mtime > PENDING_FOLDER_SECONDS:
                     continue
-                for line in note.read_text(encoding="utf-8").splitlines():
+                # A last line cut in the middle of a letter is of no use, and the ones before it are
+                for line in note.read_text(encoding="utf-8", errors="replace").splitlines():
                     if line.startswith(FOLDER_MARK):
                         folders.add(str(self.root / line[len(FOLDER_MARK):]))
                     elif line:
                         files.add(str(self.root / line))
-            except OSError:
-                continue
+            except FileNotFoundError:
+                continue  # its snapshot is made, or let go
         return folders, files
 
     def sweep(

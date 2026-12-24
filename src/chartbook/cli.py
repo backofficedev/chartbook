@@ -4960,16 +4960,15 @@ def _say_kept_to_restore_first(project_dir, here: str) -> None:
     manifest or a store that cannot be read says nothing more here.
     """
     from chartbook import run as runner
+    from chartbook.snapshot import SnapshotError, in_another_format
     from chartbook.store import StoreError
 
     try:
         kept = runner.kept_missing(project_dir)
-    except (ValueError, OSError, StoreError):
+    except (ValueError, OSError, StoreError, SnapshotError):
         return
     if not kept:
         return
-    from chartbook.snapshot import in_another_format
-
     names = ", ".join(name for name, _, _ in kept)
     it = "them" if len(kept) > 1 else "it"
     back = not all(in_another_format(project_dir, name, taken) for name, _, taken in kept)

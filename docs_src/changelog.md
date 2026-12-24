@@ -42,7 +42,9 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 - A chart asked for with `nber_recessions=True` warns where the dates cannot be downloaded; it was drawn without them, in silence.
 - `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
 - `chartbook restore` puts no file back under a name of another format: a parquet file as `.csv`, say.
-- `chartbook store move` stops where a snapshot of the pipeline cannot be read, as while a sync is still bringing it. It moved the others, and removed files that one needed.
+- `chartbook store move` stops where a snapshot of the pipeline cannot be read, or has files and no record yet, as while a sync is still bringing it. It moved the others, and removed files that one needed.
+- Where the newest snapshot's record cannot be read, `chartbook lock inputs`, a first read and `chartbook restore` stop and say so, and `chartbook run` does before it makes a `keep = true` asset again. They took an older snapshot for the newest.
+- `chartbook lock inputs --update` says when it moves a pin back to an older snapshot, because the store does not have the one pinned.
 - `chartbook store gc` keeps every snapshot dated after today, and says to check the clock. On a computer whose clock was far behind it took each pipeline's newest snapshot.
 - A snapshot whose record arrives while `store gc` or `store move` tidies its folder keeps its files.
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.

@@ -1092,3 +1092,91 @@ class TestWhatCannotBeReadOrDated:
         said = _say("gc", "--yes", "--keep-days", "0")
         assert _held(personal) == set(DATES)
         assert "dated after today: check this computer's clock" in said
+
+    def test_a_move_stops_at_a_snapshot_whose_record_has_not_come(self, stores, monkeypatch):
+        """A day on, the move took its files for what nothing uses, and removed them for good."""
+        import time
+
+        from chartbook import store as store_module
+
+        personal, course = stores
+        late = snapshot.all_snapshots(personal)[-1].path
+        record = late.read_bytes()
+        late.chmod(0o644)
+        late.unlink()
+        files = sorted(p for p in personal.root.rglob("*") if p.is_file())
+        now = time.time() + 2 * 86400
+        monkeypatch.setattr(store_module.time, "time", lambda: now)
+        said = _say("move", "acme/rates", "--to", "course", code=1)
+        assert "has files and no record yet, so nothing was moved" in said and late.parent.parent.name in said
+        assert sorted(p for p in personal.root.rglob("*") if p.is_file()) == files and _held(course) == set()
+        late.write_bytes(record)
+        _say("move", "acme/rates", "--to", "course")
+        assert _held(course) == set(DATES) and not course.verify()
+
+
+class TestAnOlderSnapshotIsNeverTakenForTheNewest:
+    """Where the newest one's record is cut short, as while a sync is still bringing it."""
+
+    @pytest.fixture
+    def cut(self, stores, tmp_path, monkeypatch):
+        """The two stores, with a pipeline that depends on acme/rates by its ID, and what cuts the newest record."""
+        personal, _ = stores
+        forecast = _forecast(tmp_path.resolve() / "forecast", {"acme/rates": {}})
+        monkeypatch.chdir(forecast)
+        return forecast, lambda: _cut_short(snapshot.all_snapshots(personal)[-1].path)
+
+    def _lock(self, *arguments, code: int = 0) -> str:
+        result = CliRunner().invoke(main, ["lock", "inputs", *arguments])
+        assert result.exit_code == code, result.output + repr(result.exception)
+        return result.output
+
+    def test_by_a_first_pin(self, cut):
+        from chartbook import data
+
+        forecast, cut_it = cut
+        cut_it()
+        with pytest.raises(Exception, match="cannot be read .* an older one is not read in its place"):
+            data.load("acme/rates:treasury").collect()
+        assert "an older one is not read in its place" in self._lock(code=1)
+        lockfile = forecast / "chartbook.lock"
+        assert not lockfile.exists() or "2026-02-01" not in lockfile.read_text(encoding="utf-8")
+
+    def test_by_an_update(self, cut):
+        forecast, cut_it = cut
+        self._lock()
+        before = (forecast / "chartbook.lock").read_bytes()
+        cut_it()
+        assert "an older one is not read in its place" in self._lock("--update", code=1)
+        assert (forecast / "chartbook.lock").read_bytes() == before
+
+    def test_an_update_says_it_moved_back(self, cut, stores):
+        self._lock()
+        late = snapshot.all_snapshots(stores[0])[-1].path
+        late.chmod(0o644)
+        late.unlink()
+        assert "Moved back to an older snapshot: the store does not have the one pinned, made 2026-03-01" in self._lock("--update")
+
+    def test_by_a_restore_or_a_run(self, stores, tmp_path, monkeypatch):
+        """The run made the costly file again, as though no snapshot held it."""
+        personal, _ = stores
+        rates = tmp_path.resolve() / "rates"
+        manifest = rates / "chartbook.toml"
+        text = manifest.read_text(encoding="utf-8")
+        text = text.replace("[dataframes.treasury]", "[dataframes.treasury]\nkeep = true") + '\n[scripts]\nbuild = "python -c pass"\n'
+        manifest.write_text(text, encoding="utf-8", newline="\n")
+        assert "keep = true" in manifest.read_text(encoding="utf-8")
+        monkeypatch.chdir(rates)
+        file = rates / "_data" / "treasury.parquet"
+        whole = file.read_bytes()
+        file.unlink()
+        late = snapshot.all_snapshots(personal)[-1].path
+        record = _cut_short(late)
+        result = CliRunner().invoke(main, ["restore"])
+        assert result.exit_code == 1 and "an older one is not read in its place" in result.output and not file.exists()
+        result = CliRunner().invoke(main, ["run"])
+        assert result.exit_code == 1 and "Nothing was built" in result.output and "--remake" in result.output
+        assert "treasury is kept, and is not on disk" in result.output
+        late.write_bytes(record)
+        result = CliRunner().invoke(main, ["restore"])
+        assert result.exit_code == 0 and file.read_bytes() == whole, result.output

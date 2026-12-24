@@ -4350,6 +4350,9 @@ def _newest_in_store(
         there = None
 
     taken = [t for t in mine if made_there(t)]
+    unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "")
+    if unread:
+        return None, unread, {}
     accepted = sorted((t for t in every if made_there(t)), key=lambda t: t.made_at, reverse=True)
     if not taken:
         others = sorted({_made_in(t) for t in mine})
@@ -5022,6 +5025,15 @@ def _sync_from_snapshots(
     if directory is not None and is_pinned and _behind(directory, newest, locked_commit, locked_made):
         # Moved as the folder is, and said: an update is expected to move forward
         report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
+    elif (
+        directory is None and is_pinned and locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made)
+        and _made_before(newest, locked_made)
+        and not has_named(was, (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))(), directory)
+    ):
+        report.events.append(PinEvent("behind", key, detail=(
+            f"moved back to an older snapshot: the store does not have the one pinned, made {locked_made[:16].replace('T', ' ')} UTC. "
+            f"{NOT_SYNCED_YET}. To keep the pin until then, put {report.lockfile.name} back from git"
+        )))
 
     records: dict[str, dict] = {}
     unlocked: set = set()

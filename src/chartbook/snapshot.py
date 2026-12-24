@@ -96,7 +96,7 @@ import subprocess
 import unicodedata
 import warnings
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from collections.abc import Mapping
 from typing import Callable, Iterable, Mapping, Optional, Union
@@ -126,7 +126,7 @@ from chartbook.refs import KIND_TABLES, AssetRef
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
     OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts,
-    record_companions,
+    pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
 
@@ -2221,6 +2221,57 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
     }
     found = [taken for commit in ours for taken in find(store, commit, code.subdirectory)]
     return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
+
+
+class CannotTell(str):
+    """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read."""
+
+
+def unreadable_newer(store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "") -> str:
+    """Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.
+
+    A record that is there and cannot be read (cut short, while a sync is
+    still bringing it) is of a snapshot whose folder's name says when it
+    was made. An older one taken in its place would be taken for the
+    newest, with nothing said. Only the pipeline's own folders are looked
+    in, in each store in a folder.
+
+    :param newest: The newest that can be read, if any can.
+    :param at: The start of a commit, where only its snapshots are asked about.
+    """
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _is_there, is_snapshot_folder
+
+    def stamp(made_at: str) -> str:
+        return made_at[:10] + "T" + made_at[11:19].replace(":", "")
+
+    after = stamp(newest.made_at) if newest is not None else ""
+    # One dated after now is never the newest, read or not
+    until = stamp((datetime.now(timezone.utc) + timedelta(seconds=FUTURE_SLACK_SECONDS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    store = vars(store).get("_store", store)  # what a pin wraps the store in, until its lockfile is written
+    for one in store.in_order() if hasattr(store, "in_order") else [store]:
+        if not isinstance(one, FolderStore):
+            continue
+        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
+            place = Path(one.root) / top / pipeline_folder(pipeline_id)
+            try:
+                names = sorted(os.listdir(place), reverse=True)
+            except OSError:
+                continue
+            for name in names:
+                if not is_snapshot_folder(name) or not after < name[:17] <= until or not name.rpartition("_")[2].startswith(at[:12]):
+                    continue
+                record = place / name / OWN_DIR / RECORD_FILE
+                if not _is_there(record):
+                    continue
+                try:
+                    read(record)
+                except (SnapshotError, OSError, ValueError) as error:
+                    return (
+                        f"the newest snapshot of {pipeline_id} in the store, {name}, cannot be read "
+                        f"({str(error).rstrip('.')}), and an older one is not read in its place. If a sync is still bringing it, "
+                        f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
+                    )
+    return ""
 
 
 def versions_of(
@@ -6189,7 +6240,7 @@ def _place_asset(
 NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
 
 
-def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Snapshot], str]:
+def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
     Walked newest first and stopped at the first that holds the asset: an
@@ -6201,13 +6252,21 @@ def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Sn
     that is said, not raised.
 
     :param snapshots: The pipeline's snapshots, oldest first (:func:`history`).
+    :param pipeline: The pipeline's ID, so that a newer snapshot whose record
+        cannot be read is not passed over (:class:`CannotTell`).
     :returns: The snapshot and ``""``, or None and the reason.
     """
+    def cannot_tell(newest: Optional[Snapshot]) -> str:
+        return unreadable_newer(store, pipeline, newest) if pipeline else ""
+
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
         content_hash = record.get("content_hash")
         if not content_hash:
             continue
+        unread = cannot_tell(taken)
+        if unread:
+            return None, CannotTell(unread)
         where = f"the newest snapshot holding it, at {taken.commit[:7]},"
         try:
             if not store.has(content_hash, taken.pipeline):
@@ -6218,7 +6277,8 @@ def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Sn
         if unsynced:
             return None, f"{where} names an object that {unsynced}"
         return taken, ""
-    return None, NO_SNAPSHOT_HOLDS_IT
+    unread = cannot_tell(None)
+    return None, CannotTell(unread) if unread else NO_SNAPSHOT_HOLDS_IT
 
 
 @dataclass(frozen=True)
@@ -6238,7 +6298,7 @@ class LockedOutput:
 
 
 def version_to_restore(
-    snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = ()
+    snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = (), pipeline: str = ""
 ) -> tuple[Optional[Snapshot], str, bool]:
     """The snapshot :func:`restore` puts an asset back from, and the stop before a build names (:func:`chartbook.run.kept_missing`).
 
@@ -6249,12 +6309,13 @@ def version_to_restore(
     be had is it the newest of all.
 
     :param damaged: The hashes of versions found not to be what they say.
+    :param pipeline: The pipeline's ID (:func:`newest_holder`).
     :returns: The snapshot, or None; what a person is to know, in one
         sentence or the reason there is none; and whether the version
         passes the lock.
     """
     if locked is None:
-        found, why = newest_holder(snapshots, store, name)
+        found, why = newest_holder(snapshots, store, name, pipeline)
         return found, why, True
     passed_over, seen = "", set(damaged)
     for taken in reversed(snapshots):
@@ -6271,7 +6332,7 @@ def version_to_restore(
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
             return found, said if passed_over else "", True
         passed_over = passed_over or why or f"the file of the snapshot at {taken.commit[:7]} could not be read in the store"
-    found, why = newest_holder(snapshots, store, name)
+    found, why = newest_holder(snapshots, store, name, pipeline)
     if found is None:
         return None, why, False
     if locked.by_rows and _read_another_way(locked.record.get("location") or {}, locked.entry):
@@ -6453,7 +6514,7 @@ def restore(
             # missing is put back at the path the manifest declares for it now
             if snapshots is None and missing_table_parts(directory, table_entry):
                 snapshots = history(directory, store)
-            _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None)
+            _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline)
             continue
         if name in in_source:
             if names is not None:
@@ -6491,7 +6552,7 @@ def restore(
             except LockError as error:
                 # Which version is the locked one cannot be told, and any other would be put back in its place
                 raise SnapshotError(f"{str(error).rstrip('.')}. Nothing was put back") from None
-        holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name))
+        holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name), pipeline=pipeline)
         if holder is None:
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
@@ -6528,7 +6589,7 @@ def restore(
             placed = placed or f"{this}; `chartbook store verify` names every file of the store that is not what its record says"
             # Never an older version in its place, but one that passes the lock as it did
             damaged.add(record["content_hash"])
-            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged) if name in locked else (None, "", False)
+            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged, pipeline) if name in locked else (None, "", False)
             if older is None or not passes:
                 break
             holder, why = older, f"A newer version is damaged in the store ({this}), so this is an older one that passes chartbook.lock."
@@ -6618,13 +6679,13 @@ def _table_part_sources(snapshots: list, holder: Snapshot, name: str, which: str
     return found
 
 
-def restorable_table(snapshots: list, store: Store, name: str, missing: list) -> Optional[Snapshot]:
+def restorable_table(snapshots: list, store: Store, name: str, missing: list, pipeline: str = "") -> Optional[Snapshot]:
     """The snapshot a structured table's missing parts would be put back from (:func:`restore`), where every one of them can be; else None.
 
     Shared with the stop before a build (:func:`chartbook.run.kept_missing`), so that a build is never stopped to
     restore a part no snapshot holds.
     """
-    holder, _ = newest_holder(snapshots, store, name)
+    holder, _ = newest_holder(snapshots, store, name, pipeline)
     if holder is None:
         return None
     for which, _ in missing:
@@ -6666,7 +6727,7 @@ def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at
 
 
 def _restore_table(
-    name: str, entry: dict, directory: Path, store: Store, snapshots: list, report: "Restored", asked: bool
+    name: str, entry: dict, directory: Path, store: Store, snapshots: list, report: "Restored", asked: bool, pipeline: str = ""
 ) -> None:
     """Put back each of a structured table's files that is not on disk (:func:`restore`): its data file from its bundle, its display file and preview from the snapshot holding them."""
     missing = missing_table_parts(directory, entry)
@@ -6675,7 +6736,7 @@ def _restore_table(
             shown = ", ".join(declared for _, declared in table_parts(entry)) or "nowhere: its data is inline"
             report.left.append((name, f"on disk at {shown}; nothing is written over"))
         return
-    holder, why = newest_holder(snapshots, store, name)
+    holder, why = newest_holder(snapshots, store, name, pipeline)
     if holder is None:
         report.left.append((name, why))
         if why != NO_SNAPSHOT_HOLDS_IT:

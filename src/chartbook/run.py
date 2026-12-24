@@ -275,6 +275,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     has no snapshots, and a shallow clone sees only the commits it has.
 
     :raises ValueError: If the manifest cannot be read.
+    :raises chartbook.snapshot.SnapshotError: If whether the store has one
+        cannot be told, as a snapshot's record cannot be read.
     """
     from chartbook import hashing
     from chartbook.resolve import declared_files
@@ -305,9 +307,15 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     if not missing:
         return []
     store = store if store is not None else default_store()
+    pipeline = ""
     try:
+        pipeline = snapshots.pipeline_in(directory)
         history = snapshots.history(directory, store)
     except snapshots.SnapshotError:
+        # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
+        unread = snapshots.unreadable_newer(store, pipeline) if pipeline else ""
+        if unread:
+            raise snapshots.SnapshotError(f"{missing[0]} is kept, and is not on disk, and {unread}") from None
         return []
     held = []
     try:
@@ -316,6 +324,9 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         locked = {}  # said before the build, by what reads the lockfile next
     for name in missing:
         if name in parts_missing:
+            _, why = snapshots.newest_holder(history, store, name, pipeline)
+            if isinstance(why, snapshots.CannotTell):
+                raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
             holder = snapshots.restorable_table(history, store, name, parts_missing[name])
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
@@ -323,7 +334,9 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
-        holder, _, _ = snapshots.version_to_restore(history, store, name, locked.get(name))
+        holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline)
+        if isinstance(why, snapshots.CannotTell):
+            raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
         if holder is not None:
             held.append((name, declared[name][0], holder))
     return held
@@ -1818,7 +1831,14 @@ def run(
         for step in steps:
             if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
                 continue
-            for name, declared, taken in kept_missing(step.directory, store):
+            try:
+                kept = kept_missing(step.directory, store)
+            except snapshots.SnapshotError as error:
+                raise RunError(
+                    f"{step.id}: {error}. `{remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
+                    f"\nNothing was built."
+                ) from None
+            for name, declared, taken in kept:
                 left = kept_cut_short(step.directory, declared)
                 where = (
                     f"is not on disk ({declared})" if left is None else

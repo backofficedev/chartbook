@@ -2349,9 +2349,6 @@ def resolve(
             if any(taken.pipeline == key for taken in found):
                 raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_outside_a_pipeline(why, key, catalog)}.")
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
-        unreadable = _unreadable_newer(stores, newest.pipeline, newest)
-        if unreadable is not None:
-            raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_unreadable_said(newest.pipeline, unreadable)}.")
         if asset.local_name not in newest.assets:
             raise KeyError(f"Dataframe {asset.name!r} not found in pipeline {key!r} in its newest snapshot. Available assets: {', '.join(sorted(newest.assets))}")
         location, why = _held_in(asset, newest, found, stores)
@@ -2645,50 +2642,6 @@ def _claimed_by_several(why: str) -> bool:
     return "repositories claim the ID" in why
 
 
-def _unreadable_newer(store, pipeline_id: str, newest) -> Optional[tuple[Path, str]]:
-    """A record of the pipeline's in the store, newer than *newest* by its folder's name, that cannot be read, and why; None if there is none.
-
-    The newest snapshot read is then not the newest there is: an older one
-    read in its place would be taken for the newest. Only the pipeline's own
-    folders are looked in, in each store in a folder.
-    """
-    from chartbook import snapshot
-    from chartbook.store import FolderStore, INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, pipeline_folder
-
-    folder = pipeline_folder(pipeline_id)
-    newest_stamp = newest.made_at[:10] + "T" + newest.made_at[11:19].replace(":", "")
-    stores = store.in_order() if hasattr(store, "in_order") else [store]
-    for one in stores:
-        if not isinstance(one, FolderStore):
-            continue
-        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
-            place = Path(one.root) / top / folder
-            try:
-                names = sorted(os.listdir(place))
-            except OSError:
-                continue
-            for name in names:
-                if name[:17] <= newest_stamp:
-                    continue
-                record = place / name / "_chartbook" / "snapshot.json"
-                if not record.is_file():
-                    continue
-                try:
-                    snapshot.read(record)
-                except (snapshot.SnapshotError, OSError, ValueError) as error:
-                    return record, str(error)
-    return None
-
-
-def _unreadable_said(pipeline_id: str, found: tuple) -> str:
-    path, error = found
-    return (
-        f"the newest snapshot of {pipeline_id} in the store, {path.parent.parent.name}, cannot be read "
-        f"({str(error).rstrip('.')}), and an older one is not read in its place. If a sync is still bringing it, "
-        f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
-    )
-
-
 def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = None):
     """The asset as the newest snapshot of its pipeline in the store holds it.
 
@@ -2738,9 +2691,6 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
             )
     if newest is None:
         return None, why, None, True
-    unreadable = _unreadable_newer(store, newest.pipeline, newest)
-    if unreadable is not None:
-        return None, _unreadable_said(newest.pipeline, unreadable), None, True
     location, why = _held_in(asset, newest, found, store)
     # A snapshot that lacks the asset settles it too: the folder is read
     # only when the store has no snapshot of the pipeline at all
