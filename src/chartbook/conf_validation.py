@@ -280,7 +280,7 @@ class FolderNotFileError(ValueError):
         super().__init__(f"{file}: [{table}] {said}")
 
 
-def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir) -> None:
+def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir, field: str = "path") -> None:
     """Refuse a chart's, notebook's or note's path that names a folder: each is one file, its page.
 
     ``_output_is_there`` takes a folder that holds a file as there, as it is for a dataframe or a
@@ -290,7 +290,7 @@ def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_ba
 
     if Path(full_path).is_dir():
         one = {
-            "charts": "a chart is one HTML file",
+            "charts": "a chart is one file",
             "tables": "a table is one file",
             "notebooks": "a notebook is one .ipynb file",
             "notes": "a note is one Markdown file",
@@ -298,7 +298,7 @@ def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_ba
         raise FolderNotFileError(
             Path(pipeline_base_dir) / "chartbook.toml",
             f"{table}.{key}",
-            f"path = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
+            f"{field} = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
         )
 
 
@@ -413,7 +413,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             preview_path = chart_config.get("preview_path")
             if preview_path and preview_path.strip():
                 full_path = (pipeline_base_dir / preview_path).resolve()
-                _refuse_a_folder(full_path, "charts", chart_id, preview_path, pipeline_base_dir)
+                _refuse_a_folder(full_path, "charts", chart_id, preview_path, pipeline_base_dir, "preview_path")
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(

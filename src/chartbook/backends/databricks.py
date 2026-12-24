@@ -332,7 +332,7 @@ class DatabricksBackend(Backend):
         except ImportError:
             raise BackendError(
                 f"The source {self.source!r} is in Databricks, and the Databricks SQL connector is not "
-                f"installed: `pip install chartbook[databricks]` installs it."
+                f"installed: `pip install \"chartbook[databricks]\"` installs it."
             ) from None
         connection = connection_for(self.source, self.url)
         try:

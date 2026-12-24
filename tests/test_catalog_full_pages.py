@@ -257,7 +257,7 @@ class TestThePageOfAnAsset:
         page = html.unescape(writer.page(chart))
         for heading in ("## Chart\n", "## Provenance", "## Chart Specs", "## Dataframe Manifest", "## Pipeline Manifest", "## History"):
             assert heading in page, heading
-        assert "<iframe" in page and "HTML Chart" in page
+        assert "<iframe" in page and "Chart File" in page
         model = dict(
             chart, kind="Model", id="acme/upstream:model/m", ref={"name": "m", "kind": "model"}, inputs=[],
             stored={"metrics": {"rmse": 0.5, "bad": "x"}, "versions": [{"version": "abc", "made_at": "2026-01-01T00:00:00Z", "commit": "a" * 40}],
@@ -568,3 +568,40 @@ class TestAVersionBuiltByTheReactWriter:
         (site / "site.js").write_text("window.__CHARTBOOK__ = {};", encoding="utf-8", newline="\n")
         versions.render_listed(built, store=manifest["stores"])
         assert [e.get("writer") for e in own["snapshots"] if e.get("site") is not False] == ["react"]
+
+
+def test_a_notebooks_pictures_show_on_the_catalogs_own_page_of_it(tmp_path, monkeypatch):
+    """``![](../assets/a.png)`` was a broken picture there: the snapshot keeps the file, and only its version's site had it."""
+    import json
+
+    from chartbook.writers.react import ReactWriter
+
+    folder = pipeline(tmp_path)
+    (folder / "assets").mkdir()
+    (folder / "assets" / "a b.png").write_bytes(b"\x89PNG a picture")
+    (folder / "assets" / "drawn.svg").write_text("<svg/>", encoding="utf-8", newline="\n")
+    (folder / "_output").mkdir(exist_ok=True)
+    text = "![One](<../assets/a b.png>) ![Two](../assets/drawn.svg) ![Gone](../assets/gone.png) ![Out](../../secret.png)"
+    notebook = {"cells": [{"cell_type": "markdown", "metadata": {}, "source": text}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}
+    (folder / "_output" / "shown.ipynb").write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
+    manifest = folder / "chartbook.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + '\n[notebooks.shown]\nname = "Shown"\ndescription = "A picture."\npath = "_output/shown.ipynb"\n',
+        encoding="utf-8", newline="\n",
+    )
+    _git(folder, "add", "-A", "-f")
+    _git(folder, "commit", "--quiet", "-m", "A notebook with pictures")
+    store = FolderStore(tmp_path / "store")
+    snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z")
+    path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+    built = index.build_index(load_manifest(path.parent))
+    record = next(r for r in built["records"] if r["id"] == "acme/upstream:notebook/shown")
+
+    site = tmp_path / "site"
+    view = {"key": "k", "from_store": True}
+    ReactWriter(built, theme="catalog")._notebook(record, view, site, {})
+    assert view["docs_links"] == {
+        "../assets/a b.png": "_files/acme--upstream/72c812f6913f/assets/a%20b.png",
+    }  # no SVG from a store, and what the snapshot does not hold is left as written
+    assert (site / "_files" / "acme--upstream" / "72c812f6913f" / "assets" / "a b.png").read_bytes() == b"\x89PNG a picture"
+    assert "_notebook_pictures" not in json.dumps(index.published(built))

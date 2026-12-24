@@ -3804,8 +3804,8 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     :param unpinned_refuses: A dependency's key that is refused too where it
         could not be pinned (`chartbook add --commit` of a commit no snapshot
         is at): *on_refused* is then called as well.
-    :param again: The command to come back with once what is missing is built: `chartbook add …` for an add,
-        whose entry *on_refused* takes out again, so that `chartbook lock inputs` would add nothing.
+    :param again: The command to come back with once what is missing is built: `chartbook add … --commit …` for an
+        add whose entry *on_refused* takes out again, so that `chartbook lock inputs` would add nothing.
     """
     from chartbook import lock
     from chartbook.store import StoreError
@@ -4365,6 +4365,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             raise_floor=True,
             on_confirm=None if moving else confirm_changes,
         )
+    except click.Abort:
+        raise  # Ctrl-C at the question, which is a RuntimeError too: said as "Aborted!", not as an error with no words
     except (lock.LockError, ValueError, OSError, RuntimeError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -4609,11 +4611,11 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
 
-    # The command to come back with, as it was typed: where the pin is refused, the entry is taken out again
+    # The command to come back with once what is missing is built. With --commit the entry is taken out again, so it is
+    # this one, as it was typed; else the entry stays, a second add of it would be refused, and what is left is to pin it
     again = " ".join(
-        ["chartbook add", _quoted(pipeline)]
-        + ([f"--as {_quoted(key)}"] if key else []) + ([f"--commit {_quoted(commit)}"] if commit else [])
-    )
+        ["chartbook add", _quoted(pipeline)] + ([f"--as {_quoted(key)}"] if key else []) + [f"--commit {_quoted(commit)}"]
+    ) if commit else "chartbook lock inputs"
     from chartbook.store import StoreError
 
     manifest_file = project_dir / "chartbook.toml"

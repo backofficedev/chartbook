@@ -73,6 +73,15 @@ class TestReadingFiles:
         assert len(lines) == 2 and all(0 <= v <= 1 for line in lines for p in line["pts"] for v in p)
         assert len(lines[0]["pts"]) <= 90  # 200 points, as bucket means
 
+    def test_a_bar_is_drawn_from_zero(self):
+        """Scaled from the smallest value, the smallest bar had no height: two bars were drawn as one."""
+        (line,) = thumbnail({"data": [{"type": "bar", "x": ["hold", "cut"], "y": [26.7, 73.3]}]})
+        assert line["base"] == 0 and line["pts"][0][1] == pytest.approx(26.7 / 73.3, abs=1e-3) and line["pts"][1][1] == 1
+        (line,) = thumbnail({"data": [{"type": "bar", "x": [1, 2, 3], "y": [-5, 5, 0]}]})
+        assert line["base"] == 0.5 and [y for _, y in line["pts"]] == [0, 1, 0.5]
+        (line,) = thumbnail({"data": [{"type": "scatter", "x": [1, 2], "y": [90, 100]}]})
+        assert "base" not in line and [y for _, y in line["pts"]] == [0, 1]
+
     def test_html_that_is_not_a_plotly_figure_has_none(self):
         assert figure_from_html("<html><body><svg></svg></body></html>") is None
         assert figure_from_html("<script>Plotly.newPlot(</script>") is None

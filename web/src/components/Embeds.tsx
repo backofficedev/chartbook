@@ -206,13 +206,16 @@ export function ExhibitFile({ r, height = 460, preview = false }: { r: Rec; heig
   const kind = preview ? r.preview_kind : r.file_kind;
   if (!file) return null;
   const title = titleOf(r);
-  if (kind === "image") return <img src={file} alt={title} className="mx-auto max-w-full rounded-lg" />;
+  if (kind === "image") return <img src={file} alt={title} className="mx-auto max-w-full rounded-lg bg-white" />;
   if (kind === "pdf") {
     if (pdfShown(site.untrusted, r.from_store) === "link") {
       return (
-        <a href={file} target="_blank" rel="noopener noreferrer" className="text-[13px] text-accent underline">
-          Open the PDF of {title}
-        </a>
+        <>
+          {!preview && r.preview_file && r.preview_kind === "image" && <ExhibitFile r={r} height={height} preview />}
+          <a href={file} target="_blank" rel="noopener noreferrer" className="text-[13px] text-accent underline">
+            Open the PDF of {title}
+          </a>
+        </>
       );
     }
     return <iframe src={file} title={title} style={{ height }} className="w-full rounded-lg bg-white" />;

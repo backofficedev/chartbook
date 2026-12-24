@@ -235,6 +235,7 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
             return (
               <li key={r.id}>
                 <button
+                  ref={n === i ? (chosen) => chosen?.scrollIntoView({ block: "nearest" }) : undefined}
                   onMouseEnter={() => setI(n)}
                   onClick={() => go(r)}
                   className={cx("flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left", n === i && "bg-surface-2")}

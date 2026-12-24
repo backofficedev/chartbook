@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, safeDecode, withoutMarkers, yearOf } from "../src/text.ts";
+import { localDate, paramText, safeDecode, withoutMarkers, yearOf } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -30,4 +30,12 @@ test("a midnight with a zone, a bare year and a year-month are that day", () => 
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate()], [2024, 0, 1]);
   assert.equal(yearOf("2020"), 2020);
   assert.equal(localDate("2020-03").getMonth(), 2);
+});
+
+test("a search parameter the router read as a number or a boolean is text again", () => {
+  assert.equal(paramText(2020), "2020");
+  assert.equal(paramText(true), "true");
+  assert.equal(paramText("trend"), "trend");
+  assert.equal(paramText(undefined), undefined);
+  assert.equal(paramText({ a: 1 }), undefined);
 });

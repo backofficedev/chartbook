@@ -85,7 +85,11 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     };
   }, [fig, theme, compact]);
 
-  useEffect(() => () => void (el.current && window.Plotly?.purge(el.current)), []);
+  // The node, kept: React has emptied the ref by the time this runs, and Plotly was never told to let the chart go
+  useEffect(() => {
+    const node = el.current;
+    return () => void (node && window.Plotly?.purge(node));
+  }, []);
 
   function pick(id: string, years: number) {
     setRange(id);

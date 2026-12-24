@@ -30,8 +30,8 @@ See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
 
 ### Removed — `chartbook.plotting` (breaking)
 
-- **ChartBook no longer ships a built-in plotting wrapper (`chartbook.plotting`).** Write charts directly with your own plotting library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare the output file in `[charts.<name>]`. Removing `chartbook.plotting` drops `matplotlib`, `plotly`, `kaleido`, `pluggy`, `fredapi`, and `pandas-datareader` from ChartBook's core dependencies.
-- **`[charts.*]` now renders `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, and `.pdf` natively alongside `.html`** across the React, Sphinx, and MkDocs writers and `![...](cb:chart/...)` embeds, and accepts an optional `preview_path` (for example, a `.pdf` or `.png` companion to an `.html` chart for `chartbook export tex` / `\cbchart`).
+- **ChartBook no longer ships a built-in plotting wrapper (`chartbook.plotting`).** Write charts directly with your own plotting library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare the output file in `[charts.<name>]`. Removing `chartbook.plotting` drops `matplotlib`, `plotly`, `kaleido`, `pluggy`, `fredapi`, and `pandas-datareader` from ChartBook's core dependencies. A project that imports one of them lists it in its own requirements now. `import chartbook.plotting` says what to do.
+- **`[charts.*]` now renders `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, and `.pdf` natively alongside `.html`** across the React, Sphinx, and MkDocs writers and `![...](cb:chart/...)` embeds, and accepts an optional `preview_path` (for example, a `.pdf` or `.png` companion to an `.html` chart for `chartbook export tex` / `\cbchart`). An `.svg` can hold a script, so a site made from a store leaves it out: the React site shows the chart's `preview_path` in its place, or says why it shows none.
 
 ### Changed — `chartbook init` makes a uv project
 
@@ -82,11 +82,20 @@ Sites and charts:
 - On Sphinx and MkDocs sites a table cut at 200 rows, or at 20 where it is embedded, says so, and an empty cell is empty; it was `None`.
 - A dataframe's date range is right for text dates such as `01/31/2020`, and is not shown where day and month cannot be told apart. A date stored as a number (`20200131`) is no longer shown as one in 1970.
 - A snapshot's site that took too long to build is tried again at the next catalog build.
+- A catalog shows the pictures in a notebook that a snapshot holds. They were broken links.
+- A chart card's bars are drawn from zero; the smallest bar had no height, whatever its value.
+- A link to one value of a claim or a table, or to one column of a dataframe, opens the page at that row and marks it, also where its name is a number (`#2020`). A link to a column opened the overview, and a search for a number from the address bar stopped the page.
+- The list of charts filters on its own words: every chart without a description matched `undefined`. It counts only the pipelines that have charts.
+- A chart or notebook that failed to load is asked for again at the next visit; its page stayed grey.
 
 Commands and files:
 
 - Two `claims write --set` (or `tables write`, `add`, `link`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
 - `store add` and `store move` keep the permissions of `catalog.toml`, and a symbolic link to it; a shared catalog became unreadable to others. `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
+- `chartbook add` without `--commit`, and `chartbook run --frozen` at an output that is not locked or no longer declared, name the commands that put it right.
+- Ctrl-C at the question of `chartbook lock outputs` stops it, and says so.
+- A new uv project with CRSP data reads and writes parquet. Its pin of `wrds` held NumPy at 1.26, which pyarrow no longer takes.
+- The commands ChartBook prints to install an extra are quoted, `pip install "chartbook[mkdocs]"`: zsh refuses them without.
 - After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
 - The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
 

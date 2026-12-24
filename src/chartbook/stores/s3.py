@@ -475,7 +475,7 @@ class S3Store(Store):
         except ImportError:
             raise ValueError(
                 f"The store {url!r} is in S3, and that needs boto3, which is not installed: "
-                f"pip install chartbook[s3]"
+                f'pip install "chartbook[s3]"'
             ) from None
         import botocore.config
 

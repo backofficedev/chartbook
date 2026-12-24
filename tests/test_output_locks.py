@@ -619,6 +619,11 @@ pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
     res_froz_pre = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
     assert res_froz_pre.exit_code == 1
     assert "unlocked output" in res_froz_pre.output
+    # A fresh clone has no run for `lock outputs --update` to go by: the command it names has to work there
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(repo)
+    assert f"Run `chartbook run{there}`, and commit chartbook.lock first" in res_froz_pre.output
 
     # --snapshot skips auto-locking
     res_snap = cli.invoke(main, ["run", "--snapshot", "--project-dir", str(repo)])
@@ -629,6 +634,19 @@ pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
     assert cli.invoke(main, ["lock", "outputs", "--project-dir", str(repo)]).exit_code == 0
     assert ("dataframe", "opt_out") not in lock.read_lock(repo).outputs
     _commit_all(repo, "commit lock")
+    assert cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)]).exit_code == 0
+
+    # A lock that no output has any more: the two commands it names, run in turn, put it right
+    path = repo / "chartbook.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace('[dataframes.d]\npath = "./_data/d.parquet"\n', ""), encoding="utf-8")
+    _commit_all(repo, "d is gone")
+    orphan = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
+    assert orphan.exit_code == 1
+    assert f"Run `chartbook run{there}`, then `chartbook lock outputs --update{there}`" in orphan.output, orphan.output
+    assert cli.invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
+    updated = cli.invoke(main, ["lock", "outputs", "--update", "--project-dir", str(repo)], input="y\n")
+    assert updated.exit_code == 0, updated.output
+    _commit_all(repo, "commit lock again")
     assert cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)]).exit_code == 0
 
     # `chartbook pin` redirects cleanly
@@ -1619,3 +1637,17 @@ class TestFoundBeforeTheRelease:
         path.write_text(path.read_text(encoding="utf-8").replace('name = "Repo"', 'name = "Repo"\nlock_outputs = "false"'), encoding="utf-8")
         monkeypatch.chdir(repo)
         assert "Write lock_outputs = false." in self._say("run", "--check", code=1)
+
+
+def test_ctrl_c_at_the_question_is_said_as_aborted(tmp_path, monkeypatch):
+    """It is a RuntimeError with no words, and was printed as `Error: `."""
+    import click
+
+    repo = _write_standalone_repo(tmp_path / "repo", "[project]\nname = 'R'\nid = 'acme/r'\n", "")
+
+    def interrupted(*args, **kwargs):
+        raise click.Abort()
+
+    monkeypatch.setattr(lock, "lock_outputs", interrupted)
+    result = CliRunner().invoke(main, ["lock", "outputs", "--project-dir", str(repo)])
+    assert result.exit_code == 1 and "Aborted!" in result.output and "Error:" not in result.output

@@ -48,6 +48,20 @@ def test_an_add_whose_commit_has_no_snapshot_names_the_add_to_come_back_with(con
     assert "Then here again: chartbook lock inputs" not in result.output
 
 
+def test_an_add_of_a_pipeline_with_no_snapshot_names_the_pin_to_come_back_with(consumer, work, monkeypatch, tmp_path):  # noqa: F811
+    """Found before 0.8.0: the entry stays, and it named the same `chartbook add`, which is then refused."""
+    raw = tomli.loads((consumer / "chartbook.toml").read_text(encoding="utf-8"))
+    del raw["dependencies"]["acme/rates"]
+    (consumer / "chartbook.toml").write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+    (consumer / lock.LOCK_FILE).unlink()
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "a store with nothing in it"))
+    result = CliRunner().invoke(main, ["add", "acme/rates"])
+    assert result.exit_code == 1, result.output
+    assert "acme/rates" in tomli.loads((consumer / "chartbook.toml").read_text(encoding="utf-8"))["dependencies"]
+    after = result.output.split("Then here again:", 1)[1]
+    assert "chartbook lock inputs" in after and "chartbook add" not in after
+
+
 def test_a_reader_that_stops_reading_is_no_error(consumer, monkeypatch):  # noqa: F811
     from chartbook import cli
 

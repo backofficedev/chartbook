@@ -45,7 +45,7 @@ def test_a_chart_whose_path_is_a_folder_is_refused_by_the_check_and_the_build(pi
     _edit(pipeline_project, change)
     monkeypatch.chdir(pipeline_project)
     checked = CliRunner().invoke(main, ["run", "--check"])
-    assert checked.exit_code != 0 and "names a folder, and a chart is one HTML file" in checked.output, checked.output
+    assert checked.exit_code != 0 and "names a folder, and a chart is one file" in checked.output, checked.output
     assert "Traceback" not in checked.output
     built = _build(pipeline_project, monkeypatch)
     assert built.exit_code != 0 and "names a folder" in built.output and "Is a directory" not in built.output

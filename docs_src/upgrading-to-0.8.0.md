@@ -66,5 +66,6 @@ Look for these in your scripts, CI and READMEs:
 - **`chartbook snapshot` stops when your data no longer matches the lockfile.** If you meant the change, run `chartbook lock outputs`, commit `chartbook.lock`, and snapshot again. Newer rows alone are not a mismatch where the dataframe has a `date_col`.
 - **A project that should not lock its outputs** sets `lock_outputs = false` under `[project]`, and runs `chartbook lock outputs --clear` if some are locked already.
 - **`chartbook.plotting` is removed.** Projects that called `chartbook.plotting.line(...)` should generate `.html`, `.png`, `.svg`, or `.pdf` files directly with `plotly`, `matplotlib`, or any other plotting library and declare `path` (and optional `preview_path` for LaTeX) in `[charts.<name>]`.
+- **ChartBook no longer brings `plotly`, `matplotlib`, `kaleido`, `fredapi` or `pandas-datareader` with it.** A project that imports one of them and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's own `pyproject.toml` or `requirements.txt` (`uv add plotly`).
 
 See {doc}`guide/depending-on-pipelines` for how output locks work, and {doc}`changelog` for everything else.

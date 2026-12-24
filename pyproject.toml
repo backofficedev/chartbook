@@ -112,6 +112,9 @@ dev = [
     "nbconvert>=7.0.0",
     "numpy",
     "openpyxl",
+    # The charts and notebooks the tests draw; ChartBook itself imports neither
+    "matplotlib",
+    "plotly",
     "requests",
     "seaborn",
     "boto3>=1.35",
@@ -209,6 +212,9 @@ extra-dependencies = [
     "nbconvert",
     "numpy",
     "openpyxl",
+    # The charts and notebooks the tests draw; ChartBook itself imports neither
+    "matplotlib",
+    "plotly",
     "requests",
     "seaborn",
     # The S3 store, against a mocked bucket

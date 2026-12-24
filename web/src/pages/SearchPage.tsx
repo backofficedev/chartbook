@@ -5,6 +5,7 @@ import { Card, cx, Empty, PageHeader, RecLink, usePaged } from "../components/ui
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch } from "../search";
+import { paramText } from "../text";
 
 const KIND_ICON: Record<string, any> = {
   Chart: ChartLine,
@@ -35,7 +36,8 @@ function toggleSet(prev: Set<string>, val: string): Set<string> {
 }
 
 export function SearchPage() {
-  const routeSearch = useRouterState({ select: (s) => (s.location.search ?? {}) as { q?: string; kind?: string } });
+  const asked = useRouterState({ select: (s) => (s.location.search ?? {}) as { q?: unknown; kind?: unknown } });
+  const routeSearch = { q: paramText(asked.q), kind: paramText(asked.kind) };
   const [query, setQuery] = useState(() => routeSearch.q ?? "");
   const [kinds, setKinds] = useState<Set<string>>(() => (routeSearch.kind ? new Set([routeSearch.kind]) : new Set()));
   const [pipeSet, setPipeSet] = useState<Set<string>>(() => new Set());

@@ -37,7 +37,7 @@ from chartbook.writers import PIPELINE_SITE_PAGES
 from chartbook.writers.sphinx import _readme_body, SphinxWriter, _laid_out_version, _literal, _local_name, _sandboxed, _slug
 
 #: The install extra that brings MkDocs, the Material theme and the notebook plugin.
-EXTRA = "chartbook[mkdocs]"
+EXTRA = '"chartbook[mkdocs]"'
 #: The folder under the MkDocs project that holds the pages; ``mkdocs.yml`` sits beside it.
 PAGES_DIR = "pages"
 #: The Sphinx theme's templates this writer shares, found when its own folder has none.

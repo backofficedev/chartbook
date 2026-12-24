@@ -119,6 +119,8 @@ export interface Rec {
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */
   docs_links?: Record<string, string>;
+  /** Why a chart's file is not in the site though it was found: an SVG from a store */
+  withheld?: string;
   /** Resolved internal cb: cross-links for this write-up */
   cb_links?: Record<string, CbLink>;
   /** Each `![caption](cb:...)` of the write-up the site has a record of: drawn in place when `block` */
@@ -307,6 +309,7 @@ export const newestSnapshot = allSnapshots.map((s) => s.made_at).sort().pop();
 // ---- lazily loaded files ---------------------------------------------------
 
 const waiting = new Map<string, ((v: any) => void)[]>();
+const asking = new Map<string, Promise<any>>();
 const loaded = new Map<string, any>();
 window.__cb_load = (key, payload) => {
   loaded.set(key, payload);
@@ -328,16 +331,30 @@ export function loadScript(src: string) {
 export function loadData<T>(kind: "chart" | "notebook", key: string): Promise<T> {
   const k = `${kind}:${key}`;
   if (loaded.has(k)) return Promise.resolve(loaded.get(k));
-  return new Promise<T>((resolve, reject) => {
-    const first = !waiting.has(k);
-    waiting.set(k, [...(waiting.get(k) ?? []), resolve]);
-    if (first) loadScript(`./data/${kind}s/${key}.js`).catch(reject);
+  const asked = asking.get(k);
+  if (asked) return asked;
+  const answer = new Promise<T>((resolve, reject) => {
+    waiting.set(k, [resolve]);
+    loadScript(`./data/${kind}s/${key}.js`).catch((e) => {
+      // Forgotten, so that the next visit asks again, and says so again: it waited for ever
+      waiting.delete(k);
+      asking.delete(k);
+      reject(e);
+    });
   });
+  asking.set(k, answer);
+  return answer;
 }
 
 let plotly: Promise<any> | null = null;
 export function loadPlotly() {
-  plotly ??= loadScript("./vendor/plotly.min.js").then(() => window.Plotly);
+  plotly ??= loadScript("./vendor/plotly.min.js").then(
+    () => window.Plotly,
+    (e) => {
+      plotly = null;
+      throw e;
+    },
+  );
   return plotly;
 }
 
