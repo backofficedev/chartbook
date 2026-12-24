@@ -25,7 +25,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook config` | Show or set the default catalog path for data loading. |
 | `chartbook create-data-glimpses` | Generate summary glimpses for declared dataframes. |
 | `chartbook data` | Look up dataset paths or docs from the catalog. |
-| `chartbook docs` | Build or open this pipeline's or catalog's documentation site. |
+| `chartbook docs` | Build or open this pipeline's documentation site (catalogs use `chartbook catalog build` / `open`). |
 | `chartbook export` | Export a pipeline's values and exhibits (e.g., `export tex` for LaTeX papers). |
 | `chartbook get-docs` | Print the documentation of a cataloged asset or pipeline README without loading data. |
 | `chartbook index` | Query or read the `index.json` written beside the built site. |
@@ -33,9 +33,9 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook install` | Install coding-agent skills and instructions (`install agents`, `install claude-skill`). |
 | `chartbook lineage` | Show every upstream snapshot and commit this pipeline depends on. |
 | `chartbook link` | Temporarily read a dependency's local working folder while developing two pipelines together. |
-| `chartbook ls` | List pipelines, dataframes, charts, tables, and claims in your stores. |
-| `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
+| `chartbook ls` | List pipelines, dataframes, charts, versions, and stores in your stores, or claims and tables in this pipeline. |
+| `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset. |

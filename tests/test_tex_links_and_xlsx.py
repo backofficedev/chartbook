@@ -185,3 +185,109 @@ def test_factcheck_xlsx_guards_formula_injection(tmp_path):
     assert ws.cell(row=2, column=4).value == "'=CMD|'/C calc'!A0"
     assert ws.cell(row=2, column=6).value == "'+1+1"
     assert ws.cell(row=2, column=7).value == "'=pct"
+
+
+def test_appendix_marks_unchecked_citations_and_collapses_newlines(tmp_path):
+    from chartbook.claims import (
+        TexCheckHit,
+        TexCheckResult,
+        render_tex_appendix,
+        render_tex_appendix_latex,
+    )
+    from chartbook.factcheck_xlsx import write_factcheck_xlsx
+
+    root = _make_paper(tmp_path)
+    hit = TexCheckHit(
+        file=root / "paper" / "main.tex",
+        line=4,
+        written="0.42\n(0.05)",
+        raw_ref="acme/other:claim/peak#val",
+    )
+    res = TexCheckResult(
+        index=1,
+        hit=hit,
+        ok=True,
+        unchecked=True,
+        unchecked_why="dependency acme/other is not pinned",
+        message="not checked",
+        resolved_ref="acme/other:claim/peak#val",
+        stored_value=None,
+    )
+
+    md = render_tex_appendix([res], base_dir=root)
+    assert "| 1 | UNCHECKED |" in md
+    assert "| `0.42 (0.05)` |" in md
+    assert "0.42\n(0.05)" not in md
+    assert "| 1 | OK |" not in md
+
+    tex = render_tex_appendix_latex([res], base_dir=root)
+    assert r"\item[1.] UNCHECKED:" in tex
+    assert "dependency acme/other is not pinned" in tex
+    assert r"\item[1.] OK:" not in tex
+
+    xlsx = write_factcheck_xlsx(root / "paper" / "unchecked.xlsx", [res], base_dir=root)
+    wb = openpyxl.load_workbook(xlsx)
+    ws = wb["Document Citations"]
+    assert ws.cell(row=2, column=8).value == "UNCHECKED"
+    assert "not pinned" in (ws.cell(row=2, column=16).value or "")
+
+
+def test_factcheck_xlsx_strips_double_backslash_comments_and_reads_dotted_inputs(tmp_path, monkeypatch):
+    root = _make_paper(tmp_path)
+    sections = root / "paper" / "sections"
+    sections.mkdir(parents=True, exist_ok=True)
+    (sections / "results_v1.2.tex").write_text(
+        r"Table \cbtable{summary} and \cbval{claim/peak}{val}." + "\n",
+        encoding="utf-8",
+    )
+    (root / "paper" / "main.tex").write_text(
+        "\n".join(
+            [
+                r"\documentclass{article}",
+                r"\begin{document}",
+                r"Line break before comment \\% \cbval{claim/commented_out}{val}",
+                r"Literal percent 50\% and \cbcheck{4.98}{claim/peak#val}.",
+                r"\input{sections/results_v1.2}",
+                r"\end{document}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(root)
+    result = CliRunner().invoke(
+        main,
+        ["claims", "check-tex", "--appendix", "paper/fact-check.xlsx"],
+    )
+    assert result.exit_code == 0, result.output
+    wb = openpyxl.load_workbook(root / "paper" / "fact-check.xlsx")
+    ws = wb["Document Citations"]
+    refs = [ws.cell(row=r, column=5).value for r in range(2, ws.max_row + 1)]
+    assert not any("commented_out" in str(r) for r in refs), refs
+    assert any("table/summary" in str(r) for r in refs), refs
+    assert any("claim/peak#val" in str(ref) and ws.cell(row=r, column=2).value == r"\cbval" for r, ref in enumerate(refs, start=2)), refs
+
+
+def test_in_another_format_reads_included_manifest(tmp_path):
+    from chartbook import snapshot
+    from chartbook.manifest import read_merged_manifest
+
+    project = tmp_path / "proj"
+    (project / "manifests").mkdir(parents=True)
+    (project / "chartbook.toml").write_text(
+        '[project]\nid = "acme/inc"\nincludes = ["manifests/data.toml"]\n',
+        encoding="utf-8",
+    )
+    (project / "manifests" / "data.toml").write_text(
+        '[dataframes.df]\npath = "_data/df.csv"\nkeep = true\n',
+        encoding="utf-8",
+    )
+    holder = snapshot.Snapshot(
+        pipeline="acme/inc",
+        commit="a" * 40,
+        subdirectory="",
+        made_at="2026-01-01T00:00:00Z",
+        assets={"df": {"kind": "Dataframe", "location": {"kind": "file", "path": "_data/df.parquet"}}},
+    )
+    assert read_merged_manifest(project)[0]["dataframes"]["df"]["path"] == "_data/df.csv"
+    assert snapshot.in_another_format(project, "df", holder) is True

@@ -37,6 +37,7 @@ _LAZY_SUBMODULES = frozenset({
     "files",
     "models",
     "plotting",
+    "tables",
 })
 
 
@@ -57,4 +58,5 @@ __all__ = [
     "files",
     "env",
     "plotting",
+    "tables",
 ]

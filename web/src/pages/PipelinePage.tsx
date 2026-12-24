@@ -250,7 +250,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
             </div>
             <CodeBlock code={`chartbook run`} lang="bash" />
             <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
-              Runs <code className="font-mono text-ink-2">{p.scripts?.build ?? "the build"}</code>, after pinning what this pipeline reads.
+              Runs <code className="break-all font-mono text-ink-2">{p.scripts?.build ?? "the build"}</code>, after pinning what this pipeline reads.
             </p>
           </Card>
           <div>

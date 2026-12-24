@@ -9,6 +9,7 @@ export type MinimalRec = {
   description?: string;
   pipeline?: string;
   inputs?: string[];
+  dependencies?: { id: string }[];
 };
 
 export type InitialLineageCounts = {
@@ -116,6 +117,12 @@ export function buildPipelineGraph(
         if (pipeIds.has(prefix)) srcPipe = prefix;
       }
       if (srcPipe) pushEdge(srcPipe, dstPipe);
+    }
+  }
+
+  for (const p of pipelineRecs) {
+    for (const dep of p.dependencies ?? []) {
+      pushEdge(dep.id, p.id);
     }
   }
 

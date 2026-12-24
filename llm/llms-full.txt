@@ -64,7 +64,8 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 | `catalog init/disable/enable/migrate/build/open` | Manage a catalog, and build and open its site |
 | `store add NAME URL`, `store remove NAME`, `store move ID --to NAME` | Put a store in the catalog, take it out (its files stay), or move a pipeline's snapshots to another store |
 | `link PIPELINE FOLDER` | Read a dependency from a working folder for now, in place of its pin (`chartbook.links.toml`; delete the file to stop) |
-| `ls` | List catalog objects (pipelines, dataframes, charts) |
+| `ls` | List catalog objects (pipelines, dataframes, charts) or pipeline claims and tables |
+| `search QUERY` | Fuzzy-search assets, write-ups, and pipelines across your stores (`--type`, `--pipeline`, `--tag`, `--json`) |
 | `data` | Data operations (get paths, docs) |
 | `create-data-glimpses` | Create a data glimpse report for the dataframes declared in chartbook.toml |
 | `snapshot` | Declare this pipeline's build ready for others: its built assets into the store, labelled with the commit |
@@ -1107,14 +1108,14 @@ chartbook ls claims [--project-dir PATH] [--json]
 chartbook claims show REF [--json] [--project-dir PATH]
 chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
 chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
-chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--json] [--project-dir PATH]
+chartbook claims check-tex [PATHS...] [--appendix PATH] [--catalog-url URL] [--no-follow-inputs] [--json] [--project-dir PATH]
 chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
 chartbook ls tables [--project-dir PATH] [--json]
 chartbook tables show REF [--json] [--project-dir PATH]
 chartbook tables get REF [--as UNIT] [--json] [--project-dir PATH]
 chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
 chartbook audit [KIND/NAME] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
-chartbook export tex OUTPUT [--relative-to DIR] [--project-dir PATH]
+chartbook export tex OUTPUT [--relative-to DIR] [--catalog-url URL] [--project-dir PATH]
 chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 ```
 
@@ -1123,3 +1124,5 @@ In Python, `from chartbook import claims` provides `claims.load()`, `claims.get(
 Tables (`[tables.*]`) come in three forms, by what the entry declares: a display file alone (`path` is `.tex`, `.html`, `.htm`, `.md`, `.png`, `.svg` or `.pdf`, with an optional `preview_path`); data that is the table (`path` is a `.csv` with `key_col` or `key_cols`, and optional `units` and `bounds` maps, or a `.toml` of values); or a display file and its data (`data_path`, a `.toml` or `.csv`, or an inline `[tables.<name>.data]`). A table's data files are committed to git. `table/x#row/column` is one cell of a keyed CSV (a `key_cols` row key is its key cells joined by `/`); `table/x#group/value` one value of a TOML table. A keyed CSV belongs in a table, never in a claim: `table_path`, `key_col` and `values` on a claim are refused (a claim's inline values are `data`).
 
 References in `depends_on`, `cb:` links, `[[review]] asset`, `\cbcheck` and `chartbook audit` name their kind: `dataframe/yields`, `claim/peak_10y#peak`, `acme/rates:table/t6#S1/alpha`. The kind-specific front doors (`data.load`, `claims.load`, `tables.load`, `models.path`, `chartbook claims ...`, `chartbook tables ...`) still take a bare name. A picture of a `cb:` link alone on its line, `![Caption](cb:chart/curve)`, draws a chart, a table or a claim in place on a note or a write-up. `[dependencies] x = { git = "...", mode = "results" }` pins a dependency's claims and tables with data from its committed files, with no build and no store (`mode = "claims"`, the name before 0.7.0, is refused). Reviews go in `./reviews/*.toml` by default; a value review records the asset's `spec_hash` (a 0.6 file's `definition_hash` is read the same). `[policy]` supports `[[policy.reviews]]`, `[policy.units]`, `[policy.locks] require_outputs = true` (every dataframe in a file, and any other output with `lock_output = true`, has to be in the pipeline's `chartbook.lock`; `lock_output = false` is exempt), and `[policy.required] claims`; opt-in `chartbook.auditors` plugins are configured only in `~/.chartbook/settings.toml` (`[auditors]`) or via `--auditor`, never in `chartbook.toml`. The interactive React site writer is the default (`[site] writer = "react"`), while Sphinx is available via `pip install chartbook[sphinx]`.
+
+For upgrading an existing 0.7.x project and store to 0.8.0 (output locks in `chartbook.lock`, store ownership via `chartbook store own`, and unified `chartbook lock`), see [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md).

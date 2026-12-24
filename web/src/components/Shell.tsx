@@ -66,7 +66,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
   const only = pipelines[0];
   return (
     <div className="flex h-full flex-col">
-      <Link to="/" className="flex items-center gap-2.5 px-3 pb-5 pt-1">
+      <Link to="/" className="flex items-center gap-2.5 pl-3 pr-10 pb-5 pt-1 lg:pr-3">
         <Logo />
         <div className="min-w-0">
           <div className="truncate text-[14.5px] font-semibold tracking-tight text-ink">{siteName}</div>

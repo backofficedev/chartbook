@@ -518,15 +518,17 @@ const POLICY_KIND: Record<string, string> = { project: "Pipelines", dataframes: 
 function DiagnosticLine({ row }: { row: DiagnosticRow }) {
   const r = row.key ? byKey.get(row.key) : undefined;
   return (
-    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-      <span className="w-[86px] shrink-0">
-        <Badge>{titleCase(row.type === "dataframe" ? "data" : row.type)}</Badge>
-      </span>
-      <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-        {r ? <RecLink r={r} className="hover:underline" /> : <span className="font-mono text-[13px]">{row.identifier}</span>}
-      </span>
+    <li className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="w-[86px] shrink-0">
+          <Badge>{titleCase(row.type === "dataframe" ? "data" : row.type)}</Badge>
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+          {r ? <RecLink r={r} className="hover:underline" /> : <span className="font-mono text-[13px]">{row.identifier}</span>}
+        </span>
+      </div>
       {row.missing.length ? (
-        <span className="flex flex-wrap gap-1.5 sm:justify-end">
+        <span className="flex flex-wrap gap-1.5 md:max-w-[55%] md:justify-end">
           {row.missing.map((m) => (
             <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn">
               {m}
@@ -609,7 +611,7 @@ export function DiagnosticsPage() {
             ))}
         </Card>
         <p className="mt-3 text-[12.5px] text-ink-3">
-          A catalog's <code className="font-mono">chartbook.toml</code> sets these under <code className="font-mono">[policy.required]</code>; without it, they are ChartBook's defaults.
+          A catalog's <code className="font-mono">catalog.toml</code> sets these under <code className="font-mono">[policy.required]</code>; without it, they are ChartBook's defaults.
         </p>
       </section>
     </>

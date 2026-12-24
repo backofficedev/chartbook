@@ -6456,9 +6456,9 @@ def in_another_format(directory: Union[str, Path], name: str, holder: Snapshot, 
     if "/" in name:
         return False  # not a dataframe
     if raw is None:
-        from chartbook.manifest import _read_manifest_file
+        from chartbook.manifest import read_merged_manifest
 
-        raw = _read_manifest_file(directory)
+        raw, _ = read_merged_manifest(directory)
     entry = (raw.get("dataframes") or {}).get(name) or {}
     record = holder.assets.get(name) or {}
     return bool(entry) and _read_another_way(record.get("location") or {}, entry, format_only=True)

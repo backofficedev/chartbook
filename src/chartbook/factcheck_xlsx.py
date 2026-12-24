@@ -87,7 +87,19 @@ def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
 
 def _strip_comments_keep_lines(text: str) -> str:
     """Strip unescaped LaTeX ``%`` comments while preserving line numbers."""
-    return re.sub(r"(?<!\\)%[^\n]*", "", text.replace("\r\n", "\n").replace("\r", "\n"))
+    from chartbook.claims import _is_escaped
+
+    out: list[str] = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        cut = len(line)
+        i = line.find("%")
+        while i != -1:
+            if not _is_escaped(line, i):
+                cut = i
+                break
+            i = line.find("%", i + 1)
+        out.append(line[:cut])
+    return "\n".join(out)
 
 
 def _scan_doc_macros(
@@ -98,6 +110,7 @@ def _scan_doc_macros(
     known_ids: set[str],
 ) -> list[tuple[Path, int, str, str, Optional[str]]]:
     """Scan *tex_files* (following ``\\input`` / ``\\include``) for ``\\cbval``, ``\\cbvallink``, ``\\cbtable``, and ``\\cbchart``."""
+    from chartbook.claims import _resolve_tex_include
     from chartbook.texir import unescape_ref
 
     input_re = re.compile(r"\\(?:input|include)\s*\{([^{}]+)\}")
@@ -105,7 +118,7 @@ def _scan_doc_macros(
     seen: set[Path] = set()
     root_resolved = base_dir.resolve()
 
-    def walk(path: Path) -> None:
+    def walk(path: Path, folders: tuple[Path, ...]) -> None:
         try:
             resolved = path.resolve()
         except OSError:
@@ -138,17 +151,16 @@ def _scan_doc_macros(
             target_name = inc.group(1).strip()
             if not target_name:
                 continue
-            cand = resolved.parent / target_name
-            if not cand.suffix:
-                cand = cand.with_suffix(".tex")
-            try:
-                if cand.resolve().is_relative_to(root_resolved):
-                    walk(cand)
-            except OSError:
-                continue
+            cand = _resolve_tex_include(target_name, resolved, root_resolved, folders)
+            if cand is not None:
+                walk(cand, folders)
 
     for path in tex_files:
-        walk(path)
+        try:
+            main_dir = path.resolve().parent
+        except OSError:
+            main_dir = root_resolved
+        walk(path, (main_dir,))
     return found
 
 
@@ -282,6 +294,13 @@ def write_factcheck_xlsx(
         idx += 1
         ref_str = res.resolved_ref or res.hit.raw_ref
         qref = _qualify_ref(ref_str, pipeline_id, deps, known_ids)
+        status = "UNCHECKED" if res.unchecked else ("OK" if res.ok else "FAIL")
+        if res.hit.problem is not None:
+            notes = " ".join(res.message.split())
+        elif res.unchecked:
+            notes = " ".join((res.unchecked_why or res.message or "").split())
+        else:
+            notes = ""
         rows.append(
             _DocCitationRow(
                 index=idx,
@@ -292,10 +311,10 @@ def write_factcheck_xlsx(
                 canonical_ref=qref,
                 stored_value=res.stored_value,
                 unit=res.stored_unit or "",
-                status="OK" if res.ok else "FAIL",
+                status=status,
                 content_hash=(res.content_hash or "")[:19],
                 # A file that could not be read, or a citation that is not one, has nothing else to say for itself
-                notes=" ".join(res.message.split()) if res.hit.problem is not None else "",
+                notes=notes,
             )
         )
 
@@ -342,6 +361,7 @@ def write_factcheck_xlsx(
     fills = {
         "OK": PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid"),
         "FAIL": PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid"),
+        "UNCHECKED": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
         "VALUE": PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid"),
         "EXHIBIT": PatternFill(start_color="F3F4F6", end_color="F3F4F6", fill_type="solid"),
     }

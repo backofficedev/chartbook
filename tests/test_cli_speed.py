@@ -265,7 +265,7 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
             name = os.path.basename(os.fspath(path))
             if name == "snapshot.json":
                 counts["open_snapshot"] += 1
-                if _large(file):
+                if _large(path):
                     counts["open_large_snapshot"] += 1
             elif name == "index.json":
                 counts["open_index"] += 1
@@ -312,7 +312,10 @@ def _cli_env(tmp_dir: Path) -> dict[str, str]:
     """Isolated environment so user home settings / cache do not interfere."""
     env = dict(os.environ)
     env.pop("CHARTBOOK_STORE", None)
-    env["CHARTBOOK_CONFIG_DIR"] = str(tmp_dir / "cfg")
+    home = tmp_dir / "home"
+    home.mkdir(exist_ok=True)
+    env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
     env["CHARTBOOK_CACHE"] = str(tmp_dir / "cache")
     return env
 

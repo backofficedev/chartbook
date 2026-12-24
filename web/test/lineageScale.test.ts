@@ -116,6 +116,15 @@ describe("buildPipelineGraph", () => {
     assert.equal(g.nodes[1].sub, "1 table · 1 claim");
     assert.deepEqual(g.edges, [["org/a", "org/b"]]);
   });
+
+  it("adds edges from pipeline-level dependencies even without asset inputs", () => {
+    const pipes = [
+      { id: "org/a", kind: "Pipeline", name: "Upstream A" },
+      { id: "org/b", kind: "Pipeline", name: "Downstream B", dependencies: [{ id: "org/a" }] },
+    ];
+    const g = buildPipelineGraph(pipes, pipes);
+    assert.deepEqual(g.edges, [["org/a", "org/b"]]);
+  });
 });
 
 describe("boundedTraceCone", () => {

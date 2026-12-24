@@ -2813,7 +2813,7 @@ def _appendix_rows(results: Sequence[TexCheckResult], base_dir: Optional[Path]) 
         rows.append(
             {
                 "index": res.index,
-                "status": "OK" if res.ok else "FAIL",
+                "status": "UNCHECKED" if res.unchecked else ("OK" if res.ok else "FAIL"),
                 "source": f"{src}:{res.hit.line}",
                 # On one line, as the paper prints it: a blank line in it would end the appendix's paragraph
                 "written": " ".join(res.hit.written.split()),
@@ -2846,6 +2846,15 @@ def render_tex_appendix_latex(results: Sequence[TexCheckResult], *, base_dir: Op
             # A file that could not be read, or a citation that is not one: there is no value to show
             lines.append(f"\\item[{row['index']}.] FAIL ({_latex_escaped(row['source'])}): {_latex_escaped(' '.join(res.message.split()))}")
             continue
+        if res.unchecked:
+            reason = " ".join((res.unchecked_why or res.message or "unchecked").split())
+            lines.append(
+                f"\\item[{row['index']}.] UNCHECKED: "
+                f"\\texttt{{{_tex_as_written(row['written']) or _latex_escaped(row['written'])}}} "
+                f"({_latex_escaped(row['source'])}) is \\texttt{{{_latex_escaped(row['ref'])}}}, "
+                f"{_latex_escaped(reason)}."
+            )
+            continue
         unit = f" {_latex_escaped(row['unit'])}" if row["unit"] else ""
         lines.append(
             f"\\item[{row['index']}.] {row['status']}: "
@@ -2870,7 +2879,7 @@ def render_tex_appendix(results: Sequence[TexCheckResult], *, base_dir: Optional
         "|---|---|---|---|---|---|---|---|",
     ]
     for res in results:
-        status = "OK" if res.ok else "FAIL"
+        status = "UNCHECKED" if res.unchecked else ("OK" if res.ok else "FAIL")
         try:
             src = (
                 res.hit.file.relative_to(base_dir).as_posix()
@@ -2886,8 +2895,14 @@ def render_tex_appendix(results: Sequence[TexCheckResult], *, base_dir: Optional
         short_hash = (res.content_hash or "")[:19]
         unit_str = res.stored_unit or ""
         stored_str = "" if res.stored_value is None else str(res.stored_value)
-        written = res.hit.written.replace("|", "\\|")
+        written = " ".join(res.hit.written.split()).replace("|", "\\|")
         ref_disp = (res.resolved_ref or res.hit.raw_ref).replace("|", "\\|")
+        if res.unchecked and not stored_str:
+            reason = " ".join((res.unchecked_why or res.message or "unchecked").split()).replace("|", "\\|")
+            lines.append(
+                f"| {res.index} | {status} | `{src}:{res.hit.line}` | `{written}` | `{ref_disp}` | {reason} | | |"
+            )
+            continue
         lines.append(
             f"| {res.index} | {status} | `{src}:{res.hit.line}` | `{written}` | `{ref_disp}` | `{stored_str}` | `{unit_str}` | `{short_hash}` |"
         )

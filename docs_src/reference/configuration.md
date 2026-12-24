@@ -8,6 +8,8 @@ A **pipeline** manifest has one metadata table plus entity sections:
 
 ```toml
 [project]          # Project metadata (all fields optional)
+[scripts]          # Build and named scripts (`chartbook run`)
+[sources]          # External data sources (DuckDB, Databricks)
 [charts]           # Chart definitions
 [dataframes]       # Dataframe definitions
 [tables]           # Tables: a display file, its data, or both
@@ -17,6 +19,7 @@ A **pipeline** manifest has one metadata table plus entity sections:
 [files]            # Files that are not tables: archives, text, PDFs, images
 [claims]           # Statements and numbers checked against your prose
 [dependencies]     # Other pipelines this one reads from
+[policy]           # Metadata, unit, lock, and review policies
 ```
 
 A **catalog**, in `catalog.toml`, has project metadata and stores:
@@ -345,8 +348,8 @@ sources = ["Internal Sales System", "Finance Database"]
 providers = ["Sales Team", "Finance Team"]
 provider_links = ["https://internal.company.com/sales"]
 access_types = ["Internal"]
-contact_required = "No"
-pre_approved = "Yes"
+contact_required = ["No", "No"]
+pre_approved = ["Yes", "Yes"]
 license = "Internal Use Only"
 license_expiration = "2025-12-31"
 provider_contact = "data-team@company.com"
@@ -448,7 +451,7 @@ docs = "The 10-year yield less the 2-year, computed when read."
 
 | Field | Meaning |
 |---|---|
-| `backend` | The engine: `duckdb` (SQL warehouses such as Databricks are coming soon). Another name is refused, unless a plugin provides it, so that nothing guesses |
+| `backend` | The engine: `duckdb` or `databricks` (`pip install "chartbook[databricks]"` — see {doc}`databricks`). Another name is refused, unless a plugin provides it, so that nothing guesses |
 | `url` | Where the engine's data is, public part only. `duckdb:///./_data/x.duckdb` is a file relative to the pipeline's root; `duckdb:////abs/path.duckdb` is absolute; `duckdb:///:memory:` is nothing on disk. A DuckDB url names the file and nothing else: no host, no user, no options after it |
 
 | On a dataframe | Meaning |
@@ -463,7 +466,7 @@ At most one of `path`, `table` and `query`; a dataframe with none is documented 
 
 **Credentials never enter the manifest.** A `url` with a user name or a password in it does not load. The machine supplies the rest, in this order: the environment variable `CHARTBOOK_SOURCE_<NAME>_URL` holding a complete URL (`CHARTBOOK_SOURCE_LOCAL_URL` for `local`); `url` under `[local]` in `~/.chartbook/sources.toml`; the manifest's URL alone, which is all a DuckDB file needs. The machine says where the engine is, not which it is: a machine URL for another engine than `backend` is refused. The index and the pages record the manifest's URL only.
 
-**SQL warehouses (coming soon).** Support for reading from SQL warehouses such as Databricks, Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
+**Other SQL warehouses.** `backend = "databricks"` is available as an experimental extra (`pip install "chartbook[databricks]"`; see {doc}`databricks`). Support for Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
 
 **No writes.** A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in `us-treasury-curve`); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
 
@@ -471,7 +474,7 @@ At most one of `path`, `table` and `query`; a dataframe with none is documented 
 
 **What it does not do.**
 
-- **DuckDB only for now.** SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) are coming soon.
+- **Supported backends:** `duckdb` and `databricks` (experimental, via `pip install "chartbook[databricks]"`). Other SQL warehouses (Snowflake, Postgres, BigQuery) are coming soon.
 - **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one whose DuckDB file is not there, is recorded as not built, and the snapshot says why. A table or a query that cannot be read from a DuckDB file that is there stops the snapshot (`chartbook snapshot`, {doc}`cli`).
 - **One source per query.** `data.sql()` runs in one engine: the source its tables and queries are in, with any files it names read alongside. A query that names two sources is refused.
 - A catalog has no `[sources]`.
@@ -988,7 +991,7 @@ An explicit `catalog_path` argument always takes priority over the global settin
 
 ### Auditors: `[auditors]`
 
-An auditor is a package's addition to `chartbook claims audit`, under the `chartbook.auditors` entry point. The ones named here run on every audit of a trusted folder; `--auditor NAME` runs one once. `[auditors]` is refused in a `chartbook.toml`, so a repository cannot turn one on.
+An auditor is a package's addition to `chartbook audit` (and `chartbook claims audit`), under the `chartbook.auditors` entry point. The ones named here run on every audit of a trusted folder; `--auditor NAME` runs one once. `[auditors]` is refused in a `chartbook.toml`, so a repository cannot turn one on.
 
 ```toml
 [auditors]
