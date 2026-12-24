@@ -3623,6 +3623,7 @@ def _echo_pin_report(report, listed=()):
             "not_built": "not built",
             "outside": "outside the repository",
             "glob_name": "named like a pattern",
+            "lfs": "kept in Git LFS",
             "let_go": "let go",
             "dropped": "no longer declared",
             "lost": "lost",
@@ -3687,7 +3688,7 @@ def _echo_pin_report(report, listed=()):
                 click.echo(f"  changed upstream: {event.asset}" + (f" ({event.detail})" if event.detail else ""))
             elif event.status == "let_go":
                 click.echo(f"  let go: {event.asset} ({event.detail})")
-            elif event.status in ("outside", "glob_name"):
+            elif event.status in ("outside", "glob_name", "lfs"):
                 click.echo(f"  not pinned: {event.asset}: {event.detail}")
             elif event.status == "dropped":
                 click.echo(f"  no longer declared: {event.asset}")
@@ -3965,7 +3966,7 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
     locked = [e for e in report.events if e.status == "locked"]
     updated = [e for e in report.events if e.status == "updated"]
     removed = [e for e in report.events if e.status == "removed"]
-    unbuilt = [e for e in report.events if e.status == "skipped_unbuilt"]
+    unbuilt = [e for e in report.events if e.status in ("skipped_unbuilt", "skipped_lfs")]
     if locked:
         click.echo(f"Locked {len(locked)} output(s) in {shown}:")
         for ev in locked:
@@ -4373,6 +4374,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
     _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
     if report.events and all(event.status == "skipped_unbuilt" for event in report.events):
         raise SystemExit(1)  # nothing is built, so nothing is locked
+    if any(event.status == "skipped_lfs" for event in report.events):
+        raise SystemExit(1)
 
 
 def _said(error) -> str:
@@ -5685,8 +5688,9 @@ def restore_command(names, project_dir):
     are kept). A newer version whose file is missing or damaged in the store
     is passed over for an older one that passes, and the command says so. If
     none passes, the newest is put back, and the command says that. Where the
-    newest snapshot's record cannot be read, nothing is put back. An asset is
-    written at the path the manifest declares now; the command says which
+    newest snapshot's record cannot be read, nothing is put back. A table's
+    picture comes only from a snapshot of the data that is on disk. An asset
+    is written at the path the manifest declares now; the command says which
     commit and date it came from.
     The store's copy is hashed first: one that is not what its record
     says is not put back (the same bytes in an older snapshot are, where
@@ -9359,11 +9363,14 @@ def tables_write(name, sets, from_json, project_dir):
 @click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
 @click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
-@click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import)")
+@click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import, \\subimport, \\InputIfFileExists)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
-    """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims."""
+    """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims and tables.
+
+    The names that \\cbval, \\cbtable and \\cbchart use are checked too.
+    """
     from chartbook import claims as claims_mod
     from chartbook.manifest import load_manifest
 
@@ -9625,7 +9632,7 @@ def _audit_command_body(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
+    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck)",
 )
 @click.option(
     "--run-verifiers",
@@ -9664,7 +9671,7 @@ def claims_audit(
     as_json,
     project_dir,
 ):
-    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    """Check where claims and tables come from; or, with --impact, list what depends on one asset."""
     _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
 
 
@@ -9675,7 +9682,7 @@ def claims_audit(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
+    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck)",
 )
 @click.option(
     "--run-verifiers",

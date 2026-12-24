@@ -800,6 +800,7 @@ def materialize_claims(
             record = claim_record(ref, pipeline, entry, None, None, keep=keep, locked=locked)
             found.append((local, record, "; ".join(missing_parts)))
             continue
+        _refuse_a_pointer(hashing.declared_among(directory, entry, "body_path", "data_path", "table_path", "docs_path"), directory)
 
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
@@ -926,6 +927,7 @@ def materialize_tables(
         if missing:
             found.append((local, table_record(ref, pipeline, entry, None, None, keep=keep, locked=locked), "; ".join(missing)))
             continue
+        _refuse_a_pointer([*([directory / data_file] if data_file is not None else []), *hashing.declared_among(directory, entry, "docs_path")], directory)
         with _staged(staging, f"table_bundles/{name}", store, prefix=f"chartbook-table-{name}-") as scratch:
             spec_hash, _ = hashing.stage_table_bundle(entry, directory, Path(scratch))
             if isinstance(store, PendingSnapshot):
@@ -943,6 +945,7 @@ def materialize_tables(
             absolute = directory / rel
             if not absolute.is_file():
                 continue  # not drawn yet: the table is its data, and that is kept
+            _refuse_a_pointer([absolute], directory)
             put = store.put(absolute, links=LINKS)
             part = {"path": rel, "content_hash": put.content_hash, "size_bytes": put.size_bytes}
             if put.stored:
@@ -2859,6 +2862,7 @@ def plan_removals(
     labelled: Iterable[tuple[str, str, str, str]] = (),
     elsewhere: Iterable[Snapshot] = (),
     held_elsewhere: Optional[Callable[[set], set]] = None,
+    others: Iterable[Store] = (),
 ) -> SnapshotPlan:
     """Say which snapshots may be removed. Nothing is removed.
 
@@ -2878,10 +2882,11 @@ def plan_removals(
        branch or a tag of the repository it came from can pin from;
     4. a label points at a model version it holds: in the pipeline's
        manifest, read from the folder the snapshots were made from, or as
-       recorded in the newest snapshot of the pipeline (:func:`labels_of`);
+       recorded in the newest snapshot of the pipeline (:func:`labels_of`),
+       here and in each of the catalog's other stores (*others*);
     4b. it is the newest snapshot holding a version of an asset the manifest
        marks ``keep = true`` (:func:`keeps_of`, read as labels are: from the
-       folder, or from the newest snapshot's records): every version of such
+       folder, or from the newest snapshot's records, in *others* too): every version of such
        an asset is kept, with *aggressive* or without, since the mark is a
        cost and not a name (``docs_src/design/keep.md``); each is in
        :attr:`SnapshotPlan.kept_versions`;
@@ -2915,6 +2920,8 @@ def plan_removals(
         other stores, whose lineage is kept too.
     :param held_elsewhere: Asked, of ``(commit, made_at)`` pairs this store
         does not have, which the catalog's other stores do.
+    :param others: The catalog's other stores: a pipeline whose newest
+        snapshot is in one of them has its labels and marks there.
     :raises SnapshotError: If a record cannot be read.
     """
     now = now if now is not None else datetime.now(timezone.utc)
@@ -2923,7 +2930,15 @@ def plan_removals(
     for taken in all_snapshots(store):
         groups.setdefault((taken.pipeline, taken.subdirectory), []).append(taken)
     planned = []
-    for whole in groups.values():
+    in_others: dict[tuple[str, str], list[tuple[Store, list[Snapshot]]]] = {}
+    for other in others:
+        of_other: dict[tuple[str, str], list[Snapshot]] = {}
+        for taken in _readable_of(other, {pipeline for pipeline, _ in groups}):
+            if (taken.pipeline, taken.subdirectory) in groups and not made_in_the_future(taken, now):
+                of_other.setdefault((taken.pipeline, taken.subdirectory), []).append(taken)
+        for key, theirs in of_other.items():
+            in_others.setdefault(key, []).append((other, theirs))
+    for key, whole in groups.items():
         # Within one repository: another that gives itself the same ID takes
         # nothing from this one's keep. A snapshot that names no repository,
         # with more than one repository claiming the ID, may be any one's:
@@ -2937,7 +2952,16 @@ def plan_removals(
             present = [taken for taken in part if not made_in_the_future(taken, now)]
             newest = present[-1] if present else None
             labels = {} if aggressive else _labels_in(store, part, newest)
-            of_whole.append([part, newest, labels, set() if aggressive else _pinnable(store, part, now), _keeps_in(store, part, newest)])
+            marks = _keeps_in(store, part, newest)
+            for other, theirs in in_others.get(key, ()):
+                for group in _of_the_same_repository(part, theirs):
+                    if newest is not None and group[-1].made_at <= newest.made_at:
+                        continue  # a mark or a label taken out since is not one
+                    # Added to those here, not in their place: the newer may be of a fork, which has none of them
+                    marks |= _keeps_in(other, group, group[-1])
+                    for name, starts in ({} if aggressive else _labels_in(other, group, group[-1])).items():
+                        labels.setdefault(name, set()).update(starts)
+            of_whole.append([part, newest, labels, set() if aggressive else _pinnable(store, part, now), marks])
         if len(named) > 1 and unnamed:
             for _, _, labels, _, marks in of_whole[:-1]:
                 for name, starts in labels.items():
@@ -3053,6 +3077,29 @@ def plan_removals(
         _keep_repositories_whole(plan, groups, now)
         if len(plan.keep) == kept:
             return plan
+
+
+def _readable_of(store: Store, pipelines: set) -> list[Snapshot]:
+    """A store's snapshots of some pipelines, oldest first, but for any that cannot be read: another person's store with one stops nothing in yours."""
+    if hasattr(store, "records"):
+        paths = [record.path for record in store.records() if record.readable and record.made_by == "snapshot" and record.pipeline in pipelines]
+    else:
+        paths = store.all_snapshot_files()
+    found = []
+    for path in paths:
+        with contextlib.suppress(SnapshotError, OSError):
+            found.append(read(path))
+    return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
+
+
+def _of_the_same_repository(part: list, theirs: list) -> list[list]:
+    """Of another store's snapshots of a pipeline ID, those of the repository *part* was made in, a list for each group; and where either names no repository, those too, since they may be."""
+    keys = set().union(*(identity_keys(taken) for taken in part))
+    return [
+        group for group in by_repository(theirs)
+        for of_group in [set().union(*(identity_keys(taken) for taken in group))]
+        if not keys or not of_group or keys & of_group
+    ]
 
 
 def _holding_labelled(every: list, labelled: Iterable[tuple]) -> set[int]:
@@ -4498,6 +4545,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             assets[str(local)] = asset_record(ref, pipeline, declared_path, None, True, keep=str(local) in marked, locked=str(local) in locked)
             not_built.append((str(ref), declared_path if left is None else cut_short_said(declared_path, left)))
             continue
+        _refuse_a_pointer(found.files, directory)
         reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
         if local.kind == "dataframe":
             put_from[str(local)] = (absolute, reading, _as_they_are(found.files))  # before a byte of them is hashed
@@ -4652,6 +4700,12 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             or all(record.get(key) == (same.assets.get(name) or {}).get(key) for key in rowhash.FIELDS)
             for name, record in snapshot.assets.items()
         )
+        # Or a model's scores, computed again since from the same bytes: a snapshot is where they are kept
+        same_scores = all(
+            "metrics" not in record
+            or json.dumps(record["metrics"], sort_keys=True) == json.dumps((same.assets.get(name) or {}).get("metrics"), sort_keys=True)
+            for name, record in snapshot.assets.items()
+        )
         same_docs = True
         if documents:
             if same.documents is None:
@@ -4666,7 +4720,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
                     if plain_name(rel) is not None and not _through_a_link(directory, rel) and (directory / rel).is_file()
                 }
                 same_docs = present <= set(same.documents.get("files") or ())
-        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows
+        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows and same_scores
         lost = [
             part["content_hash"] for part in (same.index, same.documents)
             if part and (not store.has(part["content_hash"], same.pipeline) or store.incomplete(part["content_hash"], part.get("size_bytes"), pipeline=same.pipeline))
@@ -6278,6 +6332,8 @@ def _place_asset(
 
 #: Why a kept asset is not put back where no snapshot holds it yet (a first build): no failure of a bare `chartbook restore`.
 NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
+#: Why a structured table's display file or preview is not put back, where its data on disk is in no snapshot
+NO_SNAPSHOT_OF_THIS_DATA = "no snapshot holds it drawn from the data that is on disk now; `chartbook run` draws it"
 
 
 def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") -> tuple[Optional[Snapshot], str]:
@@ -6367,7 +6423,8 @@ def version_to_restore(
         passes = _passes_the_lock(locked, record, taken, store)
         if passes is False:
             continue
-        found, why = newest_holder([taken], store, name)
+        # Locked by its bytes, no newer version can pass, read or not
+        found, why = newest_holder([taken], store, name, pipeline if locked.by_rows else "")
         if found is not None and passes:
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
             return found, said if passed_over else "", True
@@ -6669,6 +6726,17 @@ def locked_outputs(directory: Path, raw: Mapping) -> dict[str, LockedOutput]:
     return locked
 
 
+def _refuse_a_pointer(files: Iterable[Path], directory: Path) -> None:
+    """Stop a snapshot that would keep a Git LFS pointer in place of the file it stands for.
+
+    :raises SnapshotError: Naming the file.
+    """
+    pointer = hashing.lfs_pointer(files)
+    if pointer is not None:
+        shown = pointer.relative_to(directory) if pointer.is_relative_to(directory) else pointer
+        raise SnapshotError(f"{shown} is a Git LFS pointer, and not the file itself: `git lfs pull` fetches it. No snapshot was made.")
+
+
 def structured_table_entry(raw: dict, name: str) -> Optional[dict]:
     """The manifest's entry of a structured ``[tables.*]`` (Tier 2 or 3) named ``table/<name>``; None for any other name."""
     if not name.startswith("table/"):
@@ -6701,6 +6769,36 @@ def missing_table_parts(directory: Path, entry: dict) -> list[tuple[str, str]]:
     ]
 
 
+def table_holder(
+    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = ""
+) -> tuple[Optional[Snapshot], str]:
+    """The snapshot that says which version of a structured table its *missing* parts are of; or None, and why.
+
+    Where its data file is missing too, the newest (:func:`newest_holder`).
+    Where its data is on disk, or inline, the newest that holds that data as
+    it is now, whatever has been written about it since: a display is put
+    back beside the data it was drawn from only.
+    """
+    if any(which == "data" for which, _ in missing):
+        return newest_holder(snapshots, store, name, pipeline)
+    try:
+        data = hashing.table_data_hash(entry, directory)
+    except (OSError, ValueError) as error:
+        return None, f"its data on disk could not be read: {error}"
+    holding = [taken for taken in snapshots if (taken.assets.get(name) or {}).get("content_hash")]
+    for taken in reversed(holding):
+        if any(
+            str(file.get("path", "")).startswith("data.") and file.get("content_hash") == data
+            for file in taken.assets[name].get("files") or () if isinstance(file, dict)
+        ):
+            # Where the store has it whole, its picture with it, and nothing newer that may be of this data
+            # cannot be read: never an older drawing in place of the newest
+            return newest_holder([taken], store, name, pipeline)
+    # One that cannot be read may be the snapshot of this data
+    unread = unreadable_newer(store, pipeline, holding[-1] if holding else None, holding=not holding) if pipeline else ""
+    return None, CannotTell(unread) if unread else NO_SNAPSHOT_OF_THIS_DATA
+
+
 def _table_part_sources(snapshots: list, holder: Snapshot, name: str, which: str) -> list[tuple[Snapshot, dict]]:
     """Where a structured table's display file or preview (*which*) can come from: the snapshot holding its data, else an older one holding the same data; each with its companion's record.
 
@@ -6719,19 +6817,21 @@ def _table_part_sources(snapshots: list, holder: Snapshot, name: str, which: str
     return found
 
 
-def restorable_table(snapshots: list, store: Store, name: str, missing: list, pipeline: str = "") -> Optional[Snapshot]:
-    """The snapshot a structured table's missing parts would be put back from (:func:`restore`), where every one of them can be; else None.
+def restorable_table(
+    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = ""
+) -> tuple[Optional[Snapshot], str]:
+    """The snapshot a structured table's missing parts would be put back from (:func:`restore`), where every one of them can be; else None, and why.
 
     Shared with the stop before a build (:func:`chartbook.run.kept_missing`), so that a build is never stopped to
     restore a part no snapshot holds.
     """
-    holder, _ = newest_holder(snapshots, store, name, pipeline)
+    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline)
     if holder is None:
-        return None
+        return None, why
     for which, _ in missing:
         if which != "data" and not _table_part_sources(snapshots, holder, name, which):
-            return None
-    return holder
+            return None, NO_SNAPSHOT_HOLDS_IT
+    return holder, ""
 
 
 def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at: str, found_bad: set) -> Optional[str]:
@@ -6776,11 +6876,13 @@ def _restore_table(
             shown = ", ".join(declared for _, declared in table_parts(entry)) or "nowhere: its data is inline"
             report.left.append((name, f"on disk at {shown}; nothing is written over"))
         return
-    holder, why = newest_holder(snapshots, store, name, pipeline)
+    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline)
     if holder is None:
-        report.left.append((name, why))
-        if why != NO_SNAPSHOT_HOLDS_IT:
+        if why == NO_SNAPSHOT_OF_THIS_DATA:
+            why = f"{', '.join(declared for _, declared in missing)}: {why}"
+        elif why != NO_SNAPSHOT_HOLDS_IT:
             report.lost.append(name)
+        report.left.append((name, why))
         return
     record = holder.assets[name]
     found_bad: set = set()

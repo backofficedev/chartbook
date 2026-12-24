@@ -382,6 +382,13 @@ def export(
         unread = unreadable_newer(store, pipeline, records[0])
         if unread:
             raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
+        newer = [folder for folder in store.unrecorded(pipeline) if folder.name > records[0].folder.name]
+        if newer:
+            raise SharingError(
+                f"A newer snapshot of {pipeline} has files and no record yet, so nothing was exported: {newer[-1]}. If a sync is "
+                f"still bringing it, or it is being made now, export again once that has finished. If making it was stopped, "
+                f"remove that folder; or name the snapshot to export, with --snapshot."
+            )
     elif which:
         chosen = []
         for asked in which:

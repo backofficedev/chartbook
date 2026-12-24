@@ -67,11 +67,11 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import fnmatch
 import hashlib
 import errno
 import json
 import os
+import re
 import subprocess
 import tempfile
 import uuid
@@ -1390,7 +1390,7 @@ class PinEvent:
 
 #: The statuses that mean a project is not fully pinned, and should fail CI.
 PROBLEM_STATUSES = frozenset(
-    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "store_away", "outside", "glob_name", "differs"}
+    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "store_away", "outside", "glob_name", "lfs", "differs"}
 )
 
 #: Said of a file a claim's or a table's entry names that the commit a pin reads from git does not hold
@@ -3633,7 +3633,7 @@ def verify(
                         key, asset_id,
                         "was declared and not built when it was pinned. Where its repository has a build script, "
                         "`chartbook run` here builds it in a clean copy and pins it; otherwise it has only what its "
-                        "repository commits, and its owner commits it."
+                        "repository commits, and its owner commits it (one kept in Git LFS is not fetched)."
                         if in_git else
                         "was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook lock inputs --update`.",
                         "not_built",
@@ -3794,15 +3794,18 @@ def _displays_no_snapshot_holds(
         if not _has_commit(git_cache, repository, commit):
             return []
         entries = git_cache.tree_entries(repository, commit)
+        prefix = (location.get("subdirectory") or "").strip("/")
+        tracked = {}
+        for asset_id, which, declared in unheld:
+            plain = snapshot.safe_relative(declared)
+            path = f"{prefix}/{plain}" if prefix and plain is not None else plain
+            if path in entries:
+                tracked[(asset_id, which, declared)] = path
+        # One git keeps in Git LFS is in no snapshot a pin makes, and no pin puts it back: not said
+        blobs = git_cache.read_blobs(repository, commit, sorted(set(tracked.values())), entries=entries) if tracked else {}
     except (GitError, OSError, ValueError):
         return []
-    prefix = (location.get("subdirectory") or "").strip("/")
-    tracked = []
-    for asset_id, which, declared in unheld:
-        plain = snapshot.safe_relative(declared)
-        if plain is not None and (f"{prefix}/{plain}" if prefix else plain) in entries:
-            tracked.append((asset_id, which, declared))
-    return tracked
+    return [said for said, path in tracked.items() if not blobs.get(path, b"").startswith(hashing.LFS_POINTER)]
 
 
 def results_from_git(entry: Optional[dict]) -> bool:
@@ -3980,7 +3983,7 @@ def fill_results_from_path(
             pin_entries = tree_entries_in_repo(code.top, commit, subdirectory)
             _, merged, blobs, outside = _read_claims_from_tree(
                 pin_entries,
-                lambda paths: read_blobs_in_repo(code.top, commit, paths, subdirectory=subdirectory, entries=pin_entries),
+                lambda paths: _with_lfs_files(read_blobs_in_repo(code.top, commit, paths, subdirectory=subdirectory, entries=pin_entries), Path(folder)),
                 f"{folder}@{commit[:7]}",
             )
             records = _pin_claims_from_tree(key, merged, blobs, outside, dict(assets), False, later, report, Path(staging))
@@ -5198,30 +5201,10 @@ def _sync_from_snapshots(
 
 
 def _posix_glob_match(path: str, pattern: str) -> bool:
-    """Match a POSIX relative *path* against a glob *pattern* supporting ``**``, ``*``, ``?``, ``[...]``."""
-    p_parts = path.split("/")
-    g_parts = pattern.split("/")
+    """Whether a POSIX relative *path* matches a glob *pattern*, as :func:`glob.glob` has it on disk: ``*`` and ``**`` pass over names that begin with a dot."""
+    from chartbook.utils import _matches
 
-    def _match(pi: int, gi: int) -> bool:
-        while gi < len(g_parts):
-            if g_parts[gi] == "**":
-                while gi + 1 < len(g_parts) and g_parts[gi + 1] == "**":
-                    gi += 1
-                if gi == len(g_parts) - 1:
-                    return True
-                for k in range(pi, len(p_parts) + 1):
-                    if _match(k, gi + 1):
-                        return True
-                return False
-            if pi >= len(p_parts):
-                return False
-            if not fnmatch.fnmatchcase(p_parts[pi], g_parts[gi]):
-                return False
-            pi += 1
-            gi += 1
-        return pi == len(p_parts)
-
-    return _match(0, 0)
+    return _matches(path.split("/"), pattern.split("/"))
 
 
 def _derive_pipeline_id_from_raw(raw: dict, entry: dict, project_dir: Path, fallback_key: str) -> Optional[str]:
@@ -5395,6 +5378,31 @@ def _results_files(local: str, entry: dict) -> tuple[str, ...]:
     return ("path", "docs_path")  # a display-only table its owner locks
 
 
+def _with_lfs_files(blobs: dict[str, bytes], folder: Path) -> dict[str, bytes]:
+    """Files read from the git of a folder, with each Git LFS pointer among them replaced by the file it stands for, where the folder has that very file."""
+    for path, blob in blobs.items():
+        if not blob.startswith(hashing.LFS_POINTER):
+            continue
+        wanted = re.search(rb"^oid sha256:([0-9a-f]{64})\s*$", blob, re.MULTILINE)
+        with contextlib.suppress(OSError):
+            here = (folder / path).read_bytes()
+            if wanted and hashlib.sha256(here).hexdigest() == wanted.group(1).decode():
+                blobs[path] = here
+    return blobs
+
+
+def _lfs_pointer_of(kind: str, entry: dict, blobs: dict[str, bytes]) -> Optional[str]:
+    """The file a claim or a table is made of that git keeps in Git LFS, so that only its pointer was read; None if there is none."""
+    fields = ["body_path", "data_path", "table_path", "docs_path"]
+    if kind == "table" and (not hashing.table_is_structured(entry) or hashing.table_data_file(entry) == entry.get("path")):
+        fields.append("path")  # its data, or all there is of it; else a picture, which is not in its hash
+    for declared in (entry.get(field_name) for field_name in fields):
+        plain = snapshot.safe_relative(declared) if isinstance(declared, str) else None
+        if plain is not None and blobs.get(plain, b"").startswith(hashing.LFS_POINTER):
+            return plain
+    return None
+
+
 def _pin_claims_from_tree(
     key: str,
     merged: dict[str, dict],
@@ -5421,6 +5429,20 @@ def _pin_claims_from_tree(
         asset_id = str(ref)
         before = had.get(asset_id)
         old = (before or {}).get("content_hash")
+        pointer = _lfs_pointer_of(kind, c_entry, file_blobs) if local not in outside_claims else None
+        if pointer is not None:
+            if old is not None and not commit_moved:
+                _report_kept(before, key, store, report)
+                records[asset_id] = before
+                continue
+            report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer} {hashing.LFS_SAID}"))
+            if kind == "claim":
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+            elif hashing.table_is_structured(c_entry):
+                records[asset_id] = snapshot.table_record(ref, key, c_entry, None, None)
+            else:
+                records[asset_id] = snapshot.asset_record(ref, key, c_entry.get("path", ""), None, True)
+            continue
         if kind == "table":
             record = _pin_table_from_tree(
                 key, ref, name, c_entry, file_blobs, outside_claims.get(local), before, may_move, store, report,
@@ -5650,7 +5672,7 @@ def _pin_table_from_tree(
                 continue
             blob = blob_of(field_name)
             plain = snapshot.safe_relative(rel)
-            if blob is None or plain is None:
+            if blob is None or plain is None or blob.startswith(hashing.LFS_POINTER):
                 continue
             written = staging / safe_key / "table_companions" / name / which / Path(plain).name
             written.parent.mkdir(parents=True, exist_ok=True)
@@ -5996,9 +6018,9 @@ def _sync_results_only_path(
                 head_entries = tree_entries_in_repo(code.top, code.commit, code.subdirectory)
                 _, head_merged, head_blobs, head_outside = _read_claims_from_tree(
                     head_entries,
-                    lambda paths: read_blobs_in_repo(
+                    lambda paths: _with_lfs_files(read_blobs_in_repo(
                         code.top, code.commit, paths, subdirectory=code.subdirectory, entries=head_entries
-                    ),
+                    ), dep_dir),
                     f"{dep_dir}@{code.commit[:7]}",
                 )
                 if locked_commit != code.commit:
@@ -6019,9 +6041,9 @@ def _sync_results_only_path(
                         pin_entries = tree_entries_in_repo(code.top, locked_commit, code.subdirectory)
                         _, pin_merged, pin_blobs, pin_outside = _read_claims_from_tree(
                             pin_entries,
-                            lambda paths: read_blobs_in_repo(
+                            lambda paths: _with_lfs_files(read_blobs_in_repo(
                                 code.top, locked_commit, paths, subdirectory=code.subdirectory, entries=pin_entries
-                            ),
+                            ), dep_dir),
                             f"{dep_dir}@{locked_commit[:7]}",
                         )
                         records = _pin_claims_from_tree(
@@ -6052,7 +6074,17 @@ def _sync_results_only_path(
                 _report_kept(record, key, store, report)
         return dict(had_all), (was if was is not None else listed)
 
-    dirty = _dirty_claim_files(dep_dir, code, head_entries)
+    try:
+        dirty = _dirty_claim_files(dep_dir, code, head_entries)
+    except (snapshot.SnapshotError, GitError, ValueError, OSError) as error:
+        # A damaged index, or a filter of its own that git runs only in a folder you trust
+        report.events.append(PinEvent(
+            "unreachable", key, detail=f"git cannot say what is not committed in {dep_dir}: {str(error).rstrip('.')}",
+        ))
+        for record in had_all.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_all), (was if was is not None else listed)
     if dirty:
         shown = ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else "")
         report.events.append(
@@ -6073,9 +6105,9 @@ def _sync_results_only_path(
     try:
         raw, merged, file_blobs, outside_claims = _read_claims_from_tree(
             head_entries,
-            lambda paths: read_blobs_in_repo(
+            lambda paths: _with_lfs_files(read_blobs_in_repo(
                 code.top, code.commit, paths, subdirectory=code.subdirectory, entries=head_entries
-            ),
+            ), dep_dir),
             f"{dep_dir}@{code.commit[:7]}",
         )
     except (GitError, ValueError, OSError) as error:
@@ -6287,6 +6319,16 @@ def _sync_dependency(
                     records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
                 continue
 
+            pointer = hashing.lfs_pointer(hashing.declared_among(Path(directory), c_entry, "body_path", "data_path", "table_path", "docs_path"))
+            if pointer is not None:
+                if old is not None and not commit_moved:
+                    _report_kept(before, key, store, report)
+                    records[asset_id] = before
+                else:
+                    report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory)} {hashing.LFS_SAID}"))
+                    records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+                continue
+
             spec_hash, current = hashing.hash_claim(c_entry, Path(directory))
 
             def _stage_dir_claim() -> StoredObject:
@@ -6368,7 +6410,7 @@ def _companions_of(entry: dict, folder: Path, within: Optional[Path]) -> list[tu
         absolute = folder / rel
         if within is not None and hashing.escapes(absolute, within) is not None:
             continue
-        if absolute.is_file():
+        if absolute.is_file() and hashing.lfs_pointer([absolute]) is None:
             found.append((which, absolute, rel))
     return found
 
@@ -6426,6 +6468,16 @@ def _pin_table_from_checkout(
         report.events.append(PinEvent(status, key, asset_id, old=old, detail=detail))
         return snapshot.table_record(ref, key, entry, None, None)
 
+    data_file = hashing.table_data_file(entry)
+    pointer = hashing.lfs_pointer([
+        *([directory / data_file] if data_file is not None else []), *hashing.declared_among(directory, entry, "docs_path"),
+    ])
+    if pointer is not None:
+        if old is not None and not commit_moved:
+            _report_kept(before, key, store, report)  # not fetched here, and pinned where it was
+            return before
+        report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory)} {hashing.LFS_SAID}"))
+        return snapshot.table_record(ref, key, entry, None, None)
     spec_hash, current = hashing.hash_table(entry, directory)
 
     def stage_and_put() -> StoredObject:
@@ -6535,8 +6587,17 @@ def _pin_asset(
         report.events.append(PinEvent("glob_name", key, asset_id, old=old, detail=detail))
         return _asset_record(ref, key, declared_path, None, True)
 
+    found = hashing.find_files(absolute)
+    pointer = hashing.lfs_pointer(found.files) if found is not None else None
+    if pointer is not None:
+        if old is not None and not commit_moved:
+            _report_kept(had, key, store, report)  # not fetched here, and pinned where it was
+            return had
+        detail = f"{pointer.relative_to(within) if within is not None and pointer.is_relative_to(within) else pointer} {hashing.LFS_SAID}"
+        report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=detail))
+        return _asset_record(ref, key, declared_path, None, True)
+
     if old is None or may_move:
-        found = hashing.find_files(absolute)
         if found is None or not found.files:
             if old is not None and not commit_moved:
                 # An update with nothing to move to: the pin stays
@@ -7403,6 +7464,7 @@ def _plan_gc(store: Store, plan: GcPlan, looks: bool) -> None:
             held_elsewhere=lambda moments: moments & {
                 (record.commit, record.made_at) for one in plan.others for record in getattr(one, "records", list)()
             },
+            others=plan.others,
         )
     except snapshot.SnapshotError as error:
         raise LockError(str(error)) from None
@@ -7994,7 +8056,7 @@ class OutputEvent:
 
     kind: str
     name: str
-    status: str  # locked | unchanged | updated | removed | skipped_unbuilt | skipped_source
+    status: str  # locked | unchanged | updated | removed | skipped_unbuilt | skipped_lfs | skipped_source
     old: Optional[dict] = None
     new: Optional[dict] = None
     detail: str = ""
@@ -8234,6 +8296,10 @@ def _local_target_path(project_dir: Path, declared_path: str) -> Path:
     return path if path.is_absolute() else project_dir / path
 
 
+class OutputNotFetched(LockError):
+    """An output that is a Git LFS pointer on this disk: that one is not locked or checked, and the rest are."""
+
+
 def _hashed(target: Path, kind: str, entry: dict, cache: hashing.HashCache) -> tuple:
     """An output's hash (None where it is not built), and for a dataframe its table, which knows whether its files are still the ones hashed."""
     from chartbook import rowhash
@@ -8243,6 +8309,12 @@ def _hashed(target: Path, kind: str, entry: dict, cache: hashing.HashCache) -> t
         return None if found is None else snapshot._as_they_are(found.files)
 
     before = as_now()
+    found = hashing.find_files(target)
+    if found is not None and hashing.lfs_pointer(found.files) is not None:
+        raise OutputNotFetched(
+            f"{entry['path']} is a Git LFS pointer, and not the file itself, so it is not locked or checked: "
+            f"`git lfs pull` fetches it"
+        )
     content = hashing.hash_path(target, cache)
     if content is None or kind != "dataframe":
         return content, None
@@ -8543,7 +8615,13 @@ def verify_outputs(
         _, entry, lock_output = eligible[key]
         expected = outputs[key]
         target = _local_target_path(project_dir, str(entry["path"]))
-        content, table = _hashed(target, kind, entry, cache)
+        try:
+            content, table = _hashed(target, kind, entry, cache)
+        except OutputNotFetched as error:
+            report.checks.append(standins.OutputCheck(
+                name=name, kind=kind, status="UNVERIFIABLE", expected=dict(expected), as_of=expected.get("as_of"), detail=str(error),
+            ))
+            continue
         if kind == "dataframe" and lock_output != "bytes" and "rows" in expected:
             man_dc = entry.get("date_col")
             lock_dc = expected.get("date_col")
@@ -8762,9 +8840,13 @@ def lock_outputs(
             existing = before.outputs.get(key)
             if auto and existing is not None:
                 continue  # auto-lock never moves or overwrites an existing output lock
-            record, tips, table = _build_output_record(
-                project_dir, root, kind, name, entry, cache, lock_output
-            )
+            try:
+                record, tips, table = _build_output_record(
+                    project_dir, root, kind, name, entry, cache, lock_output
+                )
+            except OutputNotFetched as error:
+                report.events.append(OutputEvent(kind=kind, name=name, status="skipped_lfs", old=existing, detail=str(error)))
+                continue
             if record is None:
                 report.events.append(
                     OutputEvent(

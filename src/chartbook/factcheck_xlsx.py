@@ -34,6 +34,7 @@ class _DocCitationRow:
     unit: str
     status: str
     content_hash: str
+    notes: str = ""
 
 
 def _safe_str(value: Any) -> str:
@@ -293,6 +294,8 @@ def write_factcheck_xlsx(
                 unit=res.stored_unit or "",
                 status="OK" if res.ok else "FAIL",
                 content_hash=(res.content_hash or "")[:19],
+                # A file that could not be read, or a citation that is not one, has nothing else to say for itself
+                notes=" ".join(res.message.split()) if res.hit.problem is not None else "",
             )
         )
 
@@ -365,7 +368,7 @@ def write_factcheck_xlsx(
                 "",
                 "",
                 "",
-                "",
+                _safe_str(row.notes),
             ]
         )
         status_cell = ws.cell(row=r_offset, column=8)

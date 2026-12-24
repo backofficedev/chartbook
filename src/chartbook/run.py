@@ -324,10 +324,11 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         locked = {}  # said before the build, by what reads the lockfile next
     for name in missing:
         if name in parts_missing:
-            _, why = snapshots.newest_holder(history, store, name, pipeline)
+            holder, why = snapshots.restorable_table(
+                directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline
+            )
             if isinstance(why, snapshots.CannotTell):
                 raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
-            holder = snapshots.restorable_table(history, store, name, parts_missing[name])
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
             continue
@@ -2318,6 +2319,9 @@ def run(
                         if out_lock.written and step.source == "upstream":
                             wrote_lockfile = True
                         locked_events = [e for e in out_lock.events if e.status == "locked"]
+                        for ev in out_lock.events:
+                            if ev.status == "skipped_lfs":
+                                echo(f"{step.id}: warning: {ev.name}: {ev.detail}")
                         newly_locked = {(e.kind, e.name) for e in locked_events}
                         if locked_events:
                             echo(f"Locked {len(locked_events)} output(s) in {lock.LOCK_FILE}:")

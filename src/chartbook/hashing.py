@@ -459,6 +459,35 @@ class PathFiles:
     single: bool
 
 
+#: How a file begins that git leaves in place of one kept in Git LFS and not fetched
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+#: What is said of one, after its name
+LFS_SAID = (
+    "is a Git LFS pointer, and not the file itself, which ChartBook does not fetch. "
+    "In a clone of your own, `git lfs pull` fetches it"
+)
+
+
+def declared_among(folder: Path, entry: dict, *fields: str) -> list[Path]:
+    """The files that these fields of a claim's or a table's entry name, in a pipeline's folder."""
+    return [Path(folder) / entry[name] for name in fields if isinstance(entry.get(name), str) and entry[name].strip()]
+
+
+def lfs_pointer(files: Iterable[Path]) -> Optional[Path]:
+    """The first of *files* that is a Git LFS pointer in place of the file it stands for; None if none is."""
+    for file in files:
+        try:
+            # Git LFS writes no pointer longer than this
+            if os.path.getsize(file) > 1024:
+                continue
+            with open(file, "rb") as f:
+                if f.read(len(LFS_POINTER)) == LFS_POINTER:
+                    return Path(file)
+        except OSError:
+            continue  # said by what reads it next
+    return None
+
+
 def is_pattern(path: Union[str, Path]) -> bool:
     """Whether a path, made absolute, is a glob: it has glob characters and is not there as written.
 
@@ -1005,6 +1034,12 @@ def hash_table(
     """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it."""
     spec_hash, content, _ = _bundle_hashes(table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes))
     return spec_hash, content
+
+
+def table_data_hash(entry: dict, base_dir: Union[str, Path]) -> Optional[str]:
+    """The hash of a structured table's data alone, as its bundle holds it (``data.*``), whatever its definition says; None if it has none."""
+    _, _, entries = _bundle_hashes(table_bundle_files(entry, base_dir))
+    return next((file.content_hash for file in entries if file.path.startswith("data.")), None)
 
 
 def stage_table_bundle(

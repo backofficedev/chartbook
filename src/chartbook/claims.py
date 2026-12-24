@@ -1641,7 +1641,7 @@ _VERBATIM_ENVS = frozenset({
     "verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*",
 })
 #: Commands that typeset what follows between two marks as it is: \\verb|...|, \\lstinline[...]|...|
-_VERBATIM_COMMANDS = frozenset({"verb", "lstinline"})
+_VERBATIM_COMMANDS = frozenset({"verb", "lstinline", "Verb", "mintinline", "mint"})
 _DEF_MACROS = frozenset({
     "newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef", "DeclareRobustCommand",
     "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand",
@@ -1751,6 +1751,7 @@ def _after_address(text: str, pos: int) -> int:
 _ADDRESS_OPTIONS = re.compile(r"[ \t]*(?:\[[^\]\n]*\][ \t]*)?")
 #: A brace, or a blank line, which ends any argument
 _ADDRESS_ENDS = re.compile(r"[{}]|\n[ \t]*\n")
+_SPACES = re.compile(r"[ \t]*")
 _END_DOCUMENT = re.compile(r"\s*\{\s*document\s*\}")
 #: Commands that a name follows, which is made or set there and not used: \\newif\\ifdraft, \\let\\code\\lstinline
 _NAMES_FOLLOW = {"newif": 1, "let": 2}
@@ -1766,6 +1767,8 @@ class _Nesting:
     def __init__(self) -> None:
         self.groups = 0
         self.conditionals = 0
+        #: An \\if… with a { after it was passed: one with branches in groups, or \\ifdraft{\\small …}\\fi
+        self.unsure = False
 
     def character(self, ch: str) -> None:
         if ch == "{":
@@ -1782,12 +1785,31 @@ class _Nesting:
             after = _skip_ws_and_comments(text, cmd_end)
             if text[after:after + 1] not in ("{", "}"):
                 self.conditionals += 1
+            elif text[after] == "{":
+                self.unsure = True
 
     def ends_the_file(self, text: str, cmd: str, cmd_end: int) -> bool:
         """Whether LaTeX reads nothing after this command: ``\\end{document}`` or ``\\endinput``, on no condition and in no group."""
         if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
             return False
-        return self.groups == 0 and self.conditionals == 0
+        if self.groups or self.conditionals:
+            return False
+        return not self.unsure or not self._has_a_fi_for_it(text, cmd_end)
+
+    @staticmethod
+    def _has_a_fi_for_it(text: str, start: int) -> bool:
+        """Whether a ``\\fi`` after *start* closes a condition begun before it."""
+        depth = 0
+        for found in _TEX_CONDITIONAL.finditer(text, start):
+            if _is_escaped(text, found.start()):
+                continue
+            if found.group(1) == "fi":
+                if depth == 0:
+                    return True
+                depth -= 1
+            elif found.group(1) not in _NOT_CONDITIONALS and text[_skip_ws_and_comments(text, found.end()):][:1] not in ("{", "}"):
+                depth += 1
+        return False
 
 
 def _after_names(text: str, cmd: str, pos: int) -> int:
@@ -1804,13 +1826,19 @@ def _after_names(text: str, cmd: str, pos: int) -> int:
 
 
 def _after_verbatim(text: str, cmd: str, pos: int) -> int:
-    """Past what ``\\verb`` or ``\\lstinline``, whose name ends at *pos*, typesets as it is."""
+    """Past what ``\\verb``, ``\\lstinline`` or another of their kind, whose name ends at *pos*, typesets as it is."""
     n = len(text)
-    if cmd == "lstinline":
+    if cmd != "verb":
         options = _ADDRESS_OPTIONS.match(text, pos)
         pos = options.end() if options else pos
+        if cmd in ("mintinline", "mint"):  # \mintinline[...]{python}|...|: its language first
+            if text[pos:pos + 1] != "{":
+                return pos
+            pos = _SPACES.match(text, _after_address(text, pos)).end()
         if text[pos:pos + 1] == "{":
             return _after_address(text, pos)
+    elif text[pos - 1:pos] != "*":
+        pos = _SPACES.match(text, pos).end()  # TeX passes over the spaces after a command's name: \verb |%|
     if pos >= n or text[pos] in "\n }":
         return pos  # named, and not used
     close = text.find(text[pos], pos + 1)
@@ -2813,7 +2841,11 @@ def render_tex_appendix_latex(results: Sequence[TexCheckResult], *, base_dir: Op
         lines.append("")
         return "\n".join(lines)
     lines.append(r"\begin{description}")
-    for row in rows:
+    for res, row in zip(results, rows):
+        if res.hit.problem is not None:
+            # A file that could not be read, or a citation that is not one: there is no value to show
+            lines.append(f"\\item[{row['index']}.] FAIL ({_latex_escaped(row['source'])}): {_latex_escaped(' '.join(res.message.split()))}")
+            continue
         unit = f" {_latex_escaped(row['unit'])}" if row["unit"] else ""
         lines.append(
             f"\\item[{row['index']}.] {row['status']}: "
@@ -2847,6 +2879,10 @@ def render_tex_appendix(results: Sequence[TexCheckResult], *, base_dir: Optional
             )
         except ValueError:
             src = res.hit.file.name
+        if res.hit.problem is not None:
+            said = " ".join(res.message.split()).replace("|", "\\|")
+            lines.append(f"| {res.index} | FAIL | `{src}:{res.hit.line}` | {said} | | | | |")
+            continue
         short_hash = (res.content_hash or "")[:19]
         unit_str = res.stored_unit or ""
         stored_str = "" if res.stored_value is None else str(res.stored_value)
