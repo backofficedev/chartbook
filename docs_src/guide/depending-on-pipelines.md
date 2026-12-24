@@ -2,14 +2,14 @@
 
 > "My forecast reads the yield curve another project cleaned. When that project changes, my numbers move and I don't know why."
 
-Reading files directly from another project's folder (`../yield_curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
+Reading files directly from another project's folder (`../us-treasury-curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
 
-## 1. Snapshot the upstream pipeline (`yield_curve`)
+## 1. Snapshot the upstream pipeline (`us_treasury_curve`)
 
-In `examples/yield_curve`, build the data, commit your code, and freeze a snapshot into your store:
+In `us-treasury-curve`, build the data, commit your code, and freeze a snapshot into your store:
 
 ```bash
-cd examples/yield_curve
+cd us-treasury-curve
 chartbook run
 git add -A && git commit -m "Build yield curve"
 chartbook snapshot
@@ -17,27 +17,27 @@ chartbook snapshot
 
 `chartbook snapshot` copies the committed build's declared outputs into your store (`~/.chartbook/store` by default) and labels it with the git commit.
 
-## 2. Add the dependency in the downstream pipeline (`rate_forecast`)
+## 2. Add the dependency in the downstream pipeline (`treasury_rate_forecasts`)
 
-In `examples/rate_forecast`, declare the dependency with `chartbook add`:
+In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 
 ```console
-$ chartbook add backofficedev/yield_curve
-Added dependency "backofficedev/yield_curve" to chartbook.toml.
-Pinned backofficedev/yield_curve at 4f2a91c (2026-12-08T21:14:03Z) in chartbook.lock.
+$ chartbook add backofficedev/us_treasury_curve
+Added dependency "backofficedev/us_treasury_curve" to chartbook.toml.
+Pinned backofficedev/us_treasury_curve at 4f2a91c (2026-12-08T21:14:03Z) in chartbook.lock.
 ```
 
-`chartbook add` adds `"backofficedev/yield_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
+`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
 
 ## 3. Load the pinned data in Python
 
 ```python
 from chartbook import data
 
-yields = data.load("yield_curve:fed_yield_curve")
+yields = data.load("us_treasury_curve:fed_yield_curve")
 ```
 
-`data.load()` returns a Polars `LazyFrame` pointing to the exact snapshot pinned in `chartbook.lock`. When `chartbook run` executes `rate_forecast`, it reads that frozen snapshot—even if `yield_curve` is later edited or rebuilt on disk.
+`data.load()` returns a Polars `LazyFrame` pointing to the exact snapshot pinned in `chartbook.lock`. When `chartbook run` executes `treasury_rate_forecasts`, it reads that frozen snapshot—even if `us_treasury_curve` is later edited or rebuilt on disk.
 
 | Context | How `data.load()` resolves |
 |---|---|
@@ -48,11 +48,11 @@ Set `lock = true` under `[dependencies]` in `chartbook.toml` if you want `chartb
 
 ## 4. Update on your schedule
 
-When `yield_curve` publishes a new snapshot, `rate_forecast` stays on its old pin until you ask for the update:
+When `us_treasury_curve` publishes a new snapshot, `treasury_rate_forecasts` stays on its old pin until you ask for the update:
 
 ```console
 $ chartbook lock inputs --update
-backofficedev/yield_curve: 4f2a91c -> 9b3e10a
+backofficedev/us_treasury_curve: 4f2a91c -> 9b3e10a
   dataframe/fed_yield_curve: sha256:a1b2… -> sha256:c3d4… (rows: 15,820 -> 15,842)
 Updated chartbook.lock.
 ```
@@ -75,12 +75,12 @@ Each downstream asset page in the catalog records the pinned upstream inputs, co
 
 ## Cloning without a shared store
 
-If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:
+If a teammate clones `treasury-rate-forecasts` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:
 
 ```console
 $ chartbook run
 Missing pinned snapshot(s) for:
-  backofficedev/yield_curve (commit 4f2a91c)
+  backofficedev/us_treasury_curve (commit 4f2a91c)
 Run:
   chartbook run --project-dir ... && chartbook snapshot --project-dir ...
 ```
@@ -96,13 +96,13 @@ A standalone pipeline that pulls its own data (for example, from WRDS, FRED, or 
 
 ## Working on two pipelines at once
 
-If you are editing `yield_curve` and `rate_forecast` side by side and want `rate_forecast` to read `yield_curve`'s local working files temporarily without snapshotting every edit:
+If you are editing `us_treasury_curve` and `treasury_rate_forecasts` side by side and want `treasury_rate_forecasts` to read `us_treasury_curve`'s local working files temporarily without snapshotting every edit:
 
 ```bash
-chartbook link backofficedev/yield_curve ../yield_curve
+chartbook link backofficedev/us_treasury_curve ../us-treasury-curve
 ```
 
-Remove `chartbook.links.toml` (or run `chartbook link --clear`) when you are done so `rate_forecast` returns to its pinned snapshot.
+Remove `chartbook.links.toml` (or run `chartbook link --clear`) when you are done so `treasury_rate_forecasts` returns to its pinned snapshot.
 
 For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`numbers-in-a-paper`.
 

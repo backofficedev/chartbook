@@ -140,7 +140,7 @@ def ecosystem(p):
     bw, bh = 210, 96
     ys = [20, 150, 280]
     for y, (name, language, line) in zip(ys, [
-        ("yield_curve", "Python", "pulls the Fed's curve"),
+        ("us_treasury_curve", "Python", "pulls the Fed's curve"),
         ("inflation_panel", "R", "cleans a CPI panel"),
         ("event_study", "Stata", "runs the regressions"),
     ]):
@@ -148,7 +148,7 @@ def ecosystem(p):
     sx, sw = 360, 220
     s += card(sx, 20, sw, 356, p, "the store", "store", mono="a folder, a drive or S3",
               sub=["", "every snapshot of every", "pipeline: what it made", "at a commit, by hash", "",
-                   "yield_curve @ 4f2a91c", "inflation_panel @ 9be07d1", "event_study @ 2c41e88"])
+                   "us_treasury_curve @ 4f2a91c", "inflation_panel @ 9be07d1", "event_study @ 2c41e88"])
     for y in ys:
         s += arrow(20 + bw + 4, y + bh / 2, sx - 6, y + bh / 2, p, "snapshot", at=0.5)
     rx = 710
@@ -171,10 +171,10 @@ def provenance(p):
     s = head(w, h, p)
     bw, bh = 200, 104
     s += card(20, 110, 170, bh, p, "Fed yield curve", "source", label="source", mono="feds200628.csv", sub=["the Board's fitted curve"])
-    s += group(240, 28, 470, 246, p, "treasury_curve")
-    s += card(262, 110, bw, bh, p, "zero_coupon_yields", "asset", label="dataframe", mono="sha256:09e2…", sub=["16,304 rows, 31 columns"])
-    s += card(492, 48, bw, bh - 8, p, "chart/yields", "asset", label="chart", sub=["made from zero_coupon_yields"])
-    s += group(740, 166, 186, 132, p, "rate_outlook")
+    s += group(240, 28, 470, 246, p, "us_treasury_curve")
+    s += card(262, 110, bw, bh, p, "fed_yield_curve", "asset", label="dataframe", mono="sha256:09e2…", sub=["16,304 rows, 31 columns"])
+    s += card(492, 48, bw, bh - 8, p, "chart/yields", "asset", label="chart", sub=["made from fed_yield_curve"])
+    s += group(740, 166, 186, 132, p, "us_rates_outlook")
     s += card(752, 180, 162, bh, p, "model/spread_ar1", "asset", label="model", sub=["trained on 09e2…", "pinned in chartbook.lock"])
     s += arrow(194, 162, 258, 162, p, "pull")
     s += arrow(466, 150, 488, 104, p)
@@ -233,10 +233,10 @@ def depending(p):
     s = head(w, h, p)
     bw, y = 200, 30
     bh = card_height("x", ("x", "x"))
-    s += card(20, y, bw, bh, p, "fed_yield_curve", "pipeline", label="their folder", sub=["they build it;", "it may be mid-change"])
+    s += card(20, y, bw, bh, p, "us_treasury_curve", "pipeline", label="their folder", sub=["they build it;", "it may be mid-change"])
     s += card(350, y, bw, bh, p, "snapshot", "store", label="in the store", mono="4f2a91c · sha256 each",
               sub=["what they built at that", "commit, declared ready"])
-    s += card(680, y, bw, bh, p, "rate_forecast", "pipeline", label="your folder", sub=["chartbook.lock pins it;", "data.load() reads the copy"])
+    s += card(680, y, bw, bh, p, "treasury_rate_forecasts", "pipeline", label="your folder", sub=["chartbook.lock pins it;", "data.load() reads the copy"])
     s += arrow(20 + bw + 4, y + bh / 2, 350 - 6, y + bh / 2, p, "snapshot")
     s += arrow(350 + bw + 4, y + bh / 2, 680 - 6, y + bh / 2, p, "pin")
     s += arrow(120, y + bh + 6, 780, y + bh + 6, p, "never: one pipeline reads another's folder", warn=True, dashed=True, curve=(450, 262))

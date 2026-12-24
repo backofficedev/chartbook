@@ -1,4 +1,0 @@
-diff_bps = { value = -0.01, unit = "bps" }
-mae_5d = { value = 8.9, unit = "bps" }
-rmse_5d = { value = 11.78, unit = "bps" }
-rmse_rw_5d = { value = 11.79, unit = "bps" }

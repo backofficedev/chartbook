@@ -1,8 +1,0 @@
-metric,value,unit
-ten_year_yield,4.2568,pct
-two_year_yield,3.4717,pct
-slope_10y_2y,78.5,bps
-forecast_20d,4.2602,pct
-half_width_2rmse,47.6,bps
-band_low,3.7842,pct
-band_high,4.7362,pct

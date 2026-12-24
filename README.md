@@ -19,7 +19,7 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 
 ## What it lets you do
 
-- **Depend:** read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
+- **Depend:** read another project's dataset by name with `data.load("us_treasury_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
 - **Verify:** `chartbook.lock` also records canonical row-period hashes for this pipeline's own dataframes, so anyone who clones a repo and pulls licensed data can check it with `chartbook lock --check` — no shared store required.
 - **Reproduce:** every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
 - **Trace:** `chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
@@ -113,8 +113,8 @@ walks = data.load("my_pipeline:walks")
 | Question | Your team, in the browser | Your agents, in the terminal |
 |---|---|---|
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
-| **What is it?** | Dataset or chart page | `chartbook get-docs yield_curve:repo_public` |
-| **How do I use it?** | Copy-paste snippet on the page | `data.load("yield_curve:repo_public")` or `chartbook path` |
+| **What is it?** | Dataset or chart page | `chartbook get-docs us_treasury_curve:repo_public` |
+| **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
 | **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
 
 ## Documentation
@@ -135,7 +135,7 @@ To work on ChartBook itself you only need [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync          # install editable package and dev toolchain from uv.lock
-uv run doit      # run notebooks, docs, examples, package build, and test matrix
+uv run doit      # run notebooks, docs, package build, and test matrix
 ```
 
 `uv run doit build_package` skips the test matrix, and `uv run doit test` runs the suite on one Python.

@@ -1,8 +1,0 @@
-[[review]]
-asset = "claim/sub_random_walk_scaling"
-target_hash = "sha256:c4f9c88fd1f170cf2f172655c8b992909c7e9975d31804fcd7de5014d8e41075"
-scope = "definition"
-reviewer = "jeremy"
-reviewer_type = "human"
-verdict = "approved"
-reviewed_at = "2026-12-14T05:34:17Z"

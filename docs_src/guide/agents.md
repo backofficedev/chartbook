@@ -28,22 +28,22 @@ Once taught, an agent follows four steps before writing analysis code:
 | Step | What the agent runs | What it gets |
 |---|---|---|
 | 1. Search | `chartbook ls --json` | Every pipeline, dataframe, chart, table, and claim in your stores |
-| 2. Read docs | `chartbook get-docs yield_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
-| 3. Depend & load | `chartbook add backofficedev/yield_curve` + `data.load(...)` | Adds the dependency, pins `chartbook.lock`, and loads pinned bytes |
+| 2. Read docs | `chartbook get-docs us_treasury_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
+| 3. Depend & load | `chartbook add backofficedev/us_treasury_curve` + `data.load(...)` | Adds the dependency, pins `chartbook.lock`, and loads pinned bytes |
 | 4. Trace | `chartbook lineage --json` | Verifies upstream commits, hashes, and freshness |
 
 For example:
 
 ```console
 $ chartbook ls dataframes --json
-[{"pipeline": "backofficedev/yield_curve", "name": "fed_yield_curve", ...}]
+[{"pipeline": "backofficedev/us_treasury_curve", "name": "fed_yield_curve", ...}]
 
-$ chartbook get-docs backofficedev/yield_curve:fed_yield_curve
+$ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 # Federal Reserve Yield Curve (GSW)
 Columns: DATE (date), SVENY01..SVENY30 (pct) ...
 ```
 
-The agent then writes `data.load("yield_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../yield_curve/`.
+The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 
 ## Agents build; people snapshot
 

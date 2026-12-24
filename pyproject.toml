@@ -256,6 +256,6 @@ tmp_path_retention_policy = "failed"
 markers = [
     "integration: needs tools that may not be installed (LaTeX); each such test skips itself when they are missing",
 ]
-addopts = "--doctest-modules --ignore=examples"
+addopts = "--doctest-modules"
 pythonpath = ["."]
 testpaths = ["tests"]

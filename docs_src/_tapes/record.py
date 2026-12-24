@@ -35,17 +35,21 @@ def build_image(wheel=None) -> None:
         subprocess.run(["docker", "build", "-q", "-t", IMAGE, context], check=True)
 
 
-def record(tape: Path) -> None:
+def record(tape: Path, store: Path | None = None, repos: Path | None = None) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     mounts = {
         HERE: "/tapes",
         ROOT / "docs_src" / "_examples" / "quickstart": "/src",
-        ROOT / "examples": "/examples",
         OUT: "/out",
     }
+    if store is not None:
+        mounts[store.resolve()] = "/store"
+    if repos is not None:
+        mounts[repos.resolve()] = "/repos"
+    ro_guests = {"/store", "/repos"}
     volumes = [
         arg for host, guest in mounts.items()
-        for arg in ("-v", f"{host}:{guest}" + (":ro" if guest == "/examples" else ""))
+        for arg in ("-v", f"{host}:{guest}" + (":ro" if guest in ro_guests else ""))
     ]
     print(f"recording {tape.name}", flush=True)
     subprocess.run(["docker", "run", "--rm", *volumes, IMAGE, f"/tapes/{tape.name}"], check=True)
@@ -54,6 +58,8 @@ def record(tape: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--wheel", type=Path, help="Record with this wheel of ChartBook, not one built from the checkout")
+    parser.add_argument("--store", type=Path, help="Tutorial store directory to mount at /store inside the container")
+    parser.add_argument("--repos", type=Path, help="Cloned tutorial repositories directory to mount at /repos inside the container")
     parser.add_argument("tapes", nargs="*", help="The tapes to record, by name (all if none)")
     arguments = parser.parse_args()
     build_image(arguments.wheel)
@@ -61,7 +67,7 @@ def main() -> None:
         tape for tape in HERE.glob("*.tape") if not tape.name.startswith("_")
     )
     for tape in tapes:
-        record(tape)
+        record(tape, store=arguments.store, repos=arguments.repos)
 
 
 if __name__ == "__main__":

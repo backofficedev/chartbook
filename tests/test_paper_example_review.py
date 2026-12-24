@@ -244,86 +244,6 @@ def test_5_the_appendix_a_check_writes_is_not_noted_and_the_note_names_what_writ
     assert (folder / "paper" / "fact-check.tex").is_file()
 
 
-# 3, 4, 7 ---------------------------------------------------------------------------------------
-
-PAPER_DIR = Path(__file__).parents[1] / "examples" / "rates_paper"
-
-
-def _paper_dodo(monkeypatch, which=None):
-    """rates_paper's dodo, loaded in its folder as doit loads it, with *which* standing for shutil.which."""
-    import importlib.util
-
-    monkeypatch.chdir(PAPER_DIR)
-    if which is not None:
-        monkeypatch.setattr(shutil, "which", which)
-    spec = importlib.util.spec_from_file_location("rates_paper_dodo", PAPER_DIR / "dodo.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_3_the_pdf_is_a_target_where_tex_is_installed_and_installing_it_runs_the_step(monkeypatch):
-    from doit.tools import config_changed
-
-    with_tex = _paper_dodo(monkeypatch, lambda name: f"/usr/bin/{name}" if name == "pdflatex" else None).task_paper_pdf()
-    assert [str(t) for t in with_tex["targets"]] == [str(Path("paper/main.pdf")), str(Path("paper/main-proofread.pdf"))]
-    without = _paper_dodo(monkeypatch, lambda name: None).task_paper_pdf()
-    # No target without TeX, so a second doit runs nothing; the uptodate check changes when TeX comes
-    assert without["targets"] == []
-    (was,), (now,) = without["uptodate"], with_tex["uptodate"]
-    assert isinstance(was, config_changed) and isinstance(now, config_changed)
-    assert was.config != now.config
-
-
-def test_4_the_site_is_built_again_when_its_write_up_or_the_paper_changes(monkeypatch):
-    task = _paper_dodo(monkeypatch).task_compile_sphinx_docs()
-    deps = {Path(d).as_posix().lstrip("./") for d in task["file_dep"]}
-    assert {"docs_src/charts/rmse_by_horizon.md", "paper/main.tex"} <= deps, deps
-
-
-@pytest.mark.parametrize("name", ["rates_paper", "rate_forecast"])
-def test_7_the_pin_step_is_up_to_date_while_pin_check_passes(monkeypatch, name):
-    """It ran `chartbook lock inputs` on every doit, and printed it twice on the first `chartbook run`, which pins first."""
-    import importlib.util
-    import subprocess
-    from types import SimpleNamespace
-
-    folder = PAPER_DIR.parent / name
-    monkeypatch.chdir(folder)
-    spec = importlib.util.spec_from_file_location(f"{name}_dodo", folder / "dodo.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    (check,) = module.task_pin()["uptodate"]
-    asked = []
-    monkeypatch.setattr(shutil, "which", lambda command: "/bin/chartbook" if command == "chartbook" else None)
-    for code in (0, 1):
-        monkeypatch.setattr(subprocess, "run", lambda args, **kw: asked.append(args) or SimpleNamespace(returncode=code))
-        assert check(SimpleNamespace(), {}) is (code == 0)
-    assert asked == [["/bin/chartbook", "lock", "inputs", "--check"]] * 2
-
-
-def test_7_a_snapshot_is_not_made_again_for_another_pipelines_snapshot(monkeypatch, tmp_path):
-    """After a build, the next doit ran snapshot_yield_curve and snapshot_fred_charts once more ("No new
-    snapshot: same bytes"): their check was of the whole store, which rate_forecast's and rates_paper's
-    snapshots, made later in the same run, had changed."""
-    from types import SimpleNamespace
-
-    from chartbook.store import FolderStore
-    from tests.test_built_note import _examples
-
-    examples = _examples()
-    listed = [tmp_path / "snapshots" / "backofficedev+yield_curve" / "t1" / "_chartbook" / "snapshot.json"]
-    monkeypatch.setattr(FolderStore, "all_snapshot_files", lambda self: list(listed))
-    check = examples.its_snapshots(examples.YIELD_CURVE_DIR)
-    task = SimpleNamespace(value_savers=[])
-    check(task, {})
-    saved = task.value_savers[0]()
-    listed.append(tmp_path / "snapshots" / "backofficedev+rates_paper" / "t2" / "_chartbook" / "snapshot.json")
-    assert check(SimpleNamespace(value_savers=[]), saved)
-    listed.append(tmp_path / "increments" / "backofficedev+yield_curve" / "t3" / "_chartbook" / "snapshot.json")
-    assert not check(SimpleNamespace(value_savers=[]), saved)
-
-
 # Windows CI: committed results checked out in CRLF ---------------------------------------------
 
 
@@ -357,16 +277,3 @@ def test_a_claim_checked_out_in_crlf_and_written_again_is_unchanged_to_git(tmp_p
     (folder / "claims" / "c.toml").write_bytes(b"v = 2\n")
     claims.write("c", {"v": 3}, project_dir=folder)
     assert (folder / "claims" / "c.toml").read_bytes() == b"v = 3\n"
-
-
-def test_the_examples_committed_results_are_checked_out_with_lf():
-    """The example's own CSV, written by its script with LF, needs a checkout in LF too: .gitattributes says so."""
-    import subprocess
-
-    root = Path(__file__).parents[1]
-    paths = [
-        "examples/rates_paper/tables/rmse_by_horizon.csv", "examples/rates_paper/claims/forecast_band.toml",
-        "examples/rate_forecast/tables/forecast_eval.toml", "examples/yield_curve/claims/curve_at_end.toml",
-    ]
-    said = subprocess.run(["git", "check-attr", "eol", "--", *paths], cwd=root, capture_output=True, text=True, check=True).stdout
-    assert said.count(": eol: lf") == len(paths), said

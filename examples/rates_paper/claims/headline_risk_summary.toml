@@ -1,6 +1,0 @@
-band_half_width = { value = 47.6, unit = "bps" }
-high = { value = 4.74, unit = "pct" }
-low = { value = 3.78, unit = "pct" }
-pct_below_rw = { value = 2.7, unit = "pct" }
-slope_10y_2y = { value = 0.7851, unit = "pct" }
-ten_year = { value = 4.26, unit = "pct" }

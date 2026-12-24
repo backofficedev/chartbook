@@ -1,4 +1,0 @@
-as_of = 2025-12-31
-slope_10y_2y = { value = 0.7851, unit = "pp" }
-ten_year = { value = 4.2568, unit = "pct" }
-two_year = { value = 3.4717, unit = "pct" }
