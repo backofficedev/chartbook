@@ -199,6 +199,12 @@ class TestOwners:
         snapshot.make(tmp_path / "rates", store=FolderStore(personal.root), made_at="2026-04-01T00:00:00.000000Z", complete=True)
         assert not (personal.root / "store.json").exists() and len(_held(personal)) == 4
 
+    def test_a_store_of_which_only_a_pipelines_folder_has_come_is_not_made_anew(self, tmp_path):
+        store = FolderStore(tmp_path / "coming")
+        (store.root / "snapshots" / "acme+rates").mkdir(parents=True)
+        store._check_layout(create=True)
+        assert not (store.root / "store.json").exists()
+
     def test_a_folder_that_only_has_the_name_of_one_of_a_stores_is_made_a_store(self, stores, tmp_path, monkeypatch):
         (tmp_path / "work" / "snapshots").mkdir(parents=True)
         snapshot.make(tmp_path / "rates", store=FolderStore(tmp_path / "work"), complete=True)

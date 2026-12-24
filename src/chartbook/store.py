@@ -4283,6 +4283,11 @@ class FolderStore(Store):
         """Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""
         if (self.root / MARKER_FILE).is_file():
             return False
+        for tree in (V3_LAYOUT.pipelines, INCREMENTS_DIR):
+            # The folder of a pipeline comes before what is in it: `acme+rates`, which no folder of another make is named as
+            with contextlib.suppress(OSError):
+                if any("+" in entry.name.strip("+") and entry.is_dir() for entry in os.scandir(self.root / tree)):
+                    return True
         return (
             any(_snapshot_folder_in(self.root, V3_LAYOUT, tree) is not None for tree in (None, INCREMENTS_DIR))
             or next(_files_in(self.root / OWN_DIR), None) is not None

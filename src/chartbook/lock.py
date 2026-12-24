@@ -7957,20 +7957,27 @@ def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], 
 
 
 def _is_a_clone(project_dir: Path) -> bool:
-    """Whether a folder is in one of the clones ChartBook makes of ``git`` dependencies."""
+    """Whether a folder is in one of the copies ChartBook makes of ``git`` dependencies."""
     from chartbook.config import get_git_cache_path
+    from chartbook.gitcache import CHECKOUTS_DIR, WORK_DIR
 
     try:
-        return Path(project_dir).resolve().is_relative_to(get_git_cache_path().resolve())
+        folder, cache = Path(project_dir).resolve(), get_git_cache_path().resolve()
     except (OSError, ValueError):
         return False
+    return any(folder.is_relative_to(cache / copies) for copies in (CHECKOUTS_DIR, WORK_DIR))
 
 
-#: What to do about an output that is locked and that ``chartbook.toml`` does not lock, to follow what says so
-ORPHAN_REMEDY = (
-    "`chartbook lock outputs --update` takes it out of the lock. For a file that is not a dataframe, "
-    "`lock_output = true` in its entry keeps it."
-)
+def orphan_remedy(kind: str, name: str, directory: Path) -> str:
+    """What to do about an output that is locked and that ``chartbook.toml`` does not lock, to follow what says so.
+
+    The command names the one output: without a name, it would take every other changed output with it.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    said = f"`chartbook lock outputs {_quoted(f'{kind}/{name}')} --update --as-is{in_its_folder(directory)}` takes it out of the lock."
+    return said if kind == "dataframe" else f"{said} `lock_output = true` in its entry keeps it."
 
 
 def _eligible_outputs(

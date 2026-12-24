@@ -4023,7 +4023,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
         if chk.drift_source:
             click.echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
     for kind, name in report.orphans:
-        click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible. {lock.ORPHAN_REMEDY}")
+        click.echo(f"  ✗ {name} ({kind}): locked in {shown} but no longer declared or eligible. {lock.orphan_remedy(kind, name, report.lockfile.parent)}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         click.echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {shown}")
     for kind, name in req_unlocked:
@@ -5663,8 +5663,8 @@ def restore_command(names, project_dir):
             f"{name}: put back at {path} from the snapshot at {taken.commit[:7]}, made {_when(taken.made_at)} "
             f"({_format_bytes(size)})"
         )
-        if name in report.not_locked:
-            click.echo(f"  {_printable(report.not_locked[name])}, so this is the newest one.")
+        if name in report.remarks:
+            click.echo(f"  {_printable(report.remarks[name])}")
     for name, why in report.left:
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
     for path in report.arriving:

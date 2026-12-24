@@ -4152,7 +4152,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
     for check in report.unverifiable:
         problems.append(lock.format_output_check(check))
     for kind, name in report.orphans:
-        problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible. {lock.ORPHAN_REMEDY}")
+        problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible. {lock.orphan_remedy(kind, name, directory)}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
     if req_outputs and report.unlocked:
@@ -6162,7 +6162,7 @@ def _place_asset(
 NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
 
 
-def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[Mapping] = None) -> tuple[Optional[Snapshot], str]:
+def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
     Walked newest first and stopped at the first that holds the asset: an
@@ -6174,32 +6174,8 @@ def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[Map
     that is said, not raised.
 
     :param snapshots: The pipeline's snapshots, oldest first (:func:`history`).
-    :param locked: What ``chartbook.lock`` records of the asset, if it locks
-        it (:func:`locked_outputs`). The newest snapshot whose version
-        passes that lock is taken: the locked bytes, or for a dataframe the
-        locked rows, with newer ones or without. Only where none can be
-        had is it the newest of all.
-    :returns: The snapshot and ``""``, or None and the reason. A snapshot
-        whose version does not pass the lock comes with why.
+    :returns: The snapshot and ``""``, or None and the reason.
     """
-    if locked:
-        not_had, seen = "No snapshot holds the version chartbook.lock has", set()
-        for taken in reversed(snapshots):
-            record = taken.assets.get(name) or {}
-            if not record.get("content_hash") or record["content_hash"] in seen:
-                continue
-            seen.add(record["content_hash"])
-            passes = _passes_the_lock(locked, record, taken, store)
-            if passes is False:
-                continue
-            found, why = newest_holder([taken], store, name)
-            if found is not None or passes is None:
-                # One that cannot be told is newer than any that passes: nothing older is handed over in its place
-                return found, why
-            not_had = f"The version chartbook.lock has could not be put back ({why})"
-            break
-        found, why = newest_holder(snapshots, store, name)
-        return found, why if found is None else not_had
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
         content_hash = record.get("content_hash")
@@ -6218,21 +6194,92 @@ def newest_holder(snapshots: list, store: Store, name: str, locked: Optional[Map
     return None, NO_SNAPSHOT_HOLDS_IT
 
 
-def _passes_the_lock(locked: Mapping, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
-    """Whether the version of an output that a snapshot holds passes the lock *locked*, as ``chartbook lock outputs --check`` has it; None where its bytes are needed to tell, and the store does not have them."""
-    from chartbook import standins
+@dataclass(frozen=True)
+class LockedOutput:
+    """One of a pipeline's own outputs as ``chartbook.lock`` locks it.
 
-    if record["content_hash"] == locked.get("content_hash"):
+    Attributes:
+        record: What the lockfile records of it.
+        entry: Its entry in the manifest.
+        by_rows: Whether another file with the same rows passes the lock (a
+            dataframe that is not locked by its bytes).
+    """
+
+    record: Mapping
+    entry: Mapping
+    by_rows: bool
+
+
+def version_to_restore(
+    snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = ()
+) -> tuple[Optional[Snapshot], str, bool]:
+    """The snapshot :func:`restore` puts an asset back from, and the stop before a build names (:func:`chartbook.run.kept_missing`).
+
+    Of an asset that ``chartbook.lock`` does not lock, the newest
+    (:func:`newest_holder`). Of one it locks, the newest version that
+    passes the lock and that the store has whole: a newer one that cannot
+    be had just now is passed over, and that is said. Only where none can
+    be had is it the newest of all.
+
+    :param damaged: The hashes of versions found not to be what they say.
+    :returns: The snapshot, or None; what a person is to know, in one
+        sentence or the reason there is none; and whether the version
+        passes the lock.
+    """
+    if locked is None:
+        found, why = newest_holder(snapshots, store, name)
+        return found, why, True
+    passed_over, seen = "", set(damaged)
+    for taken in reversed(snapshots):
+        record = taken.assets.get(name) or {}
+        content_hash = record.get("content_hash")
+        if not content_hash or content_hash in seen:
+            continue
+        seen.add(content_hash)
+        passes = _passes_the_lock(locked, record, taken, store)
+        if passes is False:
+            continue
+        found, why = newest_holder([taken], store, name)
+        if found is not None and passes:
+            said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
+            return found, said if passed_over else "", True
+        passed_over = passed_over or why or f"the file of the snapshot at {taken.commit[:7]} could not be read in the store"
+    found, why = newest_holder(snapshots, store, name)
+    if found is None:
+        return None, why, False
+    lacked = (
+        f"The version chartbook.lock has could not be had ({passed_over})" if passed_over
+        else "No snapshot holds the version chartbook.lock has"
+    )
+    return found, f"{lacked}, so this is the newest one.", False
+
+
+def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
+    """Whether the version of an output that a snapshot holds passes its lock where it would be put back; None where its bytes are needed to tell, and cannot be read in the store.
+
+    The locked bytes pass. Another file does only for a dataframe locked by
+    its rows, at the path and read the way that the manifest says now, with
+    those rows, or with newer ones after them. Its bytes are read only
+    where the two records cannot tell: a period both name alike with
+    another hash is rows that differ.
+    """
+    from chartbook import lock, standins
+
+    pinned, location = locked.record, record.get("location") or {}
+    if record["content_hash"] == pinned.get("content_hash"):
         return True
-    if (locked.get("ref") or {}).get("kind") != "dataframe" or not isinstance(locked.get("rows"), dict) or not locked["rows"]:
-        return False  # held to its bytes alone
+    rows, own = pinned.get("rows"), record.get("rows")
+    if not locked.by_rows or not isinstance(rows, dict) or not rows:
+        return False
+    if location.get("path") != locked.entry.get("path") or lock._read_as(location) != lock._read_as(locked.entry):
+        return False
+    if isinstance(own, dict) and record.get("date_col") == pinned.get("date_col") and any(own.get(key, rows[key]) != rows[key] for key in rows):
+        return False
     try:
         whole = store.has(record["content_hash"], taken.pipeline) and not not_whole(store, record, taken.pipeline)
-        return standins.rows_compared(locked, record, taken, store, read=whole).same
-    except standins._NotRead:
+        return standins.rows_compared(pinned, record, taken, store, read=whole).same
+    except Exception:  # noqa: BLE001 - its bytes are not there to read, are damaged, or a record was written to mislead: it is not shown to pass
         return None
-    except Exception:  # noqa: BLE001 - rows that cannot be hashed, a record written to mislead: it is not shown to pass
-        return False
 
 
 @dataclass
@@ -6263,8 +6310,8 @@ class Restored:
     #: they are not what the record says, a sync is still bringing them, or the file could not be written where
     #: it goes): a failure even where nothing was named, unlike one no snapshot holds yet
     lost: list[str] = field(default_factory=list)
-    #: Of *put_back*, the names whose version does not pass ``chartbook.lock``, each with why the locked one was not put back
-    not_locked: dict[str, str] = field(default_factory=dict)
+    #: Of *put_back*, the names whose version is not the newest that passes ``chartbook.lock``, each with a sentence that says why
+    remarks: dict[str, str] = field(default_factory=dict)
 
 
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
@@ -6313,6 +6360,7 @@ def restore(
         (its snapshots are found through its repository's commits).
     :raises ValueError: If a name is not a reference.
     """
+    from chartbook.lock import LockError
     from chartbook.resolve import declared_in_source, parse_declared_ref
 
     directory = Path(project_dir).resolve()
@@ -6380,27 +6428,42 @@ def restore(
         if snapshots is None:
             snapshots = history(directory, store)
         if locked is None:
-            locked = locked_outputs(directory)
-        holder, why = newest_holder(snapshots, store, name, locked.get(name))
+            try:
+                locked = locked_outputs(directory, raw)
+            except LockError as error:
+                # Which version is the locked one cannot be told, and any other would be put back in its place
+                raise SnapshotError(f"{str(error).rstrip('.')}. Nothing was put back") from None
+        holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name))
         if holder is None:
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
                 report.lost.append(name)
             continue
-        record = holder.assets[name]
         found_bad: set = set()
-        placed = _place_asset(record, store, directory, holder, at=path, read_first=True, found_bad=found_bad)
-        if placed is not None and placed.startswith(NOT_ITS_BYTES):
-            # The same version, whole, in an older snapshot that holds the same bytes: never an older version
-            for other in reversed(snapshots):
-                same = other.assets.get(name) or {}
-                if other is holder or same.get("content_hash") != record.get("content_hash"):
-                    continue
-                if _place_asset(same, store, directory, other, at=path, read_first=True, found_bad=found_bad) is None:
-                    holder, record, placed = other, same, None
-                    break
-            else:
-                placed += "; `chartbook store verify` names every file of the store that is not what its record says"
+        damaged: set = set()
+        placed = None
+        while True:
+            record = holder.assets[name]
+            this = _place_asset(record, store, directory, holder, at=path, read_first=True, found_bad=found_bad)
+            if this is not None and this.startswith(NOT_ITS_BYTES):
+                # The same version, whole, in an older snapshot that holds the same bytes
+                for other in reversed(snapshots):
+                    same = other.assets.get(name) or {}
+                    if other is holder or same.get("content_hash") != record.get("content_hash"):
+                        continue
+                    if _place_asset(same, store, directory, other, at=path, read_first=True, found_bad=found_bad) is None:
+                        holder, record, this = other, same, None
+                        break
+            if this is None or not this.startswith(NOT_ITS_BYTES):
+                placed = this
+                break
+            placed = placed or f"{this}; `chartbook store verify` names every file of the store that is not what its record says"
+            # Never an older version in its place, but one that passes the lock as it did
+            damaged.add(record["content_hash"])
+            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged) if name in locked else (None, "", False)
+            if older is None or not passes:
+                break
+            holder, why = older, f"A newer version is damaged in the store ({this}), so this is an older one that passes chartbook.lock."
         if placed is not None:
             # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
             now = hashing.find_files(absolute)
@@ -6411,24 +6474,30 @@ def restore(
             report.left.append((name, placed))
             continue
         if why:
-            report.not_locked[name] = why
+            report.remarks[name] = why
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
 
 
-def locked_outputs(directory: Path) -> dict:
-    """What ``chartbook.lock`` records of each of the pipeline's own outputs, by its reference within the pipeline; empty where it cannot be read."""
-    from chartbook import lock
+def locked_outputs(directory: Path, raw: Mapping) -> dict[str, LockedOutput]:
+    """Each of the pipeline's own outputs that ``chartbook.lock`` locks and the manifest *raw* still does, by its reference within the pipeline.
 
-    try:
-        found = lock.read_lock(directory / lock.LOCK_FILE)
-    except (lock.LockError, OSError, ValueError):
-        return {}
-    return {
-        name if kind == "dataframe" else f"{kind}/{name}": record
-        for (kind, name), record in (found.outputs if found is not None else {}).items()
-    }
+    :raises chartbook.lock.LockError: If the lockfile cannot be read.
+    """
+    from chartbook import lock
+    from chartbook.manifest import effective_lock_output
+
+    found = lock.read_lock(directory / lock.LOCK_FILE)
+    locked = {}
+    for (kind, name), record in (found.outputs if found is not None else {}).items():
+        table = next((table for table, of in lock._OUTPUT_TABLE_TO_KIND if of == kind), "")
+        entries = raw.get(table)
+        entry = entries.get(name) if isinstance(entries, dict) else None
+        mode = effective_lock_output(raw.get("project") or {}, table, entry) if isinstance(entry, dict) else False
+        if mode:
+            locked[name if kind == "dataframe" else f"{kind}/{name}"] = LockedOutput(record, entry, kind == "dataframe" and mode != "bytes")
+    return locked
 
 
 def structured_table_entry(raw: dict, name: str) -> Optional[dict]:

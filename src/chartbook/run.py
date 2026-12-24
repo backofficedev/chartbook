@@ -310,7 +310,10 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     except snapshots.SnapshotError:
         return []
     held = []
-    locked = snapshots.locked_outputs(directory)
+    try:
+        locked = snapshots.locked_outputs(directory, raw)
+    except (lock.LockError, OSError, ValueError):
+        locked = {}  # said before the build, by what reads the lockfile next
     for name in missing:
         if name in parts_missing:
             holder = snapshots.restorable_table(history, store, name, parts_missing[name])
@@ -320,7 +323,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
-        holder, _ = snapshots.newest_holder(history, store, name, locked.get(name))
+        holder, _, _ = snapshots.version_to_restore(history, store, name, locked.get(name))
         if holder is not None:
             held.append((name, declared[name][0], holder))
     return held
@@ -2263,7 +2266,7 @@ def run(
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: skipping automatic output locking (dependency link active or inherited).")
                 elif replaced and not no_output_lock and not frozen and not snapshot and step.source != "git":
-                    echo(f"{step.id}: its outputs were not locked, as another run of it began before this one ended. That run locks them.")
+                    echo(f"{step.id}: its outputs were not locked, as another run of it began before this one ended. Once that has ended, `chartbook lock outputs` locks them.")
                 if not skip_auto_lock:
                     try:
                         out_lock = lock.lock_outputs(step.directory, auto=True, raise_floor=False)
@@ -2299,7 +2302,7 @@ def run(
                             if chk.drift_source:
                                 echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
                         for kind, name in out_ver.orphans:
-                            echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible. {lock.ORPHAN_REMEDY}")
+                            echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible. {lock.orphan_remedy(kind, name, step.directory)}")
                         for kind, name, lock_dc, man_dc in out_ver.date_col_drift:
                             echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {lock.LOCK_FILE}")
                         for kind, name in req_unlocked:

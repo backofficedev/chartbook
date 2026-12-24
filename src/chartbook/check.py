@@ -1022,7 +1022,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 checkout = _fetched_checkout(pipeline_dir, key, entry)
                 if checkout is None and pinned is None:
                     continue  # the lockfile could not be read, and that was said
-                if checkout is None and entry.get("mode") == "results" and _cloned_here(pipeline_dir, entry):
+                if checkout is None and entry.get("mode") == "results" and key in (pinned or ()) and _cloned_here(pipeline_dir, entry):
                     continue  # its results are read from the clone: no checkout of it is ever made
                 if checkout is None:
                     warnings.warn(
@@ -3053,7 +3053,7 @@ def check_output_locks(
         problems.append(
             Problem(
                 lock_path, f"{kind}s.{name}", "lock_output",
-                f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.ORPHAN_REMEDY}",
+                f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.orphan_remedy(kind, name, base_dir)}",
             )
         )
     for kind, name, lock_dc, man_dc in report.date_col_drift:

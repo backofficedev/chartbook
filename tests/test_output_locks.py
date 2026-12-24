@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from datetime import date
@@ -1207,6 +1208,80 @@ class TestFoundBeforeTheRelease:
         assert "chartbook.lock" not in self._say("restore")
         assert "rows match (different file bytes)" in self._say("lock", "outputs", "--check")
 
+    def _lose(self, tmp_path, rows: int, damage: bool = False) -> None:
+        """The store loses its file of the version with this many rows, or has it damaged at its size."""
+        import polars as pl
+
+        (kept,) = [file for file in (tmp_path / "store").rglob("*.parquet") if pl.read_parquet(file, memory_map=False).height == rows]
+        os.chmod(kept.parent, 0o755)
+        os.chmod(kept, 0o644)
+        kept.write_bytes(b"x" * kept.stat().st_size) if damage else kept.unlink()
+
+    @pytest.mark.parametrize("lost, damage, there", [(30, False, 3), (31, False, 30), (30, True, 3), (3, False, 30)])
+    def test_restore_goes_on_to_an_older_version_that_passes_the_lock(self, tmp_path, monkeypatch, lost, damage, there):
+        """A version that a sync has not brought left the locked one where it was, or gave the newest, which fails the lock."""
+        import polars as pl
+
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (30, 1, "zstd"), (31, 2, "zstd")])
+        self._lose(tmp_path, lost, damage)
+        assert "chartbook restore" in self._say("run", code=1)  # a build would make it again
+        said = self._say("restore")
+        assert pl.read_parquet(repo / "_data" / "d.parquet").height == there
+        assert ("an older one that passes chartbook.lock" in said) == (lost == 30), said
+        self._say("lock", "outputs", "--check")
+
+    def test_restore_compares_how_the_file_is_read(self, tmp_path, monkeypatch):
+        """The same rows in another format, or with another separator, were put at the locked version's path."""
+        repo = self._pipeline(
+            tmp_path, '[dataframes.d]\npath = "./_data/d.csv"\nkeep = true',
+            "for e, s in (('csv', Path('v.txt').read_text()),):\n    Path(f'_data/d.{e}').write_text(f'a{s}b\\n1{s}2\\n')\n",
+        )
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        manifest = repo / "chartbook.toml"
+        for separator in (",", ";"):
+            (repo / "v.txt").write_text(separator, encoding="utf-8")
+            if separator == ";":
+                with open(manifest, "a", encoding="utf-8") as f:
+                    f.write('read_options = { separator = ";" }\n')
+            _commit_all(repo, separator)
+            self._say("run", "--remake")
+            self._say("lock", "outputs", "--update")
+            _commit_all(repo, f"{separator} locked")
+            self._say("snapshot", "--as-is")
+        _git(repo, "checkout", "--quiet", "HEAD~2")
+        (repo / "_data" / "d.csv").unlink()
+        self._say("restore")
+        assert (repo / "_data" / "d.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
+
+    def test_restore_reads_no_version_that_the_records_tell_apart(self, tmp_path, monkeypatch):
+        from chartbook import rowhash
+
+        self._growing(tmp_path, monkeypatch, [(3, 1, "zstd"), (4, 1, "zstd"), (5, 1, "zstd")], date_col=False)
+        monkeypatch.setattr(rowhash, "hash_in", lambda *_, **__: pytest.fail("a table was read"))
+        self._say("restore")
+
+    def test_restore_stops_at_a_lockfile_with_a_merges_marks(self, tmp_path, monkeypatch):
+        repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])
+        (repo / "chartbook.lock").write_text("<<<<<<< HEAD\n{}\n", encoding="utf-8")
+        assert "Nothing was put back" in self._say("restore", code=1)
+
+    def test_what_takes_an_output_out_of_the_lock_takes_no_other(self, tmp_path, monkeypatch):
+        repo = self._pipeline(
+            tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true\n\n[models.n]\npath = "./_data/n.bin"\nlock_output = true',
+            "for m in 'mn':\n    Path(f'_data/{m}.bin').write_bytes(b'one')\n",
+        )
+        monkeypatch.chdir(repo)
+        self._say("run")
+        manifest = repo / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("lock_output = true\n\n", "\n"), encoding="utf-8")
+        (repo / "_data" / "n.bin").write_bytes(b"two")
+        command = "chartbook lock outputs model/m --update --as-is"
+        assert f"`{command}` takes it out of the lock. `lock_output = true`" in self._say("lock", "--check", code=1)
+        self._say(*command.split()[1:])
+        said = self._say("lock", "outputs", "--check", code=1)
+        assert "✗ n: " in said and "✗ m" not in said
+
     def test_outputs_are_locked_where_the_build_note_cannot_be_written(self, tmp_path, monkeypatch):
         """The tip then named a command that refused, and asked for the run that had just ended."""
         from chartbook import built
@@ -1245,6 +1320,8 @@ class TestFoundBeforeTheRelease:
         monkeypatch.setattr("chartbook.config.get_default_catalog_path", lambda *_, **__: catalog)
         assert lock.verify_outputs(repo).require_outputs
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(tmp_path))
+        assert lock.verify_outputs(repo).require_outputs  # its owner's own, in the folder that also has the cache
+        repo = repo.rename((tmp_path / "work").mkdir() or tmp_path / "work" / "repo")
         assert not lock.verify_outputs(repo).require_outputs
 
     def test_the_catalogs_rule_that_outputs_are_locked_holds_everywhere(self, tmp_path, monkeypatch):
