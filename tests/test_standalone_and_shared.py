@@ -142,8 +142,8 @@ class TestTheGcReminder:
         assert result.exit_code == 0, result.output
         assert "Snapshot made" in result.output
         # Of this pipeline only: a catalog build's line stays of the whole store
-        assert "`chartbook store gc` would move 1 snapshot(s) of news to the store's trash," in result.output
-        assert "Nothing is removed unless you ask" in result.output
+        assert "`chartbook store gc` would move 1 snapshot of news, " in result.output
+        assert "Nothing is moved unless you ask" in result.output
         assert (store.root / "snapshots" / "news").is_dir() and len(list(store.all_snapshot_files())) == 3  # said, not done
 
     def test_silenced_and_quiet_when_there_is_nothing_to_clear(self, news, store):
@@ -155,21 +155,21 @@ class TestTheGcReminder:
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(news), "--no-gc-reminder"])
         assert result.exit_code == 0 and "store gc" not in result.output
 
-    def test_a_snapshot_a_pin_made_that_gc_would_remove_is_said(self, monkeypatch):
+    def test_a_snapshot_a_pin_made_that_gc_would_remove_is_said(self, news, store, monkeypatch):
         """A snapshot a pin made holds its own copy of every file, and gc lists it, asks and removes it: this line says it too.
 
         Until each snapshot was complete such a record held nothing of its
-        own, gc said "Nothing to remove." of it, and so did this line.
+        own, gc said there was nothing to remove, and so did this line.
         """
         from chartbook import lock
         from chartbook.cli import _what_gc_would_clear
 
+        snapshot.make(news, store=store)
         plan = lock.GcPlan()
-        plan.pinned_delete.append((object(), "no lockfile pins what it alone holds"))
+        plan.pinned_delete.append((object(), "no project uses what it alone holds"))
         monkeypatch.setattr(lock, "plan_gc", lambda *args, **kwargs: plan)
-        assert _what_gc_would_clear(None) == (
-            "`chartbook store gc` would move 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
-            "from them to the store's trash, 0 bytes freed in 30 days."
+        assert _what_gc_would_clear().startswith(
+            "`chartbook store gc` would move 1 snapshot, 0 bytes, to the trash for 30 days: no project uses it"
         )
 
     def test_store_info_says_it_too(self, news, store):
@@ -178,7 +178,7 @@ class TestTheGcReminder:
         snapshot.make(news, store=store, complete=True)  # complete: the old one is then one gc would clear
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0, result.output
-        assert "`chartbook store gc` would move 1 snapshot(s) to the store's trash," in result.output
+        assert "`chartbook store gc` would move 1 snapshot, " in result.output
 
 
 class TestWithACatalogOfStores:
@@ -195,7 +195,7 @@ class TestWithACatalogOfStores:
         )
         return home / "catalog.toml"
 
-    def test_the_reminder_names_the_store_gc_would_clear(self, news, store, catalog, capsys):
+    def test_the_reminder_is_one_line_for_the_stores_and_silent_while_gc_would_stop(self, news, store, catalog, capsys):
         snapshot.make(news, store=store, made_at="2026-01-01T00:00:00.000000Z")
         _write_year(news, 2024, [3])
         snapshot.make(news, store=store, complete=True)  # complete: the old one is then one gc would clear
@@ -206,10 +206,16 @@ class TestWithACatalogOfStores:
         from chartbook.cli import _remind_of_gc
 
         capsys.readouterr()
+        # `drive` is not mounted, and its notes may name what is in `mine`: gc stops there, so there is nothing to promise
+        _remind_of_gc(False)
+        assert capsys.readouterr().err == ""
+        stopped = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
+        assert stopped.exit_code == 1 and "drive cannot be reached: " in stopped.output and "Nothing was moved." in stopped.output
+        # Mounted, with nothing in it yet
+        (store.root.parent / "not-mounted").mkdir()
         _remind_of_gc(False)
         said = capsys.readouterr().err
-        assert "Store mine: `chartbook store gc --store mine` would move 1 snapshot(s)" in said, said
-        assert "drive" not in said  # not mounted: nothing to say of it
+        assert said.startswith("`chartbook store gc` would move 1 snapshot, ") and len(said.splitlines()) == 1, said
         _remind_of_gc(True)
         assert capsys.readouterr().err == ""
 

@@ -208,9 +208,11 @@ class TestWhatTheStoreKeeps:
     def test_gc_says_what_the_marks_keep(self, versions, monkeypatch):
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 0, result.output
-        assert "Kept for `keep = true`: 3 version(s) of acme/docs:embeddings, 15 bytes, in 3 snapshot(s)" in result.output
-        assert f"it holds a version of embeddings, {KEPT}" in result.output
-        assert "\nWould remove 1 snapshot(s)" in result.output
+        assert "  2  marked `keep = true`" in result.output.splitlines()  # the third is in the newest, which stays as that
+        assert "\nCan go: 1 snapshot, " in result.output
+        result = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose"])
+        assert "  `keep = true` keeps 3 versions of acme/docs:embeddings in default, 15 bytes" in result.output.splitlines()
+        assert len([line for line in result.output.splitlines() if line.endswith(f"   it holds a version of embeddings, {KEPT}")]) == 2
 
 
 class TestRestore:
@@ -636,7 +638,7 @@ class TestAfterReview:
         lock.pin(user)
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         reasons = {t.made_at: why for t, why in plan.snapshots_kept}
-        assert reasons[OLD] == "a lockfile pins it"
+        assert reasons[OLD] == "a project uses it"
         assert reasons[OLDER].startswith("it holds a version of embeddings")
         assert {(k.name, k.content_hash) for k in plan.kept_versions} == {
             ("embeddings", first.assets["embeddings"]["content_hash"]),

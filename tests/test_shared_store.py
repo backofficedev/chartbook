@@ -15,7 +15,6 @@ import shutil
 import socket
 import stat
 import sys
-import uuid
 import warnings
 from pathlib import Path
 
@@ -27,7 +26,7 @@ from chartbook import config, data, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.errors import AssetNotPinnedError
-from chartbook.store import FolderStore, ObjectNotFoundError, StoreError, default_store, is_record_name, unsynced_part
+from chartbook.store import FolderStore, ObjectNotFoundError, StoreError, default_store, is_record_name, root_name, this_machine, unsynced_part
 from tests.test_dependencies_by_id import _commit, _forecast, _rates
 from tests.test_model_versions import _git
 from tests.fixtures import needs_symlinks, remove_tree
@@ -54,8 +53,6 @@ def drive(tmp_path, monkeypatch):
         # What the operating system calls the machine: its own for each
         monkeypatch.setattr(config, "_os_machine_identity", lambda: f"test:{letter}")
         monkeypatch.setattr(socket, "gethostname", lambda: f"machine-{letter}.local")
-        # And the hardware address of a network interface: a machine's own (a universal, unicast one)
-        monkeypatch.setattr(uuid, "getnode", lambda: 0x0C0000000000 + sum(map(ord, letter)))
         return work / letter
 
     machine("a")
@@ -340,7 +337,7 @@ class TestASyncServicesCopies:
         """The other side of a conflict over a note: a note only ever adds to what is kept."""
         work, machine, rates = drive
         old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        new = _snapshot_again(rates, 4.2)
+        new = _snapshot_again(rates, 4.2, complete=True)  # complete, so that the old one is built on by nothing
         project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
         store = default_store()
@@ -348,13 +345,12 @@ class TestASyncServicesCopies:
         copy = note.with_name(f"{note.stem} (1).json")
         shutil.copy(note, copy)  # the service kept the other side as a copy
         stored = json.loads(note.read_text(encoding="utf-8"))
-        note.write_text(json.dumps({**stored, "hashes": sorted(new.asset_hashes())}), encoding="utf-8", newline="\n")
-        remove_tree(project)  # on a drive that is not plugged in, say
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert old.made_at not in [taken.made_at for taken, _ in plan.snapshots_delete]
-        assert [root.note for root in plan.elsewhere] == [copy.name] and plan.forget == [project / lock.LOCK_FILE]
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--forget-missing"])
-        assert f"(a sync service's copy of a note: what it recorded at its last pin is kept; note {store.root / '_chartbook' / 'roots' / copy.name})" in result.output
+        pin = {"pipeline": "acme/rates", "commit": new.commit, "made_at": new.made_at}
+        note.write_text(json.dumps({**stored, "hashes": sorted(new.asset_hashes()), "snapshots": [pin]}), encoding="utf-8", newline="\n")
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
+        assert plan.snapshots_delete == [] and [root.note for root in plan.users_of(old)] == [copy.name]
+        copy.unlink()
+        assert [taken.made_at for taken, _ in lock.plan_gc(store, recent_seconds=0, keep_days=0).snapshots_delete] == [old.made_at]
 
     def test_a_copy_that_cannot_be_read_stops_gc_and_names_itself(self, drive):
         """Half a copy may be the only record of the other side's pins: nothing is removed until it is read or gone."""
@@ -371,7 +367,7 @@ class TestASyncServicesCopies:
         with pytest.raises(StoreError, match=rf"remove _chartbook/roots/{re.escape(copy.name)} if it is a copy nobody needs"):
             lock.plan_gc(store)
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert result.exit_code == 1 and "Nothing was removed." in result.output
+        assert result.exit_code == 1 and "Nothing was moved." in result.output
 
 
 class TestOnePersonsTwoMachines:
@@ -393,16 +389,14 @@ class TestOnePersonsTwoMachines:
         assert _pinned_commit(project) == new.commit
 
         store = default_store()
-        for forget_missing in (False, True):
-            # gc on A: what B's lockfile pins is kept, the old snapshot and its bytes
-            plan = lock.plan_gc(store, forget_missing=forget_missing, recent_seconds=0, keep_days=0)
-            assert [taken.made_at for taken, _ in plan.snapshots_delete] == []
-            assert old.assets["treasury"]["content_hash"] not in {h for h, _ in plan.delete}
-            assert [root.lockfile for root in plan.elsewhere] == [project / lock.LOCK_FILE]
-            kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
-            assert kept[old.made_at] == "a lockfile not read here, another machine's, pins it"
+        # gc on A: what B's lockfile pins is kept, the old snapshot and its bytes
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
+        assert [taken.made_at for taken, _ in plan.snapshots_delete] == []
+        assert old.assets["treasury"]["content_hash"] not in {h for h, _ in plan.delete}
+        kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
+        assert kept[old.made_at] == "a project uses it"
         assert len(store.roots()) == 2  # one note for each machine
-        lock.run_gc(lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0), store)
+        lock.run_gc(plan, store)
 
         machine("b")
         (project / lock.LOCK_FILE).write_bytes(on_b)
@@ -441,41 +435,8 @@ class TestOnePersonsTwoMachines:
         _forecast(project, {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.verify(project).problems == []
 
-    def test_gc_reads_this_machines_lockfile_under_an_old_note(self, drive):
-        """A note from before notes named their machine, and the lockfile changed since by a pull: both keep."""
-        from chartbook.store import root_name
-
-        work, machine, rates = drive
-        old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        mid = _snapshot_again(rates, 4.15, made_at="2020-06-01T00:00:00.000000Z")
-        _snapshot_again(rates, 4.2)
-        store = default_store()
-        colleague = _forecast(work / "a" / "colleague", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(colleague).problems == []
-        pulled = (colleague / lock.LOCK_FILE).read_bytes()  # what a colleague committed
-        store.remove_root(colleague / lock.LOCK_FILE)
-        remove_tree(colleague)
-        forecast = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": mid.commit[:7]}})
-        assert lock.pin(forecast).problems == []
-        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
-        stored = json.loads(note.read_text(encoding="utf-8"))
-        note.unlink()  # as an older ChartBook wrote it: named by the path alone
-        (store.root / "_chartbook" / "roots" / root_name(forecast / lock.LOCK_FILE)).write_text(
-            json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n"
-        )
-        _forecast(forecast, {"acme/rates": {"commit": old.commit[:7]}})  # git pull
-        (forecast / lock.LOCK_FILE).write_bytes(pulled)
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
-        deleted = [taken.made_at for taken, _ in plan.snapshots_delete]
-        assert old.made_at not in deleted and mid.made_at not in deleted
-        assert plan.read_here == [forecast / lock.LOCK_FILE]
-        lock.run_gc(plan, store)
-        assert lock.verify(forecast).problems == []
-
     def test_an_old_note_stays_however_this_machine_pins(self, drive):
         """It may be the other machine's, at the same path: this machine pinning the same, then moving on, does not let it go."""
-        from chartbook.store import root_name
-
         work, machine, rates = drive
         old = snapshot.make(rates, made_at=LONG_AGO).snapshot
         _snapshot_again(rates, 4.2)
@@ -488,36 +449,15 @@ class TestOnePersonsTwoMachines:
         stored = json.loads(note.read_text(encoding="utf-8"))
         note.unlink()  # B pinned with an older ChartBook
         older = store.root / "_chartbook" / "roots" / root_name(project / lock.LOCK_FILE)
-        older.write_text(json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n")
+        older.write_text(json.dumps({"lockfile": str(project / lock.LOCK_FILE), "hashes": stored["hashes"]}), encoding="utf-8", newline="\n")
         machine("a")
         (project / lock.LOCK_FILE).unlink()
         assert lock.pin(project).problems == []  # A pins the old one too
         _forecast(project, {"acme/rates": {}})
         lock.update(project)  # and moves on
-        assert older.is_file()
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert old.made_at not in [taken.made_at for taken, _ in plan.snapshots_delete]
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert f"(noted under no machine name (before notes named their machine, or by a CI runner with none), so perhaps another machine's: what it recorded at its last pin is kept; the lockfile here at that path is read as well; note {store.root / '_chartbook' / 'roots' / older.name})" in result.output
-
-    def test_gc_says_whose_it_is(self, drive, monkeypatch):
-        import socket
-
-        work, machine, rates = drive
-        snapshot.make(rates)
-        machine("b")
-        monkeypatch.setattr(socket, "gethostname", lambda: "machine-b.local")
-        forecast = _forecast(work / "b" / "forecast", {"acme/rates": {}})
-        lock.pin(forecast)
-        machine("a")
-        monkeypatch.setattr(socket, "gethostname", lambda: "machine-a.local")
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert result.exit_code == 0
-        assert f"{forecast / lock.LOCK_FILE}  (on another machine, machine-b.local: what it recorded at its last pin is kept;" in result.output
-        assert f"note {default_store().root / '_chartbook' / 'roots'}{os.sep}" in result.output
-        monkeypatch.setattr(socket, "gethostname", lambda: "machine-b.local")  # a machine named as the other is
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert "(noted by machine-b.local under another machine name than this one's now: " in result.output
+        assert older.is_file() and len(store.roots()) == 2
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
+        assert {taken.made_at: why for taken, why in plan.snapshots_kept}[old.made_at] == "a project uses what it holds"
 
     def test_the_name_of_this_machine_is_kept(self, drive):
         from chartbook.config import get_machine_id
@@ -832,7 +772,7 @@ class TestAMachineThatOnlyReads:
         _snapshot_again(rates, 4.2)
         assert lock.update(project).problems == []
         store = default_store()
-        lock.run_gc(lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0), store)
+        lock.run_gc(lock.plan_gc(store, recent_seconds=0, keep_days=0), store)
 
     def test_check_writes_no_note(self, reader):
         """`pin --check` only checks: the note that keeps these pins from gc is left to `run --frozen` and reads."""
@@ -900,7 +840,7 @@ class TestAMachineThatOnlyReads:
         finally:
             roots.chmod(0o755)
         assert result.exit_code == 0, result.output
-        assert "the store's note that this machine reads these pins could not be written" in result.stderr
+        assert "is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.stderr
         assert (clone / "built.txt").is_file()
 
     def test_a_read_keeps_its_pins(self, reader, monkeypatch):
@@ -951,7 +891,6 @@ class TestACloneThatKeptItsIdentity:
 
     def test_the_name_is_worked_out_once_a_process(self, drive):
         from chartbook.config import get_machine_id
-        from chartbook.store import root_name
 
         work, machine, rates = drive
         snapshot.make(rates)
@@ -962,7 +901,7 @@ class TestACloneThatKeptItsIdentity:
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         (note,) = (default_store().root / "_chartbook" / "roots").glob("*.json")
-        assert note.name == root_name(forecast / lock.LOCK_FILE, json.loads(note.read_text(encoding="utf-8"))["machine"])
+        assert note.name == root_name(forecast / lock.LOCK_FILE, first)
 
 
 class TestTheStoreShrinks:
@@ -992,13 +931,9 @@ class TestTheStoreShrinks:
         assert lock.pin(_forecast(work / "a" / "forecast", {"acme/rates": {}})).problems == []  # A pins s4
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         assert sorted(t.made_at for t, _ in plan.snapshots_delete) == [s1.made_at, s2.made_at]
-        assert dict((t.made_at, why) for t, why in plan.snapshots_kept)[s3.made_at] == (
-            "a lockfile not read here, another machine's, pins it"
-        )
+        assert dict((t.made_at, why) for t, why in plan.snapshots_kept)[s3.made_at] == "a project uses it"
 
     def test_a_note_that_names_no_snapshots_keeps_the_newest_holding_each_object(self, drive):
-        from chartbook.store import root_name
-
         work, machine, rates = drive
         # Each complete: which snapshot a note keeps is asked of ones that are each held for nothing else. (Left to
         # the store, the second and the fourth are increments, and gc keeps the first and the third for them.)
@@ -1100,41 +1035,20 @@ class TestNoUserNameOrPasswordIsShown:
         assert "pa/ss" not in config.without_credentials(said) and "minio.example.org/b" in config.without_credentials(said)
 
 
-class TestGcAfterTheYes:
-    def test_a_lockfile_back_before_the_yes_is_not_forgotten(self, drive):
-        work, machine, rates = drive
-        old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(project).problems == []
-        _snapshot_again(rates, 4.2)
-        away = work / "a" / "away"
-        shutil.move(project, away)  # its drive unplugged
-        store = default_store()
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert plan.forget == [project / lock.LOCK_FILE]
-        shutil.move(away, project)  # plugged back in before the yes
-        lock.run_gc(plan, store)
-        assert len(store.roots()) == 1
-        lock.run_gc(lock.plan_gc(store, recent_seconds=0, keep_days=0), store)
-        assert lock.verify(project).problems == []
-
-
 class TestWhatGcReadsAndPrints:
-    def test_another_machines_path_is_never_opened(self, drive):
+    def test_no_lockfile_is_opened(self, drive, monkeypatch):
+        """Not another machine's, and not this one's: gc goes by the notes alone."""
         work, machine, rates = drive
         snapshot.make(rates)
         machine("b")
-        forecast = _forecast(work / "b" / "forecast", {"acme/rates": {}})
-        lock.pin(forecast)
+        lock.pin(_forecast(work / "b" / "forecast", {"acme/rates": {}}))
         machine("a")
+        lock.pin(_forecast(work / "a" / "forecast", {"acme/rates": {}}))
         opened = []
         original = lock.read_lock
-        try:
-            lock.read_lock = lambda path: (opened.append(str(path)), original(path))[1]
-            plan = lock.plan_gc(default_store())
-        finally:
-            lock.read_lock = original
-        assert opened == [] and plan.read_here == []
+        monkeypatch.setattr(lock, "read_lock", lambda path: (opened.append(str(path)), original(path))[1])
+        plan = lock.plan_gc(default_store())
+        assert opened == [] and len(plan.notes) == 2
 
     def test_a_notes_words_are_printed_without_control_characters(self, drive):
         work, machine, rates = drive
@@ -1144,10 +1058,10 @@ class TestWhatGcReadsAndPrints:
         lock.pin(forecast)
         (note,) = (default_store().root / "_chartbook" / "roots").glob("*.json")
         stored = json.loads(note.read_text(encoding="utf-8"))
-        note.write_text(json.dumps({**stored, "host": "evil\x1b[2J\nhost", "lockfile": stored["lockfile"] + "\x07"}), encoding="utf-8", newline="\n")
+        note.write_text(json.dumps({**stored, "person": "evil\x1b[2J\nperson", "project": stored["project"] + "\x07"}), encoding="utf-8", newline="\n")
         machine("a")
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert "\x1b" not in result.output and "\x07" not in result.output and "evil?[2J?host" in result.output
+        result = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose"])
+        assert "\x1b" not in result.output and "\x07" not in result.output and "evil?[2J?person" in result.output
 
 
 def _parts(rates: Path, writer) -> Path:
@@ -1265,7 +1179,7 @@ class TestAReadersNote:
         remove_tree(clone)
         shutil.copytree(project, clone)
         assert lock.verify(clone, note=True).problems == []
-        (note,) = [r for r in default_store().roots() if r.lockfile == clone / lock.LOCK_FILE]
+        note = default_store().root_of(clone / lock.LOCK_FILE)
         assert [made_at for *_, made_at in note.snapshots] == ["2020-03-01T00:00:00.000000Z"]
         machine("a")
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
@@ -1285,11 +1199,10 @@ class TestAReadersNote:
         assert report.problems == [] and report.noted and report.unrooted == ""
         monkeypatch.chdir(ci)
         data.load("acme/rates:treasury").collect()
-        notes = {(r.lockfile, r.machine) for r in default_store().roots()}
-        assert (ci / lock.LOCK_FILE, "") in notes and len(notes) == 2
+        assert default_store().root_of(ci / lock.LOCK_FILE, "") is not None and len(default_store().roots()) == 2
         monkeypatch.setenv("CHARTBOOK_MACHINE_ID", "the-runner")  # a name for it: then its note is under that
         assert lock.verify(ci, note=True).noted
-        assert (ci / lock.LOCK_FILE, "the-runner") in {(r.lockfile, r.machine) for r in default_store().roots()}
+        assert default_store().root_of(ci / lock.LOCK_FILE, "the-runner") is not None
 
     def test_a_pull_between_the_read_and_the_note_is_noted_as_read(self, drive, monkeypatch):
         """What is noted is what was read: a later version of the lockfile is not taken as noted."""
@@ -1321,7 +1234,7 @@ class TestAReadersNote:
         monkeypatch.setattr(resolve, "_note_the_read", pull_then_note)
         data.load("acme/rates:treasury").collect()  # reads the first, notes it
         data.load("acme/rates:treasury").collect()  # reads the second: noted too
-        (note,) = [r for r in default_store().roots() if r.lockfile == clone / lock.LOCK_FILE]
+        note = default_store().root_of(clone / lock.LOCK_FILE)
         assert [made_at for *_, made_at in note.snapshots] == ["2020-02-01T00:00:00.000000Z"]
 
     def test_a_read_never_fails_for_its_note(self, drive, monkeypatch):
@@ -1361,7 +1274,7 @@ class TestAReadersNote:
 
 class TestOneMachineWhoseHostNameMoves:
     def test_its_notes_stay_its_own(self, drive, monkeypatch):
-        """A laptop whose host name follows the network: the same machine, by its hardware address."""
+        """A laptop whose host name follows the network: the same machine, by the name kept under its home."""
         work, machine, rates = drive
         s1 = snapshot.make(rates, made_at="2020-01-01T00:00:00.000000Z").snapshot
         project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
@@ -1371,12 +1284,11 @@ class TestOneMachineWhoseHostNameMoves:
         _snapshot_again(rates, 4.2, made_at="2020-02-01T00:00:00.000000Z", complete=True)
         monkeypatch.setattr(socket, "gethostname", lambda: "dhcp-10-1-2-3.corp.example.com")  # at the office
         assert lock.update(project).problems == []
-        remove_tree(scratch)  # the scratch project is deleted
         store = default_store()
-        assert len(store.roots()) == 2
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0, forget_missing=True)
-        assert plan.elsewhere == [] and plan.forget == [scratch / lock.LOCK_FILE]
-        assert s1.made_at in [t.made_at for t, _ in plan.snapshots_delete]
+        assert len(store.roots()) == 2  # the note of the update is in the place of the pin's
+        assert s1.made_at not in [t.made_at for t, _ in lock.plan_gc(store, recent_seconds=0, keep_days=0).snapshots_delete]
+        assert store.remove_root(scratch / lock.LOCK_FILE)  # and the other is still this machine's
+        assert s1.made_at in [t.made_at for t, _ in lock.plan_gc(store, recent_seconds=0, keep_days=0).snapshots_delete]
 
 
 class TestNoPasswordInWhatIsPrinted:
@@ -1402,37 +1314,9 @@ class TestNoPasswordInWhatIsPrinted:
             _parse_url("s3://bucket/p?endpoint=https://minio.example.org#x")
 
 
-class TestOneMachineWhoseHardwareAddressMoves:
-    """Linux picks the first interface with an address (wired, then Wi-Fi); WSL2's changes on a restart; a dock's."""
-
-    def test_its_notes_stay_its_own_and_gc_reads_its_lockfile(self, drive, monkeypatch):
-        from chartbook.config import get_machine_id
-
-        work, machine, rates = drive
-        old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(project).problems == []
-        at_old = (project / lock.LOCK_FILE).read_bytes()
-        _snapshot_again(rates, 4.2)
-        _forecast(project, {"acme/rates": {}})
-        assert lock.update(project).problems == []
-        name = get_machine_id()
-        monkeypatch.setattr(uuid, "getnode", lambda: 0x0C00000000FF)  # the next process sees another interface
-        _forecast(project, {"acme/rates": {"commit": old.commit[:7]}})
-        (project / lock.LOCK_FILE).write_bytes(at_old)  # git checkout of the older commit, no pin
-        monkeypatch.chdir(project)
-        data.load("acme/rates:treasury").collect()  # a read on it
-        assert get_machine_id() == name  # the machine is never renamed
-        plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
-        assert plan.elsewhere == [] and plan.lockfiles == [(project / lock.LOCK_FILE, True)]
-        assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
-        (note,) = default_store().roots()
-        assert note.host == "machine-a.local" and note.node == "0c00000000ff"  # for a person to read
-
-
 class TestRunnersThatShareAName:
     def test_replace_their_note(self, drive, monkeypatch):
-        """Each run a fresh runner, with a hardware address of its own, builds a newer commit of the project."""
+        """Each run a fresh runner builds a newer commit of the project."""
         work, machine, rates = drive
         snapshot.make(rates)
         project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
@@ -1450,9 +1334,9 @@ class TestRunnersThatShareAName:
             shutil.rmtree(checkout, ignore_errors=True)
             shutil.copytree(project, checkout)
             assert lock.verify(checkout, note=True).problems == []
-        notes = [r for r in default_store().roots() if r.lockfile == checkout / lock.LOCK_FILE]
-        assert len(notes) == 1 and notes[0].machine == "ci-runners"
-        assert [made_at for *_, made_at in notes[0].snapshots] == [taken.made_at]  # the last run's
+        assert len(default_store().roots()) == 2  # the developer's, and one for every runner
+        note = default_store().root_of(checkout / lock.LOCK_FILE, "ci-runners")
+        assert [made_at for *_, made_at in note.snapshots] == [taken.made_at]  # the last run's
 
     @pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="chmod makes no folder read-only on Windows, nor for root")
     def test_a_note_not_written_is_said_for_what_it_is(self, drive):
@@ -1466,58 +1350,34 @@ class TestRunnersThatShareAName:
             result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(project)])
         finally:
             roots.chmod(0o755)
-        assert "The store's note of this lockfile, for `store gc`, could not be written" in result.output
-        assert "read-only for you, so its note" not in result.output
+        assert result.exit_code == 0, result.output  # the pins are made
+        assert "is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
 
 
-class TestAnOldNoteInThisUsersOwnStore:
-    """After the upgrade: notes from before notes named their machine, in the store under ~/.chartbook."""
+class TestAnOldNoteWhoseProjectIsGone:
+    """A note from before notes named their person says nothing of whether its project is there: it keeps what it recorded until `chartbook store own`."""
 
-    @pytest.fixture
-    def own(self, drive, monkeypatch):
+    @pytest.mark.parametrize("own", [True, False], ids=["in the default store", "in a shared one"])
+    def test_keeps_what_it_recorded(self, drive, monkeypatch, own):
         work, machine, rates = drive
-        monkeypatch.delenv("CHARTBOOK_STORE")  # the default store, under ~/.chartbook
-        assert str(default_store().root).startswith(str(config.get_global_config_dir()))
-        return work, machine, rates
-
-    def _old_note(self, project: Path) -> Path:
-        from chartbook.store import root_name
-
-        store = default_store()
-        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
-        stored = json.loads(note.read_text(encoding="utf-8"))
-        note.unlink()
-        older = store.root / "_chartbook" / "roots" / root_name(project / lock.LOCK_FILE)
-        older.write_text(json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n")
-        return older
-
-    def test_is_this_machines_and_forgotten_when_its_lockfile_is_gone(self, own):
-        work, machine, rates = own
+        if own:
+            monkeypatch.delenv("CHARTBOOK_STORE")  # the default store, under ~/.chartbook
+            assert str(default_store().root).startswith(str(config.get_global_config_dir()))
         old = snapshot.make(rates, made_at=LONG_AGO).snapshot
         _snapshot_again(rates, 4.2, complete=True)  # complete, so that the old one is built on by nothing and may go
         project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
-        older = self._old_note(project)
-        assert lock.plan_gc(default_store()).lockfiles == [(project / lock.LOCK_FILE, True)]
-        remove_tree(project)  # the project is deleted
-        plan = lock.plan_gc(default_store(), forget_missing=True, recent_seconds=0, keep_days=0)
-        assert plan.elsewhere == [] and plan.forget_old == [project / lock.LOCK_FILE]
-        assert old.made_at in [t.made_at for t, _ in plan.snapshots_delete]
-        lock.run_gc(plan, default_store())
-        assert not older.exists()
-
-    def test_elsewhere_it_is_kept_with_care(self, drive):
-        """In a store a team shares, it may be any machine's."""
-        work, machine, rates = drive
-        old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        _snapshot_again(rates, 4.2)
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(project).problems == []
-        self._old_note(project)
+        store = default_store()
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
+        hashes = json.loads(note.read_text(encoding="utf-8"))["hashes"]
+        note.unlink()
+        older = note.with_name(root_name(project / lock.LOCK_FILE))
+        older.write_text(json.dumps({"lockfile": str(project / lock.LOCK_FILE), "hashes": hashes}), encoding="utf-8", newline="\n")
         remove_tree(project)
-        plan = lock.plan_gc(default_store(), forget_missing=True, recent_seconds=0, keep_days=0)
-        assert [r.machine for r in plan.elsewhere] == [""] and plan.forget_old == []
-        assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
+        assert plan.snapshots_delete == []
+        lock.run_gc(plan, store)
+        assert older.exists() and old.path.exists()
 
 
 class TestAStoreAtAPathWithAPassword:
@@ -1566,79 +1426,19 @@ class TestAReadOnOneMachine:
         monkeypatch.setattr(store_module, "unsynced_part", looked)
         for _ in range(3):
             assert data.load("acme/rates:treasury").collect()["r"].to_list() == [4.1]
-        # Nor is the hardware address asked by the next process's read, whose
-        # note says what the lockfile pins already. Counted, not raised: a note
-        # is best effort, and what writing one raises is passed over
+        # Nor is a note written by the next process's read, the note saying what
+        # the lockfile pins already. Counted, not raised: a note is best effort,
+        # and what writing one raises is passed over
         monkeypatch.setattr(store_module, "unsynced_part", whole_check)
         resolve._noted_reads.clear()
         _forget_whole()
-        asked = []
-        monkeypatch.setattr(uuid, "getnode", lambda: asked.append(1) or 0x0C0000000001)
+        written = []
+        monkeypatch.setattr(FolderStore, "put_root", lambda self, root: written.append(root))
         assert data.load("acme/rates:treasury").collect()["r"].to_list() == [4.1]
-        assert asked == []
+        assert written == []
 
 
-class TestAnOldNoteGivesWay:
-    """In this user's own store, a note from before notes named their machine is this machine's, and gives way to its note."""
-
-    @pytest.fixture
-    def own(self, drive, monkeypatch):
-        work, machine, rates = drive
-        monkeypatch.delenv("CHARTBOOK_STORE")  # the default store, under ~/.chartbook
-        return work, machine, rates
-
-    @staticmethod
-    def _old_note(lockfile: Path, hashes) -> Path:
-        from chartbook.store import root_name
-
-        older = default_store().root / "_chartbook" / "roots" / root_name(lockfile)
-        older.write_text(json.dumps({"lockfile": str(lockfile), "hashes": sorted(hashes)}), encoding="utf-8", newline="\n")
-        return older
-
-    def test_a_pin_writes_this_machines_note_in_its_place(self, own):
-        from chartbook.config import get_machine_id
-
-        work, machine, rates = own
-        taken = snapshot.make(rates).snapshot
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
-        assert lock.pin(project).problems == []
-        default_store().remove_root(project / lock.LOCK_FILE)
-        older = self._old_note(project / lock.LOCK_FILE, taken.asset_hashes())  # as an older ChartBook left it
-        assert lock.pin(project).problems == []
-        assert not older.exists()
-        assert [root.machine for root in default_store().roots()] == [get_machine_id()]
-
-    def test_while_its_lockfile_is_there_it_keeps_only_what_the_lockfile_pins(self, own):
-        work, machine, rates = own
-        old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(project).problems == []
-        _snapshot_again(rates, 4.2, complete=True)  # complete, so that the old one is built on by nothing and may go
-        _forecast(project, {"acme/rates": {}})
-        assert lock.update(project).problems == []
-        default_store().remove_root(project / lock.LOCK_FILE)
-        self._old_note(project / lock.LOCK_FILE, old.asset_hashes())  # written at the older pin, before notes named machines
-        plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
-        assert plan.lockfiles == [(project / lock.LOCK_FILE, True)] and plan.elsewhere == []
-        assert old.made_at in [t.made_at for t, _ in plan.snapshots_delete]
-
-    def test_gc_lists_the_lockfile_once_and_names_the_old_notes_file(self, own):
-        from chartbook.store import root_name
-
-        work, machine, rates = own
-        taken = snapshot.make(rates).snapshot
-        project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
-        assert lock.pin(project).problems == []
-        older = self._old_note(project / lock.LOCK_FILE, taken.asset_hashes())  # beside this machine's note
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert result.exit_code == 0, result.output
-        assert result.output.count(str(project / lock.LOCK_FILE)) == 1, result.output
-        assert f"_chartbook{os.sep}roots{os.sep}{root_name(project / lock.LOCK_FILE)}" in result.output
-        lock.run_gc(lock.plan_gc(default_store()), default_store())
-        assert not older.exists() and len(default_store().roots()) == 1
-
-
-class TestAnOldNoteWhoseLockfileIsNotRead:
+class TestANoteUnderThePathAloneBesideThisMachines:
     def test_keeps_what_it_recorded(self, drive, monkeypatch):
         """This machine pins at s1; a run under CI with no name, at the same path, updates to s2; the drive is unplugged."""
         work, machine, rates = drive
@@ -1652,12 +1452,13 @@ class TestAnOldNoteWhoseLockfileIsNotRead:
         _forecast(project, {"acme/rates": {"commit": s2.commit[:7]}})
         assert lock.update(project).problems == []
         monkeypatch.delenv("CI")
-        assert sorted(r.machine == "" for r in default_store().roots()) == [False, True]
+        lockfile = project / lock.LOCK_FILE
+        assert {r.note for r in default_store().roots()} == {root_name(lockfile, this_machine()), root_name(lockfile)}
         away = work / "a" / "away"
         shutil.move(project, away)  # its drive unplugged
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
-        assert s2.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
-        assert plan.forget_old == []
+        kept = {t.made_at: why for t, why in plan.snapshots_kept}
+        assert kept[s1.made_at] == kept[s2.made_at] == "a project uses it"
         lock.run_gc(plan, default_store())
         shutil.move(away, project)  # plugged back in
         assert lock.verify(project).problems == []
@@ -1686,13 +1487,12 @@ class TestARunnerWithNoName:
     def test_its_notes_name_the_path_alone_and_replace_each_other(self, drive, monkeypatch):
         work, machine, rates = drive
         old, checkout = self._runs(work, machine, rates, monkeypatch, 3)
-        notes = default_store().roots()
-        assert [(r.lockfile, r.machine) for r in notes] == [(checkout / lock.LOCK_FILE, "")]
+        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE)]
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)  # a store the workflow keeps
         assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
 
     def test_gc_on_a_runner_whose_store_lasts_keeps_what_its_checkout_pins(self, drive, monkeypatch):
-        """A self-hosted runner, with its home and the store in it kept: gc there reads its own checkout's lockfile."""
+        """A self-hosted runner, with its home and the store in it kept."""
         work, machine, rates = drive
         monkeypatch.delenv("CHARTBOOK_STORE")  # the default store, under ~/.chartbook
         monkeypatch.setattr(config, "_os_machine_identity", lambda: "test:runner")
@@ -1704,9 +1504,8 @@ class TestARunnerWithNoName:
         monkeypatch.setenv("CI", "true")
         for _ in range(2):
             assert lock.pin(checkout).problems == []  # the next run's pin replaces the note: never removes it
-        assert [(r.lockfile, r.machine) for r in default_store().roots()] == [(checkout / lock.LOCK_FILE, "")]
+        assert [r.note for r in default_store().roots()] == [root_name(checkout / lock.LOCK_FILE)]
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
-        assert plan.lockfiles == [(checkout / lock.LOCK_FILE, True)] and plan.forget_old == []
         assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
         lock.run_gc(plan, default_store())
         assert lock.verify(checkout).problems == []
@@ -1986,8 +1785,8 @@ class TestWhatGcCannotRemove:
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
         assert result.exit_code == 1, result.output
         assert "Traceback" not in result.output and isinstance(result.exception, SystemExit)
-        assert "Moved 2 snapshot(s) and " in result.output
-        assert "Error: 1 thing(s) could not be removed:" in result.output
+        assert "Moved 2 snapshots, " in result.output
+        assert "Error: 1 thing in default could not be moved:" in result.output
         assert f"Cannot remove the object {first.assets['treasury']['content_hash']} at {held}: " in result.output  # a path of this system
         assert "Operation not permitted. It is another user's, most likely" in result.output
         assert "its owner removes it" in result.output and "write permission on it and on the folder holding it" in result.output
@@ -2037,7 +1836,8 @@ class TestWhatGcCannotRemove:
         assert store.has(first.assets["treasury"]["content_hash"])  # named by the record that stayed
         assert not store.has(second.assets["treasury"]["content_hash"])
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
-        assert result.exit_code == 1 and "What a record that stayed names stays with it." in result.output
+        assert result.exit_code == 1 and "Error: 1 thing in default could not be moved:" in result.output
+        assert "Nothing was moved." in result.output and store.has(first.assets["treasury"]["content_hash"])
 
     def test_a_records_own_permission_error_is_the_stores_words(self, drive, monkeypatch):
         """`remove_snapshot` and `delete` say what to do, in the store's words, not the system's alone."""
@@ -2221,7 +2021,7 @@ class TestANoteOrARecordHalfSynced:
             lock.plan_gc(store)
         assert f"remove _chartbook/roots/{note.name}" in str(raised.value) and "Nothing is removed from the store until it is read or gone" in str(raised.value)
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert result.exit_code == 1 and "run this again once it has finished" in result.output and "Nothing was removed." in result.output
+        assert result.exit_code == 1 and "run this again once it has finished" in result.output and "Nothing was moved." in result.output
         note.write_text('{"lock', encoding="utf-8", newline="\n")  # half of it
         with pytest.raises(StoreError, match=r"Cannot read .*: Unterminated string.*\. A sync that has not finished is the likeliest cause"):
             lock.plan_gc(store)
@@ -2234,4 +2034,4 @@ class TestANoteOrARecordHalfSynced:
             lock.plan_gc(default_store())
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 1 and "remove the file; it is the record of one snapshot" in result.output
-        assert "Nothing was removed." in result.output
+        assert "Nothing was moved." in result.output

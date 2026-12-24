@@ -646,7 +646,7 @@ class TestTheTemplateThatCameWithIt:
 
         floor = answers["_chartbook_version"]
         assert _floor_of(floor, __version__)
-        assert f"chartbook>={floor}" in (project / "requirements.txt").read_text(encoding="utf-8")
+        assert f"chartbook>={floor}" in (project / "pyproject.toml").read_text(encoding="utf-8")
 
     @needs_git
     def test_cruft_reads_the_file_it_writes(self, tmp_path, real_git, monkeypatch):

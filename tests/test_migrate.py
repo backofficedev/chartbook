@@ -23,6 +23,7 @@ from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.refs import AssetRef
 from chartbook.store import FolderStore, StoreError, holds_v1
+from tests.fixtures import PERSON
 
 FIRST, SECOND, OTHER = "a" * 40, "b" * 40, "c" * 40
 
@@ -413,6 +414,13 @@ def _all_there(root: Path, hashes: dict) -> None:
     assert not (root / "objects").exists() and not (root / "tmp" / "migrate.jsonl").exists()
 
 
+def _owned(root: Path) -> None:
+    """Say in the store's ``store.json`` that it is this user's, and change nothing else in it: gc looks into no other."""
+    marker = root / "store.json"
+    said = json.loads(marker.read_text(encoding="utf-8"))
+    marker.write_text(json.dumps({**said, "owner": PERSON}) + "\n", encoding="utf-8")
+
+
 class TestWhatTheFourthReviewFound:
     @pytest.mark.parametrize("marker", ["v2", None])
     def test_gc_between_a_migrate_cut_short_and_its_rerun_removes_nothing(self, old_store, monkeypatch, marker):
@@ -437,6 +445,7 @@ class TestWhatTheFourthReviewFound:
         root, hashes = old_store
         (root / "store.json").write_text(json.dumps({"schema": "chartbook/store/v2"}) + "\n", encoding="utf-8")
         moves = _cut_short_at_a_move(root, monkeypatch)
+        _owned(root)
         _days_on(monkeypatch, 2)
         said = CliRunner().invoke(main, ["store", "gc", "--yes"], env={"CHARTBOOK_STORE": str(root)})
         assert said.exit_code != 0 and "has not finished moving" in said.output
@@ -551,13 +560,14 @@ class TestWhatTheFifthReviewFound:
     def _gc_stops_only_for_the_layout_of_0_5(self, root: Path) -> None:
         """The migrate left nothing a removal takes for a move unfinished; gc stops, and only because the store is of 0.5."""
         FolderStore(root)._check_migrated()  # raises if the folders of 0.2, or a journal, are still taken to be there
+        _owned(root)  # a store that was moved has no owner until `store own`
         said = self._store(root, "gc", "--dry-run")
         assert said.exit_code == 1 and "has not finished moving" not in said.output, said.output
         assert said.output.splitlines() == [
             f"Error: The store at {FolderStore(root)} has the layout of ChartBook 0.5, which this ChartBook reads and "
             f"does not write. `chartbook store migrate` moves it to this version's; an earlier ChartBook will not read "
             f"it afterwards.",
-            "Nothing was removed.",
+            "Nothing was moved.",
         ]
 
     @pytest.mark.parametrize("left", [
@@ -578,6 +588,7 @@ class TestWhatTheFifthReviewFound:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("{}", encoding="utf-8")
+        _owned(root)
         if "has not finished moving" in self._store(root, "gc", "--dry-run").output:
             said = self._store(root, "migrate", "--yes")
             assert said.exit_code == 0, said.output
@@ -600,6 +611,7 @@ class TestWhatTheFifthReviewFound:
         root, hashes = old_store
         migrate.run(root)
         (root / "tmp" / "migrate.jsonl").write_text('{"from": "objects/x", "to": "pipelines/y"}\n', encoding="utf-8")
+        _owned(root)
         said = self._store(root, "gc", "--dry-run")
         assert said.exit_code != 0 and "has not finished moving" in said.output
         with pytest.raises(StoreError, match="has not finished moving"):

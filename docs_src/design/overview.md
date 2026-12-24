@@ -147,6 +147,7 @@ Decided by the maintainer, 2026-10-12.
 | 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Reviewed 2026-12-07; implementing |
 | 23 | {doc}`tables-and-unified-grammar-0.7.0` | `[tables.*]` in three tiers, zero-TeX `.tex` IR, `![caption](cb:...)` live embeds, `chartbook export tex`, top-level `chartbook audit`, one asset grammar (`depends_on`, `publish`, `[project] includes`), snapshot/v3 and lock/v3 with `mode = "results"` (its review is {doc}`tables-and-unified-grammar-0.7.0-review`) | Rev 3 decided 2026-12-10; built on the 0.7.0 branch 2026-12-11 |
 | 24 | {doc}`output-locks` | `chartbook/lock/v4` (`inputs` and `outputs` halves), unified `chartbook lock` CLI replacing `chartbook pin`, zero-store verification of a pipeline's own pulled dataframes, auto-lock/verify in `chartbook run`, `[project] lock_outputs`, `lock_output`, and `[policy.locks] require_outputs` | Implemented in 0.8.0.dev0 (2026-12-23) |
+| 25 | {doc}`store-owners-and-gc` | Who uses a store (notes that name a person, a project and a day), who owns it, and one `chartbook store gc` over every store in the catalog with one question; `store own`, `store forget` | Decided and built 2026-12-23 for 0.8.0 |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.

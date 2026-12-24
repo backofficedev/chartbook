@@ -159,7 +159,7 @@ class TestWhatTheReviewFoundInAdd:
         forecast = _forecast(work / "forecast", {})
         monkeypatch.chdir(forecast)
         assert CliRunner().invoke(main, ["add", "acme/rates", "--commit", str(first.commit)[:12]]).exit_code == 0
-        assert "named by 1 lockfile(s)" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output
+        assert "  1  used by a project\n" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output
         path = forecast / "chartbook.toml"
         table = tomlfile.read(path)
         table["dependencies"] = {}
@@ -168,4 +168,4 @@ class TestWhatTheReviewFoundInAdd:
         result = CliRunner().invoke(main, ["add", "acme/other", "--commit", "1234567", "--as", "q"])
         assert "put back as it was too" in result.output
         assert (forecast / lock.LOCK_FILE).read_bytes() == lockfile
-        assert "named by 1 lockfile(s)" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output
+        assert "  1  used by a project\n" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output

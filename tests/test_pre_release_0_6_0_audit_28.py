@@ -42,7 +42,7 @@ class TestAudit28TheReadmesTestCommandPasses:
             assert command == "pixi run test"
             assert re.search(r'^test = "pytest"$', (project / "pixi.toml").read_text(encoding="utf-8"), re.M)
         else:
-            assert command == "pytest"
+            assert command == ("uv run pytest" if manager == "uv" else "pytest")
         assert '["pytest", f"--junitxml={test_output}"]' in (project / "dodo.py").read_text(encoding="utf-8")
 
     def test_the_command_collects_every_test_of_the_project(self, tmp_path):

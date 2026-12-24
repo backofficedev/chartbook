@@ -42,7 +42,7 @@ pytest.importorskip("moto")
 
 from chartbook.stores import s3  # noqa: E402
 from chartbook.stores.s3 import S3Store, _parse_url  # noqa: E402
-from tests.fixtures import remove_tree  # noqa: E402
+from tests.fixtures import PERSON, remove_tree  # noqa: E402
 
 COMMIT = "b" * 40
 LATER = "c" * 40
@@ -217,7 +217,7 @@ class TestTheBucketIsAFolderStore:
             f"stores/one/roots/{store_module.root_name('/somewhere/chartbook.lock', store_module.this_machine())}",
             "stores/one/store.json",
         ]
-        assert json.loads(client.get_object(Bucket=BUCKET, Key="stores/one/store.json")["Body"].read()) == {"schema": store_module.SCHEMA}
+        assert json.loads(client.get_object(Bucket=BUCKET, Key="stores/one/store.json")["Body"].read()) == {"schema": store_module.SCHEMA, "owner": PERSON}
 
     def test_a_folder_store_synced_into_the_bucket_is_read(self, work, client):
         """A folder store laid out as ChartBook 0.5 laid one out, which is the layout a bucket has still.
@@ -458,15 +458,13 @@ class TestTheCache:
         only ever adds to what is kept, and one that cannot be read is an error."""
         folder = _pipeline(work, {"_data/rates.parquet": b"rates-1"})
         written, put = _snapshot(store, folder, {"rates": "_data/rates.parquet"})
-        store.add_root(Path("/somewhere/chartbook.lock"), [put["rates"].content_hash])
+        store.add_root(Path("/somewhere/chartbook.lock"), [put["rates"].content_hash], project="acme/forecast")
         (note,) = [k for k in _keys(client) if "/roots/" in k]
         body = client.get_object(Bucket=BUCKET, Key=note)["Body"].read()
         client.put_object(Bucket=BUCKET, Key=note.replace(".json", " (1).json"), Body=body)
         client.put_object(Bucket=BUCKET, Key=f"{HERE}/_chartbook/snapshot (1).json", Body=Path(written).read_bytes())
-        # _root_path keeps POSIX paths without adding a Windows drive letter
-        expected_lockfile = str(Path("/somewhere/chartbook.lock"))
-        assert sorted((str(root.lockfile), root.copy) for root in store.roots()) == [
-            (expected_lockfile, False), (expected_lockfile, True)
+        assert sorted((root.person, root.project, root.copy) for root in store.roots()) == [
+            (PERSON, "acme/forecast", False), (PERSON, "acme/forecast", True)
         ]
         client.put_object(Bucket=BUCKET, Key=note.replace(".json", " (2).json"), Body=b'{"lock')
         with pytest.raises(StoreError, match="if it is a copy nobody needs"):
@@ -1256,7 +1254,7 @@ class TestTwoPipelinesOnAnS3Store:
         (forecast / lock.LOCK_FILE).unlink()
         report = lock.pin(forecast)
         assert {e.status for e in report.events if e.asset} == {"pinned"}
-        assert report.unrooted and "refused to write" in report.unrooted
+        assert report.unrooted == f"The store at {URL} is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do."
         assert (forecast / lock.LOCK_FILE).is_file()
 
         # And offline, what it read before: `pin --check` and a read
@@ -1351,7 +1349,8 @@ class TestWhatTheFourthReviewFound:
     @pytest.mark.parametrize(
         "named", ["notes.txt", "//host/share/chartbook.lock", r"\\host\share\chartbook.lock", "relative/chartbook.lock"]
     )
-    def test_gc_reads_only_a_lockfile_on_this_machine(self, work, a_file, monkeypatch, named):
+    def test_gc_opens_no_file_a_note_names(self, work, a_file, monkeypatch, named):
+        """A note from before 0.8 names a lockfile, by any path its writer chose: gc goes by what the note says is used, and opens nothing."""
         store = FolderStore(work / "store")
         stored = store.put(a_file)
         store.add_root(work / "chartbook.lock", [stored.content_hash])
@@ -1367,20 +1366,6 @@ class TestWhatTheFourthReviewFound:
         monkeypatch.setattr(lock, "read_lock", lambda path: (read.append(str(path)), original(path))[1])
         plan = lock.plan_gc(store=store, recent_seconds=0)
         assert read == []
-        # Not read, so taken as a lockfile that cannot be found: what it names is kept
-        assert stored.content_hash not in [content_hash for content_hash, _ in plan.delete]
-
-    @pytest.mark.parametrize("named", [r"\\server\share\proj\chartbook.lock", "//server/share/proj/chartbook.lock"])
-    def test_a_lockfile_not_read_is_never_forgotten(self, work, a_file, named):
-        """A project on a network drive has its lockfile noted by a network path: gc does not read it,
-        and does not take it as gone either, even with --forget-missing."""
-        store = FolderStore(work / "store")
-        stored = store.put(a_file)
-        store.add_root(work / "chartbook.lock", [stored.content_hash])
-        (note,) = (work / "store" / "_chartbook" / "roots").glob("*.json")
-        note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), "lockfile": named, "hashes": [stored.content_hash]}), encoding="utf-8", newline="\n")
-        plan = lock.plan_gc(store=store, forget_missing=True, recent_seconds=0)
-        assert [str(p) for p in plan.not_read] == [str(Path(named))] and plan.forget == []
         assert stored.content_hash not in [content_hash for content_hash, _ in plan.delete]
 
 

@@ -27,7 +27,6 @@ from chartbook.store import FolderStore, TRASH_DIR, TRASH_RECORD
 from tests.fixtures import _git
 
 OLDER, OLD, NOW = "2025-12-01T09:15:00.000000Z", "2026-01-01T09:15:00.000000Z", "2026-11-19T14:02:00.000000Z"
-TRASH_SAID = ", to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
 
 
 @pytest.fixture
@@ -131,8 +130,8 @@ class TestTheMove:
         folder = first.path.parent.parent
         result = _gc("--yes")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
-        assert result.output.splitlines()[-1].endswith(TRASH_SAID)
+        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
+        assert result.output.splitlines()[-1].endswith(". To put it back: chartbook store gc --undo")
         assert not folder.exists()
         (run,) = _runs(store)
         held = _in_run(run)
@@ -153,8 +152,7 @@ class TestTheMove:
         # And back, exactly as it was
         undone = _gc("--undo")
         assert undone.exit_code == 0, undone.output
-        assert undone.output.splitlines()[0].startswith("Put back the gc run of ")
-        assert "(chartbook store gc --yes): 1 snapshot(s), 0 object(s) no pipeline owns and 0 note(s) of lockfiles;" in undone.output
+        assert undone.output.startswith("Put back the gc of ") and undone.output.endswith(" UTC: 1 snapshot, in default.\n")
         assert _tree(store.root) == before
         assert _runs(store) == []
         assert {taken.path for taken in snapshot.readable_snapshots(FolderStore(store.root))[0]} == {first.path, second.path}
@@ -172,19 +170,21 @@ class TestTheMove:
         old_age = (datetime.now(timezone.utc) - datetime.fromisoformat(OLD.replace("Z", "+00:00"))).days
         keep_days = str(old_age + 15)  # OLDER is a month older than OLD
         assert _gc("--yes", "--keep-days", keep_days).exit_code == 0
+        (first_run,) = _runs(store)
+        assert json.loads((first_run / TRASH_RECORD).read_text(encoding="utf-8"))["command"] == f"chartbook store gc --yes --keep-days {keep_days}"
         middle = _tree(store.root)
         assert _gc("--yes").exit_code == 0
         assert not oldest.path.exists() and not old.path.exists() and len(_runs(store)) == 2
         first_undo = _gc("--undo")
         assert first_undo.exit_code == 0 and old.path.is_file() and not oldest.path.exists(), first_undo.output
-        assert "1 earlier run(s) of gc are in the trash: `chartbook store gc --undo` again puts back the one before." in first_undo.output
+        assert "An earlier gc is in the trash too: `chartbook store gc --undo` again puts that one back." in first_undo.output
         assert _tree(store.root) == middle
         second_undo = _gc("--undo")
         assert second_undo.exit_code == 0 and oldest.path.is_file(), second_undo.output
-        assert f"(chartbook store gc --yes --keep-days {keep_days})" in second_undo.output and "earlier run" not in second_undo.output
+        assert "earlier gc" not in second_undo.output
         assert _tree(store.root) == before
         nothing = _gc("--undo")
-        assert nothing.exit_code == 0 and nothing.output == "Nothing to put back: the store's trash holds no run of `chartbook store gc`.\n"
+        assert nothing.exit_code == 0 and nothing.output == "Nothing to put back: the trash is empty.\n"
 
     def test_undo_refuses_where_a_path_is_taken_and_moves_nothing(self, rates, store):
         first, _ = _two(rates, store)
@@ -233,7 +233,8 @@ class TestTheMove:
         _two(rates, store)
         before = _tree(store.root)
         result = _gc("--dry-run")
-        assert result.exit_code == 0 and "Would remove 1 snapshot(s)" in result.output, result.output
+        assert result.exit_code == 0 and "Can go: 1 snapshot, " in result.output, result.output
+        assert result.output.endswith("\nDry run: nothing was moved.\n")
         assert _tree(store.root) == before and _runs(store) == []
 
     def test_a_no_to_the_question_moves_nothing_and_empties_nothing(self, rates, store, monkeypatch):
@@ -247,30 +248,29 @@ class TestTheMove:
         old_run = run.folder
         before = _tree(store.root)
         result = _gc(input="n\n")
-        assert result.output.splitlines()[-1] == "Nothing was removed."
+        assert result.output.splitlines()[-1] == "Nothing was moved."
         assert _tree(store.root) == before and old_run.is_dir()
 
-    def test_an_object_and_a_forgotten_note_go_to_the_trash_and_come_back(self, rates, store, monkeypatch):
+    def test_an_object_no_pipeline_owns_goes_to_the_trash_and_comes_back(self, rates, store, monkeypatch):
+        """And no note goes with it: gc removes none, however long ago its project was used."""
         from tests.test_lock import _age
 
         first, second = _two(rates, store)
         put = store.put(_a_file(store.root.parent, "loose.txt", "nothing names me\n"))
-        gone = store.root.parent / "gone" / "chartbook.lock"
-        store.add_root(gone, {put.content_hash}, machine=store_module.this_machine())
+        store.add_root(store.root.parent / "gone" / "chartbook.lock", second.hashes(), project="acme/gone", last_used="2020-01-31")
         _age(store, monkeypatch)
         before = _tree(store.root)
-        result = _gc("--yes", "--forget-missing")
+        result = _gc("--yes")
         assert result.exit_code == 0, result.output
-        assert not store.unowned_path(put.content_hash).exists() and store.roots() == []
+        assert not store.unowned_path(put.content_hash).exists()
         (run,) = _runs(store)
         held = _in_run(run)
         assert any(path.startswith("_chartbook/unowned/") for path in held)
-        assert any(path.startswith("_chartbook/roots/") for path in held)
+        assert not any(path.startswith("_chartbook/roots/") for path in held)
         undone = _gc("--undo")
         assert undone.exit_code == 0, undone.output
-        assert ": 1 snapshot(s), 1 object(s) no pipeline owns and 1 note(s) of lockfiles;" in undone.output
         assert _tree(store.root) == before
-        assert store.has(put.content_hash) and [root.lockfile for root in FolderStore(store.root).roots()] == [gone]
+        assert store.has(put.content_hash) and [root.project for root in FolderStore(store.root).roots()] == ["acme/gone"]
 
     def test_a_note_of_where_snapshots_were_made_from_written_again_gets_the_run_s_lines(self, work, rates, store):
         """A snapshot of the same commit made since, from another clone, notes its folder: the undo is not refused for that."""
@@ -288,30 +288,30 @@ class TestTheMove:
         snapshot.make(clone, store=store, made_at="2026-11-20T10:00:00.000000Z", complete=True)
         assert note.read_text(encoding="utf-8").splitlines() == [str(clone)]
         dry = _gc("--undo", "--dry-run")
-        assert dry.exit_code == 0 and "1 snapshot(s)" in dry.output, dry.output
+        assert dry.exit_code == 0 and ": 1 snapshot, in default." in dry.output, dry.output
         assert note.read_text(encoding="utf-8").splitlines() == [str(clone)]
         done = _gc("--undo")
         assert done.exit_code == 0, done.output
         assert first.path.is_file() and _runs(store) == []
         assert note.read_text(encoding="utf-8").splitlines() == [str(clone), str(rates)]
 
-    def test_a_forgotten_note_that_a_pin_has_written_again_stays_as_the_pin_wrote_it(self, rates, store, monkeypatch):
-        """The note there now is what the lockfile pins now: the older one gc forgot is not put back over it."""
-        from tests.test_lock import _age
-
+    def test_a_note_an_older_gc_took_that_a_pin_has_written_again_stays_as_the_pin_wrote_it(self, rates, store):
+        """ChartBook 0.7's gc took notes too, and its runs stay in the trash for 30 days: the note there now is what the
+        lockfile pins now, and the older one is not put back over it."""
         first, second = _two(rates, store)
         gone = store.root.parent / "gone" / "chartbook.lock"
         store.add_root(gone, set(first.hashes()), machine=store_module.this_machine())
-        _age(store, monkeypatch)
-        result = _gc("--yes", "--forget-missing", "--keep-days", "0")
-        assert result.exit_code == 0, result.output
+        with store.trashing("chartbook store gc --yes --forget-missing"):
+            assert store.remove_root(gone, machine=store_module.this_machine())
+            store.remove_snapshot(first.path)
+            store.tidy()
         assert store.roots() == [] and not first.path.exists()
         # The lockfile comes back, and is pinned to the newer snapshot: its note is written again
         store.add_root(gone, set(second.hashes()), machine=store_module.this_machine())
         written = {path.name: path.read_bytes() for path in (store.root / store_module.V3_LAYOUT.roots).iterdir()}
         done = _gc("--undo")
         assert done.exit_code == 0, done.output
-        assert ": 1 snapshot(s), 0 object(s) no pipeline owns and 0 note(s) of lockfiles;" in done.output
+        assert ": 1 snapshot, in default." in done.output
         assert first.path.is_file() and _runs(store) == []
         assert {path.name: path.read_bytes() for path in (store.root / store_module.V3_LAYOUT.roots).iterdir()} == written
 
@@ -332,7 +332,7 @@ class TestTheMove:
         monkeypatch.setattr(store_module.TrashRun, "take", other_first)
         result = _gc("--yes")
         assert result.exit_code == 0, result.output
-        assert "could not be removed" not in result.output and "another user's" not in result.output
+        assert "could not be moved" not in result.output and "another user's" not in result.output
         assert (took / "snapshot.json").is_file() and not record.exists()
 
     def test_a_store_that_went_away_midway_is_a_failure_not_a_removal(self, work, rates, store, monkeypatch):
@@ -356,7 +356,7 @@ class TestTheMove:
 
     def test_undo_takes_no_option_of_gc_s_plan(self, store):
         result = _gc("--undo", "--aggressive")
-        assert result.exit_code == 2 and "--undo puts back the last run of gc" in result.output
+        assert result.exit_code == 2 and "--undo puts back the last gc, and takes --dry-run alone, not --aggressive." in result.output
 
 
 def _a_file(folder: Path, name: str, text: str) -> Path:
@@ -384,18 +384,18 @@ class TestThirtyDays:
 
         dry = _gc("--dry-run")
         assert dry.exit_code == 0, dry.output
-        assert f"Would empty 1 gc run(s) older than 30 days from the store's trash, for good: {_format_bytes(size)}." in dry.output
+        assert f"In the trash for over 30 days: {_format_bytes(size)}. A real gc removes it for good." in dry.output
         assert run.is_dir()
         done = _gc("--yes")
         assert done.exit_code == 0, done.output
-        assert f"Emptied 1 gc run(s) older than 30 days from the store's trash, for good: {_format_bytes(size)} freed." in done.output
+        assert f"Removed for good what was in the trash for over 30 days: {_format_bytes(size)}." in done.output
         assert not run.exists() and not (store.root / TRASH_DIR).exists()
         assert _gc("--undo").output.startswith("Nothing to put back")
 
     def test_a_run_of_twenty_nine_days_stays(self, rates, store, monkeypatch):
         run = self._old_run(rates, store, monkeypatch, 29)
         done = _gc("--yes")
-        assert done.exit_code == 0 and "Emptied" not in done.output, done.output
+        assert done.exit_code == 0 and "for good" not in done.output, done.output
         assert run.is_dir()
 
     def test_a_folder_not_named_as_a_run_is_left_alone(self, store, rates):
@@ -438,7 +438,7 @@ class TestNothingReadsTheTrash:
         verified = CliRunner().invoke(main, ["store", "verify"])
         assert verified.exit_code == 0 and TRASH_DIR not in verified.output and "OK (4 object(s))" in verified.output, verified.output
         again = _gc("--dry-run", "--keep-days", "0")
-        assert again.exit_code == 0 and "Nothing to remove." in again.output, again.output
+        assert again.exit_code == 0 and "Nothing can go." in again.output, again.output
         # A pin of the snapshot that went is refused, as of one that is not in the store
         reader = rates.parent / "reader"
         reader.mkdir()
@@ -519,7 +519,7 @@ class TestCutShort:
         empty.mkdir()
         (empty / TRASH_RECORD).write_text("{}", encoding="utf-8", newline="\n")
         undone = _gc("--undo")
-        assert undone.exit_code == 0 and undone.output.startswith("Put back the gc run of "), undone.output
+        assert undone.exit_code == 0 and undone.output.startswith("Put back the gc of "), undone.output
         assert not moved.exists() and not empty.exists()
 
 
@@ -585,8 +585,9 @@ class TestAGcStillRunning:
         monkeypatch.setenv(config.MACHINE_ENV_VAR, "machine-b")
         assert _gc("--yes").exit_code == 0
         dry = _gc("--undo", "--dry-run")
-        assert dry.exit_code == 0 and "(chartbook store gc --yes)" in dry.output, dry.output
-
+        assert dry.exit_code == 0 and ": 1 snapshot, in default." in dry.output, dry.output  # A's holds no snapshot
+        assert _gc("--undo").exit_code == 0
+        assert [run.record["command"] for run in FolderStore(store.root).trash_runs()] == ["chartbook store gc --on-a"]
 
     def test_a_dry_run_counts_the_earlier_runs_as_the_undo_leaves_them(self, rates, store, monkeypatch):
         monkeypatch.setattr(store_module, "TRASH_BUSY_SECONDS", 0)
@@ -672,7 +673,7 @@ class TestARenameThatFails:
 
 
 class TestSeveralStores:
-    def test_gc_moves_into_each_store_s_own_trash_and_undo_follows_store(self, work, monkeypatch):
+    def test_gc_moves_into_each_store_s_own_trash_and_undo_puts_back_each(self, work, monkeypatch):
         from tests.test_several_stores import configure
 
         a, b = FolderStore(work / "a"), FolderStore(work / "b")
@@ -691,11 +692,8 @@ class TestSeveralStores:
         assert len(_runs(a)) == 1 and len(_runs(b)) == 1
         # Each run holds its own store's files, under its own trash
         assert all(path.startswith(("snapshots/acme+rates/", "_chartbook/origins/")) for one in (a, b) for path in _in_run(_runs(one)[0]))
-        one = _gc("--undo", "--store", "one")
-        assert one.exit_code == 0, one.output
-        assert _tree(a.root) == before[a.root] and _runs(a) == [] and len(_runs(b)) == 1
         both = _gc("--undo")
         assert both.exit_code == 0, both.output
-        assert "Store one: " in both.output and "Store two: " in both.output
-        assert "Nothing to put back" in both.output and "Put back the gc run of " in both.output
-        assert _tree(b.root) == before[b.root] and _runs(b) == []
+        assert both.output.startswith("Put back the gc of ") and both.output.endswith(" UTC: 2 snapshots, in one and two.\n")
+        for one in (a, b):
+            assert _tree(one.root) == before[one.root] and _runs(one) == []

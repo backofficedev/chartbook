@@ -44,7 +44,7 @@ hand into another store, safe. The design is
 ``roots/``, ``origins/`` and ``tmp/`` at the top) kept each file once in
 its pipeline's folder: a later snapshot's folder held only what was new,
 and its record named the earlier folder that keeps each other file. Such
-a store is read as it is, and the notes of lockfiles are written where it
+a store is read as it is, and the notes of who uses it are written where it
 keeps them. Nothing else is written to it or removed from it
 (:class:`EarlierLayoutError`) until ``chartbook store migrate`` has moved
 it. A bucket (:mod:`chartbook.stores.s3`) has that layout still.
@@ -83,8 +83,10 @@ btrfs, XFS), else a copy, so nothing outside the store can change it.
 :meth:`Store.verify` hashes every file again and reports each that is no
 longer what its record says.
 
-Pinning leaves a note of each lockfile under ``_chartbook/roots/`` so that
-clearing the store out never removes another project's pins.
+A project that uses a snapshot leaves a note under ``_chartbook/roots/``: who,
+which project, and when last (:class:`Root`). ``store gc`` goes by the notes
+alone. ``store.json`` says who owns the store, and only the owner's ``gc``
+moves anything out of it (``docs_src/design/store-owners-and-gc.md``).
 
 **A store in a synced folder.** A folder that a sync service (Google
 Drive, Dropbox, OneDrive) keeps in step between machines is a store they
@@ -94,7 +96,7 @@ and :meth:`Store.incomplete` compares the sizes on disk with it, which
 costs no read. And a file changed in two places at once is kept twice, the
 second under a name of the service's (``snapshot (1).json``): a record is
 read under its own name only, so such a copy is passed over; a copy of a
-note of a lockfile is read (:attr:`Root.copy`), as a note only ever adds
+note is read too (:attr:`Root.copy`), as a note only ever adds
 to what is kept.
 """
 
@@ -317,11 +319,14 @@ class TrashRun:
 
     :param store: The store it is a run of.
     :param command: The command, as the person typed it, for the record.
+    :param gc: What the runs of one ``store gc`` in several stores share, so
+        that ``--undo`` puts back all of them.
     """
 
-    def __init__(self, store: "FolderStore", command: str = "chartbook store gc"):
+    def __init__(self, store: "FolderStore", command: str = "chartbook store gc", gc: str = ""):
         self.store = store
         self.command = command
+        self.gc = gc
         now = _trash_clock()
         self.made_at = now
         self.name = (
@@ -354,6 +359,7 @@ class TrashRun:
             "machine": machine,
             "host": this_host(),
             "command": self.command,
+            "gc": self.gc,
             "finished": finished,
             "files": self.files,
             "size_bytes": self.size_bytes,
@@ -454,6 +460,12 @@ class TrashRunFound:
         command = self.record.get("command")
         return command if isinstance(command, str) else ""
 
+    @property
+    def gc(self) -> str:
+        """What the runs of one ``store gc`` in several stores share; empty for a run from before they shared one."""
+        gc = self.record.get("gc")
+        return gc if isinstance(gc, str) else ""
+
     def size(self) -> tuple[int, int]:
         """How many files it holds and their bytes: what its record says, where it finished; otherwise as the disk has them."""
         record = self.record
@@ -475,7 +487,7 @@ class PutBack:
         run: The run.
         snapshots: How many snapshots' records it put back.
         objects: How many objects no pipeline owns.
-        notes: How many notes of lockfiles.
+        notes: How many notes of who uses it.
         files: How many files in all.
         size_bytes: Their bytes.
         before: How many trash runs are left before it.
@@ -542,7 +554,7 @@ Each folder here is one complete snapshot, named by when it was made and the com
 at. It holds every file of that version in its own place, and _chartbook/snapshot.json, the
 record that lists each file with its hash. A snapshot's folder can be read or copied as it is.
 
-Remove one with `chartbook store gc`, not by hand: gc keeps what a lockfile pins, and a snapshot
+Remove one with `chartbook store gc`, not by hand: gc keeps what a project uses, and a snapshot
 that an increment builds on (increments/, beside snapshots/, keeps the files such a one has and
 this folder's snapshot does not; the rest of its files are read from here).
 """
@@ -908,62 +920,54 @@ class StoredObject:
 
 @dataclass(frozen=True)
 class Root:
-    """A lockfile whose pins the store keeps.
+    """A note in a store: who uses what of it, for which project, and when last. ``store gc`` keeps what a note names.
+
+    One is kept for each lockfile on each computer. Its file's name is a
+    hash of the two (:func:`root_name`), so two clones of a project, or two
+    computers, never replace each other's; what it says is for a person:
+    never a folder, and never a computer.
 
     Attributes:
-        lockfile: The absolute path of a ``chartbook.lock``.
-        hashes: The objects it named when it was last pinned or updated.
-            That is what the store goes by if the file can no longer be
-            found, on a drive that is unplugged, say.
-        machine: The machine the lockfile is on
-            (:func:`chartbook.config.get_machine_id`). A path names a file
-            on one machine only, and one person's two machines can each
-            have a lockfile at the same path. Empty for a note from before
-            notes named their machine, which may be any machine's.
-        host: That machine's host name when the note was written, for a
-            person to read; nothing goes by it, as it may follow the network.
-        note: The name of the note's file under ``roots/``, so that a
-            person can find it; another name than the store gives a note
-            is a sync service's copy of one (:attr:`copy`).
-        snapshots: The snapshots the lockfile pinned when it was last
-            pinned or updated, each ``(pipeline, commit, made_at)`` as the
-            lockfile names it (the dependency's ID, then the moment), which
-            ``store gc`` keeps. A note from before notes recorded the
-            pipeline has ``""`` for it, and is still read. None for a note
-            from before notes recorded snapshots: the snapshots holding its
-            objects are kept then, the newest holding each.
-        node: The hardware address of the machine that wrote it
-            (:func:`this_node`), for a person to read; nothing goes by it.
-            Empty where it had none to give, or for a note from before
-            notes recorded it.
-        labelled: The model versions the lockfile pinned by label when it
-            was last pinned or updated, each ``(commit, made_at, name,
-            content_hash)``: the snapshot moment of the dependency the label
-            was pinned from, the model's reference within its pipeline, and
-            the version's hash. A label resolves to a version an older
-            snapshot may hold, which the moment alone does not keep, so
-            ``store gc`` keeps a snapshot holding each. None for a note
-            from before notes recorded them.
-        written: The lockfile's path as the note writes it, for a person to
-            read: another machine's may be another system's path, which
-            :attr:`lockfile` would spell with this one's separators.
+        hashes: The objects the project's lockfile names.
+        person: Who uses them (:func:`chartbook.config.get_person`): an
+            email, as git has it. Empty for a note from before notes named
+            their person (:attr:`old`).
+        project: The project's ID, as its lockfile says it.
+        last_used: The day the project last used the store, ``2026-12-23``.
+        snapshots: The snapshots the lockfile pins, each ``(pipeline,
+            commit, made_at)``. A note from before notes recorded the
+            pipeline has ``""`` for it. None for a note from before notes
+            recorded snapshots: the newest snapshot holding each of its
+            objects is kept then.
+        labelled: The model versions the lockfile pins by label, each
+            ``(commit, made_at, name, content_hash)``: a label resolves to a
+            version an older snapshot may hold, which the moment alone does
+            not keep. None for a note from before notes recorded them.
+        commits: Each ``(pipeline, commit)`` the lockfile pins from a
+            repository, and so from no snapshot: a table's display file is
+            kept by it (:func:`chartbook.lock._keep_a_display_of_each_pinned_commit`).
         keep_newest: Whether, beside any snapshots it lists, the note still
-            keeps the newest snapshot holding each of its objects. A note
-            from before notes recorded snapshots has no list, which means
-            the same (:meth:`keeps_newest`). A partial read must not replace
-            that with the snapshots it happened to see.
+            keeps the newest snapshot holding each of its objects
+            (:meth:`keeps_newest`).
+        note: The name of the note's file; another name than the store gives
+            a note is a sync service's copy of one (:attr:`copy`).
+        lockfile, machine, host: What a note said before it named its
+            person: the lockfile's path as it was written, and the computer.
+            Empty in a note of this version.
     """
 
-    lockfile: Path
     hashes: tuple[str, ...]
-    machine: str = field(default="", compare=False)
-    host: str = field(default="", compare=False)
+    person: str = ""
+    project: str = ""
+    last_used: str = ""
+    snapshots: Optional[tuple[tuple[str, str, str], ...]] = None
+    labelled: Optional[tuple[tuple[str, str, str, str], ...]] = None
+    commits: tuple[tuple[str, str], ...] = ()
+    keep_newest: bool = False
     note: str = field(default="", compare=False)
-    snapshots: Optional[tuple[tuple[str, str, str], ...]] = field(default=None, compare=False)
-    node: str = field(default="", compare=False)
-    labelled: Optional[tuple[tuple[str, str, str, str], ...]] = field(default=None, compare=False)
-    written: str = field(default="", compare=False)
-    keep_newest: bool = field(default=False, compare=False)
+    lockfile: str = ""
+    machine: str = ""
+    host: str = ""
 
     def keeps_newest(self) -> bool:
         """Whether ``store gc`` keeps the newest snapshot holding each object this note names.
@@ -973,6 +977,11 @@ class Root:
         (a partial read merged into such a note).
         """
         return self.snapshots is None or self.keep_newest
+
+    @property
+    def old(self) -> bool:
+        """Whether this note is from before notes named their person: ``chartbook store own`` converts it."""
+        return not self.person
 
     @property
     def copy(self) -> bool:
@@ -1095,8 +1104,34 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
     )
 
 
+def _new_marker() -> dict:
+    """What the marker of a store made now says: this version's layout, and whoever makes it as its owner, where git knows them."""
+    from chartbook.config import get_person
+
+    person = get_person()
+    return {"schema": FOLDER_SCHEMA, **({"owner": person} if person else {})}
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Write a file of the store whole or not at all, over the one there: a half-written one is never left, nor read by another process."""
+    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        replace_when_let(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+
+
 def _read_marker(marker: Path):
-    """The layout a store's marker names.
+    """The layout a store's marker names (:func:`_read_marker_document`)."""
+    return _read_marker_document(marker).get("schema")
+
+
+def _read_marker_document(marker: Path) -> dict:
+    """What a store's marker says: its layout, and its owner.
 
     On Windows a file another thread or process is replacing cannot be
     opened for a moment (it is "delete pending"): it is tried again for a
@@ -1105,7 +1140,7 @@ def _read_marker(marker: Path):
     for attempt in range(20):
         try:
             with open(marker, encoding="utf-8") as f:
-                return json.load(f).get("schema")
+                return json.load(f)
         except PermissionError:
             if os.name != "nt" or attempt == 19:
                 raise
@@ -1221,7 +1256,7 @@ ORIGINS_FILE = "origins"
 _FULL_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
 #: A record's name in a store of ChartBook 0.2: when it was made, ``20261013T182205.123456Z``, and a count if two share that time.
 _RECORD_NAME = re.compile(r"^[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z(-[0-9]+)?\.json\Z")
-#: A note of a lockfile's name: 32 hex digits of a hash (:func:`root_name`).
+#: The name of a note's file: 32 hex digits of a hash (:func:`root_name`).
 _ROOT_NAME = re.compile(r"^[0-9a-f]{32}\.json\Z")
 
 
@@ -1236,7 +1271,7 @@ def is_record_name(name: str) -> bool:
 
 
 def is_root_name(name: str) -> bool:
-    """Whether a file is named as a store names its note of a lockfile; a sync service's copy of one is not."""
+    """Whether a file is named as a store names a note; a sync service's copy of one is not."""
     return bool(_ROOT_NAME.match(name))
 
 
@@ -1278,7 +1313,7 @@ def root_name(lockfile: Union[str, Path], machine: str = "") -> str:
 
 
 def this_machine(create: bool = True) -> str:
-    """The name this machine goes by in a store's notes of lockfiles (:func:`chartbook.config.get_machine_id`).
+    """What tells this machine's notes in a store from another's (:func:`chartbook.config.get_machine_id`).
 
     :param create: Whether to make it if there is none yet: only writing a note needs one.
     """
@@ -1294,71 +1329,37 @@ def this_host() -> str:
     return socket.gethostname()
 
 
-def this_node() -> str:
-    """The hardware address of one of this machine's network interfaces, as twelve hex digits; empty if it has none to give.
+def today() -> str:
+    """The day it is here, as a note says when it was last used: ``2026-12-23``."""
+    from datetime import date
 
-    For a person to read in a note, beside the host name: nothing goes by
-    it, since one machine's may change (another interface, a dock, a
-    restart). Asked only when a note is written. An address that is not
-    the hardware's is none: Python's random stand-in (the multicast bit
-    set), and a locally administered one.
-    """
-    import uuid
-
-    node = uuid.getnode()
-    if not node or (node >> 40) & 0b11:
-        return ""
-    return f"{node:012x}"
+    return date.today().isoformat()
 
 
-def root_document(
-    lockfile: Union[str, Path],
-    hashes: Iterable[str],
-    snapshots: Iterable[tuple] = (),
-    machine: str = "",
-    labelled: Iterable[tuple[str, str, str, str]] = (),
-    *,
-    host: Optional[str] = None,
-    node: Optional[str] = None,
-    keep_newest: bool = False,
-) -> dict:
-    """A note of a lockfile on this machine, named *machine*, as a store keeps it.
-
-    :param snapshots: Each pin, ``(pipeline, commit, made_at)`` or the older
-        ``(commit, made_at)``; the pipeline is the dependency's ID. None
-        leaves the list out: the note keeps the newest snapshot holding
-        each of its objects, as a note from before notes recorded snapshots.
-    :param labelled: The model versions the lockfile pins by label, each
-        ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`);
-        the moment may be empty for a pin that names no snapshot.
-    :param host: The host name to record (this machine's by default; kept
-        from the source note when moving another machine's note).
-    :param node: The hardware address to record (this machine's by default).
-    :param keep_newest: With a snapshot list, also keep the newest snapshot
-        holding each object. A partial read of a note that named no snapshots
-        records the snapshots it did see and still keeps that newest holder.
-    """
-    document = {
-        "lockfile": _root_path(lockfile),
-        "machine": machine,
-        "host": this_host() if host is None else host,
-        "node": this_node() if node is None else node,
-        "hashes": list(hashes),
-    }
-    if snapshots is not None:
+def root_document(root: Root) -> dict:
+    """A note, as a store keeps it in a file."""
+    document: dict = (
+        {"lockfile": root.lockfile, "machine": root.machine, "host": root.host}
+        if root.old
+        else {"person": root.person, "project": root.project, "last_used": root.last_used}
+    )
+    document["hashes"] = sorted(set(root.hashes))
+    if root.snapshots is not None:
         document["snapshots"] = [
             entry for entry in (
-                _snapshot_entry(item) for item in sorted(set(snapshots), key=_snapshot_sort_key)
+                _snapshot_entry(item) for item in sorted(set(root.snapshots), key=_snapshot_sort_key)
             ) if entry is not None
         ]
-        if keep_newest:
+        if root.keep_newest:
             # Beside the snapshots a partial read saw: the newest holder of each object stays kept
             document["newest"] = True
     document["labelled"] = [
         {"commit": commit, "made_at": made_at, "name": name, "content_hash": content_hash}
-        for commit, made_at, name, content_hash in sorted(set(labelled))
+        for commit, made_at, name, content_hash in sorted(set(root.labelled or ()))
         if _is_labelled_entry(commit, made_at, name, content_hash)
     ]
+    if root.commits:
+        document["commits"] = [{"pipeline": pipeline, "commit": commit} for pipeline, commit in sorted(set(root.commits))]
     return document
 
 
@@ -1402,14 +1403,18 @@ def _is_labelled_entry(commit: object, made_at: object, name: object, content_ha
 
 
 def read_root(stored: dict, note: str = "") -> Root:
-    """A note of a lockfile, from what a store kept in the file named *note*.
+    """A note of who uses the store, from what a store kept in the file named *note*.
 
     :raises ValueError: If it is not a note a store writes, or a hash in it
         is not a content hash. So may ``KeyError`` and ``TypeError``.
     """
-    machine, host, node = stored.get("machine", ""), stored.get("host", ""), stored.get("node", "")
-    if not isinstance(machine, str) or not isinstance(host, str) or not isinstance(node, str):
-        raise ValueError("its machine, host and node are not names")
+    person, project, last_used, lockfile, machine, host = (
+        stored.get(key, "") for key in ("person", "project", "last_used", "lockfile", "machine", "host")
+    )
+    if not all(isinstance(said, str) for said in (person, project, last_used, lockfile, machine, host)):
+        raise ValueError("what it says of its person and project is not text")
+    if not person and not lockfile:
+        raise ValueError("it names no person")
     snapshots = None
     keep_newest = stored.get("newest") is True
     if isinstance(stored.get("snapshots"), list):
@@ -1436,9 +1441,14 @@ def read_root(stored: dict, note: str = "") -> Root:
             if isinstance(entry, dict)
             and _is_labelled_entry(entry.get("commit"), entry.get("made_at"), entry.get("name"), entry.get("content_hash"))
         }))
+    commits = tuple(sorted({
+        (entry["pipeline"], entry["commit"])
+        for entry in (stored["commits"] if isinstance(stored.get("commits"), list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("pipeline"), str) and isinstance(entry.get("commit"), str)
+    }))
     root = Root(
-        Path(stored["lockfile"]), tuple(stored["hashes"]), machine, host, note, snapshots, node, labelled,
-        written=stored["lockfile"], keep_newest=keep_newest,
+        tuple(stored["hashes"]), person, project, last_used, snapshots, labelled, commits, keep_newest, note,
+        lockfile, machine, host,
     )
     for content_hash in root.hashes:
         _split_hash(content_hash)
@@ -1455,7 +1465,7 @@ def _read_note(note: Path) -> Optional[Root]:
 
 
 def _unreadable_note_remedy(name: str, error: Optional[Exception] = None, folder: str = ROOTS_DIR) -> str:
-    """What to do about a file among the notes of lockfiles that cannot be read.
+    """What to do about a file among a store's notes that cannot be read.
 
     A sync that has not finished is the likeliest cause when the file cannot
     be opened or is not JSON (a file can be there before its bytes), for a
@@ -1889,40 +1899,82 @@ class Store(abc.ABC):
         """
         return self.verify(content_hashes)
 
-    @abc.abstractmethod
     def add_root(
         self,
         lockfile: Union[str, Path],
         hashes: Iterable[str],
-        snapshots: Iterable[tuple] = (),
+        snapshots: Optional[Iterable[tuple]] = (),
         machine: Optional[str] = None,
         labelled: Iterable[tuple[str, str, str, str]] = (),
         *,
-        host: Optional[str] = None,
-        node: Optional[str] = None,
+        project: str = "",
+        person: Optional[str] = None,
+        last_used: Optional[str] = None,
+        commits: Iterable[tuple[str, str]] = (),
         keep_newest: bool = False,
     ) -> None:
-        """Note that a lockfile names these objects, pins these snapshots, and pins these model versions by label (:attr:`Root.labelled`), so that they are kept: under this machine's name, or *machine* (``""`` names the path alone).
+        """Note that a project uses these objects and snapshots, so that they are kept (:class:`Root`).
 
+        One note is kept per lockfile and computer, and a later call replaces it.
+
+        :param lockfile: The project's ``chartbook.lock``: with *machine*,
+            what the note's file is named by. The note does not say it.
         :param snapshots: Each ``(pipeline, commit, made_at)``, or the older
             ``(commit, made_at)``. None leaves the list out, so the note
             keeps the newest snapshot holding each object.
+        :param machine: The computer the lockfile is on: this one by
+            default; ``""`` for the path alone (a CI runner with no name of
+            its own).
+        :param person: Who uses them: this user by default.
+        :param last_used: The day: today by default.
         :param keep_newest: With a snapshot list, also keep that newest holder.
+        :raises ValueError: If one of *hashes* is not a content hash.
         """
+        from chartbook.config import get_person_said
+
+        self.put_root(Root(
+            hashes=tuple(hashes),
+            person=get_person_said() if person is None else person,
+            project=project,
+            last_used=today() if last_used is None else last_used,
+            snapshots=None if snapshots is None else tuple(snapshots),
+            labelled=tuple(labelled),
+            commits=tuple(commits),
+            keep_newest=keep_newest,
+            note=root_name(lockfile, this_machine() if machine is None else machine),
+        ))
 
     @abc.abstractmethod
+    def put_root(self, root: "Root") -> None:
+        """Write a note as it is, in the file it names (:attr:`Root.note`), over the one there."""
+
+    @abc.abstractmethod
+    def remove_note(self, name: str) -> bool:
+        """Remove the note in the file of this name; True if there was one. What it named is then kept by nothing."""
+
     def remove_root(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> bool:
-        """Forget a lockfile on this machine (or, with ``machine=""``, its note from before notes named their machine); True if the store had a note of it."""
+        """Remove this machine's note of a lockfile (or *machine*'s); True if the store had one."""
+        return self.remove_note(root_name(lockfile, this_machine(create=False) if machine is None else machine))
 
     @abc.abstractmethod
     def roots(self) -> list["Root"]:
-        """Every lockfile the store has a note of."""
+        """Every note the store has."""
+
+    def note_named(self, name: str) -> Optional["Root"]:
+        """The note in the file of this name; None if there is none, or it cannot be read."""
+        return next((root for root in self.roots() if root.note == name), None)
 
     def root_of(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Optional["Root"]:
-        """This machine's note of a lockfile (or *machine*'s), if the store has one."""
-        here = this_machine(create=False) if machine is None else machine
-        key = _root_path(lockfile)
-        return next((r for r in self.roots() if (r.written or str(r.lockfile)) == key and r.machine == here and not r.copy), None)
+        """This machine's note of a lockfile (or *machine*'s), if the store has one it can read."""
+        return self.note_named(root_name(lockfile, this_machine(create=False) if machine is None else machine))
+
+    def owner(self) -> str:
+        """Who the store belongs to, as its ``store.json`` says; empty where it says no one."""
+        return ""
+
+    def set_owner(self, person: str) -> None:
+        """Say in the store who it belongs to. A label: it changes nothing about who can read or write it."""
+        raise StoreError(f"The store at {self} cannot say who owns it.")
 
     @abc.abstractmethod
     def snapshot_commits(self) -> set[str]:
@@ -2019,7 +2071,7 @@ class Store(abc.ABC):
         """Raise if this is a store this ChartBook reads and does not write with data; nothing otherwise.
 
         Asked before a command that would write or remove does anything
-        else. The notes of lockfiles are not data, and are written either way.
+        else. The notes of who uses it are not data, and are written either way.
 
         :raises EarlierLayoutError: For a folder store laid out as ChartBook 0.5 laid one out.
         """
@@ -3021,11 +3073,11 @@ class FolderStore(Store):
         return self.root / TRASH_DIR
 
     @contextlib.contextmanager
-    def trashing(self, command: str = "chartbook store gc"):
+    def trashing(self, command: str = "chartbook store gc", gc: str = ""):
         """Move what is removed into one run's folder of the trash, until the block ends, instead of removing it for good.
 
         What ``store gc`` removes goes through here: a snapshot's record and
-        files, an object no pipeline owns, a note of a lockfile, what a
+        files, an object no pipeline owns, a note, what a
         writer that died left. A block inside another is the same run.
         Nothing is made in the trash until something is moved.
 
@@ -3042,7 +3094,7 @@ class FolderStore(Store):
                     f"The store's trash at {self._shown(trash)} cannot be used: {self._shown(part)} is not a folder. "
                     f"Nothing was removed. Move it aside (out of the store, so nothing is lost), and run {command} again."
                 )
-        run = TrashRun(self, command)
+        run = TrashRun(self, command, gc)
         self._trash = run
         try:
             yield run
@@ -3120,6 +3172,27 @@ class FolderStore(Store):
             raise failed
         return emptied
 
+    def _runs_to_undo(self, mine: str) -> list[TrashRunFound]:
+        """The runs in the trash in the order ``--undo`` takes them, the next one last.
+
+        This machine's runs first, the newest first: a clock behind on one machine would otherwise put back
+        another machine's older run before the one just made here.
+        """
+        return sorted(self.trash_runs(), key=lambda found: (bool(mine) and found.record.get("machine") == mine, found.ran_at, found.name))
+
+    def next_undo(self) -> Optional[tuple[bool, TrashRunFound]]:
+        """The run ``--undo`` would put back next, and whether this machine made it; None where the trash holds none."""
+        from chartbook.config import get_machine_id
+
+        try:
+            mine = get_machine_id(create=False)
+        except (OSError, RuntimeError, ValueError):
+            mine = ""
+        for run in reversed(self._runs_to_undo(mine)):
+            if any(True for _ in self._moves_of(run)):
+                return bool(mine) and run.record.get("machine") == mine, run
+        return None
+
     def undo_trash(self, dry_run: bool = False) -> Optional[PutBack]:
         """Put back the newest run of ``store gc`` in the trash: each thing renamed back to where it was; None where the trash holds no run.
 
@@ -3150,9 +3223,7 @@ class FolderStore(Store):
             mine = get_machine_id(create=False)
         except (OSError, RuntimeError, ValueError):
             mine = ""
-        # This machine's runs first, the newest first: a clock behind on one machine would otherwise put back
-        # another machine's older run before the one just made here
-        runs = sorted(self.trash_runs(), key=lambda found: (bool(mine) and found.record.get("machine") == mine, found.ran_at, found.name))
+        runs = self._runs_to_undo(mine)
         run, moves = None, []
         while runs:
             candidate = runs.pop()
@@ -3463,7 +3534,7 @@ class FolderStore(Store):
         )
 
     def roots_path(self) -> Path:
-        """The folder of the store's notes of lockfiles."""
+        """The folder of the store's notes."""
         return self.root / self._places().roots
 
     # The pipelines and their snapshots
@@ -4223,7 +4294,7 @@ class FolderStore(Store):
         A folder with no ``store.json`` that holds what a store of 0.5 held
         (:func:`holds_v2`) is a store of 0.5 whose ``store.json`` has not
         arrived, or was removed: no store is made over it, it is read as
-        one, its notes of lockfiles go where 0.5 wrote them, and
+        one, its notes go where 0.5 wrote them, and
         :meth:`check_writable` refuses the rest. And one whose ``store.json``
         says one of the two layouts while it holds folders of the other
         (what 0.5 keeps at the top under this version's; ``snapshots/`` or
@@ -4297,7 +4368,7 @@ class FolderStore(Store):
             # Written whole or not at all, for another process reading it
             temporary = marker.with_name(f"{MARKER_FILE}.{uuid.uuid4().hex[:12]}.tmp")
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump({"schema": FOLDER_SCHEMA}, f)
+                json.dump(_new_marker(), f)
                 f.write("\n")
             try:
                 replace_when_let(temporary, marker)
@@ -4417,74 +4488,47 @@ class FolderStore(Store):
             pass
         return False
 
-    def add_root(
-        self,
-        lockfile: Union[str, Path],
-        hashes: Iterable[str],
-        snapshots: Iterable[tuple] = (),
-        machine: Optional[str] = None,
-        labelled: Iterable[tuple[str, str, str, str]] = (),
-        *,
-        host: Optional[str] = None,
-        node: Optional[str] = None,
-        keep_newest: bool = False,
-    ) -> None:
-        """Note that a lockfile on this machine names these objects, and pins these snapshots, so that they are kept.
-
-        Called whenever a lockfile is written. One note is kept per
-        lockfile and machine, and a later call replaces it. A note of the
-        same path from before notes named their machine is left as it is:
-        it may be another machine's, and only a person can tell. In this
-        user's own store (:meth:`is_users_own`) it can only be this
-        machine's, and this note takes its place.
-
-        Machines are told apart by name only
-        (:func:`chartbook.config.get_machine_id`): two that share one (a
-        clone that kept its operating system's identity, with a copied
-        home) write one note per path.
-
-        :param lockfile: The path of a ``chartbook.lock``.
-        :param hashes: The content hashes it names.
-        :param snapshots: The snapshots it pins, each
-            ``(pipeline, commit, made_at)`` or the older ``(commit, made_at)``.
-        :param machine: The name to note it under: this machine's by
-            default; ``""`` for the path alone, as notes were named before
-            they named machines (a CI runner with no name of its own),
-            which no note under a name then takes the place of.
-        :param labelled: The model versions it pins by label, each
-            ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`).
-        :param host: The host name to record (this machine's by default).
-        :param node: The hardware address to record (this machine's by default).
-        :raises ValueError: If one of *hashes* is not a content hash.
-        """
-        hashes = sorted(set(hashes))
-        for content_hash in hashes:
+    def put_root(self, root: Root) -> None:
+        for content_hash in root.hashes:
             _split_hash(content_hash)
         self._check_layout(create=True)
-        machine = this_machine() if machine is None else machine
-        note = self._root_file(lockfile, machine)
+        note = self.roots_path() / root.note
         note.parent.mkdir(parents=True, exist_ok=True)
-        temporary = note.with_name(f"{note.name}.{uuid.uuid4().hex}.tmp")
+        _write_whole(note, json.dumps(root_document(root), indent=1) + "\n")
+
+    def note_named(self, name: str) -> Optional[Root]:
+        return _read_note(self.roots_path() / name)
+
+    def remove_note(self, name: str) -> bool:
+        note = self.roots_path() / name
+        if not note.is_file():
+            return False
         try:
-            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(
-                    root_document(
-                        lockfile, hashes, snapshots, machine, labelled,
-                        host=host, node=node, keep_newest=keep_newest,
-                    ),
-                    f, indent=1,
-                )
-                f.write("\n")
-            replace_when_let(temporary, note)
-        except BaseException:
-            # Whole or not at all: a half-written note is not left behind
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+            self._discard(note)
+        except OSError:
+            if self._gone_meanwhile(note):
+                return False  # gone meanwhile: another command removed it
             raise
-        if machine and self.is_users_own():
-            self._remove_old_note(lockfile)
+        return True
+
+    def owner(self) -> str:
+        self._check_layout()
+        try:
+            said = _read_marker_document(self.root / MARKER_FILE).get("owner")
+        except FileNotFoundError:
+            return ""
+        except (OSError, ValueError, AttributeError) as error:
+            raise StoreError(f"Cannot read {self._shown(self.root / MARKER_FILE)}: {error}") from None
+        return said.strip() if isinstance(said, str) else ""
+
+    def set_owner(self, person: str) -> None:
+        self.check_writable()
+        marker = self.root / MARKER_FILE
+        try:
+            document = _read_marker_document(marker)
+        except FileNotFoundError:
+            raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.") from None
+        _write_whole(marker, json.dumps({**document, "owner": person}) + "\n")
 
     def is_users_own(self) -> bool:
         """Whether this is this user's own store: a folder under ``~/.chartbook``, as the default store is.
@@ -4500,44 +4544,6 @@ class FolderStore(Store):
             return False  # no home folder
         return Path(os.path.realpath(self.root)).is_relative_to(home)
 
-    def _remove_old_note(self, lockfile: Union[str, Path]) -> bool:
-        """Remove the note of a lockfile from before notes named their machine; True if there was one."""
-        old = self.roots_path() / root_name(lockfile)
-        if not old.is_file():
-            return False
-        try:
-            self._discard(old)
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return False  # left for `store gc`, which removes it once this machine has a note of the lockfile
-        return True
-
-    def root_of(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Optional[Root]:
-        """This machine's note of a lockfile (or *machine*'s), if the store has one it can read."""
-        return _read_note(self._root_file(lockfile, this_machine(create=False) if machine is None else machine))
-
-    def remove_root(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> bool:
-        """Forget a lockfile on this machine. Its objects are then kept by nothing.
-
-        :param machine: ``""`` for the note from before notes named their
-            machine; this machine's by default, and, in this user's own
-            store, where it can only be this machine's, the note from
-            before as well.
-        :returns: True if the store had a note of it.
-        """
-        old = machine is None and self.is_users_own() and self._remove_old_note(lockfile)
-        note = self._root_file(lockfile, this_machine(create=False) if machine is None else machine)
-        if not note.is_file():
-            return old
-        try:
-            self._discard(note)
-        except OSError:
-            if self._gone_meanwhile(note):
-                return old  # gone meanwhile: another `store gc` forgot it
-            raise
-        return True
-
     def _gone_meanwhile(self, path) -> bool:
         """Whether *path* went because another `store gc` took it: it is gone and the store itself is still here.
 
@@ -4552,12 +4558,8 @@ class FolderStore(Store):
         except (OSError, StoreError):
             return False
 
-    def _root_file(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Path:
-        """Where the store notes one lockfile of a machine; this machine's by default."""
-        return self.roots_path() / root_name(lockfile, this_machine() if machine is None else machine)
-
     def roots(self) -> list[Root]:
-        """Every lockfile the store has a note of, on every machine, by path.
+        """Every note the store has, by person and project.
 
         A sync service's copy of a note, a ``.json`` file among the notes under
         another name than a note's, is read too (:attr:`Root.copy`): it may
@@ -4570,10 +4572,16 @@ class FolderStore(Store):
         """
         self._check_layout()
         directory = self.roots_path()
-        if not directory.is_dir():
+        # Only a folder that is not there is one with no notes: one that cannot be listed (its permissions, a
+        # network share that does not answer) may hold any, and what they keep is then in doubt
+        try:
+            names = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
+        except FileNotFoundError:
             return []
+        except OSError as error:
+            raise StoreError(f"Cannot read the notes in {self._shown(directory)}: {error.strerror or error}.") from None
         found = []
-        for note in sorted(directory.glob("*.json")):
+        for note in (directory / name for name in names):
             try:
                 with open(note, encoding="utf-8") as f:
                     found.append(read_root(json.load(f), note.name))
@@ -4582,7 +4590,7 @@ class FolderStore(Store):
                     f"Cannot read {self._shown(note)}: {unreadable_detail(note, error)}."
                     f"{_unreadable_note_remedy(note.name, error, self._places().roots)}"
                 ) from None
-        return sorted(found, key=lambda root: (str(root.lockfile), root.machine, root.note))
+        return sorted(found, key=lambda root: (root.person.casefold(), root.project, root.lockfile, root.note))
 
     def _shown(self, path: Path) -> str:
         """A file of the store, as a message names it: under the store as :meth:`__str__` shows it, which carries no password.
@@ -6466,6 +6474,12 @@ def store_for_url(url: str) -> Store:
             f"The store {shown_store_url(url)!r} is a {kind}:// store, and nothing provides one: only a folder "
             f"store is built in, and no installed package has a `{STORE_PLUGIN_GROUP}` entry "
             f"point named {kind!r}; see the design page on stores and backends."
+        )
+    lacks = sorted(getattr(plugin, "__abstractmethods__", ()))
+    if lacks:
+        raise ValueError(
+            f"The store {shown_store_url(url)!r} is a {kind}:// store, and the package that provides it was made for an "
+            f"earlier ChartBook: it lacks {', '.join(lacks)}. Update that package."
         )
     return plugin(url)
 

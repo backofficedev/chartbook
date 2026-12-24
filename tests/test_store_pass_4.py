@@ -8,6 +8,7 @@
 - ``chartbook snapshot`` stored a pipeline whose ID Windows cannot hold (``acme/con``).
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ from chartbook import config, snapshot
 from chartbook.cli import main
 from chartbook.multi_store import Stores
 from chartbook.store import FolderStore
+from tests.fixtures import PERSON
 from tests.test_pre_release_0_6_0_audit_19 import _catalog
 from tests.test_store_gc_trash import _rates, work  # noqa: F401  (fixture)
 
@@ -108,7 +110,7 @@ def test_an_undo_with_no_run_in_the_trash_says_nothing_of_one(work, monkeypatch)
     root = work / "store"
     (root / "tmp").mkdir(parents=True)
     (root / "tmp" / "migrate.jsonl").write_text("", encoding="utf-8")
+    (root / "store.json").write_text(json.dumps({"schema": "chartbook/store/v2", "owner": PERSON}), encoding="utf-8")
     monkeypatch.setenv(config.STORE_ENV_VAR, str(root))
     result = CliRunner().invoke(main, ["store", "gc", "--undo"])
-    assert result.exit_code == 1, result.output
-    assert "trash" not in result.output.split("Error:", 1)[-1].split("\n", 1)[-1]
+    assert result.exit_code == 0 and result.output == "Nothing to put back: the trash is empty.\n", result.output

@@ -38,7 +38,7 @@ from chartbook.errors import AssetNotPinnedError
 from chartbook.gitcache import GitCache
 from chartbook.multi_store import NamedStore, Stores
 from chartbook.store import FolderStore, StoreError
-from tests.fixtures import _git
+from tests.fixtures import _git, PERSON
 
 OLDER, OLD, OLDISH, NOW, LATER, LAST = (
     "2025-12-01T09:15:00.000000Z", "2026-01-01T09:15:00.000000Z", "2026-02-01T09:15:00.000000Z",
@@ -501,19 +501,13 @@ class TestTheWayOutGcNames:
         _table(rates, 4)
         _complete(rates, store, NOW)  # which the tagged one is then not kept for
         _lose(_folder_of(tagged) / "_data" / "treasury.parquet")
-        result = CliRunner().invoke(main, ["store", "gc", "--yes", "--forget-missing"])
-        assert result.exit_code == 0, result.output
-        lines = result.output.splitlines()
-        said = (
-            f"Nothing of acme/rates is removed: its snapshot {_folder_of(tagged).name} lacks _data/treasury.parquet, and "
-            f"stays because it is the newest a branch or tag can pin from."
+        result = CliRunner().invoke(main, ["store", "gc", "--yes", "--verbose"])
+        self._said(
+            result, tagged, "it is the newest a branch or tag can pin from",
+            "once a newer snapshot takes its place for that name, or with `chartbook store gc --aggressive`, which lets names keep nothing",
         )
-        assert said in lines and lines[lines.index(said) + 1] == (
-            "  If a sync is still bringing it, wait for the sync to finish. `chartbook store verify` lists everything "
-            "missing. If it is lost for good, that snapshot goes once a newer snapshot takes its place for that name, or "
-            "with `chartbook store gc --aggressive`, which lets names keep nothing."
-        )
-        assert "pins it" not in result.output
+        assert "  1  named by a branch, a tag or a label" in result.output.splitlines()
+        assert "used by" not in result.output and "a project uses" not in result.output
         # And that way out works: with names keeping nothing, it is itself to go, and holds nothing back
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--aggressive"])
         assert result.exit_code == 0 and not _folder_of(tagged).exists(), result.output
@@ -529,26 +523,29 @@ class TestTheWayOutGcNames:
             snapshot.plan_removals, snapshot._keep_lineage, snapshot._keep_repositories_whole, snapshot._holding_labelled,
             lock._plan_gc, lock._keep_what_only_they_hold, lock._plan_pinned,
         ))
-        found = {lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON}
+        source = source.replace("{snapshot.USED_AS}", snapshot.USED_AS).replace("{USED_AS}", snapshot.USED_AS)
+        found = {snapshot.USED, lock.DISPLAY_OF_PINNED_COMMIT, lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON}
         for pattern in (
             r'\bwhy = f?"([^"]+)"',
-            r'keep_noted\(root, "([^"]+)"',
             r'\.append\(\(\w+, f?"([^"]+)"\)\)',
             r'setdefault\([^,]+, f?"([^"]+)"\)',
             r'\bkeep\(\S+, "([^"]+)"\)',
         ):
             found.update(re.findall(pattern, source))
         # What a plan says of one that goes is no reason to stay
-        reasons = sorted(re.sub(r"\{[^}]*\}", "7", why) for why in found if not why.startswith(("nothing pins", "no lockfile pins")))
+        reasons = sorted(re.sub(r"\{[^}]*\}", "7", why) for why in found if not why.startswith("no project uses"))
         ways = {
-            "a lockfile pins it": "once no lockfile pins it",
-            "a lockfile that cannot be found pins it": "--forget-missing",
-            "a lockfile not read here, another machine's, pins it": "that machine's lockfile",
+            "a project uses it": "once no project uses it",
+            "a project uses a labelled version in it": "once no project uses it",
+            "a project uses a snapshot of its commit that this store does not have, and it stands in": "once no project uses it",
+            "a project uses bytes it alone holds": "once no project uses it",
+            "a project uses its commit, whose display files it holds": "once no project uses it",
             "it is the newest of its pipeline": "`chartbook snapshot` in its folder",
             "it is the newest a branch or tag can pin from": "--aggressive",
             "a label points at a version in it": "--aggressive",
             "it holds a version of 7, which is kept (`keep = true` in its chartbook.toml)": "the mark `keep = true` is taken out of",
             "it was made in the last 7 days": "once it is older than that",
+            "it was made in the last hour": "once it is older than that",
             "a snapshot that is kept was made from it": "without `--keep-lineage`",
             "a snapshot that is kept was made from a label pointing at a version in it": "without `--keep-lineage`",
             "it names its repository's address and first commit together, which joins its snapshots": "ties to their repository",
@@ -577,33 +574,39 @@ class TestTheWayOutGcNames:
 
     @staticmethod
     def _said(result, pinned, why: str, way: str) -> None:
+        """See that a `gc --verbose` kept the snapshot, for *why*, and said what it lacks and when it goes."""
         assert result.exit_code == 0 and _folder_of(pinned).is_dir(), result.output
         lines = result.output.splitlines()
-        first = f"Nothing of acme/rates is removed: its snapshot {_folder_of(pinned).name} lacks _data/treasury.parquet, and stays because {why}."
-        assert first in lines and lines[lines.index(first) + 1].endswith(f"If it is lost for good, that snapshot goes {way}."), result.output
+        (row,) = [line for line in lines if f"   {pinned.made_at[:10]} {pinned.made_at[11:16]}   {pinned.commit[:7]}   " in line]
+        assert row.endswith(f"   {why}"), result.output
+        first = f"Left alone: acme/rates in default. Its snapshot of {pinned.made_at[:10]} lacks _data/treasury.parquet."
+        assert lines[lines.index(first) + 1:][:2] == [
+            "  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.",
+            f"  If it is lost for good, that snapshot goes {way}.",
+        ], result.output
 
-    def test_one_a_lockfile_pins_goes_once_the_pin_is_moved(self, pinned_and_holed, store):
+    def test_one_a_project_uses_goes_once_its_pin_is_moved(self, pinned_and_holed, store):
         pinned, reader = pinned_and_holed
         self._said(
-            CliRunner().invoke(main, ["store", "gc", "--yes"]), pinned, "a lockfile pins it",
-            "once no lockfile pins it: `chartbook lock inputs --update` in the pipeline that does moves its pin to a newer snapshot",
+            CliRunner().invoke(main, ["store", "gc", "--yes", "--verbose"]), pinned,
+            f"used by {PERSON}, acme/reader, last on {store_module.today()}",
+            "once no project uses it: `chartbook lock inputs --update` in the one that does moves it to a newer snapshot",
         )
         assert lock.update(reader, store=FolderStore(store.root)).problems == []  # the way out, carried out
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and not _folder_of(pinned).exists() and "Nothing of" not in result.output, result.output
+        assert result.exit_code == 0 and not _folder_of(pinned).exists() and "Left alone" not in result.output, result.output
 
-    def test_one_a_lost_lockfile_pins_goes_with_forget_missing(self, pinned_and_holed, store):
+    def test_one_a_project_that_has_gone_uses_stays_until_its_person_is_forgotten(self, pinned_and_holed, store):
+        """gc opens no lockfile, and takes no project for gone: `chartbook store forget` is how a person says so."""
         import shutil
 
         pinned, reader = pinned_and_holed
-        (note,) = store.roots()
         shutil.rmtree(reader)
-        self._said(
-            CliRunner().invoke(main, ["store", "gc", "--yes"]), pinned,
-            f"a lockfile that cannot be found pins it (note _chartbook/roots/{note.note})",
-            "with `chartbook store gc --forget-missing`, which lets go of what a lockfile that cannot be found pinned",
-        )
-        result = CliRunner().invoke(main, ["store", "gc", "--yes", "--forget-missing"])
+        result = CliRunner().invoke(main, ["store", "gc", "--yes"])
+        assert result.exit_code == 0 and _folder_of(pinned).is_dir() and "Left alone: acme/rates" in result.output, result.output
+        forgotten = CliRunner().invoke(main, ["store", "forget", PERSON, "acme/reader"], input="y\n")
+        assert forgotten.exit_code == 0 and _folder_of(pinned).is_dir(), forgotten.output
+        result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0 and not _folder_of(pinned).exists(), result.output
 
     def test_one_kept_for_keep_true_goes_once_the_mark_is_out_committed_and_a_snapshot_is_made(self, rates, store):
@@ -626,7 +629,7 @@ class TestTheWayOutGcNames:
         holed = next(taken for taken, why in lock.plan_gc(FolderStore(store.root)).snapshots_kept if "keep = true" in why)
         _lose(_folder_of(holed) / "_data" / "treasury.parquet")
         self._said(
-            CliRunner().invoke(main, ["store", "gc", "--yes"]), holed,
+            CliRunner().invoke(main, ["store", "gc", "--yes", "--verbose"]), holed,
             "it holds a version of treasury, which is kept (`keep = true` in its chartbook.toml)",
             "once the mark `keep = true` is taken out of its pipeline's chartbook.toml, that is committed, and a snapshot "
             "is made since (`chartbook snapshot` in its folder)",
@@ -645,13 +648,13 @@ class TestTheWayOutGcNames:
         newest = _complete(rates, store, OLD).snapshot  # with a table of its own, to lose
         _lose(_folder_of(newest) / "_data" / "treasury.parquet")
         self._said(
-            CliRunner().invoke(main, ["store", "gc", "--yes"]), newest, "it is the newest of its pipeline",
+            CliRunner().invoke(main, ["store", "gc", "--yes", "--verbose"]), newest, "it is the newest of its pipeline",
             "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it",
         )
         _table(rates, 4)
         assert snapshot.make(rates, store=FolderStore(store.root), made_at=NOW).made  # the way out, carried out
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and not _folder_of(newest).exists() and "Nothing of" not in result.output, result.output
+        assert result.exit_code == 0 and not _folder_of(newest).exists() and "Left alone" not in result.output, result.output
 
 
 class TestWhatGcSaysItFreed:
@@ -687,25 +690,22 @@ class TestWhatGcSaysItFreed:
         freed = _format_bytes(sum(p.stat().st_size for p in first.rglob("*") if p.is_file() and p.name != "snapshot.json"))
         _an_hour_on(monkeypatch)
         # The line a snapshot ends with says it too
-        assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would move 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
-            f"from them to the store's trash, {freed} freed in 30 days."
+        assert _what_gc_would_clear() == (
+            f"`chartbook store gc` would move 1 snapshot, {freed}, to the trash for 30 days: no project uses it."
         )
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert dry.exit_code == 0 and first.exists(), dry.output
-        lines = dry.output.splitlines()
-        assert f"Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, {freed}:" in lines
-        (listed,) = [line for line in lines if line.startswith("  acme/upstream at ")]
-        assert ", which a pin made " in listed and listed.endswith(": no lockfile pins what it alone holds")
+        said = [f"Can go: 1 snapshot, {freed}", f"  default   acme/upstream   1 snapshot   {freed}", "No project uses this.", ""]
+        assert dry.output.splitlines()[-5:] == [*said, "Dry run: nothing was moved."]
+        listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose"]).output.splitlines()
+        assert listed[listed.index(said[0]) + 1].endswith(f"   {freed}   no project uses what it alone holds")
         no = CliRunner().invoke(main, ["store", "gc"], input="n\n")
-        assert no.exit_code == 0 and listed in no.output.splitlines() and "Remove them?" in no.output, no.output
-        assert no.output.splitlines()[-1] == "Nothing was removed." and first.exists()
+        assert no.exit_code == 0 and first.exists(), no.output
+        assert no.output.splitlines()[-6:] == [*said, "Move this snapshot to the trash for 30 days? [y/N]: n", "Nothing was moved."]
         yes = CliRunner().invoke(main, ["store", "gc"], input="y\n")
         assert yes.exit_code == 0 and not first.exists() and (second / "data" / "steady.parquet").is_file(), yes.output
-        assert yes.output.splitlines()[-1] == (
-            f"Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), {freed}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
-        )
-        assert CliRunner().invoke(main, ["store", "gc"]).output.splitlines()[-1] == "Nothing to remove."
+        assert yes.output.splitlines()[-1] == f"Moved 1 snapshot, {freed}. To put it back: chartbook store gc --undo"
+        assert CliRunner().invoke(main, ["store", "gc"]).output.splitlines()[-1] == "Nothing can go."
 
     def test_an_object_whose_file_was_not_there_is_not_said_to_be_kept(self, rates, store):
         """A snapshot that is to go has lost a file only it had. Its folder goes, and nothing names or uses that object."""
@@ -717,7 +717,7 @@ class TestWhatGcSaysItFreed:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
         assert not _folder_of(first).exists() and _folder_of(second).is_dir()
-        assert "Kept after all" not in result.output and result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
+        assert "Kept after all" not in result.output and result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
 
 
 class TestStoreImportWhereTheStoresOwnSnapshotLacksAFile:
@@ -768,7 +768,7 @@ class TestStoreImportWhereTheStoresOwnSnapshotLacksAFile:
         import shutil
 
         taken, reader, out, good = exported
-        for typed in (["store", "gc", "--yes"], ["store", "gc", "--yes", "--aggressive", "--keep-days", "0", "--forget-missing"]):
+        for typed in (["store", "gc", "--yes"], ["store", "gc", "--yes", "--aggressive", "--keep-days", "0"]):
             assert CliRunner().invoke(main, typed).exit_code == 0 and _folder_of(taken).is_dir()  # no gc lets go of it
 
         def writable(function, path, _):
@@ -786,7 +786,7 @@ class TestStoreImportWhereTheStoresOwnSnapshotLacksAFile:
         monkeypatch.chdir(reader)
         for typed in (["lock", "inputs", "--check"], ["store", "verify"], ["store", "gc", "--dry-run"]):
             result = CliRunner().invoke(main, typed)
-            assert result.exit_code == 0 and "Nothing of" not in result.output, (typed, result.output)
+            assert result.exit_code == 0 and "Left alone" not in result.output, (typed, result.output)
 
 
 class TestAFolderWithBothLayoutsAndNoStoreJson:
@@ -921,25 +921,24 @@ class TestGcReadsTheCopyAReadIsLeftWith:
         damaged.write_bytes(bytes(len(good)))  # the same size, other bytes: no size tells
         store_module._found_whole.clear()
         said = [
-            f"Nothing of acme/upstream is removed: in its snapshot {_folder_of(owners).name}, data/steady.parquet is no "
-            f"longer what its record says (now sha256:{hashlib.sha256(bytes(len(good))).hexdigest()}), and it stays because "
-            f"it is the newest of its pipeline.",
-            "  If a sync is still bringing it, wait for the sync to finish. `chartbook store verify` lists everything "
-            "missing. If it is lost for good, that snapshot goes once a newer snapshot of its pipeline is made "
+            f"Left alone: acme/upstream in default. Its snapshot of {owners.made_at[:10]} is not as it was: data/steady.parquet is no "
+            f"longer what its record says (now sha256:{hashlib.sha256(bytes(len(good))).hexdigest()}).",
+            "  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.",
+            "  If it is lost for good, that snapshot goes once a newer snapshot of its pipeline is made "
             "(`chartbook snapshot` in its folder) and nothing else keeps it.",
         ]
-        for typed in (["store", "gc", "--dry-run"], ["store", "gc", "--yes"]):
+        for typed in (["store", "gc", "--dry-run", "--verbose"], ["store", "gc", "--yes", "--verbose"]):
             result = CliRunner().invoke(main, typed)
             assert result.exit_code == 0 and pinned.is_dir(), result.output
             lines = result.output.splitlines()
-            assert lines[lines.index(said[0]):][:2] == said and lines[-1] == "Nothing to remove.", result.output
+            assert lines[lines.index(said[0]):][:3] == said and lines[-1] == "Nothing can go.", result.output
         store_module._found_whole.clear()
         assert Path(data.path("acme/upstream:steady", project_dir=one)).read_bytes() == good
 
     def test_with_the_owners_copy_intact_it_goes_and_the_read_is_handed_the_owners(self, pinned_then_owned, store):
         one, pinned, owners, good = pinned_then_owned
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and not pinned.exists() and "Nothing of" not in result.output, result.output
+        assert result.exit_code == 0 and not pinned.exists() and "Left alone" not in result.output, result.output
         store_module._found_whole.clear()
         after = Path(data.path("acme/upstream:steady", project_dir=one))
         assert after == _folder_of(owners) / "data" / "steady.parquet" and after.read_bytes() == good
@@ -958,7 +957,7 @@ class TestGcReadsTheCopyAReadIsLeftWith:
 
         monkeypatch.setattr(store_module.hashing.HashCache, "file_hex", counting)
         held = _folder_of(owners) / "data" / "steady.parquet"
-        assert _what_gc_would_clear(FolderStore(store.root)) is not None and opened == []
+        assert _what_gc_would_clear() is not None and opened == []
         assert not lock.plan_gc(FolderStore(store.root)).hashed and opened == []
         assert CliRunner().invoke(main, ["store", "gc", "--dry-run"]).exit_code == 0 and opened == [held]
         opened.clear()
@@ -1002,8 +1001,8 @@ class TestGcReadsTheCopyAReadIsLeftWith:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0 and pinned.is_dir() and _folder_of(newest).is_dir(), result.output
         assert (
-            f"Nothing of acme/upstream is removed: in its snapshot {_folder_of(owners).name}, data/steady.parquet is no longer "
-            f"what its record says (now sha256:{hashlib.sha256(bytes(len(good))).hexdigest()}), and it stays because a lockfile pins it."
+            f"Left alone: acme/upstream in default. Its snapshot of {owners.made_at[:10]} is not as it was: data/steady.parquet is no "
+            f"longer what its record says (now sha256:{hashlib.sha256(bytes(len(good))).hexdigest()})."
         ) in result.output.splitlines(), result.output
 
 

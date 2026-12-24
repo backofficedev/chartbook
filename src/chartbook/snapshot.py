@@ -57,7 +57,7 @@ a complete one. To whatever reads or pins, it is a snapshot either way
 (``docs_src/design/snapshots-and-increments.md``).
 
 **Clearing old ones.** Every snapshot is kept until ``chartbook store gc``
-is run, and then one is kept if a lockfile pins it, if it is the newest of
+is run, and then one is kept if a project uses it, if it is the newest of
 its pipeline, if a label in that pipeline's manifest points at a model
 version in it, or if it was made in the last :data:`KEEP_DAYS` days
 (:func:`plan_removals`). The rest may be removed, and the command asks
@@ -99,7 +99,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 from chartbook import formats, hashing
 from chartbook.identity import (
@@ -2729,6 +2729,11 @@ class KeptVersion:
     snapshot: Snapshot
 
 
+#: Why ``store gc`` keeps a snapshot that a project uses: every such reason begins with :data:`USED_AS`
+USED_AS = "a project uses"
+USED = f"{USED_AS} it"
+
+
 @dataclass
 class SnapshotPlan:
     """Which snapshots a store keeps and which it may let go of.
@@ -2755,31 +2760,27 @@ class SnapshotPlan:
 def plan_removals(
     store: Store,
     pinned: set[tuple[str, str]],
-    hashes_of_missing: set[str] = frozenset(),
+    hashes_noted: set[str] = frozenset(),
     keep_days: float = KEEP_DAYS,
     now: Optional[datetime] = None,
     keep_lineage: bool = False,
     aggressive: bool = False,
-    hashes_elsewhere: set[str] = frozenset(),
-    hashes_noted: set[str] = frozenset(),
-    noted: Optional[dict] = None,
-    labelled: Optional[dict] = None,
+    labelled: Iterable[tuple[str, str, str, str]] = (),
+    elsewhere: Iterable[Snapshot] = (),
 ) -> SnapshotPlan:
     """Say which snapshots may be removed. Nothing is removed.
 
     A snapshot is kept if, in this order:
 
-    1. a lockfile pins it (its commit and time are named by a dependency);
-    2. a note of a lockfile pins it: one that cannot be found, one on
-       another machine, or one read here whose note, from its last pin,
-       names it (*noted*); or, for a note from before notes named their
-       snapshots, it is the newest snapshot holding one of the objects the
-       note names;
-    2b. a lockfile, or a note of one, pins a model version by its label
+    1. a project uses it: a note names it by its commit and time;
+    2. a project uses a model version by its label
        (``rates:model/m@champion``), and this is the newest snapshot of that
        pipeline holding the version (*labelled*): a label resolves to a
        version an older snapshot holds, which the pinned moment alone
        would not keep, and a dependant's next snapshot needs it;
+    2b. a project uses a snapshot of its commit that this store does not
+       have, and this one stands in; or a note from before notes named
+       their snapshots names an object it is the newest to hold;
     3. it is the newest snapshot of its pipeline, or the newest that a
        branch or a tag of the repository it came from can pin from;
     4. a label points at a model version it holds: in the pipeline's
@@ -2813,25 +2814,15 @@ def plan_removals(
     Otherwise it may be removed. What it names and nothing else names is
     then removed with it, by :func:`chartbook.lock.plan_gc`.
 
-    :param pinned: The ``(commit, made_at)`` pairs that readable lockfiles
-        pin.
-    :param hashes_of_missing: The objects named by lockfiles that cannot be
-        found and are not to be forgotten.
-    :param hashes_elsewhere: The objects named by lockfiles on other
-        machines, which are not read here, and by notes from before notes
-        named their machine, or copies of notes.
-    :param hashes_noted: The objects the notes of lockfiles that were read
-        recorded at their last pin, which the lockfile may no longer name
-        (after a pull, or a switch of branch): a note only adds.
-    :param noted: The snapshots notes record, ``(commit, made_at)``, each
-        with why it is kept. The three sets of objects above are for notes
-        that record no snapshots.
-    :param labelled: The model versions lockfiles and notes pin by label,
-        each ``(commit, made_at, name, content_hash)`` as
-        :meth:`chartbook.lock.Lock.labelled` gives them, with why each is
-        kept. The version is looked for among the snapshots of the pipeline
-        the moment names; among every pipeline's where the moment names
-        none the store has.
+    :param pinned: The ``(commit, made_at)`` pairs that notes name.
+    :param hashes_noted: The objects named by notes that name no snapshots.
+    :param labelled: The model versions projects pin by label, each
+        ``(commit, made_at, name, content_hash)`` as
+        :meth:`chartbook.lock.Lock.labelled` gives them. The version is
+        looked for among the snapshots of the pipeline the moment names;
+        among every pipeline's where the moment names none the store has.
+    :param elsewhere: With *keep_lineage*, the snapshots of the catalog's
+        other stores, whose lineage is kept too.
     :raises SnapshotError: If a record cannot be read.
     """
     now = now if now is not None else datetime.now(timezone.utc)
@@ -2875,22 +2866,16 @@ def plan_removals(
                 holder[(taken.pipeline, content_hash)] = taken
         return {id(taken) for taken in holder.values()}
 
-    by_missing = newest_holding(set(hashes_of_missing))
-    by_elsewhere = newest_holding(set(hashes_elsewhere))
     by_noted = newest_holding(set(hashes_noted))
-    noted = noted or {}
-    # A lockfile may name a snapshot this store does not have: its author's,
+    # A project may pin a snapshot this store does not have: its author's,
     # where each person builds the other pipeline themselves. What is read
     # of it is then read from the snapshots here of that commit: the newest
     # that holds what is asked for, which need not be the newest of them
     # (builds_at). They stand in, each of them, and are kept as the named one would be
     here = {(taken.commit, taken.made_at) for taken in every}
-    # Stand-ins are for a live lockfile's pins only: a note (including one
-    # of a branch or tag that is not checked out) holds the snapshot it
-    # names and no other of its commit
     absent = {commit for commit, made_at in set(pinned) if (commit, made_at) not in here}
     by_standing = {id(taken) for taken in every if taken.commit in absent and not made_in_the_future(taken, now)}
-    by_label = _holding_labelled(every, labelled or {})
+    by_label = _holding_labelled(every, labelled)
     # An asset marked `keep = true` keeps every version of its bytes: for
     # each, the newest snapshot of the pipeline holding it, as a label keeps
     # the version it points at. Whatever else keeps that snapshot, the
@@ -2929,19 +2914,13 @@ def plan_removals(
     for group, newest, labels, pinnable, _ in planned:
         for taken in group:
             if (taken.commit, taken.made_at) in pinned:
-                why = "a lockfile pins it"
-            elif (taken.commit, taken.made_at) in noted:
-                why = noted[(taken.commit, taken.made_at)]
+                why = USED
             elif id(taken) in by_label:
-                why = by_label[id(taken)]
+                why = f"{USED_AS} a labelled version in it"
             elif id(taken) in by_standing:
-                why = "a lockfile pins a snapshot of its commit that this store does not have, and it stands in"
-            elif id(taken) in by_missing:
-                why = "a lockfile that cannot be found named what it holds"
-            elif id(taken) in by_elsewhere:
-                why = "a lockfile not read here, another machine's, named what it holds"
+                why = f"{USED_AS} a snapshot of its commit that this store does not have, and it stands in"
             elif id(taken) in by_noted:
-                why = "a lockfile's note, from its last pin, names what it holds"
+                why = f"{USED_AS} what it holds"
             elif taken is newest:
                 why = "it is the newest of its pipeline"
             elif id(taken) in by_keep:
@@ -2957,7 +2936,7 @@ def plan_removals(
                 why = "a label points at a version in it"
             elif made_in_the_future(taken, now) and _ahead(taken, now) > KEEP_DAYS * 86400:
                 plan.remove.append(
-                    (taken, f"nothing pins it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
+                    (taken, f"no project uses it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
                 )
                 continue
             elif made_in_the_future(taken, now):
@@ -2968,7 +2947,7 @@ def plan_removals(
                 why = f"it was made in the last {keep_days:g} days"
             else:
                 plan.remove.append(
-                    (taken, f"nothing pins it, it is not the newest, and it is older than {keep_days:g} days")
+                    (taken, f"no project uses it, it is not the newest, and it is older than {keep_days:g} days")
                 )
                 continue
             plan.keep.append((taken, why))
@@ -2977,14 +2956,14 @@ def plan_removals(
     while True:
         kept = len(plan.keep)
         if keep_lineage:
-            _keep_lineage(plan, groups)
+            _keep_lineage(plan, groups, elsewhere)
         _keep_repositories_whole(plan, groups, now)
         if len(plan.keep) == kept:
             return plan
 
 
-def _holding_labelled(every: list, labelled: dict) -> dict[int, str]:
-    """The snapshots that keep the versions lockfiles pin by label: for each, the newest holding it, with why.
+def _holding_labelled(every: list, labelled: Iterable[tuple]) -> set[int]:
+    """The snapshots that keep the versions projects pin by label: for each, the newest holding it.
 
     *every* is every snapshot in the store, oldest first. A version is
     looked for among the snapshots of the pipeline (and folder in its
@@ -2994,13 +2973,13 @@ def _holding_labelled(every: list, labelled: dict) -> dict[int, str]:
     kept, as the newest holding an old note's object is: one is enough, and
     an object that never changes would otherwise keep every snapshot.
     """
-    kept: dict[int, str] = {}
+    kept: set[int] = set()
     if not labelled:
         return kept
     at_moment: dict[tuple[str, str], set] = {}
     for taken in every:
         at_moment.setdefault((taken.commit, taken.made_at), set()).add((taken.pipeline, taken.subdirectory))
-    for (commit, made_at, name, content_hash), why in sorted(labelled.items()):
+    for commit, made_at, name, content_hash in sorted(labelled):
         of_pipeline = at_moment.get((commit, made_at))
         # The newest holder in each pipeline it may be of: a read is handed that pipeline's own, never another's
         holders: dict = {}
@@ -3010,7 +2989,7 @@ def _holding_labelled(every: list, labelled: dict) -> dict[int, str]:
             if taken.content().get(name) == content_hash:
                 holders[(taken.pipeline, taken.subdirectory)] = taken
         for holder in holders.values():
-            kept.setdefault(id(holder), why)
+            kept.add(id(holder))
     return kept
 
 
@@ -3077,7 +3056,7 @@ def _keep_repositories_whole(plan: SnapshotPlan, groups: dict, now: datetime) ->
         plan.keep.extend(rescued.values())
 
 
-def _keep_lineage(plan: SnapshotPlan, groups: dict) -> None:
+def _keep_lineage(plan: SnapshotPlan, groups: dict, elsewhere: Iterable[Snapshot] = ()) -> None:
     """Keep what a kept snapshot's lineage needs, as far up as it goes.
 
     A snapshot records the snapshots it was made from (``inputs``), and
@@ -3088,6 +3067,9 @@ def _keep_lineage(plan: SnapshotPlan, groups: dict) -> None:
     holding those versions are kept as well. A label on a snapshot no kept
     snapshot was made from keeps nothing beyond the newest snapshot's, as
     before, so taking a label away still releases its version.
+
+    :param elsewhere: The snapshots of the catalog's other stores: what one
+        of them was made from is kept too.
     """
     removable = {id(taken): (taken, why) for taken, why in plan.remove}
     by_moment: dict[tuple[str, str], list] = {}
@@ -3109,7 +3091,7 @@ def _keep_lineage(plan: SnapshotPlan, groups: dict) -> None:
                         found.append(other)
         return found
 
-    queue = [taken for taken, _ in plan.keep]
+    queue = [taken for taken, _ in plan.keep] + list(elsewhere)
     while queue and removable:
         taken = queue.pop()
         rescued = []

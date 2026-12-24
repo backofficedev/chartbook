@@ -387,7 +387,7 @@ def test_migration_keeps_disabled_aliases_under_the_pipeline_identity(tmp_path, 
 
 def test_maintenance_unknown_selection_is_an_actionable_error(tmp_path, monkeypatch):
     configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "store")}})
-    for command in ("verify", "gc", "info"):
+    for command in ("verify", "info"):
         result = CliRunner().invoke(main, ["store", command, "--store", "typo"])
         assert result.exit_code != 0
         assert "Unknown store 'typo'; choose mine" in result.output

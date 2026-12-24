@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.8.0.dev0] - Unreleased
 
+### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)
+
+**Before your first gc with 0.8.0:** run each project that reads from a store once, so that the store knows it is in use, and run `chartbook store own NAME` for each store that is yours.
+
+- **`chartbook store gc` shows one screen and asks one question**, for every store in your catalog. What a project uses in one store is kept in all of them; before, each store was judged by its own notes, and a snapshot that a project still used could go. `--undo` puts the last gc back in every store it moved from. `--verbose` lists each snapshot and who uses it.
+- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
+- **A store's notes say who uses it**: the person's git email, the project's ID and the day it was last used, where they named a file on some computer. Everyone who can open the store can read them. `chartbook store own` turns the notes of before into new ones, and shows those it cannot.
+- **`chartbook store forget EMAIL [PROJECT]`** takes out the notes of someone who has moved on. It replaces `gc --forget-missing` and `gc --forget-note`, which are gone, as is `gc --store`.
+- A project nobody has run for a year still keeps its snapshots; gc shows it, with the command that lets it go.
+- A run that reads from a store you may only read says so in one line: its owner cannot see that you use it.
+
 ### Added — output locks in `chartbook.lock` (`chartbook/lock/v4`)
 
 - **Git-committed output fingerprints:** `chartbook.lock` now uses `chartbook/lock/v4` with strictly separated top-level `inputs` (upstream dependency snapshots) and `outputs` (this pipeline's own dataframe hashes, schemas, row counts, and `as_of` dates — no data bytes committed). Anyone who clones a standalone repo and pulls licensed data can verify their build locally with no store required, and verification matches by local `(kind, name)` for fork/ZIP safety.

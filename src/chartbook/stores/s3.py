@@ -141,6 +141,7 @@ from chartbook.store import (
     _found_whole,
     _hash_once,
     _link,
+    _new_marker,
     _read_records,
     _remove_tree,
     _split_hash,
@@ -153,9 +154,7 @@ from chartbook.store import (
     read_kept_record,
     read_root,
     root_document,
-    root_name,
     snapshot_folder_name,
-    this_machine,
     what_is_wrong,
     what_is_wrong_with,
     unowned_files,
@@ -815,7 +814,7 @@ class S3Store(Store):
                         f"finished), or was removed. Nothing is written to it. Wait for the copy; if store.json is gone, "
                         f"run `chartbook store migrate` once every machine that uses it has ChartBook 0.3."
                     )
-            self._write(self._key(MARKER_FILE), (json.dumps({"schema": SCHEMA}) + "\n").encode())
+            self._write(self._key(MARKER_FILE), (json.dumps({**_new_marker(), "schema": SCHEMA}) + "\n").encode())
             self._layout_checked = True
             return
         try:
@@ -1925,49 +1924,41 @@ class S3Store(Store):
 
     # -- roots ------------------------------------------------------------
 
-    def _root_key(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> str:
-        return self._key(ROOTS_DIR, root_name(lockfile, this_machine() if machine is None else machine))
-
-    def add_root(
-        self,
-        lockfile: Union[str, Path],
-        hashes: Iterable[str],
-        snapshots: Iterable[tuple] = (),
-        machine: Optional[str] = None,
-        labelled: Iterable[tuple[str, str, str, str]] = (),
-        *,
-        host: Optional[str] = None,
-        node: Optional[str] = None,
-        keep_newest: bool = False,
-    ) -> None:
-        hashes = sorted(set(hashes))
-        for content_hash in hashes:
+    def put_root(self, root: Root) -> None:
+        for content_hash in root.hashes:
             _split_hash(content_hash)
         self._check_layout(create=True)
-        machine = this_machine() if machine is None else machine
-        document = root_document(
-            lockfile, hashes, snapshots, machine, labelled, host=host, node=node, keep_newest=keep_newest,
-        )
-        self._write(self._root_key(lockfile, machine), (json.dumps(document, indent=1) + "\n").encode())
+        self._write(self._key(ROOTS_DIR, root.note), (json.dumps(root_document(root), indent=1) + "\n").encode())
 
-    def _read_note(self, key: str) -> Optional[Root]:
-        body = self._read(key)
+    def note_named(self, name: str) -> Optional[Root]:
+        self._check_layout()
+        body = self._read(self._key(ROOTS_DIR, name))
         try:
-            return read_root(json.loads(body.decode("utf-8")), key.rpartition("/")[2]) if body is not None else None
+            return read_root(json.loads(body.decode("utf-8")), name) if body is not None else None
         except (ValueError, KeyError, TypeError):
             return None
 
-    def root_of(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Optional[Root]:
+    def remove_note(self, name: str) -> bool:
         self._check_layout()
-        return self._read_note(self._root_key(lockfile, this_machine(create=False) if machine is None else machine))
-
-    def remove_root(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> bool:
-        self._check_layout()
-        key = self._root_key(lockfile, this_machine(create=False) if machine is None else machine)
+        key = self._key(ROOTS_DIR, name)
         if not self._exists(key):
             return False
         self._delete_keys([key])
         return True
+
+    def owner(self) -> str:
+        self._check_layout()
+        marker = self._read(self._key(MARKER_FILE))
+        said = json.loads(marker.decode("utf-8")).get("owner") if marker is not None else ""
+        return said if isinstance(said, str) else ""
+
+    def set_owner(self, person: str) -> None:
+        self._check_layout()
+        marker = self._read(self._key(MARKER_FILE))
+        if marker is None:
+            raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.")
+        document = {**json.loads(marker.decode("utf-8")), "owner": person}
+        self._write(self._key(MARKER_FILE), (json.dumps(document) + "\n").encode())
 
     def roots(self) -> list[Root]:
         self._check_layout()
@@ -1987,7 +1978,7 @@ class S3Store(Store):
                 raise StoreError(
                     f"Cannot read {self}/{self._name(entry['Key'])}: {detail}.{_unreadable_note_remedy(name, error)}"
                 ) from None
-        return sorted(found, key=lambda root: (str(root.lockfile), root.machine, root.note))
+        return sorted(found, key=lambda root: (root.person.casefold(), root.project, root.lockfile, root.note))
 
 
 class _S3Pending(PendingSnapshot):

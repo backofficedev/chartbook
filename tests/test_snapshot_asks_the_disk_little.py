@@ -1847,18 +1847,18 @@ class TestTheLineIsAsItWas:
         # (lock._plan_by_folders): the sum is the same
         assert plain.freed_bytes == swept.freed_bytes - swept.unused_bytes
         assert plain.delete == [] and set(plain.copies) == {f"{taken.path.parent.parent.relative_to(store.root).as_posix()}/" for taken, _ in plain.snapshots_delete}
-        assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(plain.freed_bytes)} freed in 30 days: older than "
-            f"{swept.keep_days:g} days, and neither pinned nor the newest of their pipeline."
+        assert _what_gc_would_clear() == (
+            f"`chartbook store gc` would move 1 snapshot, {_format_bytes(plain.freed_bytes)}, to the trash for 30 days: "
+            "no project uses it, and there is a newer one."
         )
 
     def test_the_command_ends_with_it(self, one_to_clear, store):
         _write_days(one_to_clear, 4, 1)
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(one_to_clear)])
         assert result.exit_code == 0, result.output
-        assert "`chartbook store gc` would move 1 snapshot(s) of acme/daily to the store's trash, " in result.output.splitlines()[-1]
+        assert "`chartbook store gc` would move 1 snapshot of acme/daily, " in result.output.splitlines()[-1]
         assert result.output.splitlines()[-1].endswith(
-            " Nothing is removed unless you ask (`--no-gc-reminder` silences this line)."
+            " Nothing is moved unless you ask (`--no-gc-reminder` silences this line)."
         )
 
     def test_a_store_a_migrate_has_not_finished_moving_has_no_plan(self, one_to_clear, store, monkeypatch):
@@ -1873,7 +1873,7 @@ class TestTheLineIsAsItWas:
         for looks in (True, False):
             with pytest.raises(store_module.StoreError, match="has not finished moving"):
                 lock.plan_gc(FolderStore(store.root), looks=looks)
-        assert _what_gc_would_clear(FolderStore(store.root)) is None
+        assert _what_gc_would_clear() is None
 
     def test_a_store_of_0_5_has_no_plan(self, one_to_clear, store):
         from chartbook import lock
@@ -1884,7 +1884,7 @@ class TestTheLineIsAsItWas:
         for looks in (True, False):
             with pytest.raises(store_module.EarlierLayoutError):
                 lock.plan_gc(FolderStore(old.root), looks=looks)
-        assert _what_gc_would_clear(FolderStore(old.root)) is None
+        assert _what_gc_would_clear() is None
 
     def test_several_stores_read_as_one_have_no_plan(self, one_to_clear, store):
         """As before: for several stores the sweep is what refused, and the line is made of each store by itself."""
@@ -1893,7 +1893,7 @@ class TestTheLineIsAsItWas:
 
         several = Stores([NamedStore("mine", str(store.root), FolderStore(store.root))])
         for looks in (True, False):
-            with pytest.raises(ValueError, match="Select one store"):
+            with pytest.raises(ValueError, match="this is asked of one of them"):
                 lock.plan_gc(several, looks=looks)
 
 
@@ -1982,9 +1982,9 @@ class TestWhatTheReminderSaysByTheRecords:
         assert sorted(name for name in plain.copies if name.endswith("INCREMENT.txt")) == sorted(
             name for name in looked.copies if name.endswith("INCREMENT.txt")
         )
-        assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would move {going} snapshot(s) to the store's trash, {_format_bytes(looked.freed_bytes)} freed in 30 days: older than "
-            f"{looked.keep_days:g} days, and neither pinned nor the newest of their pipeline."
+        assert _what_gc_would_clear() == (
+            f"`chartbook store gc` would move {going} snapshots, {_format_bytes(looked.freed_bytes)}, to the trash for 30 days: "
+            "no project uses them, and there is a newer one."
         )
 
     def test_the_line_counts_a_snapshot_that_a_real_gc_holds_back(self, tmp_path, store):
@@ -2003,9 +2003,10 @@ class TestWhatTheReminderSaysByTheRecords:
         assert looked.snapshots_delete == [] and set(looked.held_back) == {"acme/daily"}
         assert [(taken.path, why) for taken, why in looked.snapshots_kept if why == lock.HELD_BACK] == [(old.snapshot.path, lock.HELD_BACK)]
         assert [taken.path for taken, _ in plain.snapshots_delete] == [old.snapshot.path] and plain.held_back == {}
-        assert _what_gc_would_clear(FolderStore(store.root)).startswith("`chartbook store gc` would move 1 snapshot(s) to the store's trash, ")
+        assert _what_gc_would_clear().startswith("`chartbook store gc` would move 1 snapshot, ")
         # `store gc --dry-run` and the real one look, and are as exact as before
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert dry.exit_code == 0 and "Would remove" not in dry.output and "Nothing to remove." in dry.output, dry.output
+        assert dry.exit_code == 0 and "Can go:" not in dry.output and dry.output.endswith("\nNothing can go.\n"), dry.output
+        assert "Left alone: acme/daily in default. Its snapshot of " in dry.output and " lacks _data/codes.parquet.\n" in dry.output
         real = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert real.exit_code == 0 and "Removed" not in real.output and old.snapshot.path.is_file(), real.output
+        assert real.exit_code == 0 and "Moved" not in real.output and old.snapshot.path.is_file(), real.output

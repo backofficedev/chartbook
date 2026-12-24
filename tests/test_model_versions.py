@@ -843,7 +843,7 @@ class TestAnotherPipelinesVersion:
         def holds_first(taken) -> bool:
             return taken.assets["model/m"]["content_hash"].split(":", 1)[1].startswith(first)
 
-        assert [why for t, why in plan.snapshots_kept if holds_first(t)] == ["a lockfile pins a labelled version in it"]
+        assert [why for t, why in plan.snapshots_kept if holds_first(t)] == ["a project uses a labelled version in it"]
         assert not any(holds_first(t) for t, _ in plan.snapshots_delete)
         assert not any(h.split(":", 1)[1].startswith(first) for h, _ in plan.delete)
         lock.run_gc(plan, store)
@@ -857,10 +857,10 @@ class TestAnotherPipelinesVersion:
         first, _ = _labelled(forecast)
         serve = _serve(forecast)
         lock.pin(serve)
-        (root,) = [r for r in default_store().roots() if r.lockfile == serve / lock.LOCK_FILE]
+        root = default_store().root_of(serve / lock.LOCK_FILE)
         assert any(h.split(":", 1)[1].startswith(first) for h in root.hashes)
         # Sharpened by a reviewer: the owner takes the label away, so the newest
-        # snapshot no longer keeps the version; the lockfile's root does
+        # snapshot no longer keeps the version; the note of the lockfile does
         _manifest(forecast)
         _commit(forecast)
         _train(forecast, b"weights-3", 0.1)
@@ -1131,8 +1131,8 @@ class TestALabelPinnedKeepsItsSnapshot:
         store = default_store()
         plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
-        assert kept[first.made_at] == "a lockfile pins a labelled version in it"
-        assert kept[second.made_at] == "a lockfile pins it"
+        assert kept[first.made_at] == "a project uses a labelled version in it"
+        assert kept[second.made_at] == "a project uses it"
         assert kept[third.made_at] == "it is the newest of its pipeline"
         assert plan.snapshots_delete == [] and champion not in {h for h, _ in plan.delete}
         lock.run_gc(plan, store)
@@ -1144,7 +1144,7 @@ class TestALabelPinnedKeepsItsSnapshot:
         assert first.made_at in {taken.made_at for taken, _ in aggressive.snapshots_kept}
 
     def test_the_note_of_the_lockfile_keeps_it_too(self, pinned):
-        """The lockfile cannot be found (its drive unplugged), or is another machine's: its note records the version."""
+        """The lockfile is not there (its drive unplugged), or is on another machine: its note records the version."""
         import shutil
 
         from chartbook import lock
@@ -1156,14 +1156,14 @@ class TestALabelPinnedKeepsItsSnapshot:
         shutil.move(user, user.with_name("unplugged"))
         plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
-        assert kept[first.made_at] == "a lockfile that cannot be found pins a labelled version in it"
-        assert kept[second.made_at] == "a lockfile that cannot be found pins it"
-        # Another machine's note of the same lockfile, which is never read here
+        assert kept[first.made_at] == "a project uses a labelled version in it"
+        assert kept[second.made_at] == "a project uses it"
+        # Another machine's note of a lockfile at the same path
         store.remove_root(user / lock.LOCK_FILE)
         store.add_root(user / lock.LOCK_FILE, note.hashes, note.snapshots, machine="machine-b", labelled=note.labelled)
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0, forget_missing=True)
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
-        assert kept[first.made_at] == "a lockfile not read here, another machine's, pins a labelled version in it"
+        assert kept[first.made_at] == "a project uses a labelled version in it"
         assert plan.snapshots_delete == []
 
     def test_a_pin_that_names_no_snapshot_still_keeps_one_holding_the_version(self, pinned):
@@ -1176,4 +1176,4 @@ class TestALabelPinnedKeepsItsSnapshot:
         assert locked.labelled() == {("", "", "model/m", champion)}
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
-        assert kept[first.made_at] == "a lockfile pins a labelled version in it"
+        assert kept[first.made_at] == "a project uses a labelled version in it"

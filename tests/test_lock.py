@@ -24,8 +24,9 @@ from chartbook import config, hashing, index, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.lock import LOCK_FILE, SCHEMA, Lock, LockError, PinEvent
-from chartbook.store import FolderStore, Root, Store, StoreError
+from chartbook.store import FolderStore, Root, Store, StoreError, today
 from tests.fixtures import (
+    PERSON,
     create_catalog_project,
     name_no_snapshot,
     pin_from_snapshots,
@@ -231,16 +232,19 @@ class TestFrozen:
     def test_a_full_disk_is_still_an_error_and_leaves_no_half_written_note(self, downstream, rates, store, monkeypatch):
         """Found by a reviewer: every OSError was read as "read-only"."""
         import errno
-        import json
 
         _train(rates)
         pin_from_snapshots(downstream, store)
         store.remove_root(downstream / lock.LOCK_FILE)
 
-        def full(*args, **kwargs):
-            raise OSError(errno.ENOSPC, "No space left on device")
+        replace = store_module.replace_when_let
 
-        monkeypatch.setattr(json, "dump", full)
+        def full(source, target, *args, **kwargs):
+            if Path(target).parent.name == "roots":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return replace(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(store_module, "replace_when_let", full)
         with pytest.raises(lock.LockError, match="was written, and the store's note.*No space left"):
             pin_from_snapshots(downstream, store)
         assert not list((store.root / "_chartbook" / "roots").glob("*.tmp"))
@@ -311,7 +315,8 @@ class TestFrozen:
             report = pin_from_snapshots(downstream, store)
         finally:
             os.chmod(roots, mode)
-        assert report.written and "Permission denied" in report.unrooted
+        assert report.written
+        assert report.unrooted == f"The store at {store} is read-only for you, so its owner cannot see that downstream uses it. Nothing to do."
         assert set(_statuses(report).values()) == {"pinned"}
         assert lock.verify(downstream, store).problems == []
 
@@ -591,11 +596,13 @@ class TestPin:
         assert not (downstream / LOCK_FILE).exists()
         assert store.roots() == []
 
-    def test_the_store_is_told_which_lockfile_names_what(self, downstream, rates, store):
+    def test_the_store_is_told_who_uses_what(self, downstream, rates, store):
         pin_from_snapshots(downstream, store)
-        assert store.roots() == [
-            Root(downstream / LOCK_FILE, tuple(sorted(lock.read_lock(downstream).hashes())))
-        ]
+        locked = lock.read_lock(downstream)
+        assert store.roots() == [Root(
+            tuple(sorted(locked.hashes())), PERSON, "downstream", today(), snapshots=tuple(locked.snapshots()), labelled=(),
+        )]
+        assert store.root_of(downstream / LOCK_FILE) is not None
 
     def test_a_pin_is_a_clone_or_a_copy_and_never_a_link(
         self, downstream, rates, store, monkeypatch
@@ -871,12 +878,14 @@ class TestStoreRoots:
         other = "sha256:" + "0" * 64
         store.add_root(lockfile, [HELLO])
         store.add_root(lockfile, [other, HELLO, other])
-        assert store.roots() == [Root(lockfile, (other, HELLO))]
+        assert store.roots() == [Root((other, HELLO), PERSON, last_used=today(), snapshots=(), labelled=())]
 
-    def test_roots_are_listed_by_path(self, store, work):
-        store.add_root(work / "b" / LOCK_FILE, [HELLO])
-        store.add_root(work / "a" / LOCK_FILE, [HELLO])
-        assert [root.lockfile.parent.name for root in store.roots()] == ["a", "b"]
+    def test_roots_are_listed_by_person_and_project(self, store, work):
+        for person, project in (("sam@example.edu", "b"), ("Ana@example.edu", "z"), ("sam@example.edu", "a")):
+            store.add_root(work / project / LOCK_FILE, [HELLO], person=person, project=project)
+        assert [(root.person, root.project) for root in store.roots()] == [
+            ("Ana@example.edu", "z"), ("sam@example.edu", "a"), ("sam@example.edu", "b"),
+        ]
 
     def test_forgetting_one(self, store, work):
         store.add_root(work / LOCK_FILE, [HELLO])
@@ -954,10 +963,10 @@ class TestGc:
 
     def test_what_no_lockfile_names_can_go(self, moved, downstream):
         plan = lock.plan_gc(moved)
-        assert plan.lockfiles == [(downstream / LOCK_FILE, True)]
+        assert [root.project for _, root in plan.notes] == ["downstream"]
         assert plan.kept == 3
         assert plan.delete == [(HELLO, 5)] and plan.size_bytes == 5
-        assert plan.recent == [] and plan.forget == []
+        assert plan.recent == []
         # Planning removes nothing
         assert moved.has(HELLO)
 
@@ -991,30 +1000,33 @@ class TestGc:
         _age(moved, monkeypatch)
 
         plan = lock.plan_gc(moved)
-        assert [found for _, found in plan.lockfiles] == [True, True]
+        assert len(plan.notes) == 2
         assert plan.delete == [] and plan.kept == 4
 
-    def test_a_lockfile_that_cannot_be_found_still_keeps_its_pins(self, moved, downstream):
+    @pytest.mark.parametrize("how", ["not found", "not readable"])
+    def test_a_lockfile_that_cannot_be_read_still_keeps_its_pins(self, moved, downstream, how):
+        """No lockfile is opened: the note is what keeps."""
         kept_before = lock.read_lock(downstream).hashes()
-        os.rename(downstream, downstream.with_name("unplugged"))
+        if how == "not found":
+            os.rename(downstream, downstream.with_name("unplugged"))
+        else:
+            (downstream / LOCK_FILE).write_text("not json", encoding="utf-8", newline="\n")
         plan = lock.plan_gc(moved)
-        assert plan.lockfiles == [(downstream / LOCK_FILE, False)]
         assert plan.kept == 3 and plan.delete == [(HELLO, 5)]
         lock.run_gc(plan, moved)
         assert set(moved.hashes()) == kept_before
         assert len(moved.roots()) == 1
 
-    def test_unless_told_to_forget_it(self, moved, downstream):
-        os.rename(downstream, downstream.with_name("deleted"))
-        plan = lock.plan_gc(moved, forget_missing=True)
-        assert plan.forget == [downstream / LOCK_FILE]
+    def test_unless_its_note_is_forgotten(self, moved, downstream):
+        """As `chartbook store forget` does."""
+        assert moved.remove_root(downstream / LOCK_FILE)
+        plan = lock.plan_gc(moved)
         assert plan.kept == 0 and len(plan.delete) == 4
         assert lock.run_gc(plan, moved) == (0, 4)
         assert list(moved.hashes()) == [] and moved.roots() == []
 
-    def test_a_lockfile_is_read_as_it_is_now_and_its_note_still_keeps(self, moved, downstream):
-        """Checked out at another commit, say, and not pinned again since: what the lockfile
-        names now is kept, and so is what its note recorded at the last pin. A note only adds."""
+    def test_a_lockfile_changed_since_its_note_lets_go_of_nothing(self, moved, downstream):
+        """Checked out at another commit, say, and neither read nor pinned since: what its note recorded is kept."""
         locked = lock.read_lock(downstream)
         by_year = locked.assets["acme/rates:by_year"]["content_hash"]
         del locked.assets["acme/rates:by_year"]
@@ -1026,18 +1038,12 @@ class TestGc:
         plan = lock.plan_gc(moved)
         assert by_year not in {h for h, _ in plan.delete} and len(plan.pinned_kept) == 1
 
-    def test_a_lockfile_that_cannot_be_read_stops_it(self, moved, downstream):
-        (downstream / LOCK_FILE).write_text("not json", encoding="utf-8", newline="\n")
-        with pytest.raises(LockError, match="Cannot read"):
-            lock.plan_gc(moved)
-        assert moved.has(HELLO)
-
     def test_a_store_nobody_has_pinned_into(self, store, work, monkeypatch):
         (work / "f").write_bytes(b"hello")
         store.put(work / "f")
         _age(store, monkeypatch)
         plan = lock.plan_gc(store)
-        assert plan.lockfiles == [] and plan.delete == [(HELLO, 5)]
+        assert plan.notes == [] and plan.delete == [(HELLO, 5)]
         assert lock.plan_gc(FolderStore(work / "no_store")).delete == []
 
 
@@ -1140,71 +1146,67 @@ class TestCommands:
     def test_gc_dry_run_removes_nothing(self, garbage, downstream):
         result = self._run("store", "gc", "--dry-run")
         assert result.exit_code == 0, result.output
-        said = result.output.splitlines()
-        assert said[:3] == [
-            "Kept: 3 object(s), named by 1 lockfile(s)",
-            f"  {downstream / LOCK_FILE}",
-            "Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 33 bytes:",
-        ]
-        # The folder the earlier pin kept them in is named, as any snapshot that goes is
-        assert ", which a pin made " in said[3] and said[3].endswith(": no lockfile pins what it alone holds")
-        assert said[4:] == [
-            f"  {HELLO}  5 bytes",
-            # With that folder: its own copies of the files the newer pin holds too
-            "  and the removed snapshots' own copies of files a kept snapshot has too  28 bytes",
+        assert result.output.splitlines() == [
+            "Stores",
+            "  default   yours",
+            "",
+            "Kept: 1 snapshot, 39 bytes",
+            "  1  used by a project",
+            "",
+            # The folder the earlier pin kept them in, with its own copies of the files the newer pin holds too
+            "Can go: 1 snapshot, 33 bytes",
+            "  default   rates   1 snapshot   33 bytes",
+            "No project uses this.",
+            "",
+            "Dry run: nothing was moved.",
         ]
         assert garbage.has(HELLO)
 
     def test_gc_asks_first(self, garbage):
         result = self._run("store", "gc", input="n\n")
         assert result.exit_code == 0, result.output
-        assert "Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 33 bytes:" in result.output
-        assert "Remove them? [y/N]" in result.output
-        assert "Nothing was removed." in result.output
+        assert "Can go: 1 snapshot, 33 bytes" in result.output
+        assert "Move this snapshot to the trash for 30 days? [y/N]" in result.output
+        assert "Nothing was moved." in result.output
         assert garbage.has(HELLO)
 
         result = self._run("store", "gc", input="y\n")
-        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
+        assert "Moved 1 snapshot, 33 bytes. To put it back: chartbook store gc --undo" in result.output
         assert not garbage.has(HELLO)
 
     def test_gc_with_no_answer_removes_nothing(self, garbage):
         result = self._run("store", "gc", input="")
         assert garbage.has(HELLO)
-        assert "Removed" not in result.output
+        assert "Moved" not in result.output
 
     def test_gc_yes(self, garbage):
         result = self._run("store", "gc", "--yes")
         assert result.exit_code == 0, result.output
-        assert "Remove them?" not in result.output
-        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
+        assert "[y/N]" not in result.output
+        assert "Moved 1 snapshot, 33 bytes. To put it back: chartbook store gc --undo" in result.output
         assert not garbage.has(HELLO)
-        assert "Nothing to remove." in self._run("store", "gc").output
+        assert "Nothing can go." in self._run("store", "gc").output
 
-    def test_gc_says_what_it_spared_for_being_new(self, here, downstream, rates):
+    def test_gc_spares_what_is_new(self, here, downstream, rates):
         _pin_then_update(downstream, rates, lambda: self._run("lock", "inputs"), lambda: self._run("lock", "inputs", "--update"))
         result = self._run("store", "gc", "--yes")
-        assert "Kept: 1 object(s) nothing names, stored in the last hour" in result.output
-        assert "Nothing to remove." in result.output
+        assert "Nothing can go." in result.output
         assert here.has(HELLO)
 
-    def test_gc_keeps_the_pins_of_a_lockfile_it_cannot_find(self, garbage, downstream):
-        os.rename(downstream / LOCK_FILE, downstream / "moved.lock")
+    @pytest.mark.parametrize("how", ["not found", "not readable"])
+    def test_gc_keeps_the_pins_of_a_lockfile_that_cannot_be_read(self, garbage, downstream, how):
+        if how == "not found":
+            os.rename(downstream / LOCK_FILE, downstream / "moved.lock")
+        else:
+            (downstream / LOCK_FILE).write_text("not json", encoding="utf-8", newline="\n")
         result = self._run("store", "gc", "--yes")
-        assert f"  {downstream / LOCK_FILE}  (not found; its pins are kept)" in result.output
-        assert len(list(garbage.hashes())) == 3
+        assert result.exit_code == 0 and "  1  used by a project" in result.output
+        assert len(list(garbage.hashes())) == 3 and not garbage.has(HELLO)
 
-        result = self._run("store", "gc", "--yes", "--forget-missing")
-        assert f"  {downstream / LOCK_FILE}  (not found; forgotten)" in result.output
-        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 3 object(s)" in result.output
+        assert self._run("store", "forget", PERSON, "downstream", input="y\n").exit_code == 0
+        result = self._run("store", "gc", "--yes")
+        assert result.exit_code == 0 and "Moved 1 snapshot, " in result.output
         assert list(garbage.hashes()) == [] and garbage.roots() == []
-
-    def test_gc_stops_at_a_lockfile_it_cannot_read(self, garbage, downstream):
-        (downstream / LOCK_FILE).write_text("not json", encoding="utf-8", newline="\n")
-        result = self._run("store", "gc", "--yes")
-        assert result.exit_code == 1
-        assert result.output.startswith("Error: Cannot read")
-        assert "Nothing was removed." in result.output
-        assert garbage.has(HELLO)
 
     def test_there_is_no_pinning_from_a_folder(self, here, downstream):
         """Decided 2026-10-16: a lockfile never records a read of another pipeline's working folder."""

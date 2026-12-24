@@ -34,7 +34,7 @@ from chartbook.store import (
     default_store,
     link_target,
 )
-from tests.fixtures import needs_symlinks, symlinks_work
+from tests.fixtures import PERSON, needs_symlinks, symlinks_work
 
 HELLO = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
@@ -167,7 +167,7 @@ class TestLayout:
     def test_the_first_put_says_which_layout_this_is(self, store, rates):
         store.put(rates)
         marker = json.loads((store.root / MARKER_FILE).read_text(encoding="utf-8"))
-        assert marker == {"schema": FOLDER_SCHEMA} == {"schema": "chartbook/store/v3"}
+        assert marker == {"schema": FOLDER_SCHEMA, "owner": PERSON} and FOLDER_SCHEMA == "chartbook/store/v3"
 
     def test_a_store_laid_out_differently_is_refused(self, store, rates):
         store.put(rates)

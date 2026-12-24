@@ -17,7 +17,7 @@ keeps their own choices for everything else::
     ├── settings.toml        # the user's settings
     ├── sources.toml         # the machine's urls and credentials for [sources]
     ├── trust.toml           # the pipelines and repositories this user trusts a build of
-    ├── machine-id           # what names this machine in a store's notes of lockfiles
+    ├── machine-id           # what tells this machine's notes in a store from another's
     ├── store/               # the store, unless settings say otherwise
     ├── cache/               # what was read from a remote store
     └── git/                 # clones of git dependencies
@@ -613,12 +613,62 @@ MACHINE_FILE = "machine-id"
 MACHINE_ENV_VAR = "CHARTBOOK_MACHINE_ID"
 
 
+def get_person() -> str:
+    """Who this user is, as a store names them: its notes say who uses a snapshot, and its ``store.json`` who owns it.
+
+    The one place that answers it. Today that is the email git has: the
+    user's own (``git config --global user.email``), so that it is the
+    same in every folder, and otherwise whatever git says here. A store
+    keeps the answer as plain text, and nothing in it says that it came
+    from git. Empty where git has none.
+    """
+    import subprocess
+
+    from chartbook.identity import _git_environment
+
+    # The user's own is asked for at the top of the disk: an `includeIf "gitdir:…"` there answers by the folder
+    for scope, folder in ((["--global", "--includes"], os.path.abspath(os.sep)), ([], None)):
+        try:
+            result = subprocess.run(
+                ["git", "config", *scope, "user.email"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment(),
+                stdin=subprocess.DEVNULL, cwd=folder,
+            )
+        except OSError:
+            return ""
+        said = " ".join(result.stdout.split())
+        if result.returncode == 0 and said:
+            return said
+    return ""
+
+
+def get_person_said() -> str:
+    """Who this user is, for a note, which always names someone: :func:`get_person`, or the name they log in with and their computer's."""
+    import getpass
+    import socket
+
+    person = get_person()
+    if person:
+        return person
+    try:
+        login = getpass.getuser()
+    except (ImportError, KeyError, OSError):
+        login = "someone"
+    return f"{login} on {socket.gethostname()}"
+
+
+def same_person(one: str, other: str) -> bool:
+    """Whether two names a store holds are one person's: in any letter case, as an email is; an empty one is no one's."""
+    return bool(one.strip()) and one.strip().casefold() == other.strip().casefold()
+
+
 def get_machine_id(create: bool = True) -> str:
-    """The name this machine goes by in a store's notes of its lockfiles.
+    """What tells this machine's notes in a store from another's.
 
     A store keeps a note of each lockfile whose pins it keeps, and a path
     names a file on one machine only: one person's two machines can each
-    have a lockfile at the same path. So a note names its machine too.
+    have a lockfile at the same path. So the name of a note's file is a hash
+    of both, and neither is written in it.
 
     The name is made at random the first time a note is written, and kept
     in ``~/.chartbook/machine-id`` beside what the operating system calls

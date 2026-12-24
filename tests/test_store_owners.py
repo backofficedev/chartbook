@@ -1,0 +1,519 @@
+"""Who uses a store, who owns it, and one `chartbook store gc` over all of them: docs_src/design/store-owners-and-gc.md."""
+
+import json
+import os
+import sys
+from datetime import date, timedelta
+
+import pytest
+from click.testing import CliRunner
+
+from chartbook import config, lock, snapshot
+from chartbook.cli import main
+from chartbook.store import FolderStore, Root, root_name
+from tests.fixtures import PERSON
+from tests.test_dependencies_by_id import _commit, _forecast, _rates
+from tests.test_model_versions import _git
+from tests.test_several_stores import configure
+
+SAM = "sam@example.edu"
+DATES = ["2026-01-01T00:00:00.000000Z", "2026-02-01T00:00:00.000000Z", "2026-03-01T00:00:00.000000Z"]
+
+
+def _as(monkeypatch, tmp_path, person: str) -> None:
+    """From here on the user is *person*, as git says; "" for one git does not know."""
+    settings = tmp_path / f"gitconfig-{person or 'none'}"
+    settings.write_text(f"[user]\n\temail = {person}\n" if person else "", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+
+
+def _say(*arguments, answer: str = "", code: int = 0) -> str:
+    """What a command prints, stderr with it."""
+    result = CliRunner().invoke(main, ["store", *arguments], input=answer)
+    assert result.exit_code == code, result.output + repr(result.exception)
+    return result.output
+
+
+def _held(store) -> set:
+    return {taken.made_at for taken in snapshot.all_snapshots(store)}
+
+
+@pytest.fixture
+def stores(tmp_path, monkeypatch):
+    """Two stores, both this user's, in one catalog; `personal` holds three snapshots of acme/rates, all old."""
+    tmp_path = tmp_path.resolve()
+    monkeypatch.chdir(tmp_path)
+    personal, course = FolderStore(tmp_path / "personal"), FolderStore(tmp_path / "course")
+    rates = tmp_path / "rates"
+    for at, made_at in enumerate(DATES):
+        _rates(rates, 4.0 + at)
+        (rates / "notes.txt").write_text(f"{at}\n", encoding="utf-8")
+        if at == 0:
+            _git(rates, "init", "--quiet", "-b", "main")
+            (rates / ".gitignore").write_text("_data/\n", encoding="utf-8")
+        _commit(rates, f"v{at}")
+        snapshot.make(rates, store=personal, made_at=made_at, complete=True)
+    course._check_layout(create=True)
+    configure(tmp_path, monkeypatch, {"personal": {"url": str(personal)}, "course": {"url": str(course)}})
+    return personal, course
+
+
+def _use(store, taken, project="course/hw2", person=PERSON, last_used=None, at="/hw2/chartbook.lock"):
+    """Leave a note in *store* that a project uses the snapshot *taken*."""
+    store.add_root(
+        at, taken.hashes(), [(taken.pipeline, taken.commit, taken.made_at)], machine="its-computer",
+        project=project, person=person, last_used=last_used,
+    )
+
+
+class TestNotes:
+    def test_a_pin_says_who_which_project_and_when_and_no_folder(self, stores, tmp_path):
+        personal, _ = stores
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)]).exit_code == 0
+        (note,) = (personal.root / "_chartbook" / "roots").glob("*.json")
+        said = json.loads(note.read_text(encoding="utf-8"))
+        assert (said["person"], said["project"], said["last_used"]) == (PERSON, "acme/forecast", date.today().isoformat())
+        assert [entry["made_at"] for entry in said["snapshots"]] == [DATES[-1]]
+        text = note.read_text(encoding="utf-8")
+        assert "forecast" in text and str(tmp_path) not in text and "lockfile" not in said and "machine" not in said
+
+    def test_the_day_is_written_once_a_day(self, stores, tmp_path, monkeypatch):
+        personal, _ = stores
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        path = forecast / lock.LOCK_FILE
+        assert lock.note_this_machine(path, lock.read_lock(path), personal) == (False, "")
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        monkeypatch.setattr("chartbook.store.today", lambda: tomorrow)
+        assert lock.note_this_machine(path, lock.read_lock(path), personal) == (True, "")
+        assert lock.note_this_machine(path, lock.read_lock(path), personal) == (False, "")
+        assert [root.last_used for root in personal.roots()] == [tomorrow]
+
+    def test_two_clones_keep_a_note_each(self, stores, tmp_path):
+        personal, _ = stores
+        for name in ("one", "two"):
+            forecast = _forecast(tmp_path / name, {"acme/rates": {}})
+            CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        assert len(personal.roots()) == 2
+
+    def test_someone_git_does_not_know_is_named_by_their_login(self, stores, tmp_path, monkeypatch):
+        _as(monkeypatch, tmp_path, "")
+        monkeypatch.setattr("getpass.getuser", lambda: "maya")
+        assert config.get_person() == ""
+        assert config.get_person_said().startswith("maya on ")
+
+    @pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="folder permissions")
+    def test_a_store_that_may_only_be_read_is_one_harmless_line(self, stores, tmp_path):
+        personal, _ = stores
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        roots = personal.root / "_chartbook" / "roots"
+        roots.mkdir(parents=True, exist_ok=True)
+        roots.chmod(0o555)
+        try:
+            result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        finally:
+            roots.chmod(0o755)
+        assert result.exit_code == 0, result.output
+        assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
+
+    def test_so_is_one_the_catalog_says_is_read_only(self, stores, tmp_path, monkeypatch):
+        personal, course = stores
+        configure(tmp_path, monkeypatch, {"course": {"url": str(course)}, "personal": {"url": str(personal), "read_only": True}})
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        assert result.exit_code == 0 and personal.roots() == []
+        assert result.output.count("personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do.") == 1
+
+
+class TestOwners:
+    def test_a_store_belongs_to_whoever_makes_it(self, stores):
+        assert [store.owner() for store in stores] == [PERSON, PERSON]
+
+    def test_own_takes_one_and_says_whose_it_was(self, stores, tmp_path, monkeypatch):
+        _, course = stores
+        _as(monkeypatch, tmp_path, SAM)
+        assert _say("own", "course") == f"course is yours now ({SAM}). It was {PERSON}'s.\n"
+        assert course.owner() == SAM and course.layout() == "chartbook/store/v3"
+        assert _say("own", "course") == f"course is yours already ({SAM}).\n"
+
+    def test_own_needs_a_store_that_is_there_and_an_email(self, stores, tmp_path, monkeypatch):
+        assert "personal, course" in _say("own", code=2)
+        assert "Unknown store" in _say("own", "nothing", code=1)
+        _as(monkeypatch, tmp_path, "")
+        assert "git config --global user.email" in _say("own", "course", code=1)
+
+    def test_info_says_whose_each_is(self, stores, tmp_path):
+        _, course = stores
+        course.set_owner(SAM)
+        said = _say("info")
+        assert "(writable, yours)" in said and f"(writable, {SAM}'s)" in said
+
+    def test_an_email_is_one_in_any_letter_case(self, stores):
+        stores[1].set_owner(PERSON.upper())
+        assert "course     yours" in _say("gc", "--dry-run")
+
+
+class TestOldNotes:
+    def _old(self, store, path, machine, taken, host="old-laptop"):
+        store.put_root(Root(
+            hashes=tuple(taken.hashes()), snapshots=((taken.pipeline, taken.commit, taken.made_at),), labelled=(),
+            note=root_name(path, machine), lockfile=str(path), machine=machine, host=host,
+        ))
+
+    def test_own_converts_this_computers_and_asks_about_the_others(self, stores, tmp_path):
+        personal, _ = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
+        path = forecast / lock.LOCK_FILE
+        (note,) = personal.roots()
+        personal.remove_note(note.note)
+        self._old(personal, path, "a-test-machine", first)
+        self._old(personal, "/gone/chartbook.lock", "another", second)
+        said = _say("own", "personal", answer="n\n")
+        assert "1 old note now names you and your project." in said
+        assert "1 old note could not be changed, as its project is not on this computer:" in said
+        assert "/gone/chartbook.lock   on old-laptop   keeps 1 snapshot, " in said
+        kept = {root.note: root for root in personal.roots()}
+        converted = kept[root_name(path, "a-test-machine")]
+        assert (converted.person, converted.project, converted.lockfile) == (PERSON, "acme/forecast", "")
+        assert {item[-1] for item in converted.snapshots} == {DATES[0], DATES[2]}  # what it kept, and what is used now
+        assert len(kept) == 2
+        # Asked once more, and a yes takes the other out; no snapshot went
+        assert "Removed." in _say("own", "personal", answer="y\n")
+        assert [root.old for root in personal.roots()] == [False] and len(_held(personal)) == 3
+        assert "old note" not in _say("own", "personal")
+
+    def test_a_converted_note_names_what_the_project_uses_now(self, stores, tmp_path):
+        """The project was updated since the old note was written: the new note says both."""
+        personal, _ = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {"commit": second.commit}})
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)]).exit_code == 0
+        for root in personal.roots():
+            personal.remove_note(root.note)
+        self._old(personal, forecast / lock.LOCK_FILE, "a-test-machine", first)
+        _say("own", "personal")
+        assert {item[-1] for item in personal.roots()[0].snapshots} == {first.made_at, second.made_at}
+
+    @pytest.mark.parametrize("there", [None, "<<<<<<< HEAD"])
+    def test_a_project_that_is_here_is_not_said_to_be_gone(self, stores, tmp_path, there):
+        personal, _ = stores
+        (tmp_path / "hw").mkdir()
+        path = tmp_path / "hw" / lock.LOCK_FILE
+        if there is not None:
+            path.write_text(there, encoding="utf-8")
+        self._old(personal, path, "a-test-machine", snapshot.all_snapshots(personal)[0])
+        said = _say("own", "personal")
+        assert "1 old note was left as it is" in said and "Run the project once" in said and "Remove" not in said
+        assert [root.old for root in personal.roots()] == [True]
+
+    def test_an_old_note_keeps_its_snapshots_until_then(self, stores):
+        personal, _ = stores
+        first = snapshot.all_snapshots(personal)[0]
+        self._old(personal, "/gone/chartbook.lock", "another", first)
+        _say("gc", "--yes")
+        assert _held(personal) == {DATES[0], DATES[2]}
+
+
+class TestForget:
+    def test_a_person_goes_from_every_store_that_is_yours(self, stores):
+        personal, course = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        _use(personal, first, "acme/curve", SAM)
+        _use(course, first, "acme/curve", SAM)
+        _use(personal, second, at="/mine/chartbook.lock")
+        assert "Nothing was forgotten." in _say("forget", SAM, answer="n\n")
+        said = _say("forget", SAM.upper(), answer="y\n")
+        assert "Forget these 2 notes? No snapshot is moved now." in said and "keeps 1 snapshot, " in said
+        assert [root.person for root in personal.roots()] == [PERSON] and course.roots() == []
+        assert len(_held(personal)) == 3
+
+    def test_one_project_of_theirs(self, stores):
+        personal, _ = stores
+        first, second, _ = snapshot.all_snapshots(personal)
+        _use(personal, first, "course/hw1", SAM, at="/hw1/chartbook.lock")
+        _use(personal, second, "course/hw2", SAM)
+        _say("forget", SAM, "course/hw1", answer="y\n")
+        assert [root.project for root in personal.roots()] == ["course/hw2"]
+
+    def test_not_from_a_store_that_is_someone_elses(self, stores):
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0], person=SAM)
+        course.set_owner(SAM)
+        assert f"No note of {SAM} in your stores." in _say("forget", SAM, code=1)
+        assert len(course.roots()) == 1
+
+
+class TestGc:
+    def test_one_screen_one_question(self, stores):
+        personal, _ = stores
+        first = snapshot.all_snapshots(personal)[0]
+        _use(personal, first)
+        said = _say("gc", answer="y\n")
+        lines = said.splitlines()
+        assert lines[:3] == ["Stores", "  personal   yours", "  course     yours"]
+        assert "Kept: 2 snapshots, " in said and "  1  used by a project\n  1  the newest of its pipeline\n" in said
+        assert "Can go: 1 snapshot, " in said and "  personal   acme/rates   1 snapshot   " in said
+        assert "No project uses this, and its pipeline keeps a newer one." in said
+        assert said.count("[y/N]") == 1 and "Move this snapshot to the trash for 30 days?" in said
+        assert "Moved 1 snapshot, " in said and "To put it back: chartbook store gc --undo" in said
+        assert _held(personal) == {DATES[0], DATES[2]}
+        assert "Nothing can go." in _say("gc")
+
+    def test_a_no_moves_nothing_and_neither_does_a_dry_run(self, stores):
+        assert "Nothing was moved." in _say("gc", answer="n\n")
+        assert "Dry run: nothing was moved." in _say("gc", "--dry-run")
+        assert len(_held(stores[0])) == 3
+
+    def test_a_note_in_any_store_keeps_a_snapshot_in_every_store(self, stores):
+        """The miss this was built for: a homework's note is in one store, and what it uses is in another."""
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+        _say("gc", "--yes")
+        assert DATES[0] in _held(personal)
+
+    def test_someone_elses_note_counts_in_a_store_that_is_not_yours(self, stores):
+        personal, course = stores
+        course.set_owner(SAM)
+        _use(course, snapshot.all_snapshots(personal)[0], person=SAM)
+        said = _say("gc", "--yes")
+        assert f"  course     {SAM}'s: skipped" in said and DATES[0] in _held(personal)
+
+    def test_a_store_that_is_not_yours_loses_nothing(self, stores):
+        personal, _ = stores
+        personal.set_owner(SAM)
+        assert "Nothing can go." in _say("gc", "--yes")
+        assert len(_held(personal)) == 3
+
+    def test_a_store_with_no_owner_loses_nothing_and_says_how_to_take_it(self, stores):
+        personal, _ = stores
+        (personal.root / "store.json").write_text('{"schema": "chartbook/store/v3"}', encoding="utf-8")
+        said = _say("gc", "--yes")
+        assert "  personal   no owner: skipped. To make it yours: chartbook store own personal" in said
+        assert len(_held(personal)) == 3
+        _say("own", "personal")
+        assert "Moved 2 snapshots" in _say("gc", "--yes")
+
+    def test_a_copy_in_another_store_is_no_reason_to_remove(self, stores, tmp_path):
+        """Both stores hold the snapshot a project uses: both keep it."""
+        personal, course = stores
+        first = snapshot.all_snapshots(personal)[0]
+        import shutil
+
+        shutil.copytree(personal.root / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
+        _use(course, first)
+        _say("gc", "--yes")
+        assert _held(personal) == _held(course) == {DATES[0], DATES[2]}
+
+    def test_a_store_that_cannot_be_reached_stops_it(self, stores):
+        personal, course = stores
+        course.root.rename(course.root.with_name("away"))
+        said = _say("gc", "--yes", code=1)
+        assert f"course cannot be reached: {course.root} is not there. Its notes may name snapshots in your other stores." in said
+        assert "Nothing was moved." in said and "chartbook store remove course" in said
+        assert len(_held(personal)) == 3
+
+    def test_a_note_that_cannot_be_read_in_any_store_stops_it(self, stores):
+        personal, course = stores
+        roots = course.root / "_chartbook" / "roots"
+        roots.mkdir(parents=True, exist_ok=True)
+        (roots / f"{'a' * 32}.json").write_text("", encoding="utf-8")
+        said = _say("gc", "--yes", code=1)
+        assert "the file is empty" in said and "Nothing was moved." in said and len(_held(personal)) == 3
+
+    @pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="folder permissions")
+    @pytest.mark.parametrize("at", [0, 1])
+    def test_so_does_a_notes_folder_that_cannot_be_opened(self, stores, at):
+        """It was taken for a store with no notes, and what they kept went."""
+        personal, course = stores
+        _use(stores[at], snapshot.all_snapshots(personal)[0])
+        roots = stores[at].root / "_chartbook" / "roots"
+        roots.chmod(0)
+        try:
+            said = _say("gc", "--yes", code=1)
+        finally:
+            roots.chmod(0o755)
+        assert "Cannot read the notes in" in said and "Nothing was moved." in said and len(_held(personal)) == 3
+
+    def test_so_does_the_empty_folder_a_drive_leaves(self, stores):
+        """A mount point with nothing mounted is there and empty: it was said to have no owner, and gc went on."""
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0])
+        _say("gc", "--dry-run")  # this computer has seen a store there
+        course.root.rename(course.root.with_name("away"))
+        course.root.mkdir()
+        said = _say("gc", "--yes", code=1)
+        assert f"course cannot be reached: {course.root} is empty, and there was a store in it." in said and len(_held(personal)) == 3
+
+    def test_a_new_empty_folder_does_not(self, stores, tmp_path, monkeypatch):
+        personal, _ = stores
+        (tmp_path / "new").mkdir()
+        configure(tmp_path, monkeypatch, {"personal": {"url": str(personal)}, "new": {"url": str(tmp_path / "new")}})
+        said = _say("gc", "--yes")
+        assert "  new        nothing in it yet" in said and "Moved 2 snapshots" in said
+
+    def test_so_does_a_first_store_whose_drive_was_never_seen(self, stores, tmp_path, monkeypatch):
+        personal, _ = stores
+        away = tmp_path / "Volumes" / "disk" / "course"
+        configure(tmp_path, monkeypatch, {"course": {"url": str(away)}, "personal": {"url": str(personal)}})
+        assert f"course cannot be reached: {away} is not there." in _say("gc", "--yes", code=1)
+        assert len(_held(personal)) == 3
+
+    def test_the_catalogs_notes_count_where_the_variable_names_one_store(self, stores, monkeypatch):
+        personal, course = stores
+        _use(course, snapshot.all_snapshots(personal)[0], person=SAM)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(personal))
+        said = _say("gc", "--yes")
+        assert "  default   yours\n  course    only its notes are read, as CHARTBOOK_STORE names one store: skipped\n" in said
+        assert _held(personal) == {DATES[0], DATES[2]}
+
+    def test_no_email_stops_it(self, stores, tmp_path, monkeypatch):
+        _as(monkeypatch, tmp_path, "")
+        assert "Git does not know your email" in _say("gc", "--yes", code=1)
+
+    def test_undo_puts_back_the_last_gc_in_every_store(self, stores, tmp_path):
+        personal, course = stores
+        import shutil
+
+        shutil.copytree(personal.root / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
+        said = _say("gc", "--yes")
+        assert "Can go: 4 snapshots" in said
+        assert _held(personal) == _held(course) == {DATES[2]}
+        assert ": 4 snapshots, in personal and course." in _say("gc", "--undo", "--dry-run")
+        assert _held(personal) == {DATES[2]}
+        _say("gc", "--undo")
+        assert _held(personal) == _held(course) == set(DATES)
+        assert "Nothing to put back" in _say("gc", "--undo")
+
+    def test_undo_goes_on_without_a_store_that_is_away_and_says_what_is_not_yours(self, stores):
+        personal, course = stores
+        import shutil
+
+        shutil.copytree(personal.root / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
+        _say("gc", "--yes")
+        course.set_owner(SAM)
+        assert "What it moved from course stays in the trash there: the store is not yours now." in _say("gc", "--undo", "--dry-run")
+        course.root.rename(course.root.with_name("away"))
+        said = _say("gc", "--undo")
+        assert "course cannot be reached, so it is left as it is" in said and "in personal." in said and _held(personal) == set(DATES)
+
+    def test_undo_puts_back_one_gc_at_a_time(self, stores):
+        personal, course = stores
+        import shutil
+
+        _say("gc", "--yes")  # moves from personal alone
+        shutil.copytree(personal.root / "_chartbook" / "trash", course.root / "x")
+        run = next(path for path in (course.root / "x").iterdir())
+        shutil.copytree(run / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
+        shutil.rmtree(course.root / "x")
+        shutil.copytree(personal.root / "snapshots", course.root / "snapshots", dirs_exist_ok=True)
+        _say("gc", "--yes")  # and then from course alone
+        assert _held(personal) == _held(course) == {DATES[2]}
+        _say("gc", "--undo")
+        assert _held(personal) == {DATES[2]} and _held(course) == set(DATES)
+        _say("gc", "--undo")
+        assert _held(personal) == set(DATES)
+
+    def test_a_project_unused_for_a_year_is_kept_shown_and_let_go_by_forget(self, stores):
+        personal, _ = stores
+        _use(personal, snapshot.all_snapshots(personal)[0], "course/hw1", SAM, last_used="2020-01-01")
+        said = _say("gc", "--yes")
+        assert "Not used for a year, still kept: 1 snapshot, " in said
+        assert f"  {SAM}   course/hw1   last used 2020-01-01\n  To let it go: chartbook store forget {SAM} course/hw1\n" in said
+        assert DATES[0] in _held(personal)
+        _say("forget", SAM, "course/hw1", answer="y\n")
+        assert "Moved 1 snapshot" in _say("gc", "--yes")
+
+    def test_nothing_is_said_of_one_whose_snapshot_stays_anyway(self, stores):
+        personal, _ = stores
+        _use(personal, snapshot.all_snapshots(personal)[-1], "course/hw1", SAM, last_used="2020-01-01")
+        assert "Not used for a year" not in _say("gc", "--dry-run")
+
+    def test_only_the_project_whose_going_frees_it_is_named(self, stores):
+        personal, _ = stores
+        first, _, newest = snapshot.all_snapshots(personal)
+        _use(personal, first, "course/hw1", SAM, last_used="2020-01-01", at="/hw1/chartbook.lock")
+        _use(personal, newest, "course/hw9", SAM, last_used="2020-01-01", at="/hw9/chartbook.lock")
+        said = _say("gc", "--dry-run")
+        assert "still kept: 1 snapshot, " in said and "course/hw1" in said and "course/hw9" not in said
+
+    def test_what_is_left_alone_is_not_said_to_go_with_a_project(self, stores):
+        personal, _ = stores
+        newest = snapshot.all_snapshots(personal)[-1]
+        _use(personal, newest, "course/hw1", SAM, last_used="2020-01-01")
+        next(newest.path.parent.parent.rglob("*.parquet")).unlink()
+        said = _say("gc", "--dry-run")
+        assert "Left alone: acme/rates in personal. Its snapshot of 2026-03-01 lacks" in said and "Not used for a year" not in said
+
+    def test_keep_lineage_reaches_into_another_store(self, stores, tmp_path):
+        personal, course = stores
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {"commit": snapshot.all_snapshots(personal)[0].commit}})
+        assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)]).exit_code == 0
+        _git(forecast, "init", "--quiet", "-b", "main")
+        _commit(forecast)
+        snapshot.make(forecast, store=personal, complete=True)
+        _say("move", "acme/forecast", "--to", "course")
+        for store in stores:
+            for root in store.roots():
+                store.remove_note(root.note)
+        assert DATES[0] in _held(personal)
+        assert "Can go: 1 snapshot, " in _say("gc", "--dry-run", "--keep-lineage")
+        assert "Can go: 2 snapshots, " in _say("gc", "--dry-run")
+
+    def test_used_on_another_computer_since_is_used(self, stores):
+        personal, _ = stores
+        first = snapshot.all_snapshots(personal)[0]
+        _use(personal, first, "course/hw1", SAM, last_used="2020-01-01")
+        _use(personal, first, "course/hw1", SAM, at="/another/chartbook.lock")
+        assert "Not used for a year" not in _say("gc", "--dry-run")
+
+    def test_verbose_says_who_uses_each(self, stores):
+        personal, _ = stores
+        first = snapshot.all_snapshots(personal)[0]
+        _use(personal, first, "course/hw1", SAM, last_used="2026-12-01")
+        said = _say("gc", "--dry-run", "--verbose")
+        assert f"2026-01-01 00:00   {first.commit[:7]}   " in said
+        assert f"used by {SAM}, course/hw1, last on 2026-12-01" in said
+
+    def test_the_options_that_are_gone(self, stores):
+        for option in ("--forget-missing", "--forget-note", "--store"):
+            assert "No such option" in _say("gc", option, code=2)
+
+    def test_a_first_store_not_made_yet(self, tmp_path, monkeypatch):
+        (tmp_path / "there").mkdir()
+        configure(tmp_path, monkeypatch, {"new": {"url": str(tmp_path / "there" / "new")}})
+        assert "new   nothing in it yet" in _say("gc")
+
+    def test_the_reminder_goes_by_the_notes_in_every_store_and_by_owner(self, stores):
+        from chartbook.cli import _what_gc_would_clear
+
+        personal, course = stores
+        assert "would move 2 snapshots of acme/rates" in _what_gc_would_clear(pipeline="acme/rates")
+        _use(course, snapshot.all_snapshots(personal)[0])
+        assert "would move 1 snapshot, " in _what_gc_would_clear()
+        personal.set_owner(SAM)
+        assert _what_gc_would_clear() is None
+
+
+class TestMove:
+    def test_a_move_takes_the_notes_along_as_they_are(self, stores):
+        personal, course = stores
+        first = snapshot.all_snapshots(personal)[0]
+        _use(personal, first, "course/hw1", SAM, last_used="2026-05-05")
+        (before,) = personal.roots()
+        _say("move", "acme/rates", "--to", "course")
+        (after,) = course.roots()
+        assert (after.person, after.project, after.last_used, after.note) == (SAM, "course/hw1", "2026-05-05", before.note)
+        assert set(after.snapshots) == set(before.snapshots)
+
+
+def test_a_note_and_the_owner_survive_being_written_and_read():
+    root = Root(("sha256:" + "a" * 64,), "x", "p/q", "2026-01-02", (("p/r", "b" * 40, DATES[0]),), (), (("p/g", "c" * 40),), note="n.json")
+    from chartbook.store import read_root, root_document
+
+    assert read_root(json.loads(json.dumps(root_document(root))), "n.json") == root
+    with pytest.raises(ValueError):
+        read_root({"hashes": []})

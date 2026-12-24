@@ -12,6 +12,7 @@ import pytest
 from chartbook import hashing
 from chartbook import store as store_module
 from chartbook.store import FolderStore, Store
+from tests.fixtures import PERSON
 from tests.mocked_s3 import URL, mocked_s3
 
 IMPLEMENTATIONS = ("folder", "s3")
@@ -77,12 +78,14 @@ class TestObjects:
 
 
 class TestRoots:
-    def test_a_lockfile_keeps_objects(self, store, a_file, tmp_path):
+    def test_a_project_keeps_objects(self, store, a_file, tmp_path):
         stored = store.put(a_file)
         lockfile = tmp_path / "chartbook.lock"
-        store.add_root(lockfile, [stored.content_hash])
+        store.add_root(lockfile, [stored.content_hash], project="acme/forecast")
         (root,) = store.roots()
-        assert root.lockfile == lockfile and root.hashes == (stored.content_hash,)
+        assert (root.person, root.project, root.last_used) == (PERSON, "acme/forecast", store_module.today())
+        assert root.hashes == (stored.content_hash,) and store.root_of(lockfile) == root
+        assert root.lockfile == root.machine == ""  # the note says who and which project, never a folder or a computer
         assert store.remove_root(lockfile) is True and store.roots() == []
         assert store.remove_root(lockfile) is False
 

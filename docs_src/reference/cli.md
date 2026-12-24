@@ -42,7 +42,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
-| `chartbook store` | Add, list, inspect, or garbage-collect stores (`store gc`). |
+| `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`) stores. |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |
 | `chartbook trust` | Mark a pipeline folder as trusted so its build scripts can run as yours. |
 | `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in current grammar. |

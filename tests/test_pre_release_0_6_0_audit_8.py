@@ -171,7 +171,7 @@ class TestStorageTransferAndMultiStore:
         )
         missing_hash = "sha256:" + "0" * 64
         assert stores.incomplete(missing_hash, 10) is None
-        with pytest.raises(ValueError, match="Select one store for destructive maintenance"):
+        with pytest.raises(ValueError, match="this is asked of one of them"):
             stores.tidy_pipeline("acme/demo")
 
     def test_transfer_readable_snapshots_skips_corrupt_records(self, tmp_path):

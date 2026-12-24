@@ -1,22 +1,18 @@
-"""Notes of every branch and tag; a one-pipeline gc reminder; forgetting one note.
+"""Notes of every branch and tag; a one-pipeline gc reminder.
 
 Step 6 of docs_src/design/snapshots-and-increments.md: the store's note of a
 lockfile names what every local branch and tag pins; ``chartbook snapshot``
-says what gc could remove of this pipeline; ``store gc`` says which note
-holds a pin and can forget one.
+says what gc could remove of this pipeline.
 """
 
 import json
-import shutil
 from pathlib import Path
 
 import polars as pl
 import pytest
 import tomli_w
-from click.testing import CliRunner
 
 from chartbook import lock, snapshot
-from chartbook.cli import main
 from chartbook.store import FolderStore, root_name
 from tests.test_dependencies_by_id import _commit, _forecast, _rates
 from tests.test_model_versions import _git
@@ -93,7 +89,7 @@ class TestNotesOfEveryBranchAndTag:
         plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
         kept = {(taken.commit, taken.made_at) for taken, _ in plan.snapshots_kept}
         assert (first.commit, first.made_at) in kept and (second.commit, second.made_at) in kept
-        assert plan.noted_by[(first.commit, first.made_at)] == note.note
+        assert plan.users_of(first) == plan.users_of(second) == [note]
 
     def test_partial_git_failure_merges_and_does_not_drop_pins(self, store, tmp_path, monkeypatch):
         """When a tip fails, the note merges: prior pins stay."""
@@ -210,70 +206,10 @@ class TestOnePipelineReminder:
             _commit(folder, "Bump")
             snapshot.make(folder, store=store, complete=True)
 
-        whole = _what_gc_would_clear(store)
-        assert whole and "2 snapshot(s)" in whole
-        only_rates = _what_gc_would_clear(store, pipeline="acme/rates")
-        assert only_rates and "1 snapshot(s) of acme/rates" in only_rates
+        whole = _what_gc_would_clear()
+        assert whole and "would move 2 snapshots, " in whole
+        only_rates = _what_gc_would_clear(pipeline="acme/rates")
+        assert only_rates and "would move 1 snapshot of acme/rates, " in only_rates
         assert "acme/news" not in only_rates
-        only_news = _what_gc_would_clear(store, pipeline="acme/news")
-        assert only_news and "1 snapshot(s) of acme/news" in only_news
-
-
-class TestForgetOneNote:
-    def test_forget_note_then_dry_run_no_longer_keeps_its_pins(self, store, tmp_path):
-        """After --forget-note, a dry-run no longer keeps that note's pins."""
-        work = tmp_path.resolve()
-        rates = work / "rates"
-        _rates(rates, 4.1)
-        _git(rates, "init", "--quiet", "-b", "main")
-        (rates / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
-        _commit(rates)
-        old = snapshot.make(rates, store=store, made_at=LONG_AGO).snapshot
-        _rates(rates, 4.2)
-        (rates / "notes.txt").write_text("n\n", encoding="utf-8", newline="\n")
-        _commit(rates, "Second")
-        snapshot.make(rates, store=store, made_at=ALSO_AGO, complete=True)
-
-        forecast = _forecast(work / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
-        assert lock.pin(forecast, store).problems == []
-        (note,) = store.roots()
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
-        assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
-
-        # Remove the live lockfile so only the note keeps the old pin
-        shutil.rmtree(forecast)
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
-        assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
-
-        result = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--dry-run", "--keep-days", "0"])
-        assert result.exit_code == 0, result.output
-        assert "Would forget note" in result.output and note.note in result.output
-        assert "Forgot note" not in result.output
-        assert "Would remove" in result.output
-        # A dry run leaves the note, so a fresh plan still keeps the pin
-        assert store.roots()
-        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
-        assert old.made_at not in [t.made_at for t, _ in plan.snapshots_delete]
-
-        declined = CliRunner().invoke(
-            main, ["store", "gc", "--forget-note", note.note, "--keep-days", "0"], input="n\n",
-        )
-        assert declined.exit_code == 0, declined.output
-        assert "Nothing was removed." in declined.output
-        assert store.roots()
-
-        gone = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--yes", "--keep-days", "0"])
-        assert gone.exit_code == 0, gone.output
-        assert "Forgot note" in gone.output
-        assert store.roots() == []
-        assert not any(record.made_at == old.made_at for record in store.records())
-
-    def test_refuses_another_machines_note(self, store, tmp_path):
-        """Another machine's note is refused; remove its file by hand."""
-        lockfile = tmp_path / "other" / lock.LOCK_FILE
-        lockfile.parent.mkdir(parents=True)
-        store.add_root(lockfile, [], [("acme/rates", "a" * 40, LONG_AGO)], machine="other-machine")
-        (note,) = [root for root in store.roots() if root.machine == "other-machine"]
-        result = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--dry-run"])
-        assert result.exit_code == 1
-        assert "another machine's note" in result.output and "by hand" in result.output
+        only_news = _what_gc_would_clear(pipeline="acme/news")
+        assert only_news and "would move 1 snapshot of acme/news, " in only_news

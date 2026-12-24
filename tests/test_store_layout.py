@@ -28,10 +28,13 @@ from chartbook import config, data, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import _format_bytes, main
 from chartbook.store import EarlierLayoutError, FolderStore, StoreError
-from tests.fixtures import _git
+from tests.fixtures import _git, PERSON
 from tests.store_of_0_5 import cleared_as_0_5, laid_out_as_0_5
 
 FIRST, SECOND, THIRD = "2026-11-16T09:15:00.000000Z", "2026-11-19T14:02:00.000000Z", "2026-11-20T10:00:00.000000Z"
+
+#: What the store.json of a store made here says: this layout, and who made it
+MARKER = {"schema": "chartbook/store/v3", "owner": PERSON}
 
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
@@ -155,14 +158,15 @@ class TestTheTreeOfANewStore:
         assert sorted(p.name for p in store.root.iterdir()) == ["README.txt", "_chartbook", "snapshots", "store.json"]
         assert _folders(store.root / "_chartbook") == ["origins", "tmp"]
         assert list((store.root / "_chartbook" / "tmp").iterdir()) == []
-        assert json.loads((store.root / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert json.loads((store.root / "store.json").read_text(encoding="utf-8")) == MARKER
         assert store.layout() == "chartbook/store/v3"
 
     def test_the_notes_of_lockfiles_and_an_object_no_pipeline_owns_are_under_chartbooks_own_folder(self, rates, reader, store, work):
         snapshot.make(rates, store=store, made_at=FIRST)
         assert lock.pin(reader, store).problems == []
         (note,) = (store.root / "_chartbook" / "roots").iterdir()
-        assert json.loads(note.read_text(encoding="utf-8"))["lockfile"] == str(reader / "chartbook.lock")
+        noted = json.loads(note.read_text(encoding="utf-8"))
+        assert (noted["person"], noted["project"]) == (PERSON, "acme/reader") and str(work) not in note.read_text(encoding="utf-8")
         (work / "stray.bin").write_bytes(b"stray")
         put = store.put(work / "stray.bin")
         digest = put.content_hash.split(":", 1)[1]
@@ -202,9 +206,9 @@ class TestTheTreeOfANewStore:
         text = (store.root / "snapshots" / "acme+rates" / "README.txt").read_text(encoding="utf-8")
         assert "Each folder here is one complete snapshot" in text
         assert "A snapshot's folder can be read or copied as it is." in text
-        # Not by hand: gc keeps what a lockfile pins, and a snapshot that an increment builds on
+        # Not by hand: gc keeps what a project uses, and a snapshot that an increment builds on
         assert text.splitlines()[-3:] == [
-            "Remove one with `chartbook store gc`, not by hand: gc keeps what a lockfile pins, and a snapshot",
+            "Remove one with `chartbook store gc`, not by hand: gc keeps what a project uses, and a snapshot",
             "that an increment builds on (increments/, beside snapshots/, keeps the files such a one has and",
             "this folder's snapshot does not; the rest of its files are read from here).",
         ]
@@ -624,7 +628,7 @@ class TestRemovingASnapshot:
         assert plan.freed_bytes == own and plan.copies_bytes > 0
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1] == f"Moved 1 snapshot(s) and {len(only_its)} object(s), {_format_bytes(own)}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
+        assert result.output.splitlines()[-1] == f"Moved 1 snapshot, {_format_bytes(own)}. To put it back: chartbook store gc --undo"
         assert not gone.exists()
         assert _folders(store.root / "snapshots" / "acme+rates") == [_folder_of(second).name]
         assert not list(store.root.rglob("CLEARED.txt"))
@@ -636,8 +640,8 @@ class TestRemovingASnapshot:
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-1] == (
-            f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(own)} freed in 30 days: "
-            f"older than 7 days, and neither pinned nor the newest of their pipeline."
+            f"`chartbook store gc` would move 1 snapshot, {_format_bytes(own)}, to the trash for 30 days: "
+            f"no project uses it, and there is a newer one."
         )
 
     def test_a_removal_cut_short_is_finished_by_the_next_gc(self, two, store):
@@ -684,7 +688,7 @@ class TestRemovingASnapshot:
         for folder in (there.root / "snapshots" / "acme+rates").iterdir():
             if folder.is_dir():  # each complete where it went, as it was where it came from
                 assert (folder / "_data" / "treasury.parquet").is_file() and (folder / "_output" / "curve.html").is_file()
-        assert moved.verify() == [] and json.loads((there.root / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert moved.verify() == [] and json.loads((there.root / "store.json").read_text(encoding="utf-8")) == MARKER
 
 
 class TestStoreLs:
@@ -773,7 +777,7 @@ class TestExportAndImport:
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-1] == f"Send {out / 'snapshots'}; `chartbook store import` there takes it in."
         assert sorted(p.name for p in out.iterdir()) == ["README.txt", "_chartbook", "snapshots", "store.json"]
-        assert json.loads((out / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert json.loads((out / "store.json").read_text(encoding="utf-8")) == MARKER
         exported = out / "snapshots" / "acme+rates"
         assert _folders(exported) == [_folder_of(first).name, _folder_of(second).name]
         for name in _folders(exported):  # each complete: the table is in both
@@ -1026,12 +1030,12 @@ class TestAStoreOf05IsReadAsItIs:
         before = _tree(old.root)
         report = lock.pin(reader, old)
         assert report.problems == [] and report.written
-        # Its note is where 0.5 keeps the notes of lockfiles, and in 0.5's form
+        # Its note is where 0.5 keeps the notes of lockfiles
         (note,) = (old.root / "roots").iterdir()
         noted = json.loads(note.read_text(encoding="utf-8"))
-        assert noted["lockfile"] == str(reader / "chartbook.lock") and noted["hashes"] == [second.content()["treasury"]]
+        assert (noted["person"], noted["project"]) == (PERSON, "acme/reader") and noted["hashes"] == [second.content()["treasury"]]
         assert noted["snapshots"] == [{"commit": second.commit, "made_at": SECOND, "pipeline": "acme/rates"}]
-        assert [root.lockfile for root in FolderStore(old.root).roots()] == [reader / "chartbook.lock"]
+        assert [(root.person, root.project) for root in FolderStore(old.root).roots()] == [(PERSON, "acme/reader")]
         frame = data.load("acme/rates:treasury", project_dir=reader).collect()
         assert frame.shape == (3, 2)
         assert data.path("acme/rates:treasury", project_dir=reader) == cleared / "_data" / "treasury.parquet"
@@ -1063,7 +1067,7 @@ class TestAStoreOf05IsReadAsItIs:
         assert result.exit_code == 0, result.output
         taken = mine / "snapshots" / "acme+rates" / _folder_of(second).name
         assert (taken / "_data" / "treasury.parquet").is_file() and FolderStore(mine).verify() == []
-        assert json.loads((mine / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert json.loads((mine / "store.json").read_text(encoding="utf-8")) == MARKER
 
 
 class TestAStoreOf05IsNotWritten:
@@ -1144,12 +1148,22 @@ class TestAStoreOf05IsNotWritten:
         assert _tree(old.root) == before and (cleared / "_chartbook" / "CLEARED.txt").is_file()
 
     def test_store_gc_stops_with_those_words(self, of_0_5):
+        """Such a store has no owner, so gc passes it by; one that says it is this user's is refused."""
         old, second, cleared = of_0_5
         before = _tree(old.root)
-        for arguments in (["store", "gc", "--yes"], ["store", "gc", "--dry-run"], ["store", "gc", "--yes", "--keep-days", "0"]):
+        gcs = (["store", "gc", "--yes"], ["store", "gc", "--dry-run"], ["store", "gc", "--yes", "--keep-days", "0"])
+        for arguments in gcs:
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 0 and "None of these stores is yours, so there is nothing to do." in result.output, result.output
+        # `store own` writes nothing into it either
+        owned = CliRunner().invoke(main, ["store", "own"])
+        assert owned.exit_code == 1 and owned.output.splitlines() == [f"Error: {refusal(old)}"]
+        assert json.loads((old.root / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v2"}
+        (old.root / "store.json").write_text(json.dumps({"schema": "chartbook/store/v2", "owner": PERSON}) + "\n", encoding="utf-8", newline="\n")
+        for arguments in gcs:
             result = CliRunner().invoke(main, arguments)
             assert result.exit_code == 1
-            assert result.output.splitlines() == [f"Error: {refusal(old)}", "Nothing was removed."]
+            assert result.output.splitlines() == [f"Error: {refusal(old)}", "Nothing was moved."]
         assert _tree(old.root) == before
 
     def test_chartbook_snapshot_stops_with_those_words(self, of_0_5, rates):
@@ -1392,7 +1406,7 @@ class TestAFolderWithPipelinesAndNoMarker:
         assert "Error" not in result.output and (reader / "chartbook.lock").is_file()
         (note,) = (store.root / "roots").iterdir()
         noted = json.loads(note.read_text(encoding="utf-8"))
-        assert noted["lockfile"] == str(reader / "chartbook.lock") and noted["hashes"] == [second.content()["treasury"]]
+        assert (noted["person"], noted["project"]) == (PERSON, "acme/reader") and noted["hashes"] == [second.content()["treasury"]]
         assert _tree(store.root) == sorted([*before, f"roots/{note.name}"])
         assert not (store.root / "store.json").exists() and not (store.root / "_chartbook").exists()
         assert not (store.root / "README.txt").exists()
@@ -1460,7 +1474,7 @@ class TestAFolderWithPipelinesAndNoMarker:
         (root / "roots" / ("ab" * 16 + ".json")).unlink()
         (root / "roots").rmdir()
         taken = snapshot.make(rates, store=FolderStore(root), made_at=SECOND)
-        assert taken.made and json.loads((root / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert taken.made and json.loads((root / "store.json").read_text(encoding="utf-8")) == MARKER
 
     def test_both_are_named_where_both_are_found(self, unmarked, reader, work):
         store, second, cleared = unmarked
@@ -1495,7 +1509,7 @@ class TestAFolderWithPipelinesAndNoMarker:
         store = FolderStore(root)
         assert not store.earlier_layout()
         store.put(work / "new.bin")
-        assert json.loads((root / "store.json").read_text(encoding="utf-8")) == {"schema": "chartbook/store/v3"}
+        assert json.loads((root / "store.json").read_text(encoding="utf-8")) == MARKER
         assert (root / "_chartbook" / "unowned").is_dir()
 
 
@@ -1629,7 +1643,7 @@ class TestAFolderWithBothLayoutsInIt:
         assert not moved.earlier_layout() and moved.verify() == []
         assert sorted(record.folder.name for record in moved.records()) == sorted(of_0_5 + [of_this])
         assert data.load("acme/rates:treasury", project_dir=reader).collect().shape == (3, 2)
-        assert [root_.lockfile for root_ in moved.roots()] == [reader / "chartbook.lock"]
+        assert [(root_.person, root_.project) for root_ in moved.roots()] == [(PERSON, "acme/reader")]
 
     def test_the_remedy_carried_out_with_a_store_json_of_this_layout_the_folder_of_0_5_goes_aside_whole(self, mixed, monkeypatch):
         """`chartbook store migrate`, as the message says: nothing under pipelines/ is moved in, and its snapshots are named."""
@@ -1667,7 +1681,7 @@ class TestAPipelineNamedAsACommitIs:
         assert _folder_of(first).parent == store.root / "snapshots" / name
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
+        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
         assert snapshot.all_snapshots(FolderStore(store.root)) == [second]
 
     def test_a_store_of_0_2_is_still_asked(self, work):
@@ -1691,7 +1705,7 @@ class TestAPipelineOf05CopiedByHandIntoAStoreOfThisLayout:
         old = laid_out_as_0_5(store.root)
         new = FolderStore(work / "new")
         (new.root / "snapshots").mkdir(parents=True)
-        (new.root / "store.json").write_text('{"schema": "chartbook/store/v3"}\n', encoding="utf-8", newline="\n")
+        (new.root / "store.json").write_text(json.dumps(MARKER) + "\n", encoding="utf-8", newline="\n")
         shutil.copytree(old.root / "pipelines" / "acme+rates", new.root / "snapshots" / "acme+rates")
         monkeypatch.setenv(config.STORE_ENV_VAR, str(new.root))
         assert len(snapshot.all_snapshots(FolderStore(new.root))) == 2 and FolderStore(new.root).verify() == []

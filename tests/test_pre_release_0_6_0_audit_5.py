@@ -51,8 +51,7 @@ def _init_git_repo(repo: Path) -> str:
 
 
 class TestMultiStoreAndCatalogConfig:
-    def test_add_root_and_note_matches_accept_generators(self, tmp_path):
-        s1 = store.FolderStore(tmp_path / "s1")
+    def test_add_root_accepts_generators(self, tmp_path):
         s2 = store.FolderStore(tmp_path / "s2")
         pipe = tmp_path / "pipe_a"
         pipe.mkdir()
@@ -64,21 +63,15 @@ class TestMultiStoreAndCatalogConfig:
         commit = _init_git_repo(pipe)
         rep = snapshot.make(pipe, store=s2)
         made_at = rep.snapshot.made_at
-        stores = multi_store.Stores([
-            multi_store.NamedStore("s1", str(tmp_path / "s1"), s1, create=True),
-            multi_store.NamedStore("s2", str(tmp_path / "s2"), s2, create=True),
-        ])
         lockfile = tmp_path / "chartbook.lock"
-        snap_gen = ((p_, c, m) for p_, c, m in [("pipe_a", commit, made_at)])
-        stores.add_root(lockfile, hashes=(h for h in []), snapshots=snap_gen, machine="m1")
-        assert s2.root_of(lockfile, "m1") is not None
-        assert stores.note_matches(
+        s2.add_root(
             lockfile,
             hashes=(h for h in []),
             snapshots=((p_, c, m) for p_, c, m in [("pipe_a", commit, made_at)]),
             machine="m1",
             labelled=(x for x in []),
         )
+        assert s2.root_of(lockfile, "m1").snapshots == (("pipe_a", commit, made_at),)
 
     def test_edit_store_validates_catalog_even_when_env_override_set(self, tmp_path, monkeypatch):
         cat = tmp_path / "catalog.toml"

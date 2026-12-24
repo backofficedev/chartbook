@@ -68,6 +68,32 @@ class NamedStore:
         return self.create and seen_and_missing(self.store)
 
 
+def why_unread(entry, alone: bool = False) -> str:
+    """Why the notes of a store of the catalog cannot be read now, for what must not go on without them (``store gc``); empty where they can, or it is a store yet to be made.
+
+    A folder that is there and holds nothing is what a drive that is not
+    mounted leaves of a store: one where this machine has seen a store.
+    And a store yet to be made is taken to be away where there is any doubt
+    (:attr:`NamedStore.away`), but where it is the only one (*alone*):
+    there is then nothing its notes could keep.
+    """
+    if entry.unavailable:
+        return "it does not answer"
+    store = entry.store
+    if not isinstance(store, FolderStore):
+        return ""
+    from chartbook.config import without_credentials
+
+    named = without_credentials(str(store))
+    if not store.root.is_dir():
+        return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
+    try:
+        empty = not os.listdir(store.root)
+    except OSError as error:
+        return f"{named} cannot be opened ({error.strerror or error})"
+    return f"{named} is empty, and there was a store in it" if empty and _seen_here(store.root) else ""
+
+
 def seen_and_missing(store) -> bool:
     """Whether a store's folder is missing where this machine has seen a store (:func:`_remember`): its drive is not mounted, or its sync has not started, and a write would make it anew at that path."""
     return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
@@ -111,7 +137,7 @@ def _seen_here(root: Path) -> bool:
 
 
 def _remember(root: Path) -> None:
-    """Note, once, that the catalog's first store is there, a folder with its ``store.json``.
+    """Note, once, that a store of the catalog is there, a folder with its ``store.json``.
 
     What tells that store away from one yet to be made when its folder is
     missing later (:attr:`NamedStore.away`): nothing else on this machine
@@ -226,6 +252,25 @@ def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
     except (StoreError, snapshot.SnapshotError, OSError, ValueError):
         return False  # a store that cannot say is in doubt
     return every_pin_is_shown(store if among is None else among, hashes, snapshots)
+
+
+def only_shown_by_read_only(store, hashes) -> list:
+    """The read-only stores of a catalog that hold an object of *hashes* which no store that may be written holds: whose owners no note tells.
+
+    A store that cannot be read just now is passed over: this is for a line that nothing depends on.
+    """
+    if not isinstance(store, Stores):
+        return []
+    reached = [entry for entry in store.entries if not entry.away]
+    read_only = [entry.store for entry in reached if entry.read_only]
+    if not read_only:
+        return []
+    try:
+        writable = [entry.store for entry in reached if not entry.read_only]
+        left = [content_hash for content_hash in hashes if not any(one.has(content_hash) for one in writable)]
+        return [one for one in read_only if any(one.has(content_hash) for content_hash in left)]
+    except (StoreError, OSError):
+        return []
 
 
 class Stores:
@@ -347,8 +392,9 @@ class Stores:
             if origin in ("user", "system") and not listed and str(path) not in settings_warnings:
                 settings_warnings.add(str(path))
                 warnings.warn("[store] url in settings is ignored because the catalog defines [stores].", stacklevel=2)
-            if isinstance(entries[0].store, FolderStore):
-                _remember(entries[0].store.root)
+            for entry in entries:
+                if isinstance(entry.store, FolderStore):
+                    _remember(entry.store.root)
             return cls(entries, path)
         url = get_store_url()
         stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
@@ -687,21 +733,6 @@ class Stores:
                 self._unreachable(entry, error)
         return targets
 
-    def _noted_in_doubt(self, lockfile, machine, hashes, snapshots, target_ids):
-        """The writable stores that show none of these pins and hold a note of this lockfile: those whose note stays, and those whose note goes (:func:`lets_go_of_note`)."""
-        stay, go = [], []
-        for entry in self._available():
-            if entry.read_only or id(entry) in target_ids:
-                continue
-            try:
-                before = entry.store.root_of(lockfile, machine)
-            except (StoreError, OSError):
-                continue  # a note that cannot be read is left as it is
-            if before is None:
-                continue
-            (go if lets_go_of_note(entry.store, before, hashes, snapshots, among=self) else stay).append(entry)
-        return stay, go
-
     def writable_stores(self):
         """Every writable store a note may be written to."""
         return [entry.store for entry in self._available() if not entry.read_only]
@@ -712,113 +743,12 @@ class Stores:
         A store that shows none of them and holds a note of the lockfile
         already keeps it unless it shows why the note may go
         (:func:`lets_go_of_note`): whoever writes the note asks that of
-        each such store (:meth:`add_root`, :func:`chartbook.lock._put_note`).
+        each such store (:func:`chartbook.lock._put_note`).
         """
         return [
             entry.store
             for entry in self._root_entries(hashes, () if snapshots is None else snapshots)
         ]
-
-    def add_root(self, lockfile, hashes, snapshots=(), machine=None, labelled=(), *, host=None, node=None, keep_newest=False):
-        hashes, labelled = list(hashes), list(labelled)
-        snap_list = None if snapshots is None else list(snapshots)
-        targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        # A note is never taken out of a store because the store does not show the pin just now (a record a sync
-        # has brought part of, a file held open): only where it shows that what the note was there for is pinned
-        # no more. Any other store that holds the note keeps it, with what the lockfile pins now
-        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
-        first_error = None
-        for entry in targets + stay:
-            try:
-                entry.store.add_root(
-                    lockfile, hashes, snap_list, machine, labelled, host=host, node=node, keep_newest=keep_newest,
-                )
-            except (StoreError, OSError) as error:
-                if first_error is None:
-                    first_error = error
-        for entry in go:
-            with contextlib.suppress(StoreError, OSError):
-                entry.store.remove_root(lockfile, machine)
-        if first_error is not None:
-            raise first_error
-
-    def root_of(self, lockfile, machine=None):
-        from chartbook.store import Root
-
-        entries = [e for e in self._available() if not e.read_only]
-        roots = []
-        for e in entries:
-            try:
-                root = e.store.root_of(lockfile, machine)
-            except (StoreUnreachableError, OSError) as error:
-                self._unreachable(e, error)
-                continue
-            if root is not None:
-                roots.append(root)
-        if not roots:
-            return None
-        if len(roots) == 1:
-            return roots[0]
-        first = roots[0]
-        hashes = tuple(sorted(set().union(*(r.hashes for r in roots))))
-        explicit = [set(r.snapshots) for r in roots if r.snapshots is not None]
-        snapshots = tuple(sorted(set().union(*explicit))) if explicit else None
-        # A note with no snapshot list keeps the newest holder of each object. Merging it with a list
-        # keeps that rule and the listed snapshots; dropping the rule would let gc remove what it held.
-        keep_newest = snapshots is not None and any(r.keeps_newest() for r in roots)
-        labelled = (
-            tuple(sorted(set().union(*(r.labelled for r in roots if r.labelled is not None))))
-            if any(r.labelled is not None for r in roots)
-            else None
-        )
-        return Root(
-            first.lockfile, hashes, first.machine, first.host, first.note,
-            snapshots, first.node, labelled, written=first.written, keep_newest=keep_newest,
-        )
-
-    def note_matches(self, lockfile, hashes, snapshots, machine, labelled, *, keep_newest=False) -> bool:
-        """Whether every writable store that would receive this note already holds it identically."""
-        hashes = list(hashes)
-        snap_list = None if snapshots is None else list(snapshots)
-        labelled_set = set(labelled or ())
-        targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        # A store that shows none of the pins and holds the note keeps it (add_root), and so must say the same;
-        # one whose note is to go does not match
-        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
-        if go:
-            return False
-        wanted = set() if snap_list is None else set(snap_list)
-        hashes_set = set(hashes)
-        for entry in targets + stay:
-            try:
-                root = entry.store.root_of(lockfile, machine)
-            except (StoreUnreachableError, OSError) as error:
-                self._unreachable(entry, error)
-                return False
-            held = set() if root is None or root.snapshots is None else set(root.snapshots)
-            if (
-                root is None
-                or set(root.hashes) != hashes_set
-                or root.keeps_newest() != (snap_list is None or bool(keep_newest))
-                or held != wanted
-                or set(root.labelled or ()) != labelled_set
-            ):
-                return False
-        return True
-
-    def remove_root(self, lockfile, machine=None):
-        removed = False
-        first_error = None
-        for entry in self._available():
-            if not entry.read_only:
-                try:
-                    removed = entry.store.remove_root(lockfile, machine) or removed
-                except (StoreError, OSError) as error:
-                    if first_error is None:
-                        first_error = error
-        if first_error is not None:
-            raise first_error
-        return removed
 
     @contextlib.contextmanager
     def reading(self):
@@ -831,8 +761,9 @@ class Stores:
             yield self
 
     def __getattr__(self, name):
-        if name in {"delete", "delete_unowned", "remove_snapshot", "tidy", "tidy_pipeline", "check_tidy", "remove_root"}:
-            raise ValueError("Select one store for destructive maintenance with --store NAME")
+        if name in {"delete", "delete_unowned", "remove_snapshot", "tidy", "tidy_pipeline", "check_tidy", "add_root", "put_root",
+                    "remove_root", "remove_note", "root_of", "note_named", "owner", "set_owner"}:
+            raise ValueError("Several stores are read as one here: this is asked of one of them")
         return getattr(self.default(), name)
 
     def __str__(self):

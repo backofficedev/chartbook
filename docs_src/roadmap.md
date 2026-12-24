@@ -153,6 +153,10 @@ directly on disk without a shared store). `chartbook lock` replaces `chartbook p
 `chartbook lock inputs`, `chartbook lock outputs`, and `chartbook lock --check`
 ({design}`output-locks`).
 
+A store has an owner, and its notes say who uses it, which project and when last. One
+`chartbook store gc` looks at every store in the catalog and asks once, and moves things only out of
+the stores you own ({design}`store-owners-and-gc`).
+
 ## Coming soon: SQL warehouses
 
 Support for reading and pinning tables from SQL warehouses (Databricks, Snowflake, Postgres, BigQuery) is untested and coming soon. The engine behind a source is a plugin seam (`chartbook.backends`), as a kind of store is (`chartbook.stores`).

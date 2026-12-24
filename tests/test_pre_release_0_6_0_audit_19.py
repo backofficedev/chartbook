@@ -20,7 +20,7 @@ from chartbook import config, lock, snapshot
 from chartbook.cli import main
 from chartbook.missing import _quoted
 from chartbook.multi_store import NamedStore, Stores
-from chartbook.store import FolderStore, StoreError, this_machine
+from chartbook.store import FolderStore, StoreError
 from tests.fixtures import commit_pipeline, create_pipeline_project, create_sample_parquet
 
 LONG_AGO = "2020-01-01T00:00:00Z"
@@ -181,25 +181,6 @@ class TestAudit19ANoteIsNotDroppedForAPinAStoreDoesNotShow:
         assert result.exit_code == 0, result.output
         assert two_stores["team"].root_of(lockfile) is None
         assert two_stores["local"].root_of(lockfile) is not None
-
-    def test_stores_add_root_keeps_a_note_the_store_shows_no_reason_to_drop(self, two_stores):
-        """``Stores.add_root`` had the same cleanup: asked of it directly, with the lockfile's pins unchanged."""
-        lockfile, pinned = two_stores["lockfile"], two_stores["pinned"]
-        stores = Stores.configured()
-        locked = lock.read_lock(lockfile)
-        hashes, snapshots = sorted(locked.hashes()), sorted(locked.snapshots())
-        machine = this_machine()
-        with _NotShown(pinned.path, "half there"):
-            stores.add_root(lockfile, hashes, snapshots, machine=machine)
-            assert two_stores["team"].root_of(lockfile, machine) is not None
-            # And what says whether the notes are as they should be agrees: nothing is to be written or removed
-            assert stores.note_matches(lockfile, hashes, snapshots, machine, sorted(locked.labelled()))
-        # A pin taken out, which the store shows: its note goes, as before
-        kept = [item for item in snapshots if item[0] != "acme/prodb"]
-        gone = {record["content_hash"] for record in pinned.assets.values() if record.get("content_hash")}
-        stores.add_root(lockfile, [h for h in hashes if h not in gone], kept, machine=machine)
-        assert two_stores["team"].root_of(lockfile, machine) is None
-        assert two_stores["local"].root_of(lockfile, machine) is not None
 
 
 @pytest.fixture(params=["by its folder", "by its ID"])
@@ -975,6 +956,6 @@ class TestAudit19APinShownOnlyByAStoreThatMayOnlyBeReadKeepsTheNote:
         with _NotShown(second_in_team.path, "not there"):  # team's sync has not brought it yet; class's has
             assert _run("path", "proda:dataframe/dataframe_0").exit_code == 0
             assert _note_in(team, lockfile), "the note left the team store, kept by a store where no note can be written"
-        cleared = _run("store", "gc", "--yes", "--store", "team")
+        cleared = _run("store", "gc", "--yes")
         assert cleared.exit_code == 0, cleared.output
         assert second_in_team.path.is_file(), cleared.output

@@ -195,6 +195,25 @@ def sends_to(stores, pipeline):
     return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or [stores.entries[0].name]
 
 
+def _one_note(one, other):
+    """Two stores' notes of the same project as one: what either names is kept, and who and when is as the one used last says."""
+    import dataclasses
+
+    # A note of this version says a day, and one from before says none: the newer kind is the later
+    first, last = sorted((other, one), key=lambda root: root.last_used)
+    snapshots = set(first.snapshots or ()) | set(last.snapshots or ())
+    # A note with no snapshot list keeps the newest holder of each object: listed pins on either side are kept beside that rule
+    keep_newest = first.keeps_newest() or last.keeps_newest()
+    return dataclasses.replace(
+        last,
+        hashes=tuple(set(first.hashes) | set(last.hashes)),
+        snapshots=None if keep_newest and not snapshots else tuple(snapshots),
+        labelled=tuple(set(first.labelled or ()) | set(last.labelled or ())),
+        commits=tuple(set(first.commits) | set(last.commits)),
+        keep_newest=keep_newest and bool(snapshots),
+    )
+
+
 def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     from chartbook.identity import validate_pipeline_id
     validate_pipeline_id(pipeline)
@@ -292,27 +311,14 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
 
         moments = {(t.commit, t.made_at) for t in chosen}
         hashes = set().union(*(t.hashes() for t in chosen))
+        # Every note there is read first: one that cannot be (half synced) stops the move, and is not written over
+        there = {note.note: note for note in target.roots()}
         for root in entry.store.roots():
             noted = {_snapshot_triple(item)[1:] for item in (root.snapshots or ())}
             if hashes.intersection(root.hashes) or moments.intersection(noted):
-                raw_lockfile = root.written or root.lockfile
-                previous = target.root_of(raw_lockfile, root.machine)
-                # A note with no snapshot list keeps the newest holder of each object. Copying it as an
-                # empty list would drop that. Listed pins on either side are kept beside the rule.
-                snapshots = set(root.snapshots or ())
-                if previous is not None:
-                    snapshots |= set(previous.snapshots or ())
-                keep_newest = root.keeps_newest() or (previous is not None and previous.keeps_newest())
-                target.add_root(
-                    raw_lockfile,
-                    set(root.hashes) | set(previous.hashes if previous else ()),
-                    None if keep_newest and not snapshots else snapshots,
-                    root.machine,
-                    set(root.labelled or ()) | set(previous.labelled or () if previous else ()),
-                    host=root.host or (previous.host if previous else ""),
-                    node=root.node or (previous.node if previous else ""),
-                    keep_newest=keep_newest and bool(snapshots),
-                )
+                # The same file's name there: a note is of one project on one computer, whichever store it is in
+                previous = there.get(root.note)
+                target.put_root(root if previous is None else _one_note(root, previous))
         # Each snapshot was verified where it is: one written just now by each file's hash as it was written,
         # one that was there already by reading its own files (copy_snapshot). And now every asset of them,
         # by its hash, as a read of this pipeline finds it in the target: nothing is removed from the source

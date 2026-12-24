@@ -1,8 +1,7 @@
 """Regression tests for the twenty-sixth pre-release 0.6.0 audit: what `store gc` keeps, and a snapshot inside a run.
 
 A lockfile not on disk because its clone is checked out on a branch that
-has none; forgetting the note of a lockfile that is here and read; a
-snapshot dated ahead under ``--keep-days 0``; ``chartbook snapshot`` typed
+has none; a snapshot dated ahead under ``--keep-days 0``; ``chartbook snapshot`` typed
 into the build that ``chartbook run`` runs; and the pipeline a note's pin
 names.
 """
@@ -70,98 +69,18 @@ class TestALockfileOnAnotherBranchIsNotMissing:
         assert not (forecast / lock.LOCK_FILE).exists()
         return forecast
 
-    def test_forget_missing_keeps_what_main_pins(self, store, tmp_path):
-        first, _ = _rates_twice(tmp_path.resolve(), store)
-        forecast = self._forecast_on_an_early_branch(tmp_path.resolve(), store, first)
-
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert (first.commit, first.made_at) not in _removed(plan)
-        assert plan.forget == []
-        assert plan.on_a_tip == [forecast / lock.LOCK_FILE]
-
-        done = CliRunner().invoke(main, ["store", "gc", "--forget-missing", "--yes", "--keep-days", "0"])
-        assert done.exit_code == 0, done.output
-        assert "forgotten" not in done.output
-        assert "a branch or tag of its repository has it" in done.output
-        assert store.roots(), "the note is not forgotten"
-        assert any(record.made_at == first.made_at for record in store.records())
-
-    def test_plain_gc_does_not_call_it_missing(self, store, tmp_path):
+    def test_gc_keeps_what_main_pins(self, store, tmp_path):
         first, _ = _rates_twice(tmp_path.resolve(), store)
         self._forecast_on_an_early_branch(tmp_path.resolve(), store, first)
 
-        result = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"])
-        assert result.exit_code == 0, result.output
-        assert "not found" not in result.output
-        assert "cannot be found" not in result.output
-        assert "--forget-missing lets them go" not in result.output
-        assert "not on disk, as the branch checked out has none" in result.output
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
+        assert (first.commit, first.made_at) not in _removed(plan)
 
-    def test_a_repository_none_of_whose_tips_has_it_is_missing(self, store, tmp_path):
-        """The lockfile was never committed, and is gone: forgotten, as before."""
-        first, _ = _rates_twice(tmp_path.resolve(), store)
-        forecast = _forecast(tmp_path.resolve() / "forecast", {"acme/rates": {}})
-        _git(forecast, "init", "--quiet", "-b", "main")
-        (forecast / ".gitignore").write_text("_data/\nchartbook.lock\n", encoding="utf-8", newline="\n")
-        _commit(forecast)
-        _pin_lockfile(forecast, "acme/rates", first)
-        assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
-        (forecast / lock.LOCK_FILE).unlink()
-
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert plan.forget == [forecast / lock.LOCK_FILE]
-        assert plan.on_a_tip == []
-        assert (first.commit, first.made_at) in _removed(plan)
-
-    def test_a_folder_gone_from_no_repository_is_missing(self, store, tmp_path):
-        first, _ = _rates_twice(tmp_path.resolve(), store)
-        forecast = _forecast(tmp_path.resolve() / "forecast", {"acme/rates": {}})
-        _pin_lockfile(forecast, "acme/rates", first)
-        assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
-        shutil.rmtree(forecast)
-
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert plan.forget == [forecast / lock.LOCK_FILE]
-        assert (first.commit, first.made_at) in _removed(plan)
-
-
-class TestForgettingTheNoteOfALockfileThatIsHere:
-    """--forget-note lets go only of what the note kept beyond what its lockfile pins now."""
-
-    def test_the_lockfile_s_pin_stays_and_only_the_note_s_own_goes(self, store, tmp_path):
-        work = tmp_path.resolve()
-        first, second = _rates_twice(work, store)
-        rates = work / "rates"
-        _rates(rates, 4.3)
-        (rates / "notes.txt").write_text("third\n", encoding="utf-8", newline="\n")
-        _commit(rates, "Third")
-        third = snapshot.make(rates, store=store, made_at="2020-03-01T00:00:00.000000Z", complete=True).snapshot
-
-        forecast = _forecast(work / "forecast", {"acme/rates": {}})
-        _pin_lockfile(forecast, "acme/rates", second)
-        assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
-        # The lockfile pins another snapshot now; its note still says the one before
-        _pin_lockfile(forecast, "acme/rates", first)
-        (note,) = store.roots()
-
-        dry = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--dry-run", "--keep-days", "0"])
-        assert dry.exit_code == 0, dry.output
-        assert "is on this machine: what it pins now" in dry.output
-        assert "Only what the note kept beyond that goes." in dry.output
-
-        done = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--yes", "--keep-days", "0"])
+        done = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
         assert done.exit_code == 0, done.output
-        left = {record.made_at for record in store.records()}
-        assert first.made_at in left, "what the lockfile pins is kept"
-        assert second.made_at not in left, "what only the note kept goes"
-        assert third.made_at in left
-        assert store.roots() == []
-        assert lock.verify(forecast, store).problems == []
-
-    def test_the_help_says_so(self):
-        result = CliRunner().invoke(main, ["store", "gc", "--help"])
-        said = " ".join(result.output.split())
-        assert "what that pins now (on every branch and tag) stays kept" in said
+        assert "Nothing can go." in done.output
+        assert store.roots(), "the note is not forgotten"
+        assert any(record.made_at == first.made_at for record in store.records())
 
 
 class TestASnapshotDatedALittleAheadUnderKeepDaysZero:
@@ -363,19 +282,16 @@ class TestTheFirstStoreAway:
             local.root.with_name("local.away").rename(local.root)
         assert names == ["team"]
 
-    def test_gc_skips_it_and_plans_nothing_there(self, two_stores, monkeypatch):
+    def test_gc_stops_and_says_which(self, two_stores, monkeypatch):
+        """Its notes may name what is in the team store: nothing is moved from either."""
         local = self._away(two_stores)
         try:
-            result = _run("store", "gc", "--dry-run")
-            alone = _run("store", "gc", "--dry-run", "--store", "default")
+            result = _run("store", "gc", "--yes", "--keep-days", "0")
         finally:
             local.root.with_name("local.away").rename(local.root)
-        assert result.exit_code == 0, result.output
-        assert "Skipping store default: unreachable" in result.output
-        assert "Store default:" not in result.output
-        assert "Store team:" in result.output
-        assert alone.exit_code != 0
-        assert "Store 'default' is unreachable" in alone.output
+        assert result.exit_code == 1, result.output
+        assert "default cannot be reached: " in result.output and "Nothing was moved." in result.output
+        assert "Can go" not in result.output and two_stores["pinned"].path.is_file()
         assert not local.root.with_name("local.away").exists() and local.root.is_dir()
 
     def test_a_new_first_store_is_no_store_away(self, tmp_path, monkeypatch):
@@ -389,17 +305,14 @@ class TestTheFirstStoreAway:
 
         assert [entry.name for entry in Stores.configured()._available()] == ["default", "team"]
         gc = _run("store", "gc", "--dry-run")
-        assert "Skipping store default" not in gc.output
-        assert "Store default:" in gc.output
+        assert gc.exit_code == 0, gc.output
+        assert "default   nothing in it yet" in gc.output and "cannot be reached" not in gc.output
 
 
 class TestALockfileGitCannotBeAskedAbout:
-    """Found by round 3: where git could not run, gc said a branch or tag of the repository held a deleted project's
-    lockfile. What its note pins is kept, as before, and gc says that git could not be asked."""
+    """What a deleted project's note pins is kept, and gc asks git nothing about it."""
 
-    def test_it_is_said_apart_from_one_a_branch_holds(self, tmp_path, monkeypatch):
-        import shutil
-
+    def test_its_pins_are_kept(self, tmp_path, monkeypatch):
         from chartbook import lock, snapshot
         from chartbook.store import FolderStore
         from tests.test_dependencies_by_id import _commit, _forecast, _rates
@@ -427,6 +340,5 @@ class TestALockfileGitCannotBeAskedAbout:
 
         remove_tree(forecast)  # git's objects are read-only, which Windows does not remove otherwise
         monkeypatch.setenv("PATH", str(tmp_path / "no-git-here"))
-        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
-        assert plan.git_unanswered == [forecast / lock.LOCK_FILE] and plan.forget == []
+        plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
         assert (first.commit, first.made_at) not in {(t.commit, t.made_at) for t, _ in plan.snapshots_delete}

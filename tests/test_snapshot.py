@@ -830,8 +830,8 @@ OLD = "2026-01-01T00:00:00.000000Z"  # long before any keep window
 OLDER = "2025-12-01T00:00:00.000000Z"
 
 
-def _plan(store, pinned=(), missing=(), keep_days=30):
-    return snapshot.plan_removals(store, set(pinned), set(missing), keep_days=keep_days)
+def _plan(store, pinned=(), noted=(), keep_days=30):
+    return snapshot.plan_removals(store, set(pinned), set(noted), keep_days=keep_days)
 
 
 class TestKeeping:
@@ -840,7 +840,7 @@ class TestKeeping:
         taken = snapshot.make(maker).snapshot
         store = default_store()
         plan = lock.plan_gc(store, recent_seconds=0)
-        assert plan.delete == [] and plan.kept == 4 and plan.snapshots == 4  # two assets, the index, the documents
+        assert plan.delete == [] and plan.kept == 4  # two assets, the index, the documents
         assert plan.snapshots_delete == []
         assert [why for _, why in plan.snapshots_kept] == ["it is the newest of its pipeline"]
         assert snapshot.all_hashes(store) == taken.hashes()
@@ -993,7 +993,8 @@ class TestClearingOldSnapshots:
             for path, mode in modes.items():
                 os.chmod(path, mode)
         assert report.written and (user / lock.LOCK_FILE).exists()
-        assert set(_statuses(report).values()) == {"pinned"} and "denied" in report.unrooted
+        assert set(_statuses(report).values()) == {"pinned"}
+        assert report.unrooted.endswith("is read-only for you, so its owner cannot see that acme/user uses it. Nothing to do.")
         assert lock.verify(user, store).problems == []
 
     def test_the_newest_is_kept_and_old_unpinned_ones_may_go(self, three):
@@ -1001,8 +1002,8 @@ class TestClearingOldSnapshots:
         plan = _plan(default_store())
         assert [t for t, _ in plan.keep] == [third]
         assert [(t, why) for t, why in plan.remove] == [
-            (first, "nothing pins it, it is not the newest, and it is older than 30 days"),
-            (second, "nothing pins it, it is not the newest, and it is older than 30 days"),
+            (first, "no project uses it, it is not the newest, and it is older than 30 days"),
+            (second, "no project uses it, it is not the newest, and it is older than 30 days"),
         ]
 
     def test_a_recent_one_is_kept(self, maker):
@@ -1017,16 +1018,17 @@ class TestClearingOldSnapshots:
         # ...unless the window is shorter
         assert len(_plan(default_store(), keep_days=0).remove) == 2
 
-    def test_one_a_lockfile_pins_is_kept(self, three, user):
+    def test_one_a_project_uses_is_kept(self, three, user):
         first, second, third = three
         plan = _plan(default_store(), pinned={(first.commit, first.made_at)})
-        assert (first, "a lockfile pins it") in plan.keep
+        assert (first, "a project uses it") in plan.keep
         assert [t for t, _ in plan.remove] == [second]
 
-    def test_one_a_missing_lockfile_named_is_kept(self, three):
+    def test_one_holding_what_a_note_names_by_hash_alone_is_kept(self, three):
+        """A note from before notes named their snapshots names objects only."""
         first, second, third = three
-        plan = _plan(default_store(), missing={first.content()["rates"]})
-        assert (first, "a lockfile that cannot be found named what it holds") in plan.keep
+        plan = _plan(default_store(), noted={first.content()["rates"]})
+        assert (first, "a project uses what it holds") in plan.keep
         assert [t for t, _ in plan.remove] == [second]
 
     def test_one_a_label_points_into_is_kept(self, work):
@@ -1191,27 +1193,31 @@ class TestClearingOldSnapshots:
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 0, result.output
         said = result.output
-        # No lockfile names them: the kept snapshot does
-        assert said.startswith(f"Kept: {len(third.hashes())} object(s), named by 0 lockfile(s) or a kept snapshot\n")
-        assert f"Kept: 1 snapshot(s), naming {len(third.hashes())} object(s): 1 because it is the newest of its pipeline" in said
+        assert said.startswith("Stores\n  default   yours\n\nKept: 1 snapshot, ") and "\n  1  the newest of its pipeline\n" in said
         # What only they hold goes with their folders, though it was stored a moment ago: a snapshot's
         # folder goes whole, and an object is spared for being new only where something of it stays.
         # One line says both, with the one size of all that goes
-        only_theirs = (first.hashes() | second.hashes()) - third.hashes()
-        freed = _format_bytes(lock.plan_gc(default_store()).freed_bytes)
-        assert f"Would remove 2 snapshot(s) and {len(only_theirs)} object(s) that nothing names, {freed}:\n" in said
-        assert f"  acme/maker at {first.commit[:7]}, made 2025-12-01 00:00 UTC: nothing pins it" in said
-        assert "stored in the last hour" not in said
+        plan = lock.plan_gc(default_store())
+        assert {h for h, _ in plan.delete} == (first.hashes() | second.hashes()) - third.hashes() and plan.recent == []
+        freed = _format_bytes(plan.freed_bytes)
+        assert said.endswith(
+            f"\nCan go: 2 snapshots, {freed}\n  default   acme/maker   2 snapshots   {freed}\n"
+            "No project uses these, and each pipeline keeps a newer one.\n\nDry run: nothing was moved.\n"
+        )
+        # Which they are, and why, a line each
+        told = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose"]).output.split("Can go: ")[1]
+        for taken, made in ((first, "2025-12-01 00:00"), (second, "2026-01-01 00:00")):
+            (line,) = [line for line in told.splitlines() if made in line]
+            assert taken.commit[:7] in line and line.endswith("no project uses it, it is not the newest, and it is older than 7 days")
         assert first.path.exists()  # a dry run
 
         kept = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "100000"])
-        assert "Would remove" not in kept.output and "Nothing to remove." in kept.output
-
-        assert "Would remove 0 object(s)" not in said  # no empty object list
+        assert "Can go:" not in kept.output and kept.output.endswith("\nNothing can go.\n")
+        assert "\n  2  made in the last 100000 days\n" in kept.output
 
         done = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert done.exit_code == 0, done.output
-        assert done.output.splitlines()[-1] == f"Moved 2 snapshot(s) and {len(only_theirs)} object(s), {freed}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
+        assert done.output.splitlines()[-1] == f"Moved 2 snapshots, {freed}. To put them back: chartbook store gc --undo"
         assert not first.path.exists() and third.path.exists()
         assert not first.path.parent.parent.exists() and not second.path.parent.parent.exists()  # no folder left behind
         assert snapshot.all_snapshots(default_store()) == [third]
@@ -1236,15 +1242,15 @@ class TestClearingOldSnapshots:
         assert plan.freed_bytes == plan.unused_bytes == stray.stat().st_size
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "100000"])
         assert dry.exit_code == 0, dry.output
-        assert dry.output.splitlines()[-2:] == [
-            f"Would remove 1 file(s) no snapshot uses, {_format_bytes(plan.unused_bytes)}:",
-            f"  {name}  {_format_bytes(stray.stat().st_size)}",
-        ]
+        size = _format_bytes(stray.stat().st_size)
+        said = dry.output.splitlines()
+        assert said[-5:-3] == ["", f"Can go: {size} of leftover files"] and said[-2:] == ["", "Dry run: nothing was moved."]
+        assert said[-3].split() == ["default", "leftover", "files", *size.split()]
         assert stray.is_file()
         done = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "100000"])
         assert done.exit_code == 0, done.output
-        assert f"Would remove 1 file(s) no snapshot uses, {_format_bytes(plan.unused_bytes)}." in done.output
-        assert done.output.splitlines()[-1] == f"Moved 0 snapshot(s) and 0 object(s), {_format_bytes(plan.unused_bytes)}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
+        assert f"\nCan go: {size} of leftover files\n" in done.output
+        assert done.output.splitlines()[-1] == f"Moved {size} of leftover files. To put them back: chartbook store gc --undo"
         assert not stray.exists() and kept.path.exists()
 
     def test_what_no_snapshot_and_no_lockfile_names_is_cleared(self, maker, work):
@@ -1379,7 +1385,7 @@ class TestCommands:
         snapshot.make(maker)
         result = self._run("store", "gc", "--dry-run")
         assert result.exit_code == 0, result.output
-        assert "Nothing to remove." in result.output
+        assert "Nothing can go." in result.output and "Can go:" not in result.output
 
     def test_it_is_in_help(self):
         assert "snapshot " in self._run("--help").output
@@ -1425,9 +1431,9 @@ class TestNamesAndAggressiveGc:
         aggressive = snapshot.plan_removals(default_store(), set(), set(), keep_days=7, aggressive=True)
         assert [t for t, _ in aggressive.remove] == [release]
         assert (newest, "it is the newest of its pipeline") in aggressive.keep
-        # A lockfile's pin still keeps it, whatever names say
+        # A project that uses it still keeps it, whatever names say
         pinned = snapshot.plan_removals(default_store(), {(release.commit, release.made_at)}, set(), keep_days=7, aggressive=True)
-        assert (release, "a lockfile pins it") in pinned.keep
+        assert (release, "a project uses it") in pinned.keep
 
     def test_aggressive_lets_a_label_keep_nothing(self, work):
         directory = _manifest(work / "forecast", {"project": {"id": "acme/forecast"}, "models": {"m": {"path": "./_output/m.json"}}})
@@ -1456,8 +1462,8 @@ class TestNamesAndAggressiveGc:
         _build(maker, rates=b"rates-2")
         snapshot.make(maker, complete=True)  # complete, so that it does not build on the release, which gc then keeps for it
         monkeypatch.chdir(maker)
-        listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--aggressive"])
-        assert listed.exit_code == 0 and release.commit[:7] in listed.output, listed.output
+        listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--aggressive", "--verbose"])
+        assert listed.exit_code == 0 and release.commit[:7] in listed.output.split("Can go: 1 snapshot, ")[1], listed.output
         plan = lock.plan_gc(default_store(), recent_seconds=0, aggressive=True)
         assert plan.aggressive and [t for t, _ in plan.snapshots_delete] == [release]
         removed, _ = lock.run_gc(plan, default_store())

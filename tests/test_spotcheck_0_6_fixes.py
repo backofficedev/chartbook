@@ -18,11 +18,14 @@ from chartbook.multi_store import NamedStore, Stores
 from chartbook.store import (
     FolderStore,
     PathTooLongError,
+    Root,
     _root_path,
+    read_root,
     root_document,
     root_name,
     this_machine,
 )
+from tests.fixtures import PERSON
 
 
 def _git(folder: Path, *args: str) -> None:
@@ -151,9 +154,11 @@ def test_root_path_preserves_foreign_os_paths_verbatim(monkeypatch):
     monkeypatch.setattr(os, "name", "posix")
     assert _root_path(win_drive) == win_drive
     assert _root_path(win_unc) == win_unc
-    assert root_document(win_drive, [], machine="m1", host="WIN-PC", node="aabbccddeeff")["lockfile"] == win_drive
-    assert root_document(win_drive, [], machine="m1", host="WIN-PC", node="aabbccddeeff")["host"] == "WIN-PC"
-    assert root_document(win_drive, [], machine="m1", host="WIN-PC", node="aabbccddeeff")["node"] == "aabbccddeeff"
+    # A note from before notes named their person, written again as it was (a move copies it)
+    old = Root((), lockfile=win_drive, machine="m1", host="WIN-PC")
+    document = root_document(old)
+    assert (document["lockfile"], document["machine"], document["host"]) == (win_drive, "m1", "WIN-PC")
+    assert read_root(document).lockfile == win_drive
 
     monkeypatch.setattr(os, "name", "nt")
     assert _root_path(posix_path) == posix_path
@@ -165,7 +170,7 @@ def test_root_path_preserves_foreign_os_paths_verbatim(monkeypatch):
     assert root_name(rewritten, "m") == root_name(posix_path, "m")
 
 
-def test_store_move_preserves_windows_root_paths_and_host_node(tmp_path, monkeypatch):
+def test_store_move_preserves_an_old_note_of_a_windows_path(tmp_path, monkeypatch):
     pipeline = _make_pipeline(tmp_path, pid="acme/winroot")
     src = FolderStore(tmp_path / "src")
     (tmp_path / "dst").mkdir()
@@ -175,19 +180,16 @@ def test_store_move_preserves_windows_root_paths_and_host_node(tmp_path, monkeyp
     win_lock = r"C:\Users\colleague\projects\study\chartbook.lock"
     win_machine = "win-machine-id-123"
     win_host = "COLLEAGUE-DESKTOP"
-    win_node = "112233445566"
-    src.add_root(
-        win_lock,
-        taken.hashes(),
-        [("acme/winroot", taken.commit, taken.made_at)],
+    src.put_root(Root(
+        tuple(taken.hashes()),
+        snapshots=(("acme/winroot", taken.commit, taken.made_at),),
+        note=root_name(win_lock, win_machine),
+        lockfile=win_lock,
         machine=win_machine,
         host=win_host,
-        node=win_node,
-    )
+    ))
     (src_root,) = src.roots()
-    assert src_root.written == win_lock
-    assert src_root.host == win_host
-    assert src_root.node == win_node
+    assert src_root.old and src_root.lockfile == win_lock and src_root.host == win_host
 
     stores = Stores([
         NamedStore("src", str(src.root), src),
@@ -197,10 +199,9 @@ def test_store_move_preserves_windows_root_paths_and_host_node(tmp_path, monkeyp
 
     (dst_root,) = dst.roots()
     assert dst_root.note == src_root.note
-    assert dst_root.written == win_lock
+    assert dst_root.lockfile == win_lock
     assert dst_root.machine == win_machine
     assert dst_root.host == win_host
-    assert dst_root.node == win_node
     assert dst.root_of(win_lock, win_machine) is not None
 
     # Moving again merges into the same note rather than creating a second mangled note
@@ -259,65 +260,33 @@ def test_narrow_to_pipeline_counts_pipeline_owned_deleted_objects(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_forget_note_refuses_0_5_store_without_deleting_note(tmp_path, monkeypatch):
+@pytest.mark.parametrize("command", [["gc", "--yes"], ["own"], ["forget", PERSON]], ids=["gc", "own", "forget"])
+def test_a_0_5_store_keeps_its_notes_and_is_sent_to_migrate(tmp_path, monkeypatch, command):
     store_root = tmp_path / "old_store"
     store_root.mkdir()
-    (store_root / "store.json").write_text('{"schema": "chartbook/store/v2"}\n', encoding="utf-8")
+    marker = '{"schema": "chartbook/store/v2"}\n'
+    (store_root / "store.json").write_text(marker, encoding="utf-8")
     (store_root / "roots").mkdir()
     lockfile = tmp_path / "proj" / "chartbook.lock"
     machine = this_machine()
     note_file = store_root / "roots" / root_name(lockfile, machine)
-    note_file.write_text(json.dumps(root_document(lockfile, [], [], machine)) + "\n", encoding="utf-8")
+    note_file.write_text(json.dumps(root_document(Root((), lockfile=str(lockfile), machine=machine))) + "\n", encoding="utf-8")
 
     monkeypatch.setenv(config.STORE_ENV_VAR, str(store_root))
-    result = CliRunner().invoke(main, ["store", "gc", "--forget-note", note_file.name, "--dry-run"])
-    assert result.exit_code == 1
-    assert note_file.exists(), "0.5 store note must not be deleted before layout check"
+    result = CliRunner().invoke(main, ["store", *command], input="y\n")
+    assert note_file.exists(), "a 0.5 store's note must not be deleted"
+    assert (store_root / "store.json").read_text(encoding="utf-8") == marker
+    if command[0] != "forget":  # which finds none of this person's notes there
+        assert "chartbook store migrate" in result.output, "what makes the store one that can be owned and cleared"
 
 
-def test_forget_note_accepts_roots_prefix_and_works_in_multistore(tmp_path, monkeypatch):
+def test_forget_names_a_store_that_could_not_be_read(tmp_path, monkeypatch):
     s1 = FolderStore(tmp_path / "s1")
-    s2 = FolderStore(tmp_path / "s2")
-    p1 = _make_pipeline(tmp_path, pid="acme/p1")
-    taken = snapshot.make(p1, store=s2, complete=True, made_at="2026-01-01T00:00:00Z").snapshot
-    _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "two": {"url": str(s2.root)}})
-
-    lockfile = tmp_path / "proj" / "chartbook.lock"
-    machine = this_machine()
-    s2.add_root(lockfile, taken.hashes(), [("acme/p1", taken.commit, taken.made_at)], machine=machine)
-    (note,) = s2.roots()
-
-    # Accepts the `_chartbook/roots/<name>` form that `store gc` prints. A dry run leaves the note,
-    # and still plans every store, not only the one that holds it.
-    result = CliRunner().invoke(main, ["store", "gc", "--forget-note", f"_chartbook/roots/{note.note}", "--dry-run"])
-    assert result.exit_code == 0, result.output
-    assert "Would forget note" in result.output
-    assert "Forgot note" not in result.output
-    assert "Store one:" in result.output and "Store two:" in result.output
-    assert len(s2.roots()) == 1
-
-    # A real run forgets the note in the store that has it, and still plans the other
-    real = CliRunner().invoke(main, ["store", "gc", "--forget-note", f"_chartbook/roots/{note.note}"])
-    assert real.exit_code == 0, real.output
-    assert "Forgot note" in real.output
-    assert "Store one:" in real.output and "Store two:" in real.output
-    assert s2.roots() == []
-
-    # When the same note filename exists in BOTH stores, refuse to guess without --store
-    s1.add_root(lockfile, taken.hashes(), [("acme/p1", taken.commit, taken.made_at)], machine=machine)
-    s2.add_root(lockfile, taken.hashes(), [("acme/p1", taken.commit, taken.made_at)], machine=machine)
-    ambiguous = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--dry-run"])
-    assert ambiguous.exit_code != 0
-    assert "select one with --store NAME" in ambiguous.output
-    assert len(s1.roots()) == 1 and len(s2.roots()) == 1
-
-
-def test_forget_note_names_a_store_that_could_not_be_read(tmp_path, monkeypatch):
-    s1 = FolderStore(tmp_path / "s1")
+    s1.add_root(tmp_path / "proj" / "chartbook.lock", [], project="acme/proj")
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "away": {"url": str(tmp_path / "away")}})
-    result = CliRunner().invoke(main, ["store", "gc", "--forget-note", "a" * 32 + ".json", "--dry-run"])
-    assert result.exit_code != 0
-    assert "away" in result.output and "could not be read" in result.output
+    result = CliRunner().invoke(main, ["store", "forget", PERSON], input="y\n")
+    assert result.exit_code == 0
+    assert "away cannot be reached, so it is left as it is" in result.output
     assert s1.roots() == []
 
 
@@ -326,7 +295,7 @@ def test_forget_note_names_a_store_that_could_not_be_read(tmp_path, monkeypatch)
 # ---------------------------------------------------------------------------
 
 
-def test_multistore_verify_and_gc_check_remaining_stores_after_failure(tmp_path, monkeypatch):
+def test_multistore_verify_goes_on_after_a_failure_and_gc_moves_nothing(tmp_path, monkeypatch):
     broken = FolderStore(tmp_path / "broken")
     healthy = FolderStore(tmp_path / "healthy")
     p1 = _make_pipeline(tmp_path, pid="acme/p1")
@@ -345,15 +314,14 @@ def test_multistore_verify_and_gc_check_remaining_stores_after_failure(tmp_path,
     assert "Store healthy:" in verify_res.output
     assert "Maintenance failed in stores: broken" in verify_res.output
 
-    # Put an unreadable note in `broken` so `store gc` fails there
+    # An unreadable note in `broken` may name what is in `healthy`: `store gc` stops, and says which file
     roots_dir = broken.roots_path()
     roots_dir.mkdir(parents=True, exist_ok=True)
     (roots_dir / ("a" * 32 + ".json")).write_text("{not-json", encoding="utf-8")
-    gc_res = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-    assert gc_res.exit_code != 0
-    assert "Store broken:" in gc_res.output
-    assert "Store healthy:" in gc_res.output
-    assert "Maintenance failed in stores: broken" in gc_res.output
+    gc_res = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
+    assert gc_res.exit_code == 1
+    assert f"Error: Cannot read {broken.root}" in gc_res.output and "Nothing was moved." in gc_res.output
+    assert "Can go" not in gc_res.output and len(list(healthy.records())) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +329,7 @@ def test_multistore_verify_and_gc_check_remaining_stores_after_failure(tmp_path,
 # ---------------------------------------------------------------------------
 
 
-def test_stores_root_of_merges_disjoint_notes_and_note_this_machine_converges(tmp_path):
+def test_a_partial_answer_drops_no_store_s_pins_and_note_this_machine_converges(tmp_path):
     s1 = FolderStore(tmp_path / "s1")
     s2 = FolderStore(tmp_path / "s2")
     p1 = _make_pipeline(tmp_path, pid="acme/p1", files={"data.bin": b"one"})
@@ -379,15 +347,10 @@ def test_stores_root_of_merges_disjoint_notes_and_note_this_machine_converges(tm
     s1.add_root(lockfile, [h1], [("acme/p1", t1.commit, t1.made_at)], machine=machine)
     s2.add_root(lockfile, [h2], [("acme/p2", t2.commit, t2.made_at)], machine=machine)
 
-    merged = stores.root_of(lockfile, machine=machine)
-    assert merged is not None
-    assert set(merged.hashes) == {h1, h2}
-    assert set(merged.snapshots) == {("acme/p1", t1.commit, t1.made_at), ("acme/p2", t2.commit, t2.made_at)}
-
     # A partial git failure (pins.complete = False) must NOT drop h2 from s2
     partial = lock.NotePins(hashes={h1}, snapshots={("acme/p1", t1.commit, t1.made_at)}, labelled=set(), complete=False)
     with patch.object(lock, "pins_for_note", return_value=partial):
-        lock.write_note(lockfile, lock.Lock(lockfile, []), stores, machine=machine)
+        lock.write_note(lockfile, lock.Lock(lockfile, []), stores)
     assert {h1, h2}.issubset(set(s1.root_of(lockfile, machine).hashes))
     assert {h1, h2}.issubset(set(s2.root_of(lockfile, machine).hashes))
 
@@ -496,9 +459,10 @@ def test_store_ls_exits_when_one_store_cannot_be_read(tmp_path, monkeypatch):
     assert "acme/p1" in result.output
 
 
-def test_store_info_multistore_includes_store_flag_in_gc_hint(tmp_path, monkeypatch):
+def test_store_info_says_beside_a_store_what_gc_would_move(tmp_path, monkeypatch):
     s1 = FolderStore(tmp_path / "s1")
     s2 = FolderStore(tmp_path / "s2")
+    s2.root.mkdir()
     p1 = _make_pipeline(tmp_path, pid="acme/p1", files={"data.bin": b"1" * 1000})
     snapshot.make(p1, store=s1, complete=True, made_at="2020-01-01T00:00:00Z")
     (p1 / "data.bin").write_bytes(b"2" * 1000)
@@ -509,7 +473,7 @@ def test_store_info_multistore_includes_store_flag_in_gc_hint(tmp_path, monkeypa
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "two": {"url": str(s2.root)}})
     result = CliRunner().invoke(main, ["store", "info"])
     assert result.exit_code == 0, result.output
-    assert "`chartbook store gc --store one` would move" in result.output
+    assert "`chartbook store gc` would move 1 snapshot, " in result.output
 
 
 def _omit_snapshot_list(store: FolderStore, lockfile: Path, machine: str) -> None:
@@ -610,15 +574,11 @@ def test_partial_read_keeps_newest_on_the_store_that_had_it(tmp_path):
     s2.add_root(lockfile, [h2], [("acme/p2", t2.commit, t2.made_at)], machine=machine)
 
     stores = Stores([NamedStore("one", str(s1.root), s1), NamedStore("two", str(s2.root), s2)])
-    merged = stores.root_of(lockfile, machine=machine)
-    assert merged.keeps_newest()
-    assert ("acme/p2", t2.commit, t2.made_at) in set(merged.snapshots)
-
     partial = lock.NotePins(
         hashes={h1}, snapshots={("acme/p1", t1.commit, t1.made_at)}, labelled=set(), complete=False,
     )
     with patch.object(lock, "pins_for_note", return_value=partial):
-        lock.write_note(lockfile, lock.Lock(lockfile, []), stores, machine=machine)
+        lock.write_note(lockfile, lock.Lock(lockfile, []), stores)
 
     left = s1.root_of(lockfile, machine=machine)
     right = s2.root_of(lockfile, machine=machine)

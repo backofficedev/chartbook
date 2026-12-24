@@ -67,6 +67,10 @@ def rmdir_when_let(folder) -> None:
             time.sleep(0.05)
 
 
+#: Who the user of a test is, as git's own settings say (:func:`kept_out_of_home`)
+PERSON = "tester@example.edu"
+
+
 @contextlib.contextmanager
 def kept_out_of_home(scratch: Path):
     """Point all that ChartBook keeps for a user at folders under *scratch*, until the block ends.
@@ -120,6 +124,12 @@ def kept_out_of_home(scratch: Path):
         monkeypatch.setenv("GIT_CONFIG_VALUE_0", "0")
         monkeypatch.setenv("GIT_CONFIG_KEY_1", "maintenance.auto")
         monkeypatch.setenv("GIT_CONFIG_VALUE_1", "false")
+        # Who the user is, which a store's notes and its owner say, is asked of
+        # git's own settings for the user: this one's here, never the real one's
+        settings = scratch / "gitconfig"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(f"[user]\n\temail = {PERSON}\n", encoding="utf-8", newline="\n")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
         # Nor does the user's own ~/.chartbook (their catalog and settings) reach
         # a test; a test that moves HOME gets the one under it
         from chartbook import backends, config

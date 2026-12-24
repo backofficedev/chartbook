@@ -387,7 +387,7 @@ class TestReadingWhatIsNotInIt:
         plan = lock.plan_gc(own, keep_days=0, recent_seconds=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
         assert set(kept) == {first.made_at, second.made_at}
-        assert kept[first.made_at] == "a lockfile pins a snapshot of its commit that this store does not have, and it stands in"
+        assert kept[first.made_at] == "a project uses a snapshot of its commit that this store does not have, and it stands in"
         lock.run_gc(plan, own)
         assert assets.path("acme/rates:chart/curve", project_dir=pinned).read_bytes() == b"<html>the student's</html>"
 
@@ -1062,7 +1062,7 @@ class TestWhatKeepsASnapshotThatStandsIn:
         plan = lock.plan_gc(own, keep_days=0, recent_seconds=0)
         kept = {taken.made_at: why for taken, why in plan.snapshots_kept}
         assert set(kept) == {standing.made_at, newest.made_at}
-        assert kept[standing.made_at] == "a lockfile pins a snapshot of its commit that this store does not have, and it stands in"
+        assert kept[standing.made_at] == "a project uses a snapshot of its commit that this store does not have, and it stands in"
         lock.run_gc(plan, own)
         assert assets.path("acme/rates:chart/curve", project_dir=pinned).read_bytes() == b"<html>the student's</html>"
 
@@ -1075,7 +1075,7 @@ class TestWhatKeepsASnapshotThatStandsIn:
         _write_manifest(reader, {"project": {"id": "acme/reader"}, "dependencies": {"acme/charts": {"path": "../charts"}}})
         pin_from_snapshots(reader, store)
         for note in store.roots():
-            store.remove_root(note.lockfile, machine=note.machine)
+            store.remove_note(note.note)
         assert store.roots() == []
         wrote, why = lock.note_this_machine(reader / lock.LOCK_FILE, lock.read_lock(reader), store)
         assert wrote and not why

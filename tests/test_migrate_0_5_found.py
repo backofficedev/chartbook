@@ -30,6 +30,7 @@ from chartbook import config, data, lock, migrate_0_5
 from chartbook import store as store_module
 from chartbook.replacing import replace_when_let
 from chartbook.cli import main
+from tests.fixtures import PERSON
 from tests.found_store_of_0_5 import IN_A, MADE, UNNAMED, _parts, any_store, elsewhere, found
 from tests.rich_store_of_0_5 import (
     OWN,
@@ -204,7 +205,7 @@ class TestTheStoreFound:
         # The second copy of a note of a lockfile is with the notes, and the store reads it as a copy of one
         assert (root / "_chartbook" / "roots" / names["note"].replace(".json", " 2.json")).is_file()
         notes = fresh(root).roots()
-        assert sorted(note.copy for note in notes) == [False, True] and {note.lockfile for note in notes} == {names["reader"] / "chartbook.lock"}
+        assert sorted(note.copy for note in notes) == [False, True] and {(note.person, note.project) for note in notes} == {(PERSON, "acme/reader")}
         # The second copy of a commit's origins is with the origins, and nothing reads a folder of that name
         assert tree_of(root / "_chartbook" / "origins" / f"{names['origin']} 2") == tree_of(root / "_chartbook" / "origins" / names["origin"])
 

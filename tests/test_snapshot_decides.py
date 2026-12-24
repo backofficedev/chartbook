@@ -1446,18 +1446,17 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         _lose(base / "_data" / "history.parquet")
         (problem,) = FolderStore(store.root).verify()
         assert problem.message.startswith(f"_data/history.parquet is not in the store (the snapshot {base.name})")
-        said = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
+        assert lock.plan_gc(FolderStore(store.root)).held_back == {"acme/rates": (Path(made[0].snapshot.path), "_data/history.parquet", 1)}
+        said = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose"])
         assert said.exit_code == 0, said.output
         lines = said.output.splitlines()
-        at = lines.index(
-            f"Nothing of acme/rates is removed: its snapshot {base.name} lacks _data/history.parquet, and stays because "
-            f"an increment that stays builds on it."
-        )
-        assert lines[at + 1] == (
-            "  If a sync is still bringing it, wait for the sync to finish. `chartbook store verify` lists everything missing. "
-            "If it is lost for good, that snapshot goes once the increments that build on it have gone, each for its own "
-            "reason (`chartbook store gc --dry-run` says which stay, and why)."
-        )
+        at = lines.index(f"Left alone: acme/rates in default. Its snapshot of {base.name[:10]} lacks _data/history.parquet.")
+        assert lines[at + 1:at + 3] == [
+            "  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.",
+            # With --verbose, which is what lists each snapshot that stays with why
+            "  If it is lost for good, that snapshot goes once the increments that build on it have gone, each for its own "
+            "reason (`chartbook store gc --dry-run --verbose` says which stay, and why).",
+        ]
 
     def test_where_an_increment_lacks_a_file_of_its_own_too_the_newest_such_is_said(self, steady, store):
         """A snapshot that lacks a file of its own folder is the one said, the newest of them; one that lacks only what another's folder is to hold is said where no such is."""
@@ -1602,19 +1601,29 @@ class TestWhatThePagesSay:
     """Where the pages, the help and the assistant files speak of how a snapshot is kept, what they say is so."""
 
     def test_the_reason_gc_gives_for_what_an_increment_builds_on_is_among_those_its_help_lists(self, steady, store):
-        """`store gc` says "an increment that stays builds on it", which from now on it says of most stores: its help lists it with every other reason, before "Otherwise it may be removed"."""
+        """`store gc` says "needed by a snapshot that stays" (with --verbose, "an increment that stays builds on it"), which it says of most stores: its help lists it with every other reason."""
         snapshot.make(steady, store=FolderStore(store.root), made_at=_at(0))
         _drawn(steady, 1)
         assert snapshot.make(steady, store=FolderStore(store.root), made_at=_at(1)).kept.increment
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0", "--aggressive"])
-        assert dry.exit_code == 0 and "1 because an increment that stays builds on it" in dry.output, dry.output
-        said = _help("store", "gc")
-        assert "if an increment that stays builds on it" in said
-        assert said.index("if an increment that stays builds on it") < said.index("Otherwise it may be removed")
+        assert dry.exit_code == 0 and "  1  needed by a snapshot that stays" in dry.output.splitlines(), dry.output
+        assert "or if a snapshot that stays needs it" in _help("store", "gc")
 
-    def test_the_references_table_of_reasons_lists_it(self):
+    def test_the_help_of_gc_lists_every_reason_its_screen_counts(self):
+        from chartbook.cli import _KEPT_FOR
+
         said = _help("store", "gc")
-        assert "if an increment that stays builds on it" in said
+        listed = {
+            "used by a project": "if a project uses it",
+            "the newest of their pipeline": "if it is the newest of its pipeline",
+            "made in the last {days}": "if it was made in the last 7 days",
+            "named by a branch, a tag or a label": "if a git branch, tag or a model label names it",
+            "marked `keep = true`": "if it holds a version of an asset marked `keep = true`",
+            "left alone, as said below": "While a snapshot that stays lacks one of its files",
+            "needed by a snapshot that stays": "if a snapshot that stays needs it",
+        }
+        assert set(listed) == {line for line, _ in _KEPT_FOR}
+        assert [words for words in listed.values() if words not in said] == []
 
     def test_the_words_are_met_where_the_vocabulary_says_and_never_in_a_pin_or_a_read(self, steady, work, store):
         """Complete and increment are words of the store: the vocabulary and the design's "Words" say where they are met, and what is promised of the rest: a lockfile never says how a snapshot is kept, and nothing that `pin`, a read or the catalog prints says it of a snapshot. (The pages of a read do say where its files may sit, and name a snapshot kept as an increment there.)"""
@@ -1635,7 +1644,7 @@ class TestWhatThePagesSay:
             assert met in page and never.replace("`chartbook lock`", word) in page and "nowhere else" not in page
             assert "never in a lockfile, a pin, a read or the catalog" not in page  # the reference of a read names an increment, rightly
         # Each command named there says the word, in its help or in what it prints
-        for command in (("snapshot",), ("store", "ls"), ("store", "migrate"), ("store", "export"), ("store", "import"), ("store", "gc"), ("store", "verify")):
+        for command in (("snapshot",), ("store", "ls"), ("store", "migrate"), ("store", "export"), ("store", "import"), ("store", "verify")):
             assert re.search(r"\bincrements?\b", _help(*command)), command
         # And no command that pins, reads or shows a catalog says it in its help (a build that is "incremental" is another word)
         for command in (("lock", "inputs",), ("path",), ("add",), ("lineage",), ("catalog", "build"), ("docs", "build")):
@@ -1644,6 +1653,9 @@ class TestWhatThePagesSay:
         reader = _a_reader(work / "reader")
         _three(steady, store, reader)
         pinned = (reader / lock.LOCK_FILE).read_text(encoding="utf-8")
+        # `store gc` says it in what it prints, where it lists each snapshot
+        listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose", "--keep-days", "0"])
+        assert listed.exit_code == 0 and "   an increment that stays builds on it" in listed.output, listed.output
         assert "acme/rates" in pinned and not re.search(r"increment|builds_on|kept_in|kept_as|stored", pinned)
         # And what `pin` prints as it moves to one says nothing of it either
         moved = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(reader)])
@@ -1997,12 +2009,7 @@ class TestTheHelpersOfTheClosingLine:
 
 
 class TestGcAndVerifyWhereWhatTheIncrementsBuildOnHasGone:
-    """The reference, and the help of `store gc`: gc names the snapshot whose folder the file is missing from, as `store verify` names it; and where that snapshot has itself gone from the store, gc names the newest increment that kept the file there, and verify the folder that has gone."""
-
-    def test_the_pages_say_both_cases(self):
-        said = _help("store", "gc")
-        assert "the snapshot whose folder the file is missing from, as `chartbook store verify` names it, or, where that snapshot has itself gone from the store" in said
-        assert "the newest of those that kept the file there, which verify names by the folder that has gone" in said
+    """gc names the snapshot whose folder the file is missing from, as `store verify` names it; and where that snapshot has itself gone from the store, gc names the newest increment that kept the file there, and verify the folder that has gone."""
 
     def test_gc_names_a_snapshot_the_store_has_and_verify_the_folder_that_has_gone(self, steady, store):
         made = _three(steady, store)
@@ -2014,8 +2021,11 @@ class TestGcAndVerifyWhereWhatTheIncrementsBuildOnHasGone:
         store_module._found_whole.clear()
         verified = CliRunner().invoke(main, ["store", "verify"]).output
         named_by_verify = set(re.findall(r"_data/history\.parquet is not in the store \(the folder (\S+), which has no record\)", verified))
+        (held,) = lock.plan_gc(FolderStore(store.root), keep_days=0).held_back.values()
         said = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output
-        named_by_gc = set(re.findall(r"Nothing of acme/rates is removed: its snapshot (\S+) lacks", said))
+        record, file, count = held
+        assert f"Left alone: acme/rates in default. Its snapshot of {record.parent.parent.name[:10]} lacks {file} and {count - 1} more." in said, said
+        named_by_gc = {record.parent.parent.name}
         assert named_by_verify == {made[0].kept.folder.name}  # the folder that has gone, where the file was
         assert named_by_gc == {made[3].kept.folder.name}  # the newest increment that kept it there: one the store has
         assert "3 snapshots kept as increments on it keep it there" in verified

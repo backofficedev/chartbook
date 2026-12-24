@@ -414,7 +414,7 @@ class TestWhatTheReviewFound:
         from chartbook.store import default_store
 
         plan = snapshot.plan_removals(default_store(), set(), set(), keep_days=7)
-        assert (forged.path, "nothing pins it, and it is dated more than 7 days after now, so it is not taken as made") in [
+        assert (forged.path, "no project uses it, and it is dated more than 7 days after now, so it is not taken as made") in [
             (t.path, w) for t, w in plan.remove
         ]
         assert any(t.commit == second.commit and w == "it is the newest of its pipeline" for t, w in plan.keep)

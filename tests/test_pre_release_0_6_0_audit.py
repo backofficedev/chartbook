@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -261,38 +262,6 @@ def test_p0_7_strip_url_credentials_handles_leading_whitespace_and_git_errors(tm
 # ---------------------------------------------------------------------------
 # P0-8 & P1-10: Stores.add_root resilience when store[0] fails & stale note removal
 # ---------------------------------------------------------------------------
-
-
-def test_p0_8_and_p1_10_stores_add_root_continues_on_error_and_removes_stale_notes(tmp_path):
-    s1 = FolderStore(tmp_path / "s1")
-    s2 = FolderStore(tmp_path / "s2")
-    p1 = _make_pipeline(tmp_path, pid="acme/p1", files={"data.bin": b"111"})
-    p2 = _make_pipeline(tmp_path, pid="acme/p2", files={"data.bin": b"222"})
-    t1 = snapshot.make(p1, store=s1, complete=True, made_at="2026-01-01T00:00:00Z").snapshot
-    t2 = snapshot.make(p2, store=s2, complete=True, made_at="2026-01-01T00:00:00Z").snapshot
-
-    stores = Stores([NamedStore("one", str(s1.root), s1), NamedStore("two", str(s2.root), s2)])
-    lockfile = tmp_path / "proj" / "chartbook.lock"
-    machine = this_machine()
-    h1 = next(iter(t1.hashes()))
-    h2 = next(iter(t2.hashes()))
-
-    # Initially pin both s1 and s2
-    stores.add_root(lockfile, [h1, h2], [("acme/p1", t1.commit, t1.made_at), ("acme/p2", t2.commit, t2.made_at)], machine=machine)
-    assert s1.root_of(lockfile, machine) is not None
-    assert s2.root_of(lockfile, machine) is not None
-
-    # Now drop p2 so only h1 (in s1) is pinned: s2's stale note must be removed!
-    stores.add_root(lockfile, [h1], [("acme/p1", t1.commit, t1.made_at)], machine=machine)
-    assert s1.root_of(lockfile, machine) is not None
-    assert s2.root_of(lockfile, machine) is None
-    assert stores.note_matches(lockfile, [h1], [("acme/p1", t1.commit, t1.made_at)], machine, ())
-
-    # If s1 raises PermissionError during add_root for [h1, h2], s2 still receives its note before the error is raised
-    with patch.object(s1, "add_root", side_effect=PermissionError("s1 read-only")):
-        with pytest.raises(PermissionError):
-            stores.add_root(lockfile, [h1, h2], [("acme/p1", t1.commit, t1.made_at), ("acme/p2", t2.commit, t2.made_at)], machine=machine)
-    assert s2.root_of(lockfile, machine) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -559,34 +528,7 @@ def test_coerced_key_values_handles_dates_and_naive_datetimes():
     ) == [None, datetime(2024, 1, 1, 0, 0)]
 
 
-def test_gc_names_what_went_when_the_note_cannot_be_forgotten(tmp_path, monkeypatch):
-    """A note that cannot be forgotten after the removal does not report that nothing was removed."""
-    store = FolderStore(tmp_path / "store")
-    monkeypatch.setenv(config.STORE_ENV_VAR, str(store.root))
-    pipeline = _make_pipeline(tmp_path, pid="acme/gcnote")
-    taken = snapshot.make(pipeline, store=store, complete=True, made_at="2026-01-01T00:00:00Z").snapshot
-    lockfile = tmp_path / "proj" / "chartbook.lock"
-    machine = this_machine()
-    store.add_root(lockfile, taken.hashes(), [("acme/gcnote", taken.commit, taken.made_at)], machine=machine)
-    (note,) = store.roots()
-    done = lock.GcDone(snapshots=2, objects=1, freed_bytes=4096, pinned=1)
-
-    def boom(*_args, **_kwargs):
-        raise OSError("note is busy")
-
-    monkeypatch.setattr(lock, "carry_out_gc", lambda *_args, **_kwargs: done)
-    monkeypatch.setattr("chartbook.cli._forget_root", boom)
-    result = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--yes", "--keep-days", "0"])
-    assert result.exit_code == 1, result.output
-    assert "Nothing was removed." not in result.output
-    # carry_out_gc stands in, and moved nothing to the trash: the line is of what went, with no word of the trash
-    assert "Moved 2 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 4.0 KB." in result.output
-    assert note.note in result.output
-    assert "is still there" in result.output
-    assert store.root_of(lockfile, machine) is not None
-
-
-def test_write_note_cleans_stale_store_and_note_matches_handles_none_snapshots(tmp_path):
+def test_write_note_cleans_stale_store_and_goes_on_past_one_it_cannot_write(tmp_path):
     s1 = FolderStore(tmp_path / "s1")
     s2 = FolderStore(tmp_path / "s2")
     p1 = _make_pipeline(tmp_path, pid="acme/p1", files={"data.bin": b"111"})
@@ -608,7 +550,7 @@ def test_write_note_cleans_stale_store_and_note_matches_handles_none_snapshots(t
             "acme/p2:data": {"id": "acme/p2:data", "kind": "File", "pipeline": "acme/p2", "content_hash": h2},
         },
     )
-    lock.write_note(lf, locked_both, stores, machine=m)
+    lock.write_note(lf, locked_both, stores)
     assert s1.root_of(lf, m) is not None and s2.root_of(lf, m) is not None
 
     # Dropping p2 via write_note must remove the stale note from s2
@@ -618,20 +560,22 @@ def test_write_note_cleans_stale_store_and_note_matches_handles_none_snapshots(t
             "acme/p1:data": {"id": "acme/p1:data", "kind": "File", "pipeline": "acme/p1", "content_hash": h1},
         },
     )
-    lock.write_note(lf, locked_one, stores, machine=m)
+    assert lock.write_note(lf, locked_one, stores) == ""
     assert s1.root_of(lf, m) is not None
     assert s2.root_of(lf, m) is None
 
-    # If s1 raises PermissionError during write_note, s2 still receives its note
-    with patch.object(s1, "add_root", side_effect=PermissionError("s1 read-only")):
-        with pytest.raises(PermissionError):
-            lock.write_note(lf, locked_both, stores, machine=m)
+    # If s1 raises an error during write_note, s2 still receives its note before that is raised
+    with patch.object(s1, "add_root", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+        with pytest.raises(OSError, match="No space left"):
+            lock.write_note(lf, locked_both, stores)
     assert s2.root_of(lf, m) is not None
 
-    # note_matches with snapshots=None must match a note written with snapshots=None
+    # And if s1 may only be read, that is said, and is no failure
     s2.remove_root(lf, m)
-    s1.add_root(lf, [h1], None, machine=m)
-    assert stores.note_matches(lf, [h1], None, m, ()) is True
+    with patch.object(s1, "add_root", side_effect=PermissionError(errno.EACCES, "Permission denied")):
+        said = lock.write_note(lf, locked_both, stores)
+    assert said == f"The store at {s1} is read-only for you, so its owner cannot see that consumer uses it. Nothing to do."
+    assert s2.root_of(lf, m) is not None
 
 
 def test_local_assets_index_does_not_open_store(tmp_path, monkeypatch):
@@ -641,4 +585,3 @@ def test_local_assets_index_does_not_open_store(tmp_path, monkeypatch):
     df = assets.index("file/data", project_dir=p).collect()
     assert len(df) == 1
     assert df["size_bytes"].to_list() == [3]
-

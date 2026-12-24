@@ -1012,7 +1012,9 @@ recent_count = 10     # 1 to 100
 url = "/a/bigger/disk/chartbook-store"
 ```
 
-Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → system settings → `~/.chartbook/store/`. Values can be a local path, `file://`, or a plugin scheme. `chartbook store verify` checks integrity and `chartbook store gc` removes unreferenced snapshots ({doc}`cli`).
+Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → system settings → `~/.chartbook/store/`. Values can be a local path, `file://`, or a plugin scheme. `chartbook store verify` checks integrity, and `chartbook store gc` moves the snapshots nothing needs out of the stores you own ({doc}`cli`).
+
+A store's owner and its notes name people by their git email (`git config --global user.email`), in plain text that everyone who can open the store can read ({ref}`clean-up-stores`).
 
 **Synced folders (Google Drive, Dropbox, OneDrive):**
 - Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.

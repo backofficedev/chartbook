@@ -3151,7 +3151,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         # the snapshots gc then moved to the trash, and `catalog open` called it behind at once
         try:
             ctx.invoke(
-                store_gc, dry_run=False, yes=True, forget_missing=False, forget_note=None,
+                store_gc, dry_run=False, yes=True, undo=False, verbose=False,
                 keep_days=None, keep_lineage=False, aggressive=False,
             )
         except SystemExit as stopped:
@@ -3833,10 +3833,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     # Always: its closing lines say what was written, the manifest's requires_chartbook among it
     _echo_pin_report(report, listed=listed)
     if report.unrooted:
-        click.echo(
-            f"The store's note of this lockfile, for `store gc`, could not be written "
-            f"({report.unrooted}); `store gc` goes by the note it has."
-        )
+        click.echo(report.unrooted, err=True)
     if no_order is not None:
         # Said, and nothing undone: the cycle may be one the entry just added has no part in
         click.echo(click.style("Error: ", fg="red", bold=True) + f"{no_order.root}: {no_order}", err=True)
@@ -3879,12 +3876,7 @@ def _echo_frozen_report(step, report):
         click.echo(f"{who}no dependencies to check. Nothing written.")
         return
     if report.unrooted:
-        # Only the note for gc: the pins are as they were
-        click.echo(
-            f"{who}the store's note that this machine reads these pins could not be written "
-            f"({report.unrooted}): `store gc` on another machine does not know of them.",
-            err=True,
-        )
+        click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
     written = "Nothing written but the store's note that this machine reads these pins." if report.noted else "Nothing written."
     if report.earlier:
         from chartbook import lock
@@ -4202,10 +4194,7 @@ def lock_inputs(names, project_dir, moving, check_only):
         return
     _echo_pin_report(report, listed=listed)
     if report.unrooted:
-        click.echo(
-            f"The store's note of this lockfile, for `store gc`, could not be written "
-            f"({report.unrooted}); `store gc` goes by the note it has."
-        )
+        click.echo(report.unrooted, err=True)
     if no_order is not None:
         click.echo(click.style("Error: ", fg="red", bold=True) + f"{no_order.root}: {no_order}", err=True)
         raise SystemExit(1)
@@ -6036,30 +6025,11 @@ def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
     if silenced:
         return
     try:
-        from chartbook.multi_store import Stores
-        from chartbook.store import default_store
-
-        the_store = default_store()
-        if isinstance(the_store, Stores):
-            # gc works in one store at a time: each of the catalog's that it could clear, by its name
-            named = [(entry.name, entry.store) for entry in the_store.entries if not entry.read_only and entry.reachable]
-        else:
-            named = [(None, the_store)]
-        said = []
-        from chartbook.snapshot import code_remembered
-
-        # The stores' lockfiles are often the same folders: git is asked of each once for all of them
-        with code_remembered():
-            clearable_of = [(name, one, _what_gc_would_clear(one, pipeline=pipeline)) for name, one in named]
-        for name, one, clearable in clearable_of:
-            if clearable and name is not None:
-                clearable = f"Store {name}: " + clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {name}`", 1)
-            if clearable:
-                said.append(clearable)
+        clearable = _what_gc_would_clear(pipeline=pipeline)
     except Exception:  # noqa: BLE001 - a reminder never fails the command it follows
         return
-    for clearable in said:
-        click.echo(clearable + " Nothing is removed unless you ask (`--no-gc-reminder` silences this line).", err=True)
+    if clearable:
+        click.echo(clearable + " Nothing is moved unless you ask (`--no-gc-reminder` silences this line).", err=True)
 
 
 @store.command("info")
@@ -6090,8 +6060,7 @@ def store_info(store_name):
             with code_remembered():
                 for entry in entries:
                     status = "read-only" if entry.read_only else "writable"
-                    if not entry.reachable:
-                        status += ", unreachable"
+                    status += ", unreachable" if not entry.reachable else _whose(entry.store)
                     click.echo(f"Store {entry.name}: {entry.store} ({status})")
                     if entry.reachable:
                         from chartbook.store import FolderStore, StoreError, StoreUnreachableError
@@ -6117,10 +6086,8 @@ def store_info(store_name):
                                 click.echo(f"  Newest: {found[-1].made_at}")
                             if unreadable:
                                 click.echo(f"  {len(unreadable)} unreadable record(s)")
-                            clearable = _what_gc_would_clear(entry.store)
+                            clearable = _what_gc_would_clear(only=entry.name)
                             if clearable:
-                                if len(configured.entries) > 1:
-                                    clearable = clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {entry.name}`", 1)
                                 click.echo(f"  {clearable}")
                             in_trash = _trash_said(entry.store)
                             if in_trash:
@@ -6191,7 +6158,10 @@ def store_info(store_name):
             if folder is not None:
                 # Asked which layout it has: one this version does not read, or two in one folder, is said here too
                 the_store.earlier_layout()
-            clearable = _what_gc_would_clear(the_store)
+            whose = _whose(the_store)
+            if whose:
+                click.echo(f"  {whose.lstrip(', ')}")
+            clearable = _what_gc_would_clear()
         except StoreError as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
@@ -6202,6 +6172,75 @@ def store_info(store_name):
         in_trash = _trash_said(the_store)
         if in_trash:
             click.echo(in_trash)
+
+
+def _whose(the_store) -> str:
+    """Who a store belongs to, to follow what else `store info` says of it: ``, yours``; empty where it cannot be told or there is no store yet."""
+    from chartbook.config import get_person, same_person
+    from chartbook.store import FolderStore
+
+    if isinstance(the_store, FolderStore) and not the_store.root.is_dir():
+        return ""
+    try:
+        owner = the_store.owner()
+    except Exception:  # noqa: BLE001 - a store that cannot be read is said as such by the command
+        return ""
+    if not owner:
+        return ", no owner"
+    return ", yours" if same_person(owner, get_person()) else f", {_printable(owner)}'s"
+
+
+#: What a plan says of a snapshot whose pipeline keeps a newer one (:func:`chartbook.snapshot.plan_removals`).
+_NOT_THE_NEWEST = "it is not the newest"
+
+
+def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = None) -> "str | None":
+    """In a few words, what `chartbook store gc` would move out of this user's stores; None when nothing, or when that cannot be told.
+
+    The plan asks nothing of the disk about a snapshot's files
+    (``looks=False``): it goes by the records and the notes alone. It walks
+    no folder for what no snapshot uses, which is no part of the line; and
+    it does not ask whether each snapshot that stays holds its files, which
+    is what keeps a real gc from moving a pipeline's snapshots while one
+    that stays lacks a file. Either asks about every file of many
+    snapshots, at each snapshot of any pipeline, and a reminder moves
+    nothing. So the line may count a snapshot that ``store gc`` would leave
+    alone; ``store gc --dry-run`` and the real one look, and are exact.
+
+    :param pipeline: When set, only that pipeline's snapshots (the line
+        after ``chartbook snapshot`` of it).
+    :param only: When set, only the store of this name.
+    """
+    from chartbook import lock
+    from chartbook.config import get_person, same_person
+    from chartbook.multi_store import why_unread
+    from chartbook.snapshot import TRASH_DAYS
+
+    try:
+        entries, notes_only = _all_stores()
+        every = entries + notes_only
+        if any(why_unread(entry, alone=len(every) == 1) for entry in every):
+            return None  # gc stops there: a note it cannot read may name what is in the others
+        entries, every = ([entry for entry in some if not _not_made_yet(entry)] for some in (entries, every))
+        person = get_person()
+        size, going = 0, []
+        for entry in entries:
+            if entry.read_only or only not in (None, entry.name) or not same_person(entry.store.owner(), person):
+                continue
+            plan = lock.plan_gc(entry.store, others=[e.store for e in every if e is not entry], looks=False, pipeline=pipeline)
+            going += [why for _, why in plan.snapshots_delete + plan.pinned_delete]
+            size += plan.freed_bytes
+    except (Exception, click.ClickException):  # noqa: BLE001 - a store that cannot be planned for says nothing here; gc itself says why
+        return None
+    count = len(going)
+    if not count and not size:
+        return None
+    of = f" of {pipeline}" if pipeline else ""
+    what = f"{_counted(count, 'snapshot')}{of}, {_format_bytes(size)}," if count else f"{_format_bytes(size)} of leftover files"
+    why = ": no project uses " + ("it" if count == 1 else "them") if count else ""
+    if count and all(_NOT_THE_NEWEST in reason for reason in going):
+        why += ", and there is a newer one"
+    return f"`chartbook store gc` would move {what} to the trash for {TRASH_DAYS} days{why}."
 
 
 def _trash_said(the_store) -> "str | None":
@@ -6222,50 +6261,6 @@ def _trash_said(the_store) -> "str | None":
         f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
         f"`chartbook store gc --undo` puts the last one back."
     )
-
-
-def _what_gc_would_clear(the_store, pipeline: "str | None" = None) -> "str | None":
-    """In a few words, what `chartbook store gc` would clear from a store; None when nothing, or when that cannot be told.
-
-    The plan asks nothing of the disk about a snapshot's files
-    (``looks=False``): it goes by the records alone. It walks no folder
-    for what no snapshot uses, which is no part of the line; and it does
-    not ask whether each snapshot that stays holds its files, which is
-    what keeps a real gc from removing a pipeline's snapshots while one
-    that stays lacks a file. Either asks about every file of many
-    snapshots, at each snapshot of any pipeline, and a reminder removes
-    nothing. So the line may count a snapshot that ``store gc`` would hold
-    back; ``store gc --dry-run`` and the real one look, and are exact. A
-    store a sweep would refuse still says nothing.
-
-    :param pipeline: When set, only that pipeline's clearable snapshots
-        (the line after ``chartbook snapshot`` of it). Whole-store ``store
-        info`` and a catalog build leave it unset.
-    """
-    try:
-        from chartbook import lock
-
-        plan = lock.plan_gc(the_store, looks=False, pipeline=pipeline)
-    except Exception:  # noqa: BLE001 - a store that cannot be planned for says nothing here; gc itself says why
-        return None
-    # A snapshot a pin made from a repository goes with gc too, with its own copy of every file
-    cleared, pinned = len(plan.snapshots_delete), len(plan.pinned_delete)
-    if not cleared and not pinned and not plan.delete:
-        return None
-    from chartbook.snapshot import TRASH_DAYS
-
-    of = f" of {pipeline}" if pipeline else ""
-    by_pins = f"{pinned} snapshot(s) a pin made from a repository, whose files no lockfile needs from them"
-    if cleared:
-        # With the snapshots' own copies of files that objects which stay have too: each snapshot is complete
-        return (
-            f"`chartbook store gc` would move {cleared} snapshot(s){of} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days: "
-            f"older than {plan.keep_days:g} days, and neither pinned nor the newest of their pipeline"
-            f"{f'; and {by_pins}' if pinned else ''}."
-        )
-    if pinned:
-        return f"`chartbook store gc` would move {by_pins} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days."
-    return f"`chartbook store gc` would move {len(plan.delete)} object(s) nothing names to the store's trash, {_format_bytes(plan.size_bytes)} freed in {TRASH_DAYS} days."
 
 
 def _say_how_long_paths_are(folder) -> None:
@@ -6936,95 +6931,10 @@ def _printable(text) -> str:
     return "".join("?" if ord(c) < 32 or 127 <= ord(c) < 160 else c for c in str(text))
 
 
-def _note_path(the_store, name: str) -> str:
-    """Where a store keeps the note *name* of a lockfile, as a person finds it: a folder's in its own system's separators.
-
-    A folder store keeps its notes under ``_chartbook/roots/``; one laid
-    out as ChartBook 0.5 laid one out, and a bucket, under ``roots/``.
-    """
-    import os
-
-    from chartbook.store import FolderStore, ROOTS_DIR
-
-    if isinstance(the_store, FolderStore):
-        # Under the store as it is shown, which carries no password
-        folder = os.sep.join(the_store.roots_path().relative_to(the_store.root).parts)
-        return f"{the_store}{os.sep}{folder}{os.sep}{name}"
-    return f"{the_store}/{ROOTS_DIR}/{name}"
-
-
-def _normalize_note_name(name: str) -> tuple[str, str]:
-    """Strip a leading ``_chartbook/roots/`` or ``roots/`` prefix (as ``store gc`` prints); return ``(wanted, bare)``."""
-    bare = name.replace("\\", "/")
-    for prefix in ("_chartbook/roots/", "roots/"):
-        if bare.startswith(prefix):
-            bare = bare[len(prefix):]
-            break
-    wanted = bare if bare.endswith(".json") else f"{bare}.json"
-    return wanted, bare
-
-
-def _note_to_forget(the_store, name: str):
-    """The note *name* names, when this machine may forget it. Nothing is removed.
-
-    :raises ValueError: If there is no such note, more than one, a sync
-        service's copy, or another machine's note.
-    :raises StoreError: If the store is one nothing is removed from (a layout of ChartBook 0.5).
-    """
-    from chartbook.store import this_machine
-
-    # Check the store's layout before changing anything: an earlier layout (0.5) must be migrated first
-    the_store.check_tidy()
-    wanted, bare = _normalize_note_name(name)
-    roots = the_store.roots()
-    match = [root for root in roots if root.note in (wanted, bare, name)]
-    if not match:
-        raise ValueError(
-            f"No note named {wanted} under _chartbook/roots/. "
-            f"`chartbook store gc --dry-run` lists each note it keeps pins for."
-        )
-    if len(match) > 1:
-        raise ValueError(f"More than one note matches {wanted}: refuse to guess.")
-    (root,) = match
-    from chartbook.lock import _users_own_store
-
-    here = this_machine(create=False)
-    if root.copy:
-        raise ValueError(
-            f"{root.note} is a sync service's copy of a note, not one this machine wrote. "
-            f"Remove {_note_path(the_store, root.note)} by hand once no machine needs it."
-        )
-    old_and_mine = _users_own_store(the_store) and root.machine == ""
-    if root.machine != here and not old_and_mine:
-        whose = f"on {root.host}" if root.host else (f"under machine {root.machine}" if root.machine else "from before notes named their machine")
-        raise ValueError(
-            f"{root.note} is another machine's note ({whose}). "
-            f"Refuse to forget it from here: remove {_note_path(the_store, root.note)} "
-            f"by hand once no machine needs it."
-        )
-    return root
-
-
-def _forget_root(the_store, root) -> None:
-    """Remove *root* from *the_store* and say so."""
-    if not the_store.remove_root(root.written or root.lockfile, machine=root.machine):
-        raise ValueError(f"Could not remove {_note_path(the_store, root.note)}.")
-    click.echo(f"Forgot note {_note_path(the_store, root.note)}.")
-
-
-def _forget_one_note(the_store, name: str) -> None:
-    """Forget one note under ``_chartbook/roots/`` by its file name: this machine's only.
-
-    Another machine's note, or a sync service's copy of one, is refused:
-    remove its file by hand once no machine needs it.
-    """
-    _forget_root(the_store, _note_to_forget(the_store, name))
-
-
 def _when_it_goes(why: str) -> str:
     """When a snapshot that `store gc` keeps for *why* goes, in the words of the plan's own reasons: the way out for one that has lost a file for good."""
     if "builds on it" in why:
-        return "once the increments that build on it have gone, each for its own reason (`chartbook store gc --dry-run` says which stay, and why)"
+        return "once the increments that build on it have gone, each for its own reason (`chartbook store gc --dry-run --verbose` says which stay, and why)"
     if "was made from" in why:
         return "once the snapshot that was made from it goes, or with a `chartbook store gc` without `--keep-lineage`"
     if "newest that names its repository" in why:
@@ -7033,12 +6943,8 @@ def _when_it_goes(why: str) -> str:
         return "once the kept snapshots it ties to their repository have gone"
     if "that stays has" in why:
         return "once the snapshot that holds its pipeline back is whole again, or has gone"
-    if "cannot be found" in why:
-        return "with `chartbook store gc --forget-missing`, which lets go of what a lockfile that cannot be found pinned"
-    if "another machine" in why or "not read here" in why:
-        return "once that machine's lockfile pins another (`chartbook lock inputs --update` there), or its note is removed from the store"
-    if "lockfile" in why:
-        return "once no lockfile pins it: `chartbook lock inputs --update` in the pipeline that does moves its pin to a newer snapshot"
+    if why.startswith("a project uses"):
+        return "once no project uses it: `chartbook lock inputs --update` in the one that does moves it to a newer snapshot"
     if "newest of its pipeline" in why:
         return "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it"
     if "branch or tag" in why or "label points" in why:
@@ -7048,7 +6954,7 @@ def _when_it_goes(why: str) -> str:
             "once the mark `keep = true` is taken out of its pipeline's chartbook.toml, that is committed, and a "
             "snapshot is made since (`chartbook snapshot` in its folder)"
         )
-    if "days" in why:
+    if "made in the last" in why or "days" in why:
         return "once it is older than that"
     return "once that is no longer so"
 
@@ -7073,31 +6979,342 @@ class _Days(click.FloatRange):
         return days + 0.0  # -0 is 0, said as 0
 
 
+def _counted(count: int, what: str) -> str:
+    """``1 snapshot``, ``11 snapshots``."""
+    return f"{count} {what}{'' if count == 1 else 's'}"
+
+
+def _table(rows: list, indent: str = "  ") -> list:
+    """Rows of words as lines, each column as wide as its widest word."""
+    if not rows:
+        return []
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    return [indent + "   ".join(word.ljust(width) for word, width in zip(row, widths)).rstrip() for row in rows]
+
+
+def _not_made_yet(entry) -> bool:
+    """Whether a store of the catalog is one that the first snapshot into it will make: its folder is not there, or has nothing in it."""
+    from chartbook.store import FolderStore
+
+    if not isinstance(entry.store, FolderStore):
+        return False
+    root = entry.store.root
+    return not root.is_dir() or not any(root.iterdir())
+
+
+def _this_person() -> str:
+    """Who this user is, for a command that asks which stores are theirs."""
+    import shutil
+
+    from chartbook.config import get_person
+
+    person = get_person()
+    if not person and shutil.which("git") is None:
+        click.echo("Git is not installed, so ChartBook cannot tell which stores are yours: it goes by the email git has for you.", err=True)
+        raise SystemExit(1)
+    if not person:
+        click.echo(
+            "Git does not know your email, so ChartBook cannot tell which stores are yours. Set it once:\n"
+            '  git config --global user.email "you@example.com"',
+            err=True,
+        )
+        raise SystemExit(1)
+    return person
+
+
+def _all_stores() -> tuple:
+    """The stores of the catalog, and those that only their notes are asked of: the catalog's, where ``CHARTBOOK_STORE`` names one store.
+
+    :returns: The two lists of :class:`chartbook.multi_store.NamedStore`. No
+        store is asked anything yet: see :func:`_reach`.
+    """
+    from chartbook.config import get_store_setting
+    from chartbook.multi_store import Stores
+
+    try:
+        configured = Stores.configured()
+        configured.refuse_a_missing_catalog()
+        if get_store_setting()[1] != "environment":
+            return configured.entries, []
+        listed = Stores.configured(ignore_env=True)
+        listed.refuse_a_missing_catalog()
+    except (ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    ours = {_place(entry) for entry in configured.entries}
+    others = [entry for entry in listed.entries if _place(entry) not in ours]
+    if listed.catalog is None or not Path(listed.catalog).is_file():
+        # No catalog: the one the settings name, or the default, which a user of the variable alone never made
+        others = [entry for entry in others if entry.gone_from_here or not _not_made_yet(entry)]
+    return configured.entries, others
+
+
+def _place(entry):
+    """Where a store is: its folder itself, where it is there, or its URL."""
+    from chartbook.store import FolderStore
+
+    if isinstance(entry.store, FolderStore):
+        try:
+            found = entry.store.root.stat()
+            if found.st_ino:
+                return found.st_dev, found.st_ino
+        except OSError:
+            pass
+        return str(entry.store.root)
+    return entry.url.rstrip("/")
+
+
+def _reach(entries: list) -> None:
+    """Stop where the notes of one of these stores cannot be read: they may name what is in the others."""
+    from chartbook.missing import _quoted
+    from chartbook.multi_store import why_unread
+
+    for entry in entries:
+        why = why_unread(entry, alone=len(entries) == 1)
+        if why:
+            click.echo(
+                f"{entry.name} cannot be reached: {why.rstrip('.')}. Its notes may name snapshots in your other stores.\n"
+                f"Nothing was moved. Connect it and try again, or take it out of your catalog: chartbook store remove {_quoted(entry.name)}",
+                err=True,
+            )
+            raise SystemExit(1)
+
+
+def _reached(entries: list) -> list:
+    """Those of these stores that can be reached, with a line for each that cannot: for what one store's notes tell of no other."""
+    from chartbook.multi_store import why_unread
+
+    found = []
+    for entry in entries:
+        why = why_unread(entry, alone=len(entries) == 1)
+        if why:
+            click.echo(f"{entry.name} cannot be reached, so it is left as it is: {why.rstrip('.')}.", err=True)
+        else:
+            found.append(entry)
+    return found
+
+
+def _stores_of(person: str, entries: list) -> tuple:
+    """Which stores are this user's to change, and a row for each store that says whose it is.
+
+    :raises StoreError: If a store cannot say.
+    """
+    from chartbook.config import same_person
+    from chartbook.missing import _quoted
+    from chartbook.store import SCHEMA, FolderStore, migrate_command
+
+    mine, rows = [], []
+    for entry in entries:
+        if _not_made_yet(entry):
+            rows.append((entry.name, "nothing in it yet", False))
+            continue
+        owner = entry.store.owner()
+        if not owner and isinstance(entry.store, FolderStore) and entry.store.layout() == SCHEMA:
+            said = f"laid out as ChartBook 0.5 did: skipped. To move it to this version: {migrate_command(entry.store)}"
+        elif not isinstance(entry.store, FolderStore):
+            said = "not a folder, so it has no trash: skipped"
+        elif not owner:
+            said = "no owner: skipped" + ("" if entry.read_only else f". To make it yours: chartbook store own {_quoted(entry.name)}")
+        elif not same_person(owner, person):
+            said = f"{_printable(owner)}'s: skipped"
+        elif entry.read_only:
+            said = "yours, and read-only in your catalog: skipped"
+        else:
+            said = "yours"
+            mine.append(entry)
+        rows.append((entry.name, said, entry in mine))
+    return mine, rows
+
+
+#: How many days a project goes unused before `store gc` says so
+UNUSED_DAYS = 365
+
+
+#: What `store gc` says it keeps snapshots for: each with how the plan's own reasons for it begin
+_KEPT_FOR = (
+    ("used by a project", ("a project uses",)),
+    ("the newest of their pipeline", ("it is the newest of its pipeline",)),
+    ("made in the last {days}", ("it was made in the last", "it is dated after now")),
+    ("named by a branch, a tag or a label", ("it is the newest a branch or tag", "a label points")),
+    ("marked `keep = true`", ("it holds a version of",)),
+    ("left alone, as said below", ("a snapshot of its pipeline that stays",)),
+    ("needed by a snapshot that stays", ("",)),
+)
+
+
+def _kept_for(why: str) -> int:
+    """Which line of :data:`_KEPT_FOR` a plan's reason is counted in."""
+    return next(at for at, (_, begins) in enumerate(_KEPT_FOR) if why.startswith(begins))
+
+
+def _own_size(taken) -> int:
+    """The bytes of the files in a snapshot's own folder, as its record says."""
+    from chartbook.store import read_kept_record
+
+    return read_kept_record(taken.path).own_bytes
+
+
+class _StorePlan:
+    """What `store gc` would do in one store, and how much of it each snapshot is."""
+
+    def __init__(self, entry, plan):
+        self.entry, self.plan = entry, plan
+        self.kept = plan.snapshots_kept + plan.pinned_kept + plan.pinned_recent
+        self.going = plan.snapshots_delete + plan.pinned_delete
+        root = entry.store.root
+        # What each folder that goes frees, as the plan counts it: each file once, in the folder it is in
+        folders = {taken.path.parent.parent.relative_to(root).as_posix(): 0 for taken, _ in self.going}
+        self.left_over = plan.freed_bytes
+        for name, size in {**plan.file_sizes, **plan.copies, **dict(plan.unused)}.items():
+            folder = "/".join(name.split("/")[:3])
+            if folder in folders:
+                folders[folder] += size
+                self.left_over -= size
+        self.sizes = {str(taken.path): folders[taken.path.parent.parent.relative_to(root).as_posix()] for taken, _ in self.going}
+
+
+def _unused_projects(mine: list) -> dict:
+    """Each project nobody has run for a year, by who and which, with the day it was last used: as this user's stores' notes say."""
+    from datetime import date, timedelta
+
+    last: dict = {}
+    for entry in mine:
+        for root in entry.store.roots():
+            if not root.old:
+                key = (root.person.casefold(), root.project)
+                last[key] = max(last.get(key, ("", "")), (root.last_used, root.person))
+    long_ago = (date.today() - timedelta(days=UNUSED_DAYS)).isoformat()
+    return {(person, project): day for (_, project), (day, person) in last.items() if day < long_ago}
+
+
+def _say_unused(mine: list, entries: list, plans: list, how: dict) -> None:
+    """Say which projects nobody has run for a year, where forgetting them would let a snapshot go, and how to."""
+    from chartbook import lock
+    from chartbook.missing import _quoted
+
+    unused = _unused_projects(mine)
+    if not unused:
+        return
+    theirs = {(person.casefold(), project) for person, project in unused}
+    owned = {id(entry.store) for entry in mine}
+
+    def forgotten(store, root) -> bool:
+        return id(store) in owned and (root.person.casefold(), root.project) in theirs
+
+    count = size = 0
+    naming: set = set()
+    for one in plans:
+        # A pipeline that is left alone keeps its snapshots for that, whoever is forgotten
+        kept = {str(taken.path) for taken, _ in one.kept if taken.pipeline not in one.plan.held_back}
+        without = lock.plan_gc(
+            one.entry.store, others=[e.store for e in entries if e is not one.entry], looks=False, leaves_out=forgotten, **how,
+        )
+        for taken, _ in without.snapshots_delete + without.pinned_delete:
+            if str(taken.path) in kept:
+                count += 1
+                size += _own_size(taken)
+                naming |= {(root.person.casefold(), root.project) for root in one.plan.kept_by(taken)} & theirs
+    if not count:
+        return
+    click.echo("")
+    click.echo(f"Not used for a year, still kept: {_counted(count, 'snapshot')}, {_format_bytes(size)}")
+    for (person, project), day in sorted(unused.items()):
+        if (person.casefold(), project) in naming:
+            click.echo(f"  {_printable(person)}   {_printable(project)}   last used {_printable(day)}")
+            click.echo(f"  To let it go: chartbook store forget {_quoted(person)} {_quoted(project)}")
+
+
+def _say_plans(plans: list, days: float, verbose: bool) -> None:
+    """Say what `store gc` keeps in all of this user's stores, and what can go."""
+    kept = [(one, taken, why) for one in plans for taken, why in one.kept]
+    click.echo("")
+    size = sum(_own_size(taken) for _, taken, _ in kept)
+    click.echo(click.style("Kept:", fg="green", bold=True) + f" {_counted(len(kept), 'snapshot')}, {_format_bytes(size)}")
+    counts: dict = {}
+    for _, _, why in kept:
+        counts[_kept_for(why)] = counts.get(_kept_for(why), 0) + 1
+    width = max((len(str(count)) for count in counts.values()), default=0)
+    for at, count in sorted(counts.items()):
+        said = _KEPT_FOR[at][0].format(days="day" if days == 1 else f"{days:g} days")
+        if count == 1:
+            said = said.replace("their pipeline", "its pipeline")
+        click.echo(f"  {count:>{width}}  {said}")
+
+    def line_of(one, taken, size: int, why: str) -> tuple:
+        users = sorted({(root.person or "an old note", root.project, root.last_used) for root in one.plan.users_of(taken)})
+        if users and why.startswith("a project uses"):
+            why = "used by " + "; ".join(
+                _printable(f"{person}, {project}, last on {day}" if day else person) for person, project, day in users
+            )
+        return (one.entry.name, _printable(taken.pipeline), f"{taken.made_at[:10]} {taken.made_at[11:16]}", taken.commit[:7], _format_bytes(size), why)
+
+    if verbose:
+        for line in _table([line_of(one, taken, _own_size(taken), why) for one, taken, why in kept]):
+            click.echo(line)
+        for one in plans:
+            by_asset: dict = {}
+            for version in one.plan.kept_versions:
+                by_asset.setdefault((version.pipeline, version.name), {})[version.content_hash] = version.size_bytes
+            for (pipeline, name), versions in sorted(by_asset.items()):
+                click.echo(
+                    f"  `keep = true` keeps {_counted(len(versions), 'version')} of {_printable(pipeline)}:{_printable(name)} "
+                    f"in {one.entry.name}, {_format_bytes(sum(versions.values()))}"
+                )
+
+    for one in plans:
+        reasons = {taken.path: why for taken, why in one.kept}
+        for pipeline, (record, file, count) in sorted(one.plan.held_back.items()):
+            made = f"Its snapshot of {record.parent.parent.name[:10]}"
+            more = f" and {count - 1} more" if count > 1 else ""
+            wrong = f"{made} is not as it was: {_printable(file)}{more}" if pipeline in one.plan.not_intact else f"{made} lacks {_printable(file)}{more}"
+            click.echo("")
+            click.echo(click.style("Left alone:", bold=True) + f" {_printable(pipeline)} in {one.entry.name}. {wrong.rstrip('.')}.")
+            click.echo("  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.")
+            if verbose:
+                click.echo(f"  If it is lost for good, that snapshot goes {_when_it_goes(reasons.get(record, ''))}.")
+
+    going = [(one, taken, why) for one in plans for taken, why in one.going]
+    left_over = sum(one.left_over for one in plans)
+    click.echo("")
+    if not going and not left_over:
+        click.echo("Nothing can go.")
+        return
+    freed = _format_bytes(sum(one.plan.freed_bytes for one in plans))
+    what = f"{_counted(len(going), 'snapshot')}, {freed}" if going else f"{freed} of leftover files"
+    click.echo(click.style("Can go:", fg="yellow", bold=True) + f" {what}")
+    if verbose and going:
+        for line in _table([line_of(one, taken, one.sizes[str(taken.path)], why) for one, taken, why in going]):
+            click.echo(line)
+        rows = []
+    else:
+        by_pipeline: dict = {}
+        for one, taken, _ in going:
+            counted = by_pipeline.setdefault((one.entry.name, taken.pipeline), [0, 0])
+            counted[0] += 1
+            counted[1] += one.sizes[str(taken.path)]
+        rows = [(name, _printable(pipeline), _counted(count, "snapshot"), _format_bytes(size)) for (name, pipeline), (count, size) in by_pipeline.items()]
+    rows += [(one.entry.name, "leftover files", "", _format_bytes(one.left_over)) for one in plans if one.left_over]
+    for line in _table(rows):
+        click.echo(line)
+    if going:
+        one_goes = len(going) == 1
+        replaced = all(_NOT_THE_NEWEST in why for _, _, why in going)
+        click.echo(
+            f"No project uses {'this' if one_goes else 'these'}"
+            + (f", and {'its pipeline' if one_goes else 'each pipeline'} keeps a newer one." if replaced else ".")
+        )
+
+
 @store.command("gc")
-@click.option("--dry-run", is_flag=True, help="List what would be removed (or, with --undo, put back), and change nothing")
+@click.option("--dry-run", is_flag=True, help="Show the screen, and move nothing (with --undo: say what would be put back)")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
-@click.option(
-    "--undo",
-    is_flag=True,
-    help="Put back what the last run of `chartbook store gc` moved to the store's trash; a second --undo puts back the run before",
-)
-@click.option(
-    "--forget-missing",
-    is_flag=True,
-    help="Stop keeping the pins of a lockfile on this machine that cannot be found (another machine's are never forgotten from here)",
-)
-@click.option(
-    "--forget-note",
-    metavar="NAME",
-    default=None,
-    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. Where its lockfile is on this machine, what that pins now (on every branch and tag) stays kept: only what the note kept beyond that goes. --dry-run lists the note and leaves it in place",
-)
+@click.option("--verbose", "-v", is_flag=True, help="Also list each snapshot: who uses it, or why it can go")
+@click.option("--undo", is_flag=True, help="Put back what the last gc moved to the trash; a second --undo puts back the one before")
 @click.option(
     "--keep-days",
     type=_Days(min=0),
     default=None,
     metavar="DAYS",
-    help="Keep a snapshot that nothing pins and that is not the newest of its pipeline for this long (default: 7)",
+    help="Keep every snapshot made in the last DAYS days (default: 7)",
 )
 @click.option(
     "--keep-lineage",
@@ -7109,531 +7326,406 @@ class _Days(click.FloatRange):
     is_flag=True,
     help="Let names keep nothing: no snapshot is kept for a git tag or branch, or for a model label",
 )
-def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False, undo=False):
-    """Remove from the store what nothing needs any more, into its trash for 30 days.
+def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
+    """Move the snapshots nothing needs any more to the trash, for 30 days.
 
-    Nothing is removed for good at once. What gc removes (snapshots,
-    objects, the notes it forgets) is moved, by rename, into the store's
-    trash, _chartbook/trash/, one folder for each run, and stays there for
-    30 days: `chartbook store gc --undo` puts the last run back, and a
-    second --undo the run before. Each gc after that empties the runs older
-    than 30 days for good, and says what that freed; only then is the
-    space free on the disk. Nothing reads from the trash: a snapshot in it
-    is not listed, pinned or read.
+    It looks at every store in your catalog, shows one screen, and asks one
+    question. Only the stores you own are changed: a store belongs to
+    whoever made it, and `chartbook store own NAME` makes it yours.
 
-    The store is shared by every project of yours. Two things keep what is
-    in it. A lockfile: each `chartbook lock inputs` and `chartbook lock inputs --update` notes
-    its lockfile here, and every object one of them names is kept. And a
-    snapshot: what `chartbook snapshot` kept of a pipeline at a commit.
+    A snapshot is kept if a project uses it, if it is the newest of its
+    pipeline, if it was made in the last 7 days (--keep-days), if a git
+    branch, tag or a model label names it, if it holds a version of an
+    asset marked `keep = true`, or if a snapshot that stays needs it. Who
+    uses what is known from the notes that `chartbook run`, `chartbook lock
+    inputs` and reads leave in the store: who, which project, and when
+    last. The notes in every store count, for the snapshots in every store.
+    `chartbook store forget` takes a person's notes out.
 
-    A snapshot is kept if a lockfile pins it, if a lockfile pins a model
-    version by its label and this is the newest snapshot holding that
-    version, if it is the newest of its pipeline from its repository or the
-    newest a branch or tag can pin from, if it says which repository the
-    kept snapshots are of, if a label points at a model version in it (in
-    that pipeline's chartbook.toml, or as its newest snapshot recorded), if
-    it is the newest holding a version of an asset marked `keep = true`
-    (every version of such an asset is kept, --aggressive or not, and the
-    command says what the marks keep), if an increment that stays builds
-    on it (a snapshot the store keeps in less room, the rest of whose
-    files are in this one's folder), or
-    if it was made in the last 7 days (--keep-days). Otherwise it may be
-    removed, and what only it named goes with it. A store keeps what work
-    needs now, and lets old lineage go: with --keep-lineage, every snapshot
-    a kept snapshot was made from is kept too, as far up as it goes, for
-    `chartbook lineage` to check. With --aggressive, names keep nothing: a
-    snapshot a git tag or branch names, or one holding a labelled model
-    version that no lockfile pins, goes once nothing else keeps it.
+    What goes is moved to each store's trash, _chartbook/trash/, and stays
+    there for 30 days: `chartbook store gc --undo` puts it all back, in
+    every store it came from. The first gc after 30 days removes it for
+    good.
 
-    While a snapshot that stays lacks a file of its own (a sync that has
-    not brought it, a file removed by hand), no snapshot of its pipeline is
-    removed, since a read of the one with the hole is handed another's
-    copy. gc names the pipeline, the snapshot and the file: the snapshot
-    whose folder the file is missing from, as `chartbook store verify`
-    names it, or, where that snapshot has itself gone from the store (one
-    that increments build on), the newest of those that kept the file
-    there, which verify names by the folder that has gone. Wait for the
-    sync, or see `chartbook store verify`, which lists everything missing.
-    gc says why that snapshot stays, and so when one that has lost a file
-    for good goes: once a newer one is made, once no lockfile pins it, or
-    with the option that lets go of what keeps it.
-
-    A lockfile that cannot be found, because its project was deleted or its
-    drive is not plugged in, still keeps what it last pinned. Pass
-    --forget-missing to let those go. One that is not on disk because its
-    clone is checked out on a branch that has none is not missing: what
-    the lockfile pins on each branch and tag of the repository is kept,
-    and it is never forgotten while one of them has it. A note only ever adds to what is kept:
-    what a lockfile's note recorded at its last pin is kept even when the
-    lockfile here says otherwise now. A note of a lockfile on another
-    machine, which a store in a shared or synced folder has, is kept with
-    --forget-missing or without, as is a note from before notes named their
-    machine and a sync service's copy of a note; each is listed with its
-    file under _chartbook/roots/, which you remove once no machine needs it.
-    --forget-note NAME forgets one of this machine's notes (the name gc
-    prints); another machine's note is refused here, and removed by hand
-    once no machine needs it. Where the note's lockfile is on this machine,
-    it is read as it is now, on every branch and tag, and what it pins
-    stays kept: only what the note kept beyond that goes. In your own store, under ~/.chartbook, a note
-    from before notes named their machine is this machine's: its lockfile is
-    read, and the note is removed once this machine has a note of that
-    lockfile and the lockfile is read here, or with --forget-missing once
-    the lockfile is gone.
-
-    What would be removed is listed, and nothing is removed until you say
-    yes. An object stored in the last hour is never removed, but what only
-    a removed snapshot holds, which goes with its folder: a pin puts
-    files in the store before it writes the lockfile that names them. In a
-    store users share, what another user put there may be theirs alone to
-    remove: gc removes what it can, says what it removed, lists each thing
-    it could not remove with what to do, and exits 1.
+    While a snapshot that stays lacks one of its files (a sync that has not
+    finished, a file removed by hand), nothing of its pipeline is moved.
 
     \b
     Examples:
-        chartbook store gc --dry-run
         chartbook store gc
-        chartbook store gc --keep-days 7
-        chartbook store gc --yes --forget-missing
-        chartbook store gc --forget-note abcdef0123456789abcdef0123456789.json --dry-run
-        chartbook store gc --keep-lineage
-        chartbook store gc --aggressive --keep-days 0
+        chartbook store gc --dry-run --verbose
         chartbook store gc --undo
+        chartbook store gc --keep-days 0 --yes
     """
+    import uuid
+
     from chartbook import lock
     from chartbook import snapshot as snapshots
-    from chartbook.store import StoreError, default_store
+    from chartbook.store import StoreError, prune_summaries
 
     if undo:
         given = [name for name, on in (
-            ("--forget-missing", forget_missing), ("--forget-note", forget_note), ("--keep-days", keep_days is not None),
-            ("--keep-lineage", keep_lineage), ("--aggressive", aggressive),
+            ("--keep-days", keep_days is not None), ("--keep-lineage", keep_lineage), ("--aggressive", aggressive), ("--verbose", verbose),
         ) if on]
         if given:
-            raise click.UsageError(f"--undo puts back the last run of gc, and takes --dry-run and --store alone, not {', '.join(given)}.")
-        _undo_gc(dry_run)
+            raise click.UsageError(f"--undo puts back the last gc, and takes --dry-run alone, not {', '.join(given)}.")
+    person = _this_person()
+    entries, notes_only = _all_stores()
+    if undo:
+        _undo_gc(person, _reached(entries), dry_run)
         return
+    _reach(entries + notes_only)
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
-    # What the trash's record says ran: the command as typed, but for the store it ran in
+    how = {"keep_days": days, "keep_lineage": keep_lineage, "aggressive": aggressive}
+    # What the trash's record says ran: the command as typed
     command = " ".join(
         ["chartbook store gc"]
-        + [flag for flag, on in (("--yes", yes), ("--forget-missing", forget_missing)) if on]
-        + ([f"--forget-note {forget_note}"] if forget_note else [])
+        + (["--yes"] if yes else [])
         + ([f"--keep-days {keep_days:g}"] if keep_days is not None else [])
         + [flag for flag, on in (("--keep-lineage", keep_lineage), ("--aggressive", aggressive)) if on]
     )
-    trash_run = None
-    pending = None
-    forgotten = False
     try:
-        the_store = default_store()
-        if not dry_run and getattr(the_store, "root", None) is not None:
-            from chartbook.store import prune_summaries
-
-            # The cache's summaries of this store's records that are gone from it (another machine's gc, say)
-            prune_summaries(the_store.root)
-        if forget_note:
-            pending = _note_to_forget(the_store, forget_note)
-            if dry_run:
-                click.echo(f"Would forget note {_note_path(the_store, pending.note)}.")
-        plan = lock.plan_gc(
-            the_store, forget_missing=forget_missing, keep_days=days, keep_lineage=keep_lineage,
-            aggressive=aggressive, hashed=True, without_notes=(pending.note,) if pending is not None else None,
-        )
-    except (StoreError, lock.LockError, ValueError, OSError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        click.echo("Nothing was removed.", err=True)
-        raise SystemExit(1)
-    if pending is not None and pending.lockfile in plan.forgotten_live:
-        click.echo(
-            f"Its lockfile, {_printable(pending.lockfile)}, is on this machine: what it pins now, on every branch "
-            f"and tag of its repository, is kept. Only what the note kept beyond that goes. The next "
-            f"`chartbook lock inputs` or read through it notes it again."
-        )
-
-    def _why_with_note(taken, why: str) -> str:
-        """*why*, with which note under ``_chartbook/roots/`` holds the pin when the keep is by the note.
-
-        A live lockfile's pin (``a lockfile pins it``) needs no note named: the
-        lockfile is listed above. A keep that is by the note alone names it.
-        """
-        note = plan.noted_by.get((taken.commit, taken.made_at))
-        if not note:
-            return why
-        if why == "a lockfile pins it" or why.startswith("a lockfile pins a labelled version"):
-            return why
-        return f"{why} (note _chartbook/roots/{note})"
-
-    def say_held_back(held_back: dict, kept: list, not_intact: set) -> None:
-        """Say of each pipeline none of whose snapshots is removed which snapshot lacks which file, or has it with other bytes, why that one stays, and what to do."""
-        reasons = {taken.path: _why_with_note(taken, why) for taken, why in kept}
-        for pipeline, (record, file, count) in sorted(held_back.items()):
-            why = reasons.get(record, "")
-            stays = f"stays{f' because {why}' if why else ''}"
-            if pipeline in not_intact:
-                # Found by reading it: the file is there, at the size its record says, and is not what it was
-                more = f" (and {count - 1} more of its files)" if count > 1 else ""
-                wrong = f"in its snapshot {record.parent.parent.name}, {_printable(file)}{more}, and it {stays}"
-            else:
-                more = f" and {count - 1} more" if count > 1 else ""
-                wrong = f"its snapshot {record.parent.parent.name} lacks {_printable(file)}{more}, and {stays}"
-            click.echo(f"Nothing of {_printable(pipeline)} is removed: {wrong}.")
-            click.echo(
-                f"  If a sync is still bringing it, wait for the sync to finish. `chartbook store verify` lists "
-                f"everything missing. If it is lost for good, that snapshot goes {_when_it_goes(why)}."
-            )
-
-    def drop_note() -> None:
-        """Forget the note once a removal is actually carried out. A dry run, and a no to the question, leave it."""
-        nonlocal forgotten
-        if pending is None or forgotten:
-            return
-        _forget_root(the_store, pending)
-        forgotten = True
-
-    def _say_removed(snapshots: int, objects: int, pinned: int, size: int) -> None:
-        click.echo(_moved_to_trash(snapshots, objects, pinned, size, trash_run))
-
-    def _say_note_stayed(error: BaseException) -> None:
-        """The removals are done, and forgetting the note failed: say both, and where the note still is."""
+        mine, rows = _stores_of(person, entries)
+        rows += [(entry.name, "only its notes are read, as CHARTBOOK_STORE names one store: skipped", False) for entry in notes_only]
+        there = [entry for entry in entries + notes_only if not _not_made_yet(entry)]
+        plans = []
+        for at in mine:
+            if not dry_run:
+                # The cache's summaries of this store's records that are gone from it (another machine's gc, say)
+                prune_summaries(at.store.root)
+            others = [entry.store for entry in there if entry is not at]  # their notes count too
+            plans.append(_StorePlan(at, lock.plan_gc(at.store, others=others, hashed=True, **how)))
+    except (StoreError, lock.LockError, ValueError, OSError) as error:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
-        if pending is not None:
-            click.echo(
-                f"The note {_note_path(the_store, pending.note)} is still there. "
-                f"`chartbook store gc --forget-note {pending.note}` forgets it.",
-                err=True,
-            )
+        click.echo("Nothing was moved.", err=True)
+        raise SystemExit(1)
 
-    def carry_out():
-        """Empty the trash of the runs past their days, then move what the plan says to into the trash, and say what could not be moved, if anything could not."""
-        nonlocal trash_run
-        import contextlib
+    click.echo("Stores")
+    for line, (_, _, yours) in zip(_table([row[:2] for row in rows]), rows):
+        click.echo(line if yours else click.style(line, dim=True))
+    if not mine:
+        click.echo("\nNone of these stores is yours, so there is nothing to do.")
+        return
+    _say_plans(plans, days, verbose)
+    _say_unused(mine, there, plans, how)
+    emptied = _empty_trash(mine, dry_run=True)
+    going = sum(len(one.going) for one in plans)
+    anything = going or any(one.left_over for one in plans)
+    if emptied and (anything or dry_run):
+        click.echo(f"\nIn the trash for over {snapshots.TRASH_DAYS} days: {_format_bytes(emptied)}. {'A real gc removes it' if dry_run else 'This gc removes it'} for good.")
+    if dry_run:
+        if anything:
+            click.echo("\nDry run: nothing was moved.")
+        return
+    if not anything:
+        _say_emptied(_empty_trash(mine, dry_run=False))
+        return
+    what = "the leftover files" if not going else "this snapshot" if going == 1 else f"these {going} snapshots"
+    click.echo("")
+    if not yes and not click.confirm(f"Move {what} to the trash for {snapshots.TRASH_DAYS} days?", default=False):
+        click.echo("Nothing was moved.")
+        return
+    _say_emptied(_empty_trash(mine, dry_run=False))
+    _carry_out(plans, command, uuid.uuid4().hex)
 
-        with contextlib.ExitStack() as stack:
-            try:
-                run = stack.enter_context(_trash_run_of(the_store, command))
-            except StoreError as error:
-                # A trash that cannot be used (its path is a file): said before anything is moved, as the store words it
-                click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
-                raise SystemExit(1)
-            trash_run = run
-            _empty_trash(the_store, dry_run=False)
-            return _carry_out()
 
-    def _carry_out():
+def _carry_out(plans: list, command: str, gc: str) -> None:
+    """Move what the plans say can go to each store's trash, and say what moved; exit 1 where something could not be."""
+    from chartbook import lock
+    from chartbook.store import StoreError
+
+    count = size = 0
+    failed = moved = False
+    for one in plans:
+        if not one.going and not one.left_over:
+            continue
+        run = None
         try:
-            done = lock.carry_out_gc(plan, the_store)
-        except lock.GcError as e:
-            try:
-                drop_note()
-            except (StoreError, lock.LockError, ValueError, OSError) as note_error:
-                e.failures.append(("the note", note_error))
-            # Everything else went: say so, then each thing that stayed and what to do
-            if e.removed_snapshots or e.removed or e.pinned:
-                _say_removed(e.removed_snapshots, e.removed, e.pinned, e.size_bytes)
-            click.echo(click.style("Error: ", fg="red", bold=True) + f"{len(e.failures)} thing(s) could not be removed:", err=True)
-            for _, why in e.failures:
+            with one.entry.store.trashing(command, gc) as run:
+                done = lock.carry_out_gc(one.plan, one.entry.store)
+            count += done.snapshots + done.pinned
+            size += done.freed_bytes
+            for taken, why in done.kept_after_all:
+                click.echo(f"Kept after all: {_printable(taken.pipeline)} at {taken.commit[:7]} in {one.entry.name}: {why}")
+        except lock.GcError as error:
+            # Everything else went: each thing that stayed, and what to do
+            failed = True
+            count += error.removed_snapshots + error.pinned
+            size += error.size_bytes
+            click.echo(click.style("Error: ", fg="red", bold=True) + f"{_counted(len(error.failures), 'thing')} in {one.entry.name} could not be moved:", err=True)
+            for _, why in error.failures:
                 click.echo(f"  {_printable(_said(why))}", err=True)  # the store's words name the thing and say what to do
-            if any(what.startswith("the snapshot") for what, _ in e.failures):
-                click.echo("What a record that stayed names stays with it.", err=True)
-            raise SystemExit(1)
-        except (StoreError, lock.LockError, ValueError, OSError) as e:
-            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-            if trash_run is not None and trash_run.moved:
-                # Stopped part way: what moved is in the trash, and "Nothing was removed" would deny it
-                click.echo(
-                    f"gc stopped part way: {len(trash_run.moved)} thing(s), {_format_bytes(trash_run.size_bytes)}, were "
-                    f"already moved to the store's trash. `chartbook store gc --undo` puts them back; `chartbook store gc` "
-                    f"again goes on.",
-                    err=True,
-                )
-            else:
-                click.echo(
-                    "The note was forgotten. Nothing else was removed." if forgotten else "Nothing was removed.",
-                    err=True,
-                )
-            raise SystemExit(1)
-        try:
-            drop_note()
         except (StoreError, lock.LockError, ValueError, OSError) as error:
-            # The store is already changed. "Nothing was removed" would deny that.
-            if done.snapshots or done.objects or done.pinned or done.freed_bytes:
-                _say_removed(done.snapshots, done.objects, done.pinned, done.freed_bytes)
-            _say_note_stayed(error)
-            raise SystemExit(1)
-        return done
-
-    # A kept snapshot keeps objects too, which no lockfile may name
-    named_by = f"{len(plan.lockfiles) + len(plan.elsewhere)} lockfile(s)" + (" or a kept snapshot" if plan.snapshots_kept else "")
-    click.echo(f"Kept: {plan.kept} object(s), named by {named_by}")
-    for lockfile, found in plan.lockfiles:
-        if found:
-            note = ""
-        elif lockfile in plan.git_unanswered:
-            # Git could not be asked (not there, or a repository it does not trust): neither held nor missing
-            note = (
-                "  (not on disk, and git could not say whether a branch or tag of its repository has it: what its "
-                "note pins is kept until git can be asked, and --forget-missing does not forget it)"
-            )
-        elif lockfile in plan.on_a_tip:
-            # A clone checked out on a branch with no chartbook.lock: not missing, and not forgotten
-            note = (
-                "  (not on disk, as the branch checked out has none; a branch or tag of its repository has it, "
-                "and what it pins there is kept)"
-            )
-        elif lockfile in plan.not_read:
-            note = "  (not read: not a chartbook.lock on this machine; its pins are kept)"
-        elif forget_missing:
-            note = "  (not found; forgotten)"
-        else:
-            note = "  (not found; its pins are kept)"
-        if lockfile in plan.forget_old:
-            # In this user's own store: a note from before notes named their machine, this machine's
-            from chartbook.store import root_name
-
-            note += f"  (its note under no machine name goes: {_note_path(the_store, root_name(lockfile))})"
-        click.echo(f"  {_printable(lockfile)}{note}")
-    from chartbook.store import this_host
-
-    here = this_host()
-    for root in plan.elsewhere:
-        # A note is written by whoever can write to the store: what it says is printed, never obeyed
-        host = _printable(root.host)
-        if root.copy:
-            whose = "a sync service's copy of a note"
-        elif not root.machine:
-            whose = "noted under no machine name (before notes named their machine, or by a CI runner with none), so perhaps another machine's"
-        elif root.host and root.host == here:
-            # Not this machine's name now: an earlier one of its own, or another machine of the same host name
-            whose = f"noted by {host} under another machine name than this one's now"
-        else:
-            whose = f"on another machine, {host}" if root.host else "on another machine"
-        read = "; the lockfile here at that path is read as well" if root.lockfile in plan.read_here else ""
-        click.echo(
-            f"  {_printable(root.written or str(root.lockfile))}  ({whose}: what it recorded at its last pin is kept{read}; "
-            f"note {_note_path(the_store, _printable(root.note))})"
-        )
-    if plan.snapshots_kept:
-        reasons = {}
-        for taken, why in plan.snapshots_kept:
-            reasons[_why_with_note(taken, why)] = reasons.get(_why_with_note(taken, why), 0) + 1
-        said = ", ".join(f"{count} because {why}" for why, count in reasons.items())
-        click.echo(
-            f"Kept: {len(plan.snapshots_kept)} snapshot(s), naming {plan.snapshots} "
-            f"object(s): {said}"
-        )
-    if plan.kept_versions:
-        # What the marks keep, asset by asset: the bill for `keep = true`
-        by_asset: dict = {}
-        for kept in plan.kept_versions:
-            entry = by_asset.setdefault((kept.pipeline, kept.name), {"versions": {}, "snapshots": set()})
-            entry["versions"].setdefault(kept.content_hash, kept.size_bytes)
-            entry["snapshots"].add(kept.snapshot.path)
-        for (pipeline, name), entry in sorted(by_asset.items()):
-            click.echo(
-                f"Kept for `keep = true`: {len(entry['versions'])} version(s) of "
-                f"{_printable(pipeline)}:{_printable(name)}, {_format_bytes(sum(entry['versions'].values()))}, "
-                f"in {len(entry['snapshots'])} snapshot(s)"
-            )
-    if plan.recent:
-        click.echo(
-            f"Kept: {len(plan.recent)} object(s) nothing names, stored in the last hour"
-        )
-
-    if any(not found for _, found in plan.lockfiles) and any(
-        "cannot be found" in why for _, why in plan.snapshots_kept
-    ):
-        click.echo(
-            "  A lockfile that cannot be found keeps the snapshots its note recorded "
-            "(for a note from before notes did, the newest holding each object it "
-            "named). --forget-missing lets them go."
-        )
-    say_held_back(plan.held_back, plan.snapshots_kept + plan.pinned_kept, plan.not_intact)
-
-    if dry_run:
-        _empty_trash(the_store, dry_run=True)
-    if not plan.delete and not plan.snapshots_delete and not plan.pinned_delete and not plan.unused:
-        click.echo("Nothing to remove.")
-        if not dry_run:
-            carry_out()  # forgets the missing, if asked to
-            if trash_run is not None and trash_run.moved:
-                click.echo(
-                    f"The note(s) it forgot are in the store's trash for {snapshots.TRASH_DAYS} days: "
-                    f"`chartbook store gc --undo` puts them back."
-                )
-        return
-
-    # The size of what goes: the objects nothing names and, with a snapshot's folder, its own copies of
-    # files that a kept snapshot has too, and what no snapshot uses (GcPlan.freed_bytes); and after the
-    # yes, of what went (GcDone)
-    freed = _format_bytes(plan.freed_bytes)
-
-    def say_unused(*, among: bool) -> None:
-        """On a dry run, name the files no snapshot uses, which a real gc removes with the store's tidy."""
-        if not (dry_run and plan.unused):
-            return
-        if among:
-            click.echo(f"  and {len(plan.unused)} file(s) no snapshot uses  {_format_bytes(plan.unused_bytes)}")
-        for name, size in plan.unused:
-            click.echo(f"  {name}  {_format_bytes(size)}")
-
-    if plan.snapshots_delete or plan.pinned_delete:
-        # A snapshot a pin made from a repository goes as any does, its whole folder: said, and asked about
-        counted = [f"{len(plan.snapshots_delete)} snapshot(s)"] if plan.snapshots_delete else []
-        counted += [f"{len(plan.pinned_delete)} snapshot(s) a pin made from a repository"] if plan.pinned_delete else []
-        counted += [f"{len(plan.delete)} object(s) that nothing names"] if plan.delete else []
-        click.echo(f"Would remove {', '.join(counted[:-1]) + ' and ' if counted[1:] else ''}{counted[-1]}, {freed}:")
-        for taken, why in plan.snapshots_delete:
-            click.echo(
-                f"  {taken.pipeline} at {taken.commit[:7]}, made "
-                f"{_when(taken.made_at)}: {why}"
-            )
-        for taken, why in plan.pinned_delete:
-            click.echo(f"  {taken.pipeline} at {taken.commit[:7]}, which a pin made {_when(taken.made_at)}: {why}")
-        if dry_run and plan.delete:
-            for content_hash, size in plan.delete:
-                click.echo(f"  {content_hash}  {_format_bytes(size)}")
-            if plan.copies_bytes:
-                click.echo(
-                    f"  and the removed snapshots' own copies of files a kept snapshot has too  "
-                    f"{_format_bytes(plan.copies_bytes)}"
-                )
-        say_unused(among=True)
-    elif plan.delete:
-        if dry_run:
-            click.echo(f"Would remove {len(plan.delete)} object(s), {freed}, that nothing names:")
-            for content_hash, size in plan.delete:
-                click.echo(f"  {content_hash}  {_format_bytes(size)}")
-            if plan.copies_bytes:
-                click.echo(f"  and the copies of files a kept snapshot has too, in the folders that go  {_format_bytes(plan.copies_bytes)}")
-            say_unused(among=True)
-        else:
-            click.echo(f"Would remove {len(plan.delete)} object(s), {freed}, that nothing names.")
-    elif plan.unused:
-        if dry_run:
-            click.echo(f"Would remove {len(plan.unused)} file(s) no snapshot uses, {freed}:")
-            say_unused(among=False)
-        else:
-            click.echo(f"Would remove {len(plan.unused)} file(s) no snapshot uses, {freed}.")
-    if dry_run:
-        return
-    if not yes and not click.confirm("Remove them?", default=False):
-        click.echo("Nothing was removed.")
-        return
-    done = carry_out()
-    # What the plan made again at the yes keeps, each with why: pinned meanwhile only where it was
-    for taken, why in done.kept_after_all:
-        made = "which a pin made" if any(taken.path == pinned.path for pinned, _ in plan.pinned_delete) else "made"
-        click.echo(f"Kept after all: {taken.pipeline} at {taken.commit[:7]}, {made} {_when(taken.made_at)}: {why}")
-    if done.objects_kept:
-        click.echo(f"Kept after all: {done.objects_kept} object(s), which a lockfile or a snapshot names or uses now")
-    say_held_back(
-        {pipeline: held for pipeline, held in done.held_back.items() if pipeline not in plan.held_back}, done.kept, done.not_intact
-    )
-    click.echo(_moved_to_trash(done.snapshots, done.objects, done.pinned, done.freed_bytes, trash_run))
-
-
-def _moved_to_trash(snapshots: int, objects: int, pinned: int, size: int, run) -> str:
-    """The last line of a `store gc` that moved what it removed into the store's trash: how much, and that nothing of it is freed yet."""
-    from chartbook.snapshot import TRASH_DAYS
-
-    by_pins = f", {pinned} snapshot(s) a pin made from a repository" if pinned else ""
-    said =f"Moved {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}"
-    if run is None or not run.moved:
-        return said + "."
-    return f"{said}, to the store's trash for {TRASH_DAYS} days: `chartbook store gc --undo` puts them back."
-
-
-def _trash_run_of(the_store, command: str):
-    """The run of the store's trash that a `store gc` moves what it removes into: a store in a folder's; a block that yields None for any other."""
-    import contextlib
-
-    from chartbook.store import FolderStore
-
-    if isinstance(the_store, FolderStore):
-        return the_store.trashing(command)
-    return contextlib.nullcontext(None)
-
-
-def _empty_trash(the_store, dry_run: bool) -> None:
-    """Empty for good the trash runs past their days, as a `store gc` does first, and say how much that freed; with *dry_run*, say what it would."""
-    from chartbook.snapshot import TRASH_DAYS
-    from chartbook.store import FolderStore
-
-    if not isinstance(the_store, FolderStore):
-        return
-    try:
-        emptied = the_store.empty_trash(dry_run=dry_run)
-    except OSError as error:
-        click.echo(
-            click.style("Warning: ", fg="yellow", bold=True)
-            + f"the store's trash, {the_store._shown(the_store.trash_path())}, could not be emptied of every run older "
-            f"than {TRASH_DAYS} days: {error.strerror or error}. The next `chartbook store gc` tries again.",
-            err=True,
-        )
-        return
-    if not emptied:
-        return
-    size = _format_bytes(sum(size for _, _, size in emptied))
-    if dry_run:
-        click.echo(f"Would empty {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size}.")
+            failed = True
+            if run is not None and run.moved:
+                size += run.size_bytes
+            click.echo(click.style("Error: ", fg="red", bold=True) + f"gc stopped in {one.entry.name}: {_said(error)}", err=True)
+        moved = moved or bool(run is not None and run.moved)
+    if moved:
+        what = f"{_counted(count, 'snapshot')}, {_format_bytes(size)}" if count else f"{_format_bytes(size)} of leftover files"
+        click.echo(f"Moved {what}. To put {'it' if count == 1 else 'them'} back: chartbook store gc --undo")
     else:
-        click.echo(f"Emptied {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size} freed.")
-
-
-def _undo_gc(dry_run: bool) -> None:
-    """Put back the last run of `store gc` in the store's trash, and say what was put back (`chartbook store gc --undo`)."""
-    from chartbook.store import FolderStore, StoreError, TrashTakenError, default_store
-
-    verb = "Would put back" if dry_run else "Put back"
-    try:
-        the_store = default_store()
-        if not isinstance(the_store, FolderStore):
-            raise StoreError(f"The store at {the_store} is not a store in a folder, and has no trash: `store gc` removes nothing from it.")
-        before = the_store.trash_runs()
-    except (StoreError, OSError) as e:
-        # Nothing was tried: the store could not be opened, or its trash read
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        click.echo("Nothing was moved.")
+    if failed:
         raise SystemExit(1)
-    try:
-        put = the_store.undo_trash(dry_run=dry_run)
-    except TrashTakenError as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        raise SystemExit(1)
-    except (StoreError, OSError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        if before:
-            # A run that was there is there still: what it had not put back stays in the trash. None of them: another
-            # undo, at the same time, put back what was left
-            try:
-                had = {run.name for run in before}
-                still = any(run.name in had and run.record for run in the_store.trash_runs())
-            except OSError:
-                still = True
+
+
+def _empty_trash(mine: list, dry_run: bool) -> int:
+    """Remove for good what has been in these stores' trash past its days, and give its size; with *dry_run*, its size alone."""
+    from chartbook.snapshot import TRASH_DAYS
+
+    total = 0
+    for entry in mine:
+        try:
+            total += sum(size for _, _, size in entry.store.empty_trash(dry_run=dry_run))
+        except OSError as error:
             click.echo(
-                "What was put back before this stays put back, and what was not is still in the trash: "
-                "`chartbook store gc --undo` again puts it back."
-                if still else
-                "No run of gc that was in the trash is there now: another `chartbook store gc --undo` may have put "
-                "it back at the same time. `chartbook store ls` says what the store holds.",
+                click.style("Warning: ", fg="yellow", bold=True)
+                + f"the trash of {entry.name} could not be emptied of what is older than {TRASH_DAYS} days: "
+                f"{error.strerror or error}. The next `chartbook store gc` tries again.",
                 err=True,
             )
-        raise SystemExit(1)
-    if put is None:
-        click.echo("Nothing to put back: the store's trash holds no run of `chartbook store gc`.")
-        return
-    from chartbook.store import _trash_when
+    return total
 
-    where = f" on {_printable(put.run.host)}" if put.run.host else ""
-    by = f" ({_printable(put.run.command)})" if put.run.command else ""
-    click.echo(
-        f"{verb} the gc run of {_trash_when(put.run.ran_at)}{where}{by}: {put.snapshots} snapshot(s), "
-        f"{put.objects} object(s) no pipeline owns and {put.notes} note(s) of lockfiles; {put.files} file(s), "
-        f"{_format_bytes(put.size_bytes)}."
-    )
-    if put.before:
-        click.echo(
-            f"{put.before} earlier run(s) of gc are in the trash: `chartbook store gc --undo` again puts back the one before."
-        )
+
+def _say_emptied(size: int) -> None:
+    from chartbook.snapshot import TRASH_DAYS
+
+    if size:
+        click.echo(f"Removed for good what was in the trash for over {TRASH_DAYS} days: {_format_bytes(size)}.")
+
+
+def _undo_gc(person: str, entries: list, dry_run: bool) -> None:
+    """Put back the last gc, in each of this user's stores it moved something from (`chartbook store gc --undo`)."""
+    from chartbook.store import FolderStore, StoreError, TrashTakenError, _trash_when
+
+    try:
+        mine, _ = _stores_of(person, entries)
+        last = [(entry, *found) for entry in mine for found in [entry.store.next_undo()] if found is not None]
+        # One that has changed hands since is not this user's to put back, and is said
+        theirs = [entry for entry in entries if entry not in mine and isinstance(entry.store, FolderStore) and not _not_made_yet(entry)]
+    except (StoreError, OSError) as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        raise SystemExit(1)
+    if not mine:
+        click.echo("Nothing to put back: none of these stores is yours.")
+        return
+    if not last:
+        click.echo("Nothing to put back: the trash is empty.")
+        return
+    # This machine's own runs first, then the newest: the order each store puts its runs back in
+    first, _, run = max(last, key=lambda found: (found[1], found[2].ran_at))
+    of_it = [entry for entry, _, other in last if entry is first or (run.gc and other.gc == run.gc)]
+    snapshots = size = before = 0
+    failed = False
+    done = []
+    for entry in of_it:
+        try:
+            put = entry.store.undo_trash(dry_run=dry_run)
+        except (StoreError, OSError) as error:
+            failed = True
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+            if not isinstance(error, TrashTakenError):
+                click.echo("What was put back before this stays put back: `chartbook store gc --undo` again goes on.", err=True)
+            continue
+        if put is None:
+            continue
+        done.append(entry.name)
+        snapshots += put.snapshots
+        size += put.size_bytes
+        before += put.before
+    if done:
+        what = _counted(snapshots, "snapshot") if snapshots else f"{_format_bytes(size)} of files"
+        click.echo(f"{'Would put back' if dry_run else 'Put back'} the gc of {_trash_when(run.ran_at)}: {what}, in {' and '.join(done)}.")
+        if before:
+            click.echo("An earlier gc is in the trash too: `chartbook store gc --undo` again puts that one back.")
+    for entry in theirs if run.gc else ():
+        with contextlib.suppress(StoreError, OSError):
+            if any(other.gc == run.gc for other in entry.store.trash_runs()):
+                click.echo(f"What it moved from {entry.name} stays in the trash there: the store is not yours now.")
+    if failed:
+        raise SystemExit(1)
+
+
+def _what_notes_keep(the_store, roots: list) -> str:
+    """How much of a store these notes name: ``keeps 2 snapshots, 1.1 GB``."""
+    from chartbook import snapshot as snapshots
+    from chartbook.store import _snapshot_triple
+
+    moments = {_snapshot_triple(item)[1:] for root in roots for item in root.snapshots or ()}
+    # A note from before notes named their snapshots names files alone
+    hashes = {content_hash for root in roots if root.snapshots is None for content_hash in root.hashes}
+    found, _ = snapshots.readable_snapshots(the_store)
+    held = [taken for taken in found if (taken.commit, taken.made_at) in moments or taken.hashes() & hashes]
+    return f"keeps {_counted(len(held), 'snapshot')}, {_format_bytes(sum(_own_size(taken) for taken in held))}"
+
+
+@store.command("own")
+@click.argument("name", required=False)
+def store_own(name):
+    """Make a store yours: NAME, as your catalog names it.
+
+    Every store has one owner, who is whoever made it. Only the owner's
+    `chartbook store gc` moves anything out of it. It is a label, not a
+    lock: it does not change who can read or write the store.
+
+    Notes from before stores had owners name a file and a computer, not a
+    person. This turns yours into new ones, once, and shows the ones it
+    cannot turn.
+
+    \b
+    Examples:
+        chartbook store own course
+    """
+    from chartbook.config import same_person
+    from chartbook.multi_store import Stores
+    from chartbook.store import FolderStore, StoreError
+
+    person = _this_person()
+    try:
+        configured = Stores.configured()
+        configured.refuse_a_missing_catalog()
+        if name is None and len(configured.entries) > 1:
+            raise click.UsageError(f"Say which store: {', '.join(entry.name for entry in configured.entries)}.")
+        entry = configured.named(name) if name is not None else configured.entries[0]
+    except (ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    if entry.read_only:
+        raise click.ClickException(f"{entry.name} is read-only in your catalog.")
+    if entry.gone_from_here:
+        raise click.ClickException(f"{entry.name} cannot be reached: {_said(entry.store)} is not there.")
+    if _not_made_yet(entry):
+        raise click.ClickException(f"There is nothing in {entry.name} yet. The first `chartbook snapshot` into it makes it, and it is then yours.")
+    try:
+        before = entry.store.owner()
+        if same_person(before, person):
+            click.echo(f"{entry.name} is yours already ({_printable(before)}).")
+        else:
+            entry.store.set_owner(person)
+            click.echo(f"{entry.name} is yours now ({_printable(person)}). It {f'was {_printable(before)}' + chr(39) + 's' if before else 'had no owner'}.")
+        if isinstance(entry.store, FolderStore):
+            _convert_old_notes(entry, person)
+    except (StoreError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+
+
+def _convert_old_notes(entry, person: str) -> None:
+    """Turn a store's notes from before notes named their person into new ones, where their project is on this computer; show the others, and ask whether to remove them."""
+    import dataclasses
+    from datetime import date
+
+    from chartbook import lock
+    from chartbook.store import root_name, this_machine
+
+    the_store = entry.store
+    here = this_machine(create=False)
+    old = [root for root in the_store.roots() if root.old]
+    converted, unread, left = 0, [], []
+    for root in old:
+        # This computer's: one that names no computer is this one's only in this user's own store
+        path = Path(root.lockfile)
+        ours = not root.copy and (root.machine == here or (not root.machine and the_store.is_users_own())) and path.name == lock.LOCK_FILE
+        if not ours or not path.parent.is_dir():
+            left.append(root)
+            continue
+        try:
+            locked = lock.read_lock(path)
+        except (lock.LockError, OSError, ValueError):
+            locked = None
+        if locked is None or not locked.root:
+            unread.append(root)
+            continue
+        # What the project uses now, beside all that the old note kept
+        pins = lock.pins_for_note(path, locked)
+        snapshots = set(root.snapshots or ()) | pins.snapshots
+        keep_newest = root.keeps_newest()
+        name = root_name(root.lockfile, here)
+        used = the_store.roots_path() / root.note
+        if name == root.note or the_store.note_named(name) is None:
+            the_store.put_root(dataclasses.replace(
+                root, person=person, project=locked.root, last_used=date.fromtimestamp(used.stat().st_mtime).isoformat(), note=name,
+                hashes=tuple(set(root.hashes) | pins.hashes), snapshots=None if keep_newest and not snapshots else tuple(snapshots),
+                labelled=tuple(set(root.labelled or ()) | pins.labelled), commits=tuple(set(root.commits) | pins.commits),
+                keep_newest=keep_newest and bool(snapshots), lockfile="", machine="", host="",
+            ))
+        if name != root.note:
+            the_store.remove_note(root.note)  # the note of the same lockfile that says its computer takes its place
+        converted += 1
+    if converted:
+        click.echo(f"{_counted(converted, 'old note')} now {'names' if converted == 1 else 'name'} you and your project.")
+    if unread:
+        one = len(unread) == 1
+        click.echo(f"{_counted(len(unread), 'old note')} {'was' if one else 'were'} left as {'it is' if one else 'they are'}, as the project has no lockfile there that can be read (another branch, perhaps):")
+        for line in _table([(_printable(root.lockfile), _what_notes_keep(the_store, [root])) for root in unread]):
+            click.echo(line)
+        click.echo(f"{'It still keeps its' if one else 'They still keep their'} snapshots. Run {'the' if one else 'each'} project once, on the branch you use, and {'it is' if one else 'they are'} changed.")
+    if not left:
+        return
+    one = len(left) == 1
+    click.echo(f"{_counted(len(left), 'old note')} could not be changed, as {'its project is' if one else 'their projects are'} not on this computer:")
+    for line in _table([
+        (_printable(root.lockfile), f"on {_printable(root.host)}" if root.host else "", _what_notes_keep(the_store, [root])) for root in left
+    ]):
+        click.echo(line)
+    click.echo("If one is still in use, answer no and run its project once on that computer.")
+    if not click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False):
+        click.echo(f"{'It stays' if one else 'They stay'}, and still {'keeps its' if one else 'keep their'} snapshots.")
+        return
+    for root in left:
+        the_store.remove_note(root.note)
+    click.echo("Removed. `chartbook store gc` shows what can go.")
+
+
+@store.command("forget")
+@click.argument("email")
+@click.argument("project", required=False)
+def store_forget(email, project):
+    """Take a person's notes out of your stores, when they have moved on.
+
+    A note keeps the snapshots that a person's project uses. Without it,
+    `chartbook store gc` can move them, if nothing else needs them. With
+    PROJECT, only that project's notes go. If the person uses the store
+    again, a new note is written.
+
+    \b
+    Examples:
+        chartbook store forget sam@example.edu
+        chartbook store forget sam@example.edu course/hw1
+    """
+    from chartbook.config import same_person
+    from chartbook.store import StoreError
+
+    person = _this_person()
+    try:
+        mine, _ = _stores_of(person, _reached(_all_stores()[0]))
+        noted = [(entry, root) for entry in mine for root in entry.store.roots() if not root.old]
+        found: dict = {}
+        for entry, root in noted:
+            if same_person(root.person, email) and project in (None, root.project):
+                found.setdefault((entry.name, root.project), (entry, []))[1].append(root)
+        if not found:
+            of = f"{email} in {project}" if project else email
+            people = sorted({root.person for _, root in noted}, key=str.casefold)
+            click.echo(f"No note of {of} in your stores.", err=True)
+            if people:
+                click.echo(f"Your stores have notes of: {', '.join(_printable(one) for one in people)}", err=True)
+            raise SystemExit(1)
+        for line in _table([
+            (name, _printable(roots[0].person), _printable(of), f"last used {_printable(max(root.last_used for root in roots))}", _what_notes_keep(entry.store, roots))
+            for (name, of), (entry, roots) in sorted(found.items())
+        ], indent=""):
+            click.echo(line)
+        one = len(found) == 1
+        if not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
+            click.echo("Nothing was forgotten.")
+            return
+        for entry, roots in found.values():
+            for root in roots:
+                entry.store.remove_note(root.note)
+    except (StoreError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    click.echo("Forgotten. `chartbook store gc` shows what can go.")
+
 
 @main.command()
 @click.option(
@@ -9559,24 +9651,6 @@ def _entries_holding(entries, pipeline):
     return found, unreadable
 
 
-def _entries_holding_note(entries, note_name: str):
-    """Stores among *entries* that hold a note matching *note_name*, and any store that could not be read."""
-    from chartbook.store import StoreUnreachableError
-
-    wanted, bare = _normalize_note_name(note_name)
-    found, unreadable = [], []
-    for entry in entries:
-        if not entry.reachable:
-            unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {entry.store}")))
-            continue
-        try:
-            if any(root.note in (wanted, bare, note_name) for root in entry.store.roots()):
-                found.append(entry)
-        except Exception as error:  # noqa: BLE001 - reported below when no store holds the note
-            unreadable.append((entry.name, error))
-    return found, unreadable
-
-
 def _say_which_stores_to_move(entries) -> bool:
     """For `chartbook store migrate` with no store named, in a catalog of several: say which stores have something to move, with the command for each; whether none has.
 
@@ -9636,39 +9710,9 @@ def _store_selection(command, all_stores=False):
             chosen = configured.named(store_name) if store_name else None
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None
-        forget_note = kwargs.get("forget_note") if command.name == "gc" else None
         scoped = store_name is not None
-        holding_note = None
         if store_name:
             entries = [chosen]
-        elif forget_note and len(configured.entries) > 1:
-            wanted, _ = _normalize_note_name(forget_note)
-            holding, unreadable = _entries_holding_note(configured.entries, forget_note)
-            if len(holding) > 1:
-                names = ", ".join(entry.name for entry in holding)
-                raise click.ClickException(f"Note {wanted} is in stores {names}: select one with --store NAME")
-            if not holding:
-                looked = ", ".join(entry.name for entry in configured.entries)
-                said = f"No store holds note {wanted} (looked in {looked}"
-                for name, error in unreadable:
-                    said += f"; {name} could not be read: {_said(error)}"
-                raise click.ClickException(said + "). Select a store with --store NAME to work in it all the same.")
-            # The note is in one store. Forget it there, and plan every store, as `store gc` does.
-            holding_note = holding[0]
-            if holding_note.read_only:
-                raise click.ClickException(f"Store {holding_note.name!r} is read-only")
-            if not holding_note.reachable:
-                raise click.ClickException(f"Store {holding_note.name!r} is unreachable")
-            from chartbook.store import StoreError
-
-            try:
-                holding_note.store.check_writable()
-                _note_to_forget(holding_note.store, forget_note)
-            except (StoreError, ValueError, OSError) as error:
-                click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
-                click.echo("Nothing was removed.", err=True)
-                raise SystemExit(1)
-            entries = configured.entries
         elif all_stores:
             entries = configured.entries
         elif len(configured.entries) > 1:
@@ -9708,7 +9752,7 @@ def _store_selection(command, all_stores=False):
                 except StoreError:
                     pass  # the command reports a layout or integrity error below
             if command.name not in ("verify", "info", "export") and entry.read_only:
-                if all_stores and not scoped and entry is not holding_note:
+                if all_stores and not scoped:
                     click.echo(f"Skipping store {entry.name}: read-only")
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
@@ -9718,18 +9762,15 @@ def _store_selection(command, all_stores=False):
                 # empty store
                 from chartbook.multi_store import away_said
 
-                if all_stores and not scoped and entry is not holding_note:
+                if all_stores and not scoped:
                     click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
                     continue
                 raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
                 click.echo(f"Store {entry.name}: {entry.store}")
             token = selected_store.set(entry.store)
-            call_kwargs = kwargs
-            if holding_note is not None and entry is not holding_note:
-                call_kwargs = {**kwargs, "forget_note": None}
             try:
-                original(*args, **call_kwargs)
+                original(*args, **kwargs)
             except click.ClickException as error:
                 if not all_stores or scoped or len(configured.entries) == 1:
                     raise
@@ -9747,8 +9788,8 @@ def _store_selection(command, all_stores=False):
     command.params.append(click.Option(["--store", "store_name"], help="Select a named catalog store"))
 
 
-for _command_name in ("gc", "verify", "migrate", "export", "import"):
-    _store_selection(store.commands[_command_name], all_stores=_command_name in ("gc", "verify"))
+for _command_name in ("verify", "migrate", "export", "import"):
+    _store_selection(store.commands[_command_name], all_stores=_command_name == "verify")
 
 
 # Retired commands retain actionable errors, without executing their old behavior.

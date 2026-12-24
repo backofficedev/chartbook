@@ -32,9 +32,6 @@ from chartbook.store import FolderStore
 from tests.fixtures import _git, needs_symlinks
 from tests.increments import with_increments
 
-#: How the last line of a `store gc` that moved something ends
-TRASH_SAID = ", to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
-
 OLDER, OLD, OLDISH = "2025-12-01T09:15:00.000000Z", "2026-01-01T09:15:00.000000Z", "2026-02-01T09:15:00.000000Z"
 SHAPES = ("oldest", "newest")
 
@@ -214,20 +211,22 @@ class TestGc:
         middle, newest = increments
         before = _files(complete)
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run", *arguments])
-        assert dry.exit_code == 0 and "Would remove 1 snapshot(s)" in dry.output, dry.output
-        assert "1 because an increment that stays builds on it" in dry.output, dry.output
+        assert dry.exit_code == 0 and "Can go: 1 snapshot, " in dry.output, dry.output
+        assert "  1  needed by a snapshot that stays" in dry.output.splitlines(), dry.output
+        listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose", *arguments]).output.splitlines()
+        assert len([line for line in listed if line.endswith("   an increment that stays builds on it")]) == 1, listed
         result = CliRunner().invoke(main, ["store", "gc", "--yes", *arguments])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 1 snapshot, "), result.output
         assert not middle.exists() and newest.is_dir() and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete, newest] and fresh.verify() == []
-        assert CliRunner().invoke(main, ["store", "gc", "--yes", *arguments]).output.splitlines()[-1] == "Nothing to remove."
+        assert CliRunner().invoke(main, ["store", "gc", "--yes", *arguments]).output.splitlines()[-1] == "Nothing can go."
 
     def test_with_the_newest_complete_the_older_increments_go_and_it_stays_whole(self, unpinned, store):
         complete, increments = with_increments(store.root, "newest")["acme+rates"]
         before = _files(complete)
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 2 snapshot(s) and "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 2 snapshots, "), result.output
         assert not any(folder.exists() for folder in increments) and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete] and fresh.verify() == []
@@ -244,7 +243,7 @@ class TestGc:
         size = sum(path.stat().st_size for folder in going for path in folder.rglob("*") if path.is_file() and path.name != "snapshot.json")
         assert plan.freed_bytes == size
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.output.splitlines()[-1].endswith(f", {_format_bytes(size)}{TRASH_SAID}"), result.output
+        assert f", {_format_bytes(size)}. To put " in result.output.splitlines()[-1], result.output
         assert not any(folder.exists() for folder in going)
 
 
@@ -626,8 +625,7 @@ class TestGcOnWhatAnIncrementKeeps:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0 and middle.is_dir(), result.output
         assert (
-            f"Nothing of acme/rates is removed: its snapshot {newest.name} lacks _output/curve.html, and stays because it is "
-            f"the newest of its pipeline."
+            f"Left alone: acme/rates in default. Its snapshot of {newest.name[:10]} lacks _output/curve.html."
         ) in result.output.splitlines(), result.output
 
     def test_the_check_by_hash_reads_a_file_two_increments_name_once_where_it_is(self, three, work, store, monkeypatch):
