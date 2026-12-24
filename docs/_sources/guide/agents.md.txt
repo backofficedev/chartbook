@@ -19,7 +19,7 @@ One command teaches your coding agent how to discover and reuse your catalog ins
 chartbook install agents
 ```
 
-This installs the ChartBook skill for Claude Code (`~/.claude/skills/chartbook/`) and adds a ChartBook section to `AGENTS.md` for Cursor, Codex, and other coding agents. Pass `--project` to install into the current repository instead of your user directory.
+This installs the ChartBook skill for Claude Code (`~/.claude/skills/chartbook/`) and adds a ChartBook section to `AGENTS.md` for Cursor, Codex, and other coding agents. Run it in the project's folder: the `AGENTS.md` half is written there, for everyone who works on the project, so commit it. Run it again after you upgrade ChartBook.
 
 ## How your agent uses ChartBook
 
@@ -28,23 +28,46 @@ Once taught, an agent follows four steps before writing analysis code:
 | Step | What the agent runs | What it gets |
 |---|---|---|
 | 1. Search | `chartbook ls --json` | Every pipeline, dataframe, chart, table, and claim in your stores |
-| 2. Read docs | `chartbook get-docs yield_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
-| 3. Depend & load | `chartbook add backofficedev/yield_curve` + `data.load(...)` | Adds the dependency, pins `chartbook.lock`, and loads pinned bytes |
+| 2. Read docs | `chartbook get-docs us_treasury_curve:fed_yield_curve` | Schema, units, and write-up—without loading data into context |
+| 3. Depend & load | `chartbook add backofficedev/us_treasury_curve` + `data.load(...)` | Adds the dependency, locks its newest snapshot in `chartbook.lock`, and loads that data |
 | 4. Trace | `chartbook lineage --json` | Verifies upstream commits, hashes, and freshness |
 
 For example:
 
 ```console
 $ chartbook ls dataframes --json
-[{"pipeline": "backofficedev/yield_curve", "name": "fed_yield_curve", ...}]
+[
+  {
+    "kind": "dataframe",
+    "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",
+    "name": "Fed yield curve",
+    "description": "Zero-coupon Treasury yields, daily",
+    "pipeline": "backofficedev/us_treasury_curve"
+  }
+]
 
-$ chartbook get-docs backofficedev/yield_curve:fed_yield_curve
-# Federal Reserve Yield Curve (GSW)
-Columns: DATE (date), SVENY01..SVENY30 (pct) ...
+$ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
+# Fed yield curve
+
+Zero-coupon Treasury yields, daily
+
+- ID: backofficedev/us_treasury_curve:fed_yield_curve
+- Rows: 122
+- Dates: 2026-01-01 to 2026-05-02, in column DATE
+- Snapshot: b3500e4, made 2026-12-24T04:32:49Z
+
+## Columns
+
+| Column | Type |
+|---|---|
+| DATE | date |
+| SVENY10 | float64 |
 ```
 
-The agent then writes `data.load("yield_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../yield_curve/`.
+The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 
 ## Agents build; people snapshot
 
-Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **Snapshotting (`chartbook snapshot`) is for people**, after reviewing the git diff and `chartbook.lock` changes.
+Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **`chartbook snapshot` is yours to run or to ask for**, after you have read the git diff and the change to `chartbook.lock`: other people may read what it puts in the store.
+
+The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.

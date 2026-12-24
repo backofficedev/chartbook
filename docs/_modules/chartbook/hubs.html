@@ -508,6 +508,7 @@
             <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">):</span>
                 <span class="k">pass</span>  <span class="c1"># not said: a record that cannot be compared is not called unchanged</span>
         <span class="n">unpublished_here</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="n">pictures_of</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># the pictures each snapshot keeps, asked of the store once for all its notebooks</span>
         <span class="k">for</span> <span class="n">asset_id</span><span class="p">,</span> <span class="n">history</span> <span class="ow">in</span> <span class="n">assets</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="c1"># In the newest snapshot by that snapshot's own record, which it has with or without an index</span>
             <span class="n">current</span> <span class="o">=</span> <span class="n">asset_id</span> <span class="ow">in</span> <span class="n">newest_records</span> <span class="ow">or</span> <span class="n">asset_id</span> <span class="ow">in</span> <span class="n">held</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
@@ -614,6 +615,11 @@
                     <span class="n">nb_text</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">stored_document</span><span class="p">(</span><span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">stores</span><span class="p">,</span> <span class="n">loc_path</span><span class="p">,</span> <span class="mi">8_000_000</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">nb_text</span><span class="p">:</span>
                     <span class="n">hub</span><span class="p">[</span><span class="s2">"_notebook_text"</span><span class="p">]</span> <span class="o">=</span> <span class="n">nb_text</span>
+                    <span class="n">moment</span> <span class="o">=</span> <span class="p">(</span><span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">moment</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">pictures_of</span><span class="p">:</span>
+                        <span class="n">pictures_of</span><span class="p">[</span><span class="n">moment</span><span class="p">]</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">stored_pictures</span><span class="p">(</span><span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">stores</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">pictures_of</span><span class="p">[</span><span class="n">moment</span><span class="p">]:</span>
+                        <span class="n">hub</span><span class="p">[</span><span class="s2">"_notebook_pictures"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pictures_of</span><span class="p">[</span><span class="n">moment</span><span class="p">]</span>
             <span class="c1"># A page and a listing print these as numbers and as a hash: anything else a record says there is no fact</span>
             <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"row_count"</span><span class="p">,</span> <span class="s2">"size_bytes"</span><span class="p">):</span>
                 <span class="k">if</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">hub</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">BIGGEST</span><span class="p">):</span>
@@ -927,29 +933,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1096,29 +1101,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1147,7 +1151,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=0c585b9b"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

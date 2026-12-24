@@ -2,14 +2,14 @@
 
 > "My forecast reads the yield curve another project cleaned. When that project changes, my numbers move and I don't know why."
 
-Reading files directly from another project's folder (`../yield_curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
+Reading files directly from another project's folder (`../us-treasury-curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
 
-## 1. Snapshot the upstream pipeline (`yield_curve`)
+## 1. Snapshot the upstream pipeline (`us_treasury_curve`)
 
-In `examples/yield_curve`, build the data, commit your code, and freeze a snapshot into your store:
+In `us-treasury-curve`, build the data, commit your code, and freeze a snapshot into your store:
 
 ```bash
-cd examples/yield_curve
+cd us-treasury-curve
 chartbook run
 git add -A && git commit -m "Build yield curve"
 chartbook snapshot
@@ -17,47 +17,61 @@ chartbook snapshot
 
 `chartbook snapshot` copies the committed build's declared outputs into your store (`~/.chartbook/store` by default) and labels it with the git commit.
 
-## 2. Add the dependency in the downstream pipeline (`rate_forecast`)
+## 2. Add the dependency in the downstream pipeline (`treasury_rate_forecasts`)
 
-In `examples/rate_forecast`, declare the dependency with `chartbook add`:
+In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 
 ```console
-$ chartbook add backofficedev/yield_curve
-Added dependency "backofficedev/yield_curve" to chartbook.toml.
-Pinned backofficedev/yield_curve at 4f2a91c (2026-12-08T21:14:03Z) in chartbook.lock.
+$ chartbook add backofficedev/us_treasury_curve
+Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}
+backofficedev/us_treasury_curve: 1 pinned
+  From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+Wrote chartbook.lock.
 ```
 
-`chartbook add` adds `"backofficedev/yield_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
+`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
 
 ## 3. Load the pinned data in Python
 
 ```python
 from chartbook import data
 
-yields = data.load("yield_curve:fed_yield_curve")
+yields = data.load("us_treasury_curve:fed_yield_curve")
 ```
 
-`data.load()` returns a Polars `LazyFrame` pointing to the exact snapshot pinned in `chartbook.lock`. When `chartbook run` executes `rate_forecast`, it reads that frozen snapshot—even if `yield_curve` is later edited or rebuilt on disk.
+`data.load()` returns a Polars `LazyFrame` pointing to the exact snapshot pinned in `chartbook.lock`. When `chartbook run` executes `treasury_rate_forecasts`, it reads that frozen snapshot—even if `us_treasury_curve` is later edited or rebuilt on disk.
 
 | Context | How `data.load()` resolves |
 |---|---|
 | Inside a pipeline with `chartbook.lock` | Reads the exact snapshot pinned in `chartbook.lock` |
 | In an ad-hoc notebook or REPL (no `chartbook.toml`) | Reads the newest snapshot in your configured stores |
 
-Set `lock = true` under `[dependencies]` in `chartbook.toml` if you want `chartbook run` to fail whenever a dependency is unpinned (`--frozen` on `chartbook run`, or `chartbook lock --check`, enforces the same in CI).
+In CI, `chartbook run --frozen` builds from the lockfile as it is, and fails where something is not locked. `chartbook lock --check` checks the locks without building, and names an output that is not locked yet.
 
 ## 4. Update on your schedule
 
-When `yield_curve` publishes a new snapshot, `rate_forecast` stays on its old pin until you ask for the update:
+When `us_treasury_curve` has a new snapshot, `treasury_rate_forecasts` stays on its old pin until you ask for the update:
 
 ```console
 $ chartbook lock inputs --update
-backofficedev/yield_curve: 4f2a91c -> 9b3e10a
-  dataframe/fed_yield_curve: sha256:a1b2… -> sha256:c3d4… (rows: 15,820 -> 15,842)
-Updated chartbook.lock.
+backofficedev/us_treasury_curve: 1 moved
+  backofficedev/us_treasury_curve:fed_yield_curve
+    sha256:68df49d4a2bd… -> sha256:5bcee1b41858…
+    22 new rows, through 2026-05-02; earlier rows unchanged
+  From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+Wrote chartbook.lock.
 ```
 
-The diff in `chartbook.lock` shows the exact upstream commit and hash change in git.
+Your own results were built on the old data, so build again and commit:
+
+```bash
+chartbook run
+chartbook lock outputs         # only if your own dataframes changed, and you meant it
+git commit -am "Move to the new yield curve"
+chartbook snapshot
+```
+
+The diff of `chartbook.lock` in git shows the upstream commit and the hashes that changed.
 
 Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
 
@@ -75,34 +89,109 @@ Each downstream asset page in the catalog records the pinned upstream inputs, co
 
 ## Cloning without a shared store
 
-If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:
+If a teammate clones `treasury-rate-forecasts` on a machine without your store, `chartbook run` stops and prints what to build first, in order:
 
 ```console
 $ chartbook run
-Missing pinned snapshot(s) for:
-  backofficedev/yield_curve (commit 4f2a91c)
-Run:
-  chartbook run --project-dir ... && chartbook snapshot --project-dir ...
+backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at /Users/you/.chartbook/store.
+Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.
+
+1. backofficedev/us_treasury_curve at b3500e4    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)
+     chartbook run --snapshot --project-dir /Users/you/us-treasury-curve
+
+Then here again:
+     chartbook run --project-dir /Users/you/treasury-rate-forecasts
+Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.
 ```
 
-## Verify a pipeline's own pulled outputs (no store needed)
+For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
 
-A standalone pipeline that pulls its own data (for example, from WRDS, FRED, or a licensed vendor) cannot always share its store. `chartbook.lock` also has an `outputs` half holding canonical row-period hashes, schemas, row counts, and date ranges for this pipeline's own dataframes — no data bytes ever enter git.
+(lock-your-own-data)=
+## Check that your own data is the same
 
-- `chartbook run` locks any unlocked output automatically and verifies every already-locked output after the build (warning without failing so long runs are never lost; pass `--no-output-lock` to skip auto-locking, or set `[project] lock_outputs = false` to opt out).
-- `chartbook lock --check` (or `chartbook lock outputs --check`) verifies fresh pulls on any machine against the committed hashes, distinguishing exact byte match, canonical row match through the locked `as_of` date, post-sample appended rows, schema or historical value drift, and unbuilt outputs.
-- `chartbook lock outputs --update` moves changed output hashes forward when you intend to, and `chartbook lock outputs --clear` removes the `outputs` half without touching `inputs`.
-- `chartbook snapshot` requires every output lock to match cleanly (and git to be clean).
+> "My coauthor pulls the same licensed data with her own account. How do we know we have the same rows?"
+
+You cannot always share the data, or a store. You can share its fingerprint. `chartbook run` writes one for each of your dataframes to `chartbook.lock`: hashes, the row count and the last date, never the data itself.
+
+**You, once.** Build, and commit the lockfile:
+
+```console
+$ chartbook run
+acme/us_treasury_curve: build
+Locked 1 output(s) in chartbook.lock:
+  fed_yield_curve: 100 rows, through 2026-04-10
+Commit chartbook.lock so others can verify their pulls.
+```
+
+**Your coauthor.** She clones the project and builds with her own account. The run checks her data against yours:
+
+```console
+$ chartbook run
+Verified against chartbook.lock:
+  ✓ fed_yield_curve: rows match through 2026-04-10 (+22 newer rows through 2026-05-02)
+```
+
+Newer rows are fine: the ones you both have are the same. (To tell newer rows from changed ones, ChartBook needs the dataframe's `date_col` in `chartbook.toml`.) If an old value has changed, the run says so and still finishes:
+
+```console
+$ chartbook run
+Verified against chartbook.lock:
+  ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02
+Warning: 1 output(s) differ from or could not be verified against chartbook.lock.
+  If this change is intended, run `chartbook lock outputs --update` to update chartbook.lock.
+```
+
+What to do then:
+
+| You want to | Type |
+|---|---|
+| Accept the new data | `chartbook lock outputs`. It shows what changed and asks. Then commit `chartbook.lock` |
+| Check without building | `chartbook lock --check`. It exits 1 if anything differs |
+| Fail on newer rows too | `chartbook lock --check --strict-dates` |
+| Stop locking outputs in this project | `lock_outputs = false` under `[project]`, and `chartbook lock outputs --clear` |
+
+`chartbook run` only warns, so that a long build is never lost. `chartbook snapshot` and `chartbook run --frozen` stop on a difference.
+
+Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write `lock_output = true` in its entry.
+
+## When git cannot merge `chartbook.lock`
+
+If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side, and let ChartBook write the rest:
+
+```bash
+git checkout --ours chartbook.lock     # or --theirs
+chartbook lock inputs
+chartbook run
+chartbook lock outputs
+git add chartbook.lock
+```
+
+Resolve any conflicts in your code first, since `chartbook run` builds from it. What the other side had updated is dropped: `chartbook lock inputs --update` takes it again.
+
+git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs` all the same.
+
+## When the build changes `uv.lock`
+
+If `uv.lock` (or `pixi.lock`) changed while the build ran, `chartbook run` says so. Commit it and run once more before `chartbook snapshot`, so that the snapshot is of the packages the commit names.
 
 ## Working on two pipelines at once
 
-If you are editing `yield_curve` and `rate_forecast` side by side and want `rate_forecast` to read `yield_curve`'s local working files temporarily without snapshotting every edit:
+If you are editing `us_treasury_curve` and `treasury_rate_forecasts` side by side and want `treasury_rate_forecasts` to read `us_treasury_curve`'s local working files temporarily without snapshotting every edit:
 
 ```bash
-chartbook link backofficedev/yield_curve ../yield_curve
+chartbook link backofficedev/us_treasury_curve ../us-treasury-curve
 ```
 
-Remove `chartbook.links.toml` (or run `chartbook link --clear`) when you are done so `rate_forecast` returns to its pinned snapshot.
+The link is in `chartbook.links.toml`. It is yours alone: do not commit it. While it is there, `chartbook snapshot` refuses, since your build read files that no snapshot holds.
+
+When you are done, snapshot `us_treasury_curve`, delete `chartbook.links.toml`, and build on the snapshot:
+
+```bash
+chartbook lock inputs --update
+chartbook run
+```
+
+If your build makes only what is out of date (`doit`, `make`), first delete the files that the linked build made, or it leaves them as they are. The last lines of the linked run name them.
 
 For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`numbers-in-a-paper`.
 

@@ -342,7 +342,7 @@
 
 <span class="sd">This is the front door for **dataframes**. Every function here takes a</span>
 <span class="sd">dataframe and nothing else; :mod:`chartbook.assets` is the general module,</span>
-<span class="sd">for charts, notebooks and notes as well.</span>
+<span class="sd">for assets of every kind.</span>
 
 <span class="sd">Ask the manifest where a dataframe of the current pipeline belongs, instead</span>
 <span class="sd">of repeating its path in code::</span>
@@ -436,7 +436,7 @@
 <span class="sd">    ``chartbook.lock`` pins, in the store, not the other pipeline's working</span>
 <span class="sd">    directory; see :func:`chartbook.assets.path`. Read it; never write to it.</span>
 <span class="sd">    Another pipeline's dataframe of several files, a Hive folder or a glob,</span>
-<span class="sd">    has no one path: a store may keep each file once (a bucket does, a</span>
+<span class="sd">    has no one path: a store may keep each file once (a</span>
 <span class="sd">    store that ChartBook 0.5 laid out, and a snapshot kept as an</span>
 <span class="sd">    increment), so its files may sit in several snapshot folders. Asking raises</span>
 <span class="sd">    :class:`~chartbook.errors.NoSinglePathError`; :func:`load` and</span>
@@ -499,15 +499,14 @@
 <span class="sd">    This is :func:`chartbook.assets.files` with ``kind="dataframe"``. Of</span>
 <span class="sd">    your own pipeline's dataframe, the files at its declared path. Of</span>
 <span class="sd">    another pipeline's, the files of the pinned copy in the store, each</span>
-<span class="sd">    where the store keeps it: a store may keep each file once (a bucket</span>
-<span class="sd">    does, a store that ChartBook 0.5 laid out, and a snapshot kept as an</span>
+<span class="sd">    where the store keeps it: a store may keep each file once (a</span>
+<span class="sd">    store that ChartBook 0.5 laid out, and a snapshot kept as an</span>
 <span class="sd">    increment, which keeps an unchanged file in the complete snapshot it</span>
 <span class="sd">    builds on), so a dataset that grew over several snapshots may have</span>
 <span class="sd">    files in several snapshot folders, and no one folder (:func:`path`</span>
 <span class="sd">    says so). Where a file is kept need not say its Hive keys or its</span>
-<span class="sd">    name: a partition's file may sit at another partition's path, a file</span>
-<span class="sd">    renamed with the same bytes under the name it had, and an S3 store</span>
-<span class="sd">    names its copies by their hashes. Read the dataset with :func:`load` or</span>
+<span class="sd">    name: a partition's file may sit at another partition's path, and a file</span>
+<span class="sd">    renamed with the same bytes under the name it had. Read the dataset with :func:`load` or</span>
 <span class="sd">    :func:`sql`, which take each file's keys from its path inside the</span>
 <span class="sd">    dataset. A ``dodo.py`` names the files as ``file_dep``.</span>
 
@@ -650,7 +649,7 @@
 <span class="sd">    :type pipeline: str</span>
 <span class="sd">    :param dataframe: The dataframe identifier within the pipeline.</span>
 <span class="sd">    :type dataframe: str</span>
-<span class="sd">    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent</span>
+<span class="sd">    :param catalog_path: Path to a ``catalog.toml`` or its parent</span>
 <span class="sd">        directory.  If ``None``, the global default from</span>
 <span class="sd">        ``~/.chartbook/settings.toml`` is used.</span>
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
@@ -664,7 +663,7 @@
 <span class="sd">        with :func:`load`, or list the files with :func:`files`.</span>
 <span class="sd">    :raises AssetNotPinnedError: If the dataframe has no copy to read: no</span>
 <span class="sd">        pin in a batch run, a batch run outside any pipeline, and otherwise</span>
-<span class="sd">        no snapshot and no folder here.</span>
+<span class="sd">        no snapshot.</span>
 <span class="sd">    :raises KeyError: If the pipeline or dataframe is in neither the store</span>
 <span class="sd">        nor the catalog.</span>
 <span class="sd">    """</span>
@@ -700,7 +699,7 @@
 <span class="sd">    :type pipeline: str</span>
 <span class="sd">    :param dataframe: The dataframe identifier within the pipeline.</span>
 <span class="sd">    :type dataframe: str</span>
-<span class="sd">    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent</span>
+<span class="sd">    :param catalog_path: Path to a ``catalog.toml`` or its parent</span>
 <span class="sd">        directory.  If ``None``, the global default from</span>
 <span class="sd">        ``~/.chartbook/settings.toml`` is used.</span>
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
@@ -733,7 +732,7 @@
 <span class="sd">    :type pipeline: str</span>
 <span class="sd">    :param dataframe: The dataframe identifier within the pipeline.</span>
 <span class="sd">    :type dataframe: str</span>
-<span class="sd">    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent</span>
+<span class="sd">    :param catalog_path: Path to a ``catalog.toml`` or its parent</span>
 <span class="sd">        directory.  If ``None``, the global default from</span>
 <span class="sd">        ``~/.chartbook/settings.toml`` is used.</span>
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
@@ -802,7 +801,7 @@
 <span class="sd">        This is what is returned, not what the file is: that is the entry's</span>
 <span class="sd">        ``format``, or its path's ending (see below).</span>
 <span class="sd">    :type format: str</span>
-<span class="sd">    :param catalog_path: Path to a catalog ``chartbook.toml`` or its parent</span>
+<span class="sd">    :param catalog_path: Path to a ``catalog.toml`` or its parent</span>
 <span class="sd">        directory, to load through.  If ``None``, the global default from</span>
 <span class="sd">        ``~/.chartbook/settings.toml`` is used.</span>
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
@@ -821,10 +820,10 @@
 <span class="sd">    :raises AssetNotDeclaredError: If the manifest declares no such dataframe.</span>
 <span class="sd">    :raises DependencyNotDeclaredError: If a reference names a pipeline that</span>
 <span class="sd">        ``[dependencies]`` does not declare, in a batch run, or when it has</span>
-<span class="sd">        neither a snapshot nor a folder here.</span>
+<span class="sd">        no snapshot.</span>
 <span class="sd">    :raises AssetNotPinnedError: If another pipeline's dataframe has no</span>
 <span class="sd">        copy to read: no pin in a batch run, a batch run outside any</span>
-<span class="sd">        pipeline, and otherwise no snapshot and no folder here.</span>
+<span class="sd">        pipeline, and otherwise no snapshot.</span>
 <span class="sd">    :raises KeyError: If the pipeline or dataframe is in neither the store</span>
 <span class="sd">        nor the catalog.</span>
 <span class="sd">    :raises TypeError: If the arguments are neither one reference nor a</span>
@@ -1520,6 +1519,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1689,6 +1689,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

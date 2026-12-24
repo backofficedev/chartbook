@@ -365,8 +365,7 @@
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> puts the environment’s tools first on the path for that command and its subprocesses, so the nested doit of the examples, <code class="docutils literal notranslate"><span class="pre">sphinx-build</span></code> and <code class="docutils literal notranslate"><span class="pre">hatch</span></code> are the project’s own. Nothing to activate. Plain <code class="docutils literal notranslate"><span class="pre">doit</span></code> runs the notebooks, the package docs, the three example pipelines and their catalog, the wheel and sdist, and then the test matrix; <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">build_package</span></code> stops before the tests, and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">list</span></code> shows every task.</p>
-<p>The example pipelines are built only once you have trusted their folders: once, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">chartbook</span> <span class="pre">trust</span> <span class="pre">examples</span></code> (a folder’s trust covers every pipeline under it).</p>
+<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> puts the environment’s tools first on the path for that command and its subprocesses, so <code class="docutils literal notranslate"><span class="pre">sphinx-build</span></code> and <code class="docutils literal notranslate"><span class="pre">hatch</span></code> are the project’s own. Nothing to activate. Plain <code class="docutils literal notranslate"><span class="pre">doit</span></code> runs the notebooks, the package docs, the wheel and sdist, and then the test matrix; <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">build_package</span></code> stops before the tests, and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">list</span></code> shows every task.</p>
 </li>
 </ol>
 </section>
@@ -534,17 +533,18 @@ uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </spa
 <section id="building-a-release">
 <h2>Building a release<a class="headerlink" href="#building-a-release" title="Link to this heading">¶</a></h2>
 <p>The project template goes into the wheel and the sdist by <code class="docutils literal notranslate"><span class="pre">hatch_build.py</span></code>: the files git tracks in <code class="docutils literal notranslate"><span class="pre">template/</span></code>, and the commit they are at, which <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> writes into a new project’s <code class="docutils literal notranslate"><span class="pre">.cruft.json</span></code>. Build a release from a clean checkout, with git at hand:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build<span class="w">                  </span><span class="c1"># or: uv run doit build_package, which builds the examples first</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build<span class="w">                  </span><span class="c1"># or: uv run doit build_package, which builds the docs first</span>
 </pre></div>
 </div>
 <p>A build that cannot record the commit stops and says what to do: a folder whose <code class="docutils literal notranslate"><span class="pre">.git</span></code> git cannot read (git not installed, or a folder git does not trust), a copy with neither a <code class="docutils literal notranslate"><span class="pre">.git</span></code> nor an sdist’s <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code> (a source zip), a <code class="docutils literal notranslate"><span class="pre">template/</span></code> with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook</span></code> from PyPI runs no build, so only a build of the package itself meets this.</p>
-<p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.6.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.6.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
-<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.6.1</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Where <code class="docutils literal notranslate"><span class="pre">SINCE</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/lock.py</span></code> names a development version (<code class="docutils literal notranslate"><span class="pre">0.7.0.dev0</span></code>), the release sets it to the final one (<code class="docutils literal notranslate"><span class="pre">0.7.0</span></code>); a test stops a release that did not. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.6.2.dev0</span></code>).</p>
+<p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.7.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
+<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Where <code class="docutils literal notranslate"><span class="pre">SINCE</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/lock.py</span></code> names a development version (<code class="docutils literal notranslate"><span class="pre">0.8.0.dev0</span></code>), the release sets it to the final one (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>); a test stops a release that did not. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.8.1.dev0</span></code>).</p>
 <p>Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build
-uv<span class="w"> </span>publish<span class="w">                </span><span class="c1"># PyPI; the token from UV_PUBLISH_TOKEN, or --token</span>
+uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.tar.gz<span class="w"> </span>dist/chartbook-0.8.0-py3-none-any.whl<span class="w">    </span><span class="c1"># PyPI; the token from UV_PUBLISH_TOKEN, or --token</span>
 </pre></div>
 </div>
+<p>Name the two files. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">publish</span></code> alone uploads everything in <code class="docutils literal notranslate"><span class="pre">dist/</span></code>, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.</p>
 </section>
 <section id="questions">
 <h2>Questions?<a class="headerlink" href="#questions" title="Link to this heading">¶</a></h2>
@@ -638,14 +638,12 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -653,6 +651,7 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -869,14 +868,12 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -884,6 +881,7 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -912,7 +910,7 @@ uv<span class="w"> </span>publish<span class="w">                </span><span cl
 
 
 
-  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="_static/documentation_options.js?v=15de0ebe"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

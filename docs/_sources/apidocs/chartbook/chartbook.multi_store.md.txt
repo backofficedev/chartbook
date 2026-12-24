@@ -43,6 +43,10 @@
   - ```{autodoc2-docstring} chartbook.multi_store.lets_go_of_note
     :summary:
     ```
+* - {py:obj}`only_shown_by_read_only <chartbook.multi_store.only_shown_by_read_only>`
+  - ```{autodoc2-docstring} chartbook.multi_store.only_shown_by_read_only
+    :summary:
+    ```
 * - {py:obj}`seen_and_missing <chartbook.multi_store.seen_and_missing>`
   - ```{autodoc2-docstring} chartbook.multi_store.seen_and_missing
     :summary:
@@ -53,6 +57,10 @@
     ```
 * - {py:obj}`shows_a_pin <chartbook.multi_store.shows_a_pin>`
   - ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+    :summary:
+    ```
+* - {py:obj}`why_unread <chartbook.multi_store.why_unread>`
+  - ```{autodoc2-docstring} chartbook.multi_store.why_unread
     :summary:
     ```
 * - {py:obj}`with_dependencies <chartbook.multi_store.with_dependencies>`
@@ -202,14 +210,6 @@
 ```{autodoc2-docstring} chartbook.multi_store.Stores.__init__
 ```
 
-````{py:method} add_root(lockfile, hashes, snapshots=(), machine=None, labelled=(), *, host=None, node=None, keep_newest=False)
-:canonical: chartbook.multi_store.Stores.add_root
-
-```{autodoc2-docstring} chartbook.multi_store.Stores.add_root
-```
-
-````
-
 ````{py:method} age_of(content_hash, now=None)
 :canonical: chartbook.multi_store.Stores.age_of
 
@@ -355,14 +355,6 @@
 
 ````
 
-````{py:method} note_matches(lockfile, hashes, snapshots, machine, labelled, *, keep_newest=False) -> bool
-:canonical: chartbook.multi_store.Stores.note_matches
-
-```{autodoc2-docstring} chartbook.multi_store.Stores.note_matches
-```
-
-````
-
 ````{py:method} note_targets(hashes, snapshots=())
 :canonical: chartbook.multi_store.Stores.note_targets
 
@@ -407,22 +399,6 @@
 :canonical: chartbook.multi_store.Stores.refuse_a_missing_catalog
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.refuse_a_missing_catalog
-```
-
-````
-
-````{py:method} remove_root(lockfile, machine=None)
-:canonical: chartbook.multi_store.Stores.remove_root
-
-```{autodoc2-docstring} chartbook.multi_store.Stores.remove_root
-```
-
-````
-
-````{py:method} root_of(lockfile, machine=None)
-:canonical: chartbook.multi_store.Stores.root_of
-
-```{autodoc2-docstring} chartbook.multi_store.Stores.root_of
 ```
 
 ````
@@ -514,6 +490,13 @@
 ```
 ````
 
+````{py:function} only_shown_by_read_only(store, hashes) -> list
+:canonical: chartbook.multi_store.only_shown_by_read_only
+
+```{autodoc2-docstring} chartbook.multi_store.only_shown_by_read_only
+```
+````
+
 ````{py:function} seen_and_missing(store) -> bool
 :canonical: chartbook.multi_store.seen_and_missing
 
@@ -552,6 +535,13 @@
 :canonical: chartbook.multi_store.shows_a_pin
 
 ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+```
+````
+
+````{py:function} why_unread(entry, alone: bool = False) -> str
+:canonical: chartbook.multi_store.why_unread
+
+```{autodoc2-docstring} chartbook.multi_store.why_unread
 ```
 ````
 

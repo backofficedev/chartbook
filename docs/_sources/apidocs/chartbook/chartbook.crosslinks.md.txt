@@ -473,7 +473,7 @@ Bases: {py:obj}`ValueError`
 
 `````
 
-````{py:function} blank_non_prose(markdown: str) -> str
+````{py:function} blank_non_prose(markdown: str, *, fill: str = ' ') -> str
 :canonical: chartbook.crosslinks.blank_non_prose
 
 ```{autodoc2-docstring} chartbook.crosslinks.blank_non_prose

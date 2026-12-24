@@ -4,6 +4,7 @@
 ```
 
 ```{autodoc2-docstring} chartbook.files
+:parser: rst
 :allowtitles:
 ```
 
@@ -17,34 +18,42 @@
 
 * - {py:obj}`count_by_extension <chartbook.files.count_by_extension>`
   - ```{autodoc2-docstring} chartbook.files.count_by_extension
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`extension <chartbook.files.extension>`
   - ```{autodoc2-docstring} chartbook.files.extension
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`listing_root <chartbook.files.listing_root>`
   - ```{autodoc2-docstring} chartbook.files.listing_root
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`partitions <chartbook.files.partitions>`
   - ```{autodoc2-docstring} chartbook.files.partitions
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`path <chartbook.files.path>`
   - ```{autodoc2-docstring} chartbook.files.path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`preview_kind <chartbook.files.preview_kind>`
   - ```{autodoc2-docstring} chartbook.files.preview_kind
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`preview_of <chartbook.files.preview_of>`
   - ```{autodoc2-docstring} chartbook.files.preview_of
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`preview_text <chartbook.files.preview_text>`
   - ```{autodoc2-docstring} chartbook.files.preview_text
+    :parser: rst
     :summary:
     ```
 ````
@@ -57,42 +66,52 @@
 
 * - {py:obj}`COMPRESSED_SUFFIXES <chartbook.files.COMPRESSED_SUFFIXES>`
   - ```{autodoc2-docstring} chartbook.files.COMPRESSED_SUFFIXES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`IMAGE_SUFFIXES <chartbook.files.IMAGE_SUFFIXES>`
   - ```{autodoc2-docstring} chartbook.files.IMAGE_SUFFIXES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`JSON_LINES_SUFFIXES <chartbook.files.JSON_LINES_SUFFIXES>`
   - ```{autodoc2-docstring} chartbook.files.JSON_LINES_SUFFIXES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`OTHER_TYPES <chartbook.files.OTHER_TYPES>`
   - ```{autodoc2-docstring} chartbook.files.OTHER_TYPES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`PREVIEW_BYTES <chartbook.files.PREVIEW_BYTES>`
   - ```{autodoc2-docstring} chartbook.files.PREVIEW_BYTES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`PREVIEW_LINES <chartbook.files.PREVIEW_LINES>`
   - ```{autodoc2-docstring} chartbook.files.PREVIEW_LINES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`PREVIEW_LINE_LENGTH <chartbook.files.PREVIEW_LINE_LENGTH>`
   - ```{autodoc2-docstring} chartbook.files.PREVIEW_LINE_LENGTH
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TEXT_SUFFIXES <chartbook.files.TEXT_SUFFIXES>`
   - ```{autodoc2-docstring} chartbook.files.TEXT_SUFFIXES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`THUMBNAIL_BYTES <chartbook.files.THUMBNAIL_BYTES>`
   - ```{autodoc2-docstring} chartbook.files.THUMBNAIL_BYTES
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TYPES_COUNTED <chartbook.files.TYPES_COUNTED>`
   - ```{autodoc2-docstring} chartbook.files.TYPES_COUNTED
+    :parser: rst
     :summary:
     ```
 ````
@@ -105,6 +124,7 @@
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.files.COMPRESSED_SUFFIXES
+:parser: rst
 ```
 
 ````
@@ -115,6 +135,7 @@
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.files.IMAGE_SUFFIXES
+:parser: rst
 ```
 
 ````
@@ -125,6 +146,7 @@
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.files.JSON_LINES_SUFFIXES
+:parser: rst
 ```
 
 ````
@@ -135,6 +157,7 @@
    'other'
 
 ```{autodoc2-docstring} chartbook.files.OTHER_TYPES
+:parser: rst
 ```
 
 ````
@@ -145,6 +168,7 @@
    4096
 
 ```{autodoc2-docstring} chartbook.files.PREVIEW_BYTES
+:parser: rst
 ```
 
 ````
@@ -155,6 +179,7 @@
    40
 
 ```{autodoc2-docstring} chartbook.files.PREVIEW_LINES
+:parser: rst
 ```
 
 ````
@@ -165,6 +190,7 @@
    300
 
 ```{autodoc2-docstring} chartbook.files.PREVIEW_LINE_LENGTH
+:parser: rst
 ```
 
 ````
@@ -175,6 +201,7 @@
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.files.TEXT_SUFFIXES
+:parser: rst
 ```
 
 ````
@@ -185,6 +212,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.files.THUMBNAIL_BYTES
+:parser: rst
 ```
 
 ````
@@ -195,6 +223,7 @@
    20
 
 ```{autodoc2-docstring} chartbook.files.TYPES_COUNTED
+:parser: rst
 ```
 
 ````
@@ -203,6 +232,7 @@
 :canonical: chartbook.files.count_by_extension
 
 ```{autodoc2-docstring} chartbook.files.count_by_extension
+:parser: rst
 ```
 ````
 
@@ -210,6 +240,7 @@
 :canonical: chartbook.files.extension
 
 ```{autodoc2-docstring} chartbook.files.extension
+:parser: rst
 ```
 ````
 
@@ -217,6 +248,7 @@
 :canonical: chartbook.files.listing_root
 
 ```{autodoc2-docstring} chartbook.files.listing_root
+:parser: rst
 ```
 ````
 
@@ -224,6 +256,7 @@
 :canonical: chartbook.files.partitions
 
 ```{autodoc2-docstring} chartbook.files.partitions
+:parser: rst
 ```
 ````
 
@@ -231,6 +264,7 @@
 :canonical: chartbook.files.path
 
 ```{autodoc2-docstring} chartbook.files.path
+:parser: rst
 ```
 ````
 
@@ -238,6 +272,7 @@
 :canonical: chartbook.files.preview_kind
 
 ```{autodoc2-docstring} chartbook.files.preview_kind
+:parser: rst
 ```
 ````
 
@@ -245,6 +280,7 @@
 :canonical: chartbook.files.preview_of
 
 ```{autodoc2-docstring} chartbook.files.preview_of
+:parser: rst
 ```
 ````
 
@@ -252,5 +288,6 @@
 :canonical: chartbook.files.preview_text
 
 ```{autodoc2-docstring} chartbook.files.preview_text
+:parser: rst
 ```
 ````

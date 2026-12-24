@@ -344,6 +344,7 @@
                   <main role="main">
   <section class="tex2jax_ignore mathjax_ignore" id="upgrading-to-0-7-0">
 <h1>Upgrading to 0.7.0<a class="headerlink" href="#upgrading-to-0-7-0" title="Link to this heading">¶</a></h1>
+<p>This page is for a project on 0.6 or earlier. When you are done, go on to <a class="reference internal" href="upgrading-to-0.8.0.html"><span class="doc">Upgrading to 0.8.0</span></a>.</p>
 <p>ChartBook 0.7.0 unifies the <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> manifest grammar across all asset kinds and adds claims, tables, LaTeX checking, and hash-bound reviews. Old manifest keys are refused with a clear message telling you what to write or to run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">upgrade</span></code>.</p>
 <section id="upgrade-a-manifest-with-chartbook-upgrade">
 <h2>Upgrade a manifest with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">upgrade</span></code><a class="headerlink" href="#upgrade-a-manifest-with-chartbook-upgrade" title="Link to this heading">¶</a></h2>
@@ -369,7 +370,7 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">depends_on</span></code> replaces <code class="docutils literal notranslate"><span class="pre">dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">dataframes</span></code>, <code class="docutils literal notranslate"><span class="pre">inputs</span></code>, <code class="docutils literal notranslate"><span class="pre">trained_on</span></code>, and <code class="docutils literal notranslate"><span class="pre">derived_from</span></code>:</strong> Dependencies on local or upstream assets use explicit kinds: <code class="docutils literal notranslate"><span class="pre">depends_on</span> <span class="pre">=</span> <span class="pre">[&quot;dataframe/yields&quot;]</span></code> or <code class="docutils literal notranslate"><span class="pre">depends_on</span> <span class="pre">=</span> <span class="pre">[&quot;acme/rates:dataframe/yields&quot;]</span></code>.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> replaces <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;claims&quot;</span></code>:</strong> In <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>, pin another pipeline’s committed claims and tables with <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code>.</p></li>
 <li><p><strong>Reviews move to <code class="docutils literal notranslate"><span class="pre">./reviews/*.toml</span></code>:</strong> If you used a pre-0.7.0 development build that wrote <code class="docutils literal notranslate"><span class="pre">./claims/reviews/*.toml</span></code>, move them with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">mv</span> <span class="pre">claims/reviews/*.toml</span> <span class="pre">reviews/</span></code> and re-record any review whose <code class="docutils literal notranslate"><span class="pre">definition_hash</span></code> was replaced by <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>.</p></li>
-<li><p><strong>Stores:</strong> Stores from 0.6 work unchanged; <code class="docutils literal notranslate"><span class="pre">lock.SINCE</span></code> is 0.7.0. See <a class="reference internal" href="changelog.html"><span class="doc">Changelog</span></a> for the full list of changes.</p></li>
+<li><p><strong>Stores:</strong> Stores from 0.6 work unchanged. A store from 0.5 must be moved once, or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> stops: when everyone who uses it has upgraded, type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">migrate</span> <span class="pre">--dry-run</span></code> and then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">migrate</span></code>, on one computer. See <a class="reference internal" href="changelog.html"><span class="doc">Changelog</span></a> for the full list of changes.</p></li>
 </ul>
 </section>
 </section>
@@ -388,9 +389,9 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="reference/stability.html"
+          href="upgrading-to-0.8.0.html"
           title="Previous article"
-          >Stability</a
+          >Upgrading to 0.8.0</a
         >
       
     </li>
@@ -467,14 +468,12 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -482,6 +481,7 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -664,14 +664,12 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -679,6 +677,7 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -707,7 +706,7 @@ chartbook<span class="w"> </span>upgrade<span class="w"> </span>--write<span cla
 
 
 
-  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="_static/documentation_options.js?v=15de0ebe"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

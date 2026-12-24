@@ -2101,7 +2101,7 @@
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [project]: </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">_toml_word</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s2">, and </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> is "</span>
-                    <span class="sa">f</span><span class="s2">"true or false. Write </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> = true."</span>
+                    <span class="sa">f</span><span class="s2">"true or false. Write </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="s1">'false'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="p">(</span><span class="s1">'false'</span><span class="p">,</span><span class="w"> </span><span class="s1">'no'</span><span class="p">,</span><span class="w"> </span><span class="s1">'off'</span><span class="p">,</span><span class="w"> </span><span class="s1">'0'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'true'</span><span class="si">}</span><span class="s2">."</span>
                 <span class="p">)</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
             <span class="n">_require_list_of_strings</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: [project]"</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">_PROJECT_EXAMPLES</span><span class="p">[</span><span class="n">key</span><span class="p">])</span>
@@ -3123,6 +3123,10 @@
         <span class="n">src</span> <span class="o">=</span> <span class="n">source_map</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="s2">"charts"</span><span class="p">,</span> <span class="n">chart_id</span><span class="p">),</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
         <span class="k">if</span> <span class="s2">"tags"</span> <span class="ow">in</span> <span class="n">chart_manifest</span><span class="p">:</span>
             <span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span> <span class="o">=</span> <span class="n">normalize_tags</span><span class="p">(</span><span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">])</span>
+        <span class="k">if</span> <span class="s2">"preview_path"</span> <span class="ow">in</span> <span class="n">chart_manifest</span> <span class="ow">and</span> <span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">],</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">: [charts.</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}</span><span class="s2">]: 'preview_path' must be a non-empty relative path."</span><span class="p">)</span>
+            <span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"_resolved_preview_path"</span><span class="p">]</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">chart_manifest</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]))</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">doc_mode</span><span class="p">,</span> <span class="n">doc_value</span> <span class="o">=</span> <span class="n">validate_doc_fields</span><span class="p">(</span><span class="n">chart_manifest</span><span class="p">,</span> <span class="s2">"chart"</span><span class="p">,</span> <span class="n">chart_id</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
@@ -3221,7 +3225,7 @@
 
 
 <span class="c1">#: Cache for :func:`read_merged_manifest_with_files`. Always re-expands include globs on disk</span>
-<span class="c1">#: before reusing a cached entry so ``chartbook docs watch`` sees newly created ``.toml`` files.</span>
+<span class="c1">#: before reusing a cached entry so ``chartbook docs build --watch`` sees newly created ``.toml`` files.</span>
 <span class="n">_merged_manifest_cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">bool</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
 
@@ -3310,7 +3314,7 @@
 <span class="sd">    - ``empty_include_patterns`` lists glob patterns in ``includes`` that matched zero files.</span>
 
 <span class="sd">    Always re-expands ``[project] includes`` globs on disk before hitting the cache so</span>
-<span class="sd">    ``chartbook docs watch`` sees newly created ``.toml`` files immediately.</span>
+<span class="sd">    ``chartbook docs build --watch`` sees newly created ``.toml`` files immediately.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_version_file</span>
 
@@ -4216,6 +4220,10 @@
 <span class="sd">    When *auto* is False (explicit ``chartbook lock outputs`` and orphan checks),</span>
 <span class="sd">    dataframes remain eligible so explicit locking works and locked entries are never</span>
 <span class="sd">    falsely flagged as orphans.</span>
+
+<span class="sd">    A chart, model or other file is locked only where its entry says ``lock_output = true``:</span>
+<span class="sd">    ``lock = true`` is about what another pipeline pins, and many such files (a Plotly chart,</span>
+<span class="sd">    an executed notebook) have other bytes at every build.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"claims"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
@@ -4227,7 +4235,7 @@
         <span class="k">if</span> <span class="n">auto</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">True</span> <span class="k">if</span> <span class="p">(</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lock_outputs"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="ow">or</span> <span class="n">require_outputs</span><span class="p">)</span> <span class="k">else</span> <span class="kc">False</span>
         <span class="k">return</span> <span class="kc">True</span>
-    <span class="k">return</span> <span class="kc">True</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lock"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span> <span class="k">else</span> <span class="kc">False</span></div>
+    <span class="k">return</span> <span class="kc">False</span></div>
 
 
 
@@ -5106,14 +5114,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -5121,6 +5127,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -5275,14 +5282,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -5290,6 +5295,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

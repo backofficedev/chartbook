@@ -32,7 +32,7 @@ Nothing was built.
 chartbook restore
 ```
 
-`chartbook restore` puts your pipeline's `keep = true` outputs back on disk from the matching snapshot in your store—no expensive script re-run needed. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
+`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose `path` you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. A table's picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
 :alt: Versions tab showing kept snapshots in the store ready to restore by commit
@@ -46,4 +46,17 @@ chartbook restore
 :align: center
 ```
 
-For integrating `keep = true` with `doit` `uptodate` checks, see {doc}`../reference/configuration`.
+## 3. Tell your build tool
+
+`chartbook restore` puts the file back, but your build tool decides whether to make it again. In `doit`, give the costly task its target and `uptodate`, and no `file_dep`. It then runs only when the file is missing:
+
+```python
+def task_extract_filings():
+    return {
+        "actions": ["python src/extract_filings.py"],
+        "targets": ["_data/filings_extracted.parquet"],
+        "uptodate": [True],
+    }
+```
+
+For everything else about `keep`, see {doc}`../reference/configuration`.

@@ -1469,25 +1469,6 @@
             <span class="n">folder</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_same_bytes_and_now_current</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">copy</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether *copy* holds *source*'s bytes; one that does is given the time of now.</span>
-
-<span class="sd">    A fresh tree's files are newer than the site's copies of them, and the</span>
-<span class="sd">    next build compares by size and time: a copy left as it was would be</span>
-<span class="sd">    taken as out of date and written again, every file of the site once.</span>
-<span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">filecmp</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">filecmp</span><span class="o">.</span><span class="n">cmp</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">copy</span><span class="p">,</span> <span class="n">shallow</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">False</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">utime</span><span class="p">(</span><span class="n">copy</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-        <span class="k">pass</span>  <span class="c1"># written again by the next build: no harm</span>
-    <span class="k">return</span> <span class="kc">True</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_sync_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">by_content</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Bring a site to the output directory by copying what differs and removing what is gone, and say how much.</span>
 
@@ -1510,7 +1491,8 @@
             <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
             <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span>
         <span class="p">],</span>
-        <span class="n">same</span><span class="o">=</span><span class="n">_same_bytes_and_now_current</span> <span class="k">if</span> <span class="n">by_content</span> <span class="k">else</span> <span class="n">incremental</span><span class="o">.</span><span class="n">same_size_and_not_newer</span><span class="p">,</span>
+        <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_bytes</span> <span class="k">if</span> <span class="n">by_content</span> <span class="k">else</span> <span class="n">incremental</span><span class="o">.</span><span class="n">same_as_copied</span><span class="p">,</span>
+        <span class="n">keep_time</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
     <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
@@ -1932,7 +1914,9 @@
                     <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
                     <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span>
                 <span class="p">],</span>
-                <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_size_and_not_newer</span><span class="p">,</span>
+                <span class="c1"># A fresh tree's static files have the times of the release they came with, as another release's may</span>
+                <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_bytes</span> <span class="k">if</span> <span class="n">plan</span><span class="o">.</span><span class="n">fresh</span> <span class="k">else</span> <span class="n">incremental</span><span class="o">.</span><span class="n">same_as_copied</span><span class="p">,</span>
+                <span class="n">keep_time</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
             <span class="n">output_written</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">written</span><span class="p">)</span>
@@ -2057,10 +2041,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -2073,13 +2058,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2226,10 +2211,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -2242,13 +2228,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2277,7 +2263,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

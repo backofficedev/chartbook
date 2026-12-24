@@ -4,6 +4,7 @@
 ```
 
 ```{autodoc2-docstring} chartbook.tables
+:parser: rst
 :allowtitles:
 ```
 
@@ -17,6 +18,7 @@
 
 * - {py:obj}`TableData <chartbook.tables.TableData>`
   - ```{autodoc2-docstring} chartbook.tables.TableData
+    :parser: rst
     :summary:
     ```
 ````
@@ -29,30 +31,37 @@
 
 * - {py:obj}`data_path <chartbook.tables.data_path>`
   - ```{autodoc2-docstring} chartbook.tables.data_path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get <chartbook.tables.get>`
   - ```{autodoc2-docstring} chartbook.tables.get
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`load <chartbook.tables.load>`
   - ```{autodoc2-docstring} chartbook.tables.load
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`load_from_location <chartbook.tables.load_from_location>`
   - ```{autodoc2-docstring} chartbook.tables.load_from_location
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`path <chartbook.tables.path>`
   - ```{autodoc2-docstring} chartbook.tables.path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`pinned_display <chartbook.tables.pinned_display>`
   - ```{autodoc2-docstring} chartbook.tables.pinned_display
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`write <chartbook.tables.write>`
   - ```{autodoc2-docstring} chartbook.tables.write
+    :parser: rst
     :summary:
     ```
 ````
@@ -65,6 +74,7 @@
 
 * - {py:obj}`TableFrame <chartbook.tables.TableFrame>`
   - ```{autodoc2-docstring} chartbook.tables.TableFrame
+    :parser: rst
     :summary:
     ```
 ````
@@ -77,6 +87,7 @@
 Bases: {py:obj}`chartbook.claims.ClaimData`
 
 ```{autodoc2-docstring} chartbook.tables.TableData
+:parser: rst
 ```
 
 ````{py:attribute} display_path
@@ -86,6 +97,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
    None
 
 ```{autodoc2-docstring} chartbook.tables.TableData.display_path
+:parser: rst
 ```
 
 ````
@@ -97,6 +109,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
    1
 
 ```{autodoc2-docstring} chartbook.tables.TableData.tier
+:parser: rst
 ```
 
 ````
@@ -109,6 +122,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
    None
 
 ```{autodoc2-docstring} chartbook.tables.TableFrame
+:parser: rst
 ```
 
 ````
@@ -117,6 +131,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.data_path
 
 ```{autodoc2-docstring} chartbook.tables.data_path
+:parser: rst
 ```
 ````
 
@@ -124,6 +139,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.get
 
 ```{autodoc2-docstring} chartbook.tables.get
+:parser: rst
 ```
 ````
 
@@ -131,6 +147,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.load
 
 ```{autodoc2-docstring} chartbook.tables.load
+:parser: rst
 ```
 ````
 
@@ -138,6 +155,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.load_from_location
 
 ```{autodoc2-docstring} chartbook.tables.load_from_location
+:parser: rst
 ```
 ````
 
@@ -145,6 +163,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.path
 
 ```{autodoc2-docstring} chartbook.tables.path
+:parser: rst
 ```
 ````
 
@@ -152,6 +171,7 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.pinned_display
 
 ```{autodoc2-docstring} chartbook.tables.pinned_display
+:parser: rst
 ```
 ````
 
@@ -159,5 +179,6 @@ Bases: {py:obj}`chartbook.claims.ClaimData`
 :canonical: chartbook.tables.write
 
 ```{autodoc2-docstring} chartbook.tables.write
+:parser: rst
 ```
 ````

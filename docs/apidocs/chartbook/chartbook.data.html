@@ -354,45 +354,45 @@
 <span id="chartbook-data"></span><h1><a class="reference internal" href="#module-chartbook.data" title="chartbook.data"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a><a class="headerlink" href="#module-chartbook.data" title="Link to this heading">¶</a></h1>
 <p>Data access for chartbook: where dataframes live, and loading them.</p>
 <p>This is the front door for <strong>dataframes</strong>. Every function here takes a
-dataframe and nothing else; :mod:<code class="docutils literal notranslate"><span class="pre">chartbook.assets</span></code> is the general module,
-for charts, notebooks and notes as well.</p>
+dataframe and nothing else; <a class="reference internal" href="chartbook.assets.html#module-chartbook.assets" title="chartbook.assets"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a> is the general module,
+for assets of every kind.</p>
 <p>Ask the manifest where a dataframe of the current pipeline belongs, instead
-of repeating its path in code::</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>from chartbook import data
+of repeating its path in code:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
 
-# The path declared for [dataframes.repo_public] in the enclosing
-# chartbook.toml; works before the file exists, so it can name a target
-df.to_parquet(data.path("repo_public"))
+<span class="c1"># The path declared for [dataframes.repo_public] in the enclosing</span>
+<span class="c1"># chartbook.toml; works before the file exists, so it can name a target</span>
+<span class="n">df</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"repo_public"</span><span class="p">))</span>
 
-# A throwaway directory for intermediates: _data/_scratch/ in the pipeline
-raw.to_csv(data.scratch() / "raw_download.csv")
+<span class="c1"># A throwaway directory for intermediates: _data/_scratch/ in the pipeline</span>
+<span class="n">raw</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">scratch</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"raw_download.csv"</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Load a dataframe by reference: one of this pipeline, or the pinned copy of
-one that belongs to a pipeline declared in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>::</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>lf = data.load("repo_public")                    # mine, as it is now
-lf = data.load("yield_curve:fed_yield_curve")    # theirs, as pinned
-path = data.path("yield_curve:fed_yield_curve")  # just the path
+one that belongs to a pipeline declared in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">lf</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"repo_public"</span><span class="p">)</span>                    <span class="c1"># mine, as it is now</span>
+<span class="n">lf</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"yield_curve:fed_yield_curve"</span><span class="p">)</span>    <span class="c1"># theirs, as pinned</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"yield_curve:fed_yield_curve"</span><span class="p">)</span>  <span class="c1"># just the path</span>
 </pre></div>
 </div>
-<p>Load dataframes from registered pipelines in a catalog::</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span># Load as Polars LazyFrame (default)
-lf = data.load(pipeline="yield_curve", dataframe="repo_public")
+<p>Load dataframes from registered pipelines in a catalog:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Load as Polars LazyFrame (default)</span>
+<span class="n">lf</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">)</span>
 
-# Load as Polars eager DataFrame
-df = data.load(pipeline="yield_curve", dataframe="repo_public", format="polars_eager")
+<span class="c1"># Load as Polars eager DataFrame</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"polars_eager"</span><span class="p">)</span>
 
-# Load as pandas DataFrame
-df = data.load(pipeline="yield_curve", dataframe="repo_public", format="pandas")
+<span class="c1"># Load as pandas DataFrame</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"pandas"</span><span class="p">)</span>
 
-# Get just the data path
-path = data.get_data_path(pipeline="yield_curve", dataframe="repo_public")
+<span class="c1"># Get just the data path</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get_data_path</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">)</span>
 
-# Get documentation content
-docs = data.get_docs(pipeline="yield_curve", dataframe="repo_public")
+<span class="c1"># Get documentation content</span>
+<span class="n">docs</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get_docs</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">)</span>
 
-# Get path to documentation source
-docs_path = data.get_docs_path(pipeline="yield_curve", dataframe="repo_public")
+<span class="c1"># Get path to documentation source</span>
+<span class="n">docs_path</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get_docs_path</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">)</span>
 </pre></div>
 </div>
 <section id="module-contents">
@@ -459,46 +459,34 @@ docs_path = data.get_docs_path(pipeline="yield_curve", dataframe="repo_public")
 <dt class="sig sig-object py" id="chartbook.data.as_of">
 <span class="sig-prename descclassname"><span class="pre">chartbook.data.</span></span><span class="sig-name descname"><span class="pre">as_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/data.html#as_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.data.as_of" title="Link to this definition">¶</a></dt>
 <dd><p>The last date of another pipeline’s dataframe as <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins it.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-data.as_of(“fed_yield_curve:treasury_yields”)  # doctest: +SKIP
-datetime.date(2026, 10, 30)</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">data</span><span class="o">.</span><span class="n">as_of</span><span class="p">(</span><span class="s2">"fed_yield_curve:treasury_yields"</span><span class="p">)</span>
+<span class="go">datetime.date(2026, 10, 30)</span>
+</pre></div>
+</div>
 <p>A pin of a dataframe records the last timestamp in its date column
-when it was pinned: the data’s own last date, never the clock’s.</p>
-<dl class="myst field-list simple">
-<dt class="field-odd">Func<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">load</span></code> and :func:<code class="docutils literal notranslate"><span class="pre">sql</span></code> give the pinned rows, so they need
-nothing of this. It is for a reader of your own, given :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>:
+when it was pinned: the data’s own last date, never the clock’s.
+<a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> and <a class="reference internal" href="#chartbook.data.sql" title="chartbook.data.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">sql()</span></code></a> give the pinned rows, so they need
+nothing of this. It is for a reader of your own, given <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>:
 where the store does not have the pinned file and a build of yours
 stands in for it, that file holds the pinned rows and whatever has come
 since, and this is where the pinned rows end:</p>
-</dd>
-</dl>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>frame = pd.read_parquet(data.path(“fed_yield_curve:treasury_yields”))  # doctest: +SKIP
-frame = frame[frame[“ds”] &lt;= data.as_of(“fed_yield_curve:treasury_yields”)]  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">frame</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"fed_yield_curve:treasury_yields"</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">frame</span> <span class="o">=</span> <span class="n">frame</span><span class="p">[</span><span class="n">frame</span><span class="p">[</span><span class="s2">"ds"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">data</span><span class="o">.</span><span class="n">as_of</span><span class="p">(</span><span class="s2">"fed_yield_curve:treasury_yields"</span><span class="p">)]</span>
+</pre></div>
+</div>
 <p>The same on every machine that has the lockfile, whichever file is
-read. That comparison is yours, and :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> is exact where it is
+read. That comparison is yours, and <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> is exact where it is
 not: it drops a row with no date, which the pin holds (keep them with
 <code class="docutils literal notranslate"><span class="pre">frame[&quot;ds&quot;].isna()</span> <span class="pre">|</span> <span class="pre">...</span></code>); a column of text has to be read as dates
 before it compares with one; and in a column of nanoseconds, rows
 within the microsecond after the pin’s last one come in too.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>ref</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;pipeline:name&quot;</span></code>, a dataframe of a pipeline declared in
 <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>.</p></li>
-<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -513,7 +501,7 @@ are not hashed; and for a dataframe of the pipeline you are in,
 which has no pin.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotPinnedError" title="chartbook.errors.AssetNotPinnedError"><strong>AssetNotPinnedError</strong></a> – As for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>, and the rest of its errors.</p>
+<dd class="field-odd"><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotPinnedError" title="chartbook.errors.AssetNotPinnedError"><strong>AssetNotPinnedError</strong></a> – As for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>, and the rest of its errors.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -522,15 +510,11 @@ which has no pin.</p>
 <dt class="sig sig-object py" id="chartbook.data.connect">
 <span class="sig-prename descclassname"><span class="pre">chartbook.data.</span></span><span class="sig-name descname"><span class="pre">connect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/data.html#connect"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.data.connect" title="Link to this definition">¶</a></dt>
 <dd><p>The raw connection to one of this pipeline’s <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-con = data.connect(“local”)  # doctest: +SKIP
-con.sql(“select 1”).fetchall()  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">con</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"local"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">con</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">"select 1"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
+</pre></div>
+</div>
 <p>For a DuckDB file that is a <code class="docutils literal notranslate"><span class="pre">duckdb</span></code> connection, opened read-only and
 afresh for each call; close it when you are done, or let it go. For a
 <code class="docutils literal notranslate"><span class="pre">:memory:</span></code> source it is the one connection that source is, for the
@@ -539,11 +523,11 @@ put in it, and nothing else. For a Databricks source it is a connection
 of the Databricks SQL connector, signed in as this machine says; close
 it when you are done. Anything ChartBook does not expose is reachable
 here, and the SQL you run with it is between you and the engine.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>source</strong> – The source’s name in <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>.</p></li>
-<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -559,46 +543,39 @@ here, and the SQL you run with it is between you and the engine.</p>
 <dt class="sig sig-object py" id="chartbook.data.files">
 <span class="sig-prename descclassname"><span class="pre">chartbook.data.</span></span><span class="sig-name descname"><span class="pre">files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/data.html#files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.data.files" title="Link to this definition">¶</a></dt>
 <dd><p>Get the files of a dataframe, sorted: the file, a folder’s files, or a glob’s matches, wherever each is kept.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-file_dep = data.files(“news_headlines:articles”)  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
-<p>This is :func:<code class="docutils literal notranslate"><span class="pre">chartbook.assets.files</span></code> with <code class="docutils literal notranslate"><span class="pre">kind=&quot;dataframe&quot;</span></code>. Of
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">file_dep</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">files</span><span class="p">(</span><span class="s2">"news_headlines:articles"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>This is <a class="reference internal" href="chartbook.assets.html#chartbook.assets.files" title="chartbook.assets.files"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.assets.files()</span></code></a> with <code class="docutils literal notranslate"><span class="pre">kind=&quot;dataframe&quot;</span></code>. Of
 your own pipeline’s dataframe, the files at its declared path. Of
 another pipeline’s, the files of the pinned copy in the store, each
-where the store keeps it: a store may keep each file once (a bucket
-does, a store that ChartBook 0.5 laid out, and a snapshot kept as an
+where the store keeps it: a store may keep each file once (a
+store that ChartBook 0.5 laid out, and a snapshot kept as an
 increment, which keeps an unchanged file in the complete snapshot it
 builds on), so a dataset that grew over several snapshots may have
-files in several snapshot folders, and no one folder (:func:<code class="docutils literal notranslate"><span class="pre">path</span></code>
+files in several snapshot folders, and no one folder (<a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>
 says so). Where a file is kept need not say its Hive keys or its
-name: a partition’s file may sit at another partition’s path, a file
-renamed with the same bytes under the name it had, and an S3 store
-names its copies by their hashes. Read the dataset with :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> or</p>
-<dl class="myst field-list simple">
-<dt class="field-odd">Func<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">sql</span></code>, which take each file’s keys from its path inside the
+name: a partition’s file may sit at another partition’s path, and a file
+renamed with the same bytes under the name it had. Read the dataset with <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> or
+<a class="reference internal" href="#chartbook.data.sql" title="chartbook.data.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">sql()</span></code></a>, which take each file’s keys from its path inside the
 dataset. A <code class="docutils literal notranslate"><span class="pre">dodo.py</span></code> names the files as <code class="docutils literal notranslate"><span class="pre">file_dep</span></code>.</p>
-</dd>
-<dt class="field-even">Parameters<span class="colon">:</span></dt>
-<dd class="field-even"><ul class="simple">
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
 <li><p><strong>ref</strong> – The dataframe’s name, or <code class="docutils literal notranslate"><span class="pre">&quot;pipeline:name&quot;</span></code> for another
-pipeline’s, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
-<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+pipeline’s, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
+<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>The absolute path of each file.</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The absolute path of each file.</p>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><ul class="simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><strong>FileNotFoundError</strong></a> – If nothing is there: the dataframe is not built.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><strong>TypeError</strong></a> – If the dataframe is a table or a query in a source.</p></li>
-<li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotDeclaredError" title="chartbook.errors.AssetNotDeclaredError"><strong>AssetNotDeclaredError</strong></a> – As for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>, and the rest of its errors.</p></li>
+<li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotDeclaredError" title="chartbook.errors.AssetNotDeclaredError"><strong>AssetNotDeclaredError</strong></a> – As for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>, and the rest of its errors.</p></li>
 </ul>
 </dd>
 </dl>
@@ -610,47 +587,45 @@ pipeline’s, as for :func:<code class="docutils literal notranslate"><span clas
 <dd><p>Get the resolved path to a dataframe’s file, through a catalog.</p>
 <p>For glob patterns (e.g., <code class="docutils literal notranslate"><span class="pre">**/*.parquet</span></code>), returns a <code class="docutils literal notranslate"><span class="pre">Path</span></code> containing
 the glob pattern characters.</p>
-<dl class="myst field-list simple">
-<dt class="field-odd">Func<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">path</span></code> supersedes this inside a pipeline: <code class="docutils literal notranslate"><span class="pre">data.path(&quot;name&quot;)</span></code> for
+<p><a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a> supersedes this inside a pipeline: <code class="docutils literal notranslate"><span class="pre">data.path(&quot;name&quot;)</span></code> for
 its own dataframes, and <code class="docutils literal notranslate"><span class="pre">data.path(&quot;pipeline:name&quot;)</span></code> for the pinned
 copy of a declared dependency’s. This remains the way to find a
 dataframe through a catalog, from a notebook that belongs to no
-pipeline, say. It gives the file by the rules of :func:<code class="docutils literal notranslate"><span class="pre">load</span></code>: in a
+pipeline, say. It gives the file by the rules of <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a>: in a
 pipeline that declares the other one, its pin; otherwise the file in
 the pipeline’s newest snapshot in the store; with no snapshot, an
 error, since a catalog reads no working folder. Which pipeline the
-call is in is found as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>: from the calling file first,
+call is in is found as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>: from the calling file first,
 then the working directory, so a script in a pipeline’s folder gets
 that pipeline’s pin wherever it is run from.</p>
-</dd>
-<dt class="field-even">Parameters<span class="colon">:</span></dt>
-<dd class="field-even"><ul class="simple">
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
 <li><p><strong>pipeline</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The pipeline reference — a bare name
 (<code class="docutils literal notranslate"><span class="pre">&quot;crsp_treasury&quot;</span></code>, if unambiguous), a scoped ID
 (<code class="docutils literal notranslate"><span class="pre">&quot;ftsfr/crsp_treasury&quot;</span></code>), or a repository URL.</p></li>
 <li><p><strong>dataframe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The dataframe identifier within the pipeline.</p></li>
-<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a catalog <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> or its parent
+<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> or its parent
 directory.  If <code class="docutils literal notranslate"><span class="pre">None</span></code>, the global default from
 <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> is used.</p></li>
 <li><p><strong>project_dir</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Where to look for the pipeline the call is made
-from, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+from, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>The resolved path to the file (may contain glob characters).</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The resolved path to the file (may contain glob characters).</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>Path</p>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Path</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.NoSinglePathError" title="chartbook.errors.NoSinglePathError"><strong>NoSinglePathError</strong></a> – If the dataframe is several files read from
 the store, a Hive folder or a glob, which have no one path: read it
-with :func:<code class="docutils literal notranslate"><span class="pre">load</span></code>, or list the files with :func:<code class="docutils literal notranslate"><span class="pre">files</span></code>.</p></li>
+with <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a>, or list the files with <a class="reference internal" href="#chartbook.data.files" title="chartbook.data.files"><code class="xref py py-func docutils literal notranslate"><span class="pre">files()</span></code></a>.</p></li>
 <li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotPinnedError" title="chartbook.errors.AssetNotPinnedError"><strong>AssetNotPinnedError</strong></a> – If the dataframe has no copy to read: no
 pin in a batch run, a batch run outside any pipeline, and otherwise
-no snapshot and no folder here.</p></li>
+no snapshot.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#KeyError" title="(in Python v3.15)"><strong>KeyError</strong></a> – If the pipeline or dataframe is in neither the store
 nor the catalog.</p></li>
 </ul>
@@ -668,14 +643,14 @@ nor the catalog.</p></li>
 the <code class="docutils literal notranslate"><span class="pre">.md</span></code> file.</p></li>
 <li><p>If the dataframe uses <code class="docutils literal notranslate"><span class="pre">docs</span></code>, returns the inline string directly.</p></li>
 </ul>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>pipeline</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The pipeline reference — a bare name
 (<code class="docutils literal notranslate"><span class="pre">&quot;crsp_treasury&quot;</span></code>, if unambiguous), a scoped ID
 (<code class="docutils literal notranslate"><span class="pre">&quot;ftsfr/crsp_treasury&quot;</span></code>), or a repository URL.</p></li>
 <li><p><strong>dataframe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The dataframe identifier within the pipeline.</p></li>
-<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a catalog <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> or its parent
+<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> or its parent
 directory.  If <code class="docutils literal notranslate"><span class="pre">None</span></code>, the global default from
 <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> is used.</p></li>
 </ul>
@@ -699,14 +674,14 @@ directory.  If <code class="docutils literal notranslate"><span class="pre">None
 <p>For dataframes using <code class="docutils literal notranslate"><span class="pre">docs_path</span></code>, returns the path to the <code class="docutils literal notranslate"><span class="pre">.md</span></code>
 file. For dataframes using <code class="docutils literal notranslate"><span class="pre">docs</span></code> (inline docs), returns the path to
 the <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> file where the docs are defined.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>pipeline</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The pipeline reference — a bare name
 (<code class="docutils literal notranslate"><span class="pre">&quot;crsp_treasury&quot;</span></code>, if unambiguous), a scoped ID
 (<code class="docutils literal notranslate"><span class="pre">&quot;ftsfr/crsp_treasury&quot;</span></code>), or a repository URL.</p></li>
 <li><p><strong>dataframe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The dataframe identifier within the pipeline.</p></li>
-<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a catalog <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> or its parent
+<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> or its parent
 directory.  If <code class="docutils literal notranslate"><span class="pre">None</span></code>, the global default from
 <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> is used.</p></li>
 </ul>
@@ -734,41 +709,29 @@ runs it and the frame is fetched whole when it is collected. A
 dataframe of another pipeline is loaded from the copy that
 <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins, so it does not change until you run
 <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>:</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-mine = data.load(“term_premium”)  # doctest: +SKIP
-theirs = data.load(“yield_curve:fed_yield_curve”)  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">mine</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"term_premium"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">theirs</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"yield_curve:fed_yield_curve"</span><span class="p">)</span>
+</pre></div>
+</div>
 <p>The other pipeline is declared in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> and pinned with
 <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code>, or by the first read: one declared and not pinned
 is pinned then, to its newest snapshot, and stderr says so. One not
-declared is read from its newest snapshot with an</p>
-<dl class="myst field-list simple">
-<dt class="field-odd">Class<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">~chartbook.resolve.UnrecordedReadWarning</span></code>, and one with no
+declared is read from its newest snapshot with an
+<a class="reference internal" href="chartbook.resolve.html#chartbook.resolve.UnrecordedReadWarning" title="chartbook.resolve.UnrecordedReadWarning"><code class="xref py py-class docutils literal notranslate"><span class="pre">UnrecordedReadWarning</span></code></a>, and one with no
 snapshot is an error that names <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in its folder,
 or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">link</span></code>. Under <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>’s <code class="docutils literal notranslate"><span class="pre">build</span></code>
 (<code class="docutils literal notranslate"><span class="pre">CHARTBOOK_BATCH=1</span></code>) only a pin is read. Outside any pipeline, the newest snapshot is read and nothing is
 said; in a batch run there, nothing is read, since nothing records it.</p>
-</dd>
-</dl>
 <p><strong>Through a catalog</strong>, with a pipeline and a dataframe. This reads by
 the same rules: its pin, in a pipeline that declares it; otherwise its
 newest snapshot in the store; with no snapshot, an error, since a
 catalog reads no working folder:</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>lf = data.load(pipeline=“yield_curve”, dataframe=“repo_public”,
-…               catalog_path=“/path/to/catalog”)  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
-<dl class="myst field-list simple">
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">lf</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">,</span>
+<span class="gp">... </span>              <span class="n">catalog_path</span><span class="o">=</span><span class="s2">"/path/to/catalog"</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>ref</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><em>AssetRef</em></a><em>]</em><em>]</em>) – A reference to a dataframe: <code class="docutils literal notranslate"><span class="pre">&quot;name&quot;</span></code> for one of the
@@ -782,14 +745,14 @@ through a catalog.</p></li>
 alias for <code class="docutils literal notranslate"><span class="pre">&quot;polars&quot;</span></code>). Every one reads a file, a glob or a folder.
 This is what is returned, not what the file is: that is the entry’s
 <code class="docutils literal notranslate"><span class="pre">format</span></code>, or its path’s ending (see below).</p></li>
-<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a catalog <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> or its parent
+<li><p><strong>catalog_path</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Path to a <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> or its parent
 directory, to load through.  If <code class="docutils literal notranslate"><span class="pre">None</span></code>, the global default from
 <code class="docutils literal notranslate"><span class="pre">~/.chartbook/settings.toml</span></code> is used.</p></li>
 <li><p><strong>pipeline</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – The pipeline to load from through a catalog — a bare
 name (<code class="docutils literal notranslate"><span class="pre">&quot;crsp_treasury&quot;</span></code>, if unambiguous), a scoped ID
 (<code class="docutils literal notranslate"><span class="pre">&quot;ftsfr/crsp_treasury&quot;</span></code>), or a repository URL.</p></li>
 <li><p><strong>project_dir</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Where to look for the pipeline the call is made
-from, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>. By either form, that pipeline is found
+from, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>. By either form, that pipeline is found
 from the calling file first, then the working directory, so a
 script in a pipeline’s folder reads by that pipeline’s rules
 wherever it is run from.</p></li>
@@ -806,10 +769,10 @@ wherever it is run from.</p></li>
 <li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotDeclaredError" title="chartbook.errors.AssetNotDeclaredError"><strong>AssetNotDeclaredError</strong></a> – If the manifest declares no such dataframe.</p></li>
 <li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.DependencyNotDeclaredError" title="chartbook.errors.DependencyNotDeclaredError"><strong>DependencyNotDeclaredError</strong></a> – If a reference names a pipeline that
 <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> does not declare, in a batch run, or when it has
-neither a snapshot nor a folder here.</p></li>
+no snapshot.</p></li>
 <li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotPinnedError" title="chartbook.errors.AssetNotPinnedError"><strong>AssetNotPinnedError</strong></a> – If another pipeline’s dataframe has no
 copy to read: no pin in a batch run, a batch run outside any
-pipeline, and otherwise no snapshot and no folder here.</p></li>
+pipeline, and otherwise no snapshot.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#KeyError" title="(in Python v3.15)"><strong>KeyError</strong></a> – If the pipeline or dataframe is in neither the store
 nor the catalog.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><strong>TypeError</strong></a> – If the arguments are neither one reference nor a
@@ -836,27 +799,19 @@ is not what it is taken to be is said here and not when the frame is
 collected. A gzipped file is decompressed whole, in memory, each time it
 is read. <code class="docutils literal notranslate"><span class="pre">&quot;pandas&quot;</span></code> reads a parquet file or folder as pandas does, Hive
 keys as categories, and anything else, a glob among them, as
-<code class="docutils literal notranslate"><span class="pre">&quot;polars&quot;</span></code> does, collected. See :mod:<code class="docutils literal notranslate"><span class="pre">chartbook.formats</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">&quot;polars&quot;</span></code> does, collected. See <a class="reference internal" href="chartbook.formats.html#module-chartbook.formats" title="chartbook.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a>.</p>
 <p><strong>Examples</strong></p>
 <p>Load as a Polars eager DataFrame:</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>df = data.load(“yield_curve:fed_yield_curve”,
-…               format=“polars_eager”)  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"yield_curve:fed_yield_curve"</span><span class="p">,</span>
+<span class="gp">... </span>              <span class="nb">format</span><span class="o">=</span><span class="s2">"polars_eager"</span><span class="p">)</span>
+</pre></div>
+</div>
 <p>Load as a pandas DataFrame, through a catalog:</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>df = data.load(pipeline=“yield_curve”, dataframe=“repo_public”,
-…               format=“pandas”,
-…               catalog_path=“/path/to/catalog”)  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="s2">"repo_public"</span><span class="p">,</span>
+<span class="gp">... </span>              <span class="nb">format</span><span class="o">=</span><span class="s2">"pandas"</span><span class="p">,</span>
+<span class="gp">... </span>              <span class="n">catalog_path</span><span class="o">=</span><span class="s2">"/path/to/catalog"</span><span class="p">)</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <dl class="py function">
@@ -865,22 +820,18 @@ keys as categories, and anything else, a glob among them, as
 <dd><p>Get the path the manifest declares for a dataframe of the current pipeline.</p>
 <p>The enclosing <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> is the single source of truth for where
 a dataframe lives, so code can ask for the path rather than repeat it:</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-df.to_parquet(data.path(“merged_rates”))  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"merged_rates"</span><span class="p">))</span>
+</pre></div>
+</div>
 <p>and a build definition can use the same call for what it reads and what
 it writes — <code class="docutils literal notranslate"><span class="pre">file_dep</span></code> and <code class="docutils literal notranslate"><span class="pre">targets</span></code> in a <code class="docutils literal notranslate"><span class="pre">dodo.py</span></code>, say. The path
 is whatever <code class="docutils literal notranslate"><span class="pre">path</span></code> the entry declares, made absolute; nothing checks
 that the file exists, so a target can be named before it is built.</p>
-<p>This is :func:<code class="docutils literal notranslate"><span class="pre">chartbook.assets.path</span></code> with <code class="docutils literal notranslate"><span class="pre">kind=&quot;dataframe&quot;</span></code>: it
+<p>This is <a class="reference internal" href="chartbook.assets.html#chartbook.assets.path" title="chartbook.assets.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.assets.path()</span></code></a> with <code class="docutils literal notranslate"><span class="pre">kind=&quot;dataframe&quot;</span></code>: it
 answers for dataframes and nothing else, so a typo cannot hand back a
 chart’s HTML where a parquet file was meant. For a chart, a notebook or
-a note, use :func:<code class="docutils literal notranslate"><span class="pre">chartbook.assets.path</span></code>. Asking for a name that
+a note, use <a class="reference internal" href="chartbook.assets.html#chartbook.assets.path" title="chartbook.assets.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.assets.path()</span></code></a>. Asking for a name that
 <code class="docutils literal notranslate"><span class="pre">[dataframes]</span></code> does not declare raises immediately, naming the table
 to add, rather than surfacing later as a missing file.</p>
 <p>This is a convenience, never a requirement. A script that hardcodes the
@@ -890,27 +841,21 @@ command line gives the same answer to a shell, Make, R or Stata.</p>
 <code class="docutils literal notranslate"><span class="pre">data.path(&quot;fed_yield_curve:treasury_rates&quot;)</span></code>. That pipeline must be
 declared in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>, and the path is the copy that
 <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> pins, in the store, not the other pipeline’s working
-directory; see :func:<code class="docutils literal notranslate"><span class="pre">chartbook.assets.path</span></code>. Read it; never write to it.
+directory; see <a class="reference internal" href="chartbook.assets.html#chartbook.assets.path" title="chartbook.assets.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.assets.path()</span></code></a>. Read it; never write to it.
 Another pipeline’s dataframe of several files, a Hive folder or a glob,
-has no one path: a store may keep each file once (a bucket does, a
+has no one path: a store may keep each file once (a
 store that ChartBook 0.5 laid out, and a snapshot kept as an
-increment), so its files may sit in several snapshot folders. Asking raises</p>
-<dl class="myst field-list simple">
-<dt class="field-odd">Class<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">~chartbook.errors.NoSinglePathError</span></code>; :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> and</p>
-</dd>
-<dt class="field-even">Func<span class="colon">:</span></dt>
-<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">sql</span></code> read it where it is, and :func:<code class="docutils literal notranslate"><span class="pre">files</span></code> lists the files.</p>
-</dd>
-</dl>
+increment), so its files may sit in several snapshot folders. Asking raises
+<a class="reference internal" href="chartbook.errors.html#chartbook.errors.NoSinglePathError" title="chartbook.errors.NoSinglePathError"><code class="xref py py-class docutils literal notranslate"><span class="pre">NoSinglePathError</span></code></a>; <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> and
+<a class="reference internal" href="#chartbook.data.sql" title="chartbook.data.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">sql()</span></code></a> read it where it is, and <a class="reference internal" href="#chartbook.data.files" title="chartbook.data.files"><code class="xref py py-func docutils literal notranslate"><span class="pre">files()</span></code></a> lists the files.</p>
 <p>Where the store does not have the pinned file and a build of yours
 stands in for it, the path is that build’s file as it is, newer rows
-and all. :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> and :func:<code class="docutils literal notranslate"><span class="pre">sql</span></code> leave the rows after the pin’s
-last date out; a reader of your own keeps them up to :func:<code class="docutils literal notranslate"><span class="pre">as_of</span></code>.
+and all. <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> and <a class="reference internal" href="#chartbook.data.sql" title="chartbook.data.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">sql()</span></code></a> leave the rows after the pin’s
+last date out; a reader of your own keeps them up to <a class="reference internal" href="#chartbook.data.as_of" title="chartbook.data.as_of"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_of()</span></code></a>.
 Stderr says so once per dataframe in the process.</p>
 <p>The rest of the reference grammar, <code class="docutils literal notranslate"><span class="pre">asset#part</span></code> and <code class="docutils literal notranslate"><span class="pre">&#64;rev</span></code>, is
 reserved and raises “not yet supported”.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>ref</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The dataframe’s name: its key in <code class="docutils literal notranslate"><span class="pre">[dataframes]</span></code>; or
@@ -948,38 +893,34 @@ reserved syntax, or the entry has no <code class="docutils literal notranslate">
 <dt class="sig sig-object py" id="chartbook.data.ref">
 <span class="sig-prename descclassname"><span class="pre">chartbook.data.</span></span><span class="sig-name descname"><span class="pre">ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reference</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/data.html#ref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.data.ref" title="Link to this definition">¶</a></dt>
 <dd><p>The name a dataframe goes by in SQL, for a query you run yourself.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-data.ref(“treasury_rates”)  # doctest: +SKIP
-“read_parquet(‘/work/rates/_data/treasury_rates.parquet’)”
-data.ref(“slopes”)  # doctest: +SKIP
-‘(select Date, SVENY10 - SVENY02 as slope from fed_yield_curve)’</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">data</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="s2">"treasury_rates"</span><span class="p">)</span>
+<span class="go">"read_parquet('/work/rates/_data/treasury_rates.parquet')"</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">data</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="s2">"slopes"</span><span class="p">)</span>
+<span class="go">'(select Date, SVENY10 - SVENY02 as slope from fed_yield_curve)'</span>
+</pre></div>
+</div>
 <p>A file is DuckDB’s reader of its format, <code class="docutils literal notranslate"><span class="pre">read_parquet('…')</span></code>,
 <code class="docutils literal notranslate"><span class="pre">read_csv('…',</span> <span class="pre">…)</span></code> or <code class="docutils literal notranslate"><span class="pre">read_json('…',</span> <span class="pre">…)</span></code>, given the entry’s
-<code class="docutils literal notranslate"><span class="pre">read_options</span></code> (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.formats.sql</span></code>). A table in a source is
+<code class="docutils literal notranslate"><span class="pre">read_options</span></code> (<a class="reference internal" href="chartbook.formats.html#chartbook.formats.sql" title="chartbook.formats.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.formats.sql()</span></code></a>). A table in a source is
 its quoted identifier. A query in a source is the query, in
 parentheses, so it stands where a table would. Paste it into SQL you
-run with :func:<code class="docutils literal notranslate"><span class="pre">connect</span></code>, or with your own tooling. A folder of parquet
+run with <a class="reference internal" href="#chartbook.data.connect" title="chartbook.data.connect"><code class="xref py py-func docutils literal notranslate"><span class="pre">connect()</span></code></a>, or with your own tooling. A folder of parquet
 is the list of its parts, with its Hive keys put on by file. An Arrow
 IPC file has none, since DuckDB reads one with no function of its own,
 and nor has a JSON lines file with <code class="docutils literal notranslate"><span class="pre">schema_overrides</span></code>, which polars
-applies: :func:<code class="docutils literal notranslate"><span class="pre">sql</span></code> hands DuckDB what :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> reads of each
-(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.formats.handed</span></code>). It does so too of a JSON lines glob
+applies: <a class="reference internal" href="#chartbook.data.sql" title="chartbook.data.sql"><code class="xref py py-func docutils literal notranslate"><span class="pre">sql()</span></code></a> hands DuckDB what <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> reads of each
+(<a class="reference internal" href="chartbook.formats.html#chartbook.formats.handed" title="chartbook.formats.handed"><code class="xref py py-func docutils literal notranslate"><span class="pre">chartbook.formats.handed()</span></code></a>). It does so too of a JSON lines glob
 or folder, a CSV file with <code class="docutils literal notranslate"><span class="pre">null_values</span></code> and one with a Datetime
 override, whose text here is DuckDB’s reader, which reads a field of
 text in one file and a number in another, a quoted null value and a
-time’s offset otherwise than :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> does.</p>
-<dl class="myst field-list simple">
+time’s offset otherwise than <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> does.</p>
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>reference</strong> – The dataframe: a name of this pipeline’s, or
 <code class="docutils literal notranslate"><span class="pre">pipeline:name</span></code> for a pinned one of another’s.</p></li>
-<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -1000,14 +941,10 @@ pinned copy.</p></li>
 <dd><p>Get the current pipeline’s directory for throwaway files.</p>
 <p>Use it for intermediates that nothing else depends on: a partial
 download, a cache between two steps, a file you only want to look at.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-tmp = data.scratch() / “raw_download.csv”  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tmp</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">scratch</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"raw_download.csv"</span>
+</pre></div>
+</div>
 <p>The directory is <code class="docutils literal notranslate"><span class="pre">_data/_scratch/</span></code> inside the pipeline, or what
 <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">scratch</span></code> names (a path inside the pipeline), created on
 first use. What goes in it is not an asset: it is not declared in the
@@ -1016,9 +953,9 @@ It is safe to delete at any time. Because it lives inside the project,
 two checkouts or worktrees of the same pipeline each get their own.</p>
 <p>One thing to avoid: a dataframe whose <code class="docutils literal notranslate"><span class="pre">path</span></code> is a glob over all of
 <code class="docutils literal notranslate"><span class="pre">_data/</span></code> (<code class="docutils literal notranslate"><span class="pre">./_data/**/*.parquet</span></code>) would pick up scratch files too.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>project_dir</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p>
+<dd class="field-odd"><p><strong>project_dir</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Path</em><em>]</em><em>]</em>) – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The absolute path of the scratch directory, which exists.</p>
@@ -1041,24 +978,20 @@ the pipeline, or is inside a declared dataset, files asset or model.</p></li>
 <dt class="sig sig-object py" id="chartbook.data.sql">
 <span class="sig-prename descclassname"><span class="pre">chartbook.data.</span></span><span class="sig-name descname"><span class="pre">sql</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/data.html#sql"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.data.sql" title="Link to this definition">¶</a></dt>
 <dd><p>Run SQL that names dataframes by their ChartBook references.</p>
-<blockquote>
-<div><blockquote>
-<div><blockquote>
-<div><p>from chartbook import data
-rates = data.sql(
-…     “select Date, SVENY10 from {fed_yield_curve} where Date &gt;= ‘2024-01-01’”
-… )  # doctest: +SKIP
-rates.collect()  # doctest: +SKIP</p>
-</div></blockquote>
-</div></blockquote>
-</div></blockquote>
-<p>Each <code class="docutils literal notranslate"><span class="pre">{reference}</span></code> is replaced by what :func:<code class="docutils literal notranslate"><span class="pre">ref</span></code> gives for it, and
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rates</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="s2">"select Date, SVENY10 from </span><span class="si">{fed_yield_curve}</span><span class="s2"> where Date &gt;= '2024-01-01'"</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rates</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Each <code class="docutils literal notranslate"><span class="pre">{reference}</span></code> is replaced by what <a class="reference internal" href="#chartbook.data.ref" title="chartbook.data.ref"><code class="xref py py-func docutils literal notranslate"><span class="pre">ref()</span></code></a> gives for it, and
 the SQL runs in one engine: the source that the tables and queries in it
 live in, or a fresh in-memory DuckDB of its own when it names only
 files. An Arrow IPC file, which DuckDB has no reader of its own for, is
 handed to it as an Arrow dataset under a name of its own, which DuckDB
 reads lazily as it would a file; a JSON lines file with
-<code class="docutils literal notranslate"><span class="pre">schema_overrides</span></code> is handed as the frame :func:<code class="docutils literal notranslate"><span class="pre">load</span></code> gives, so that
+<code class="docutils literal notranslate"><span class="pre">schema_overrides</span></code> is handed as the frame <a class="reference internal" href="#chartbook.data.load" title="chartbook.data.load"><code class="xref py py-func docutils literal notranslate"><span class="pre">load()</span></code></a> gives, so that
 its overrides mean in SQL what they mean there. ChartBook never parses
 or rewrites the SQL; what is between the
 braces is a reference, and everything else is yours, in that engine’s
@@ -1067,11 +1000,11 @@ inside a string, is written twice: <code class="docutils literal notranslate"><s
 its own tables only, so a query run in one names no file.</p>
 <p>A dataframe of another pipeline, <code class="docutils literal notranslate"><span class="pre">{fed_yield_curve:treasury_rates}</span></code>,
 is the pinned copy, as everywhere else.</p>
-<dl class="myst field-list simple">
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>query</strong> – The SQL, with references in braces.</p></li>
-<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for :func:<code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+<li><p><strong>project_dir</strong> – Where to look for the pipeline, as for <a class="reference internal" href="#chartbook.data.path" title="chartbook.data.path"><code class="xref py py-func docutils literal notranslate"><span class="pre">path()</span></code></a>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -1189,14 +1122,12 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1211,13 +1142,11 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1228,8 +1157,12 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1274,6 +1207,7 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1492,14 +1426,12 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1514,13 +1446,11 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1531,8 +1461,12 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1577,6 +1511,7 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1605,7 +1540,7 @@ as it binds it: a name it does not know, or SQL it cannot parse.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

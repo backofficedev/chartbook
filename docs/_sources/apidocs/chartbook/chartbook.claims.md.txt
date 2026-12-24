@@ -4,6 +4,7 @@
 ```
 
 ```{autodoc2-docstring} chartbook.claims
+:parser: rst
 :allowtitles:
 ```
 
@@ -17,42 +18,57 @@
 
 * - {py:obj}`ClaimData <chartbook.claims.ClaimData>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimData
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ClaimGroup <chartbook.claims.ClaimGroup>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimGroup
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ClaimTable <chartbook.claims.ClaimTable>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimTable
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ClaimTableRow <chartbook.claims.ClaimTableRow>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimTableRow
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ClaimValue <chartbook.claims.ClaimValue>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimValue
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ClaimVector <chartbook.claims.ClaimVector>`
   - ```{autodoc2-docstring} chartbook.claims.ClaimVector
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TexCheckHit <chartbook.claims.TexCheckHit>`
   - ```{autodoc2-docstring} chartbook.claims.TexCheckHit
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TexCheckResult <chartbook.claims.TexCheckResult>`
   - ```{autodoc2-docstring} chartbook.claims.TexCheckResult
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`TexInput <chartbook.claims.TexInput>`
+  - ```{autodoc2-docstring} chartbook.claims.TexInput
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TexMacroProblem <chartbook.claims.TexMacroProblem>`
   - ```{autodoc2-docstring} chartbook.claims.TexMacroProblem
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TexNote <chartbook.claims.TexNote>`
   - ```{autodoc2-docstring} chartbook.claims.TexNote
+    :parser: rst
     :summary:
     ```
 ````
@@ -65,78 +81,97 @@
 
 * - {py:obj}`check_tex_files <chartbook.claims.check_tex_files>`
   - ```{autodoc2-docstring} chartbook.claims.check_tex_files
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`check_tex_macros <chartbook.claims.check_tex_macros>`
   - ```{autodoc2-docstring} chartbook.claims.check_tex_macros
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get <chartbook.claims.get>`
   - ```{autodoc2-docstring} chartbook.claims.get
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`load <chartbook.claims.load>`
   - ```{autodoc2-docstring} chartbook.claims.load
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`load_from_location <chartbook.claims.load_from_location>`
   - ```{autodoc2-docstring} chartbook.claims.load_from_location
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`meta <chartbook.claims.meta>`
   - ```{autodoc2-docstring} chartbook.claims.meta
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`parse_csv_payload <chartbook.claims.parse_csv_payload>`
   - ```{autodoc2-docstring} chartbook.claims.parse_csv_payload
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`parse_provenance <chartbook.claims.parse_provenance>`
   - ```{autodoc2-docstring} chartbook.claims.parse_provenance
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`parse_toml_payload <chartbook.claims.parse_toml_payload>`
   - ```{autodoc2-docstring} chartbook.claims.parse_toml_payload
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`path <chartbook.claims.path>`
   - ```{autodoc2-docstring} chartbook.claims.path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`render_tex_appendix <chartbook.claims.render_tex_appendix>`
   - ```{autodoc2-docstring} chartbook.claims.render_tex_appendix
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`render_tex_appendix_latex <chartbook.claims.render_tex_appendix_latex>`
   - ```{autodoc2-docstring} chartbook.claims.render_tex_appendix_latex
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`scan_tex_cbchecks <chartbook.claims.scan_tex_cbchecks>`
   - ```{autodoc2-docstring} chartbook.claims.scan_tex_cbchecks
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`serialize_toml_payload <chartbook.claims.serialize_toml_payload>`
   - ```{autodoc2-docstring} chartbook.claims.serialize_toml_payload
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`tex_scan_paths <chartbook.claims.tex_scan_paths>`
   - ```{autodoc2-docstring} chartbook.claims.tex_scan_paths
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`val <chartbook.claims.val>`
   - ```{autodoc2-docstring} chartbook.claims.val
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`validate_part <chartbook.claims.validate_part>`
   - ```{autodoc2-docstring} chartbook.claims.validate_part
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`vec <chartbook.claims.vec>`
   - ```{autodoc2-docstring} chartbook.claims.vec
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`write <chartbook.claims.write>`
   - ```{autodoc2-docstring} chartbook.claims.write
+    :parser: rst
     :summary:
     ```
 ````
@@ -149,26 +184,32 @@
 
 * - {py:obj}`CSV_BYTES_WARNING <chartbook.claims.CSV_BYTES_WARNING>`
   - ```{autodoc2-docstring} chartbook.claims.CSV_BYTES_WARNING
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`CSV_CELL_WARNING <chartbook.claims.CSV_CELL_WARNING>`
   - ```{autodoc2-docstring} chartbook.claims.CSV_CELL_WARNING
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`MAX_GROUP_DEPTH <chartbook.claims.MAX_GROUP_DEPTH>`
   - ```{autodoc2-docstring} chartbook.claims.MAX_GROUP_DEPTH
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`PROVENANCE_SCHEMA <chartbook.claims.PROVENANCE_SCHEMA>`
   - ```{autodoc2-docstring} chartbook.claims.PROVENANCE_SCHEMA
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TYPED_VALUE_KEYS <chartbook.claims.TYPED_VALUE_KEYS>`
   - ```{autodoc2-docstring} chartbook.claims.TYPED_VALUE_KEYS
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`TYPED_VECTOR_KEYS <chartbook.claims.TYPED_VECTOR_KEYS>`
   - ```{autodoc2-docstring} chartbook.claims.TYPED_VECTOR_KEYS
+    :parser: rst
     :summary:
     ```
 ````
@@ -181,6 +222,7 @@
    1000000
 
 ```{autodoc2-docstring} chartbook.claims.CSV_BYTES_WARNING
+:parser: rst
 ```
 
 ````
@@ -191,6 +233,7 @@
    5000
 
 ```{autodoc2-docstring} chartbook.claims.CSV_CELL_WARNING
+:parser: rst
 ```
 
 ````
@@ -199,6 +242,7 @@
 :canonical: chartbook.claims.ClaimData
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData
+:parser: rst
 ```
 
 ````{py:attribute} body
@@ -208,6 +252,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.body
+:parser: rst
 ```
 
 ````
@@ -219,6 +264,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.content_hash
+:parser: rst
 ```
 
 ````
@@ -230,6 +276,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.data_format
+:parser: rst
 ```
 
 ````
@@ -238,6 +285,7 @@
 :canonical: chartbook.claims.ClaimData.get_part
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.get_part
+:parser: rst
 ```
 
 ````
@@ -249,6 +297,7 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.items
+:parser: rst
 ```
 
 ````
@@ -257,6 +306,7 @@
 :canonical: chartbook.claims.ClaimData.keys
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.keys
+:parser: rst
 ```
 
 ````
@@ -268,6 +318,7 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.meta
+:parser: rst
 ```
 
 ````
@@ -279,6 +330,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.name
+:parser: rst
 ```
 
 ````
@@ -290,6 +342,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.ref
+:parser: rst
 ```
 
 ````
@@ -301,6 +354,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.spec_hash
+:parser: rst
 ```
 
 ````
@@ -312,6 +366,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.table
+:parser: rst
 ```
 
 ````
@@ -320,6 +375,7 @@
 :canonical: chartbook.claims.ClaimData.to_dataframe
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.to_dataframe
+:parser: rst
 ```
 
 ````
@@ -328,6 +384,7 @@
 :canonical: chartbook.claims.ClaimData.values_for_index
 
 ```{autodoc2-docstring} chartbook.claims.ClaimData.values_for_index
+:parser: rst
 ```
 
 ````
@@ -340,18 +397,21 @@
 Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 
 ```{autodoc2-docstring} chartbook.claims.ClaimGroup
+:parser: rst
 ```
 
 ```{rubric} Initialization
 ```
 
 ```{autodoc2-docstring} chartbook.claims.ClaimGroup.__init__
+:parser: rst
 ```
 
 ````{py:method} check_bounds() -> list[str]
 :canonical: chartbook.claims.ClaimGroup.check_bounds
 
 ```{autodoc2-docstring} chartbook.claims.ClaimGroup.check_bounds
+:parser: rst
 ```
 
 ````
@@ -360,6 +420,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimGroup.to_dict
 
 ```{autodoc2-docstring} chartbook.claims.ClaimGroup.to_dict
+:parser: rst
 ```
 
 ````
@@ -370,6 +431,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable
+:parser: rst
 ```
 
 ````{py:attribute} bounds
@@ -379,6 +441,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.bounds
+:parser: rst
 ```
 
 ````
@@ -387,6 +450,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.check_bounds
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.check_bounds
+:parser: rst
 ```
 
 ````
@@ -398,6 +462,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.columns
+:parser: rst
 ```
 
 ````
@@ -406,6 +471,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.get_cell
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.get_cell
+:parser: rst
 ```
 
 ````
@@ -414,6 +480,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.get_segments
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.get_segments
+:parser: rst
 ```
 
 ````
@@ -425,6 +492,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.key_col
+:parser: rst
 ```
 
 ````
@@ -436,6 +504,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.key_cols
+:parser: rst
 ```
 
 ````
@@ -444,6 +513,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.keys
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.keys
+:parser: rst
 ```
 
 ````
@@ -455,6 +525,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.rows_by_key
+:parser: rst
 ```
 
 ````
@@ -463,6 +534,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.to_dataframe
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.to_dataframe
+:parser: rst
 ```
 
 ````
@@ -471,6 +543,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 :canonical: chartbook.claims.ClaimTable.to_index_dict
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.to_index_dict
+:parser: rst
 ```
 
 ````
@@ -482,6 +555,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTable.units
+:parser: rst
 ```
 
 ````
@@ -494,12 +568,14 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`typing.Any`\]
 Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.claims.ClaimValue`\]
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTableRow
+:parser: rst
 ```
 
 ```{rubric} Initialization
 ```
 
 ```{autodoc2-docstring} chartbook.claims.ClaimTableRow.__init__
+:parser: rst
 ```
 
 ````
@@ -508,12 +584,14 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimValue
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue
+:parser: rst
 ```
 
 ````{py:method} as_unit(target_unit: str, *, allow_strip_period: bool = False) -> float
 :canonical: chartbook.claims.ClaimValue.as_unit
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.as_unit
+:parser: rst
 ```
 
 ````
@@ -525,6 +603,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.bounds
+:parser: rst
 ```
 
 ````
@@ -533,6 +612,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimValue.check_bounds
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.check_bounds
+:parser: rst
 ```
 
 ````
@@ -544,6 +624,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.ci
+:parser: rst
 ```
 
 ````
@@ -552,6 +633,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimValue.is_plain_untyped
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.is_plain_untyped
+:parser: rst
 ```
 
 ````
@@ -563,6 +645,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.n
+:parser: rst
 ```
 
 ````
@@ -574,6 +657,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.note
+:parser: rst
 ```
 
 ````
@@ -585,6 +669,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.p_value
+:parser: rst
 ```
 
 ````
@@ -596,6 +681,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.range
+:parser: rst
 ```
 
 ````
@@ -607,6 +693,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.se
+:parser: rst
 ```
 
 ````
@@ -615,6 +702,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimValue.subfield
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.subfield
+:parser: rst
 ```
 
 ````
@@ -623,6 +711,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimValue.to_dict
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.to_dict
+:parser: rst
 ```
 
 ````
@@ -634,6 +723,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.unit
+:parser: rst
 ```
 
 ````
@@ -643,6 +733,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :type: typing.Optional[chartbook.units.UnitSpec]
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.unit_spec
+:parser: rst
 ```
 
 ````
@@ -654,6 +745,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimValue.value
+:parser: rst
 ```
 
 ````
@@ -664,6 +756,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimVector
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector
+:parser: rst
 ```
 
 ````{py:attribute} bounds
@@ -673,6 +766,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.bounds
+:parser: rst
 ```
 
 ````
@@ -681,6 +775,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimVector.check_bounds
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.check_bounds
+:parser: rst
 ```
 
 ````
@@ -690,6 +785,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :type: bool
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.is_labeled
+:parser: rst
 ```
 
 ````
@@ -698,6 +794,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimVector.is_plain_untyped_list
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.is_plain_untyped_list
+:parser: rst
 ```
 
 ````
@@ -709,6 +806,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.note
+:parser: rst
 ```
 
 ````
@@ -720,6 +818,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.range
+:parser: rst
 ```
 
 ````
@@ -728,6 +827,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :canonical: chartbook.claims.ClaimVector.to_dict
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.to_dict
+:parser: rst
 ```
 
 ````
@@ -739,6 +839,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.unit
+:parser: rst
 ```
 
 ````
@@ -748,6 +849,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 :type: typing.Optional[chartbook.units.UnitSpec]
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.unit_spec
+:parser: rst
 ```
 
 ````
@@ -759,6 +861,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    None
 
 ```{autodoc2-docstring} chartbook.claims.ClaimVector.values
+:parser: rst
 ```
 
 ````
@@ -771,6 +874,7 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
    3
 
 ```{autodoc2-docstring} chartbook.claims.MAX_GROUP_DEPTH
+:parser: rst
 ```
 
 ````
@@ -781,12 +885,14 @@ Bases: {py:obj}`collections.abc.Mapping`\[{py:obj}`str`\, {py:obj}`chartbook.cla
 Bases: {py:obj}`ValueError`
 
 ```{autodoc2-docstring} chartbook.claims.NotUtf8Error
+:parser: rst
 ```
 
 ```{rubric} Initialization
 ```
 
 ```{autodoc2-docstring} chartbook.claims.NotUtf8Error.__init__
+:parser: rst
 ```
 
 ````
@@ -797,6 +903,7 @@ Bases: {py:obj}`ValueError`
    'chartbook/provenance/v1'
 
 ```{autodoc2-docstring} chartbook.claims.PROVENANCE_SCHEMA
+:parser: rst
 ```
 
 ````
@@ -807,6 +914,7 @@ Bases: {py:obj}`ValueError`
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.claims.TYPED_VALUE_KEYS
+:parser: rst
 ```
 
 ````
@@ -817,6 +925,7 @@ Bases: {py:obj}`ValueError`
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.claims.TYPED_VECTOR_KEYS
+:parser: rst
 ```
 
 ````
@@ -825,6 +934,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.TexCheckHit
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit
+:parser: rst
 ```
 
 ````{py:attribute} file
@@ -834,6 +944,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.file
+:parser: rst
 ```
 
 ````
@@ -845,6 +956,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.line
+:parser: rst
 ```
 
 ````
@@ -856,6 +968,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.problem
+:parser: rst
 ```
 
 ````
@@ -867,6 +980,7 @@ Bases: {py:obj}`ValueError`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.query
+:parser: rst
 ```
 
 ````
@@ -878,6 +992,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.raw_ref
+:parser: rst
 ```
 
 ````
@@ -889,6 +1004,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.written
+:parser: rst
 ```
 
 ````
@@ -899,6 +1015,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.TexCheckResult
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult
+:parser: rst
 ```
 
 ````{py:attribute} content_hash
@@ -908,6 +1025,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.content_hash
+:parser: rst
 ```
 
 ````
@@ -919,6 +1037,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.hit
+:parser: rst
 ```
 
 ````
@@ -930,6 +1049,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.index
+:parser: rst
 ```
 
 ````
@@ -941,6 +1061,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.message
+:parser: rst
 ```
 
 ````
@@ -952,6 +1073,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.ok
+:parser: rst
 ```
 
 ````
@@ -963,6 +1085,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.resolved_ref
+:parser: rst
 ```
 
 ````
@@ -974,6 +1097,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.stored_unit
+:parser: rst
 ```
 
 ````
@@ -985,6 +1109,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.stored_value
+:parser: rst
 ```
 
 ````
@@ -996,6 +1121,7 @@ Bases: {py:obj}`ValueError`
    False
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.unchecked
+:parser: rst
 ```
 
 ````
@@ -1006,6 +1132,7 @@ Bases: {py:obj}`ValueError`
 :value: <Multiline-String>
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.unchecked_why
+:parser: rst
 ```
 
 ````
@@ -1017,6 +1144,74 @@ Bases: {py:obj}`ValueError`
    ()
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.warnings
+:parser: rst
+```
+
+````
+
+`````
+
+`````{py:class} TexInput
+:canonical: chartbook.claims.TexInput
+
+```{autodoc2-docstring} chartbook.claims.TexInput
+:parser: rst
+```
+
+````{py:attribute} command
+:canonical: chartbook.claims.TexInput.command
+:type: str
+:value: >
+   'input'
+
+```{autodoc2-docstring} chartbook.claims.TexInput.command
+:parser: rst
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.claims.TexInput.line
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.TexInput.line
+:parser: rst
+```
+
+````
+
+````{py:attribute} may_be_absent
+:canonical: chartbook.claims.TexInput.may_be_absent
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.claims.TexInput.may_be_absent
+:parser: rst
+```
+
+````
+
+````{py:property} moves
+:canonical: chartbook.claims.TexInput.moves
+:type: bool
+
+```{autodoc2-docstring} chartbook.claims.TexInput.moves
+:parser: rst
+```
+
+````
+
+````{py:attribute} target
+:canonical: chartbook.claims.TexInput.target
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.TexInput.target
+:parser: rst
 ```
 
 ````
@@ -1027,6 +1222,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.TexMacroProblem
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem
+:parser: rst
 ```
 
 ````{py:attribute} file
@@ -1036,6 +1232,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.file
+:parser: rst
 ```
 
 ````
@@ -1047,6 +1244,7 @@ Bases: {py:obj}`ValueError`
    'cbval'
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.kind
+:parser: rst
 ```
 
 ````
@@ -1058,6 +1256,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.line
+:parser: rst
 ```
 
 ````
@@ -1069,6 +1268,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.message
+:parser: rst
 ```
 
 ````
@@ -1080,6 +1280,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.ref
+:parser: rst
 ```
 
 ````
@@ -1091,6 +1292,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexMacroProblem.written
+:parser: rst
 ```
 
 ````
@@ -1101,6 +1303,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.TexNote
 
 ```{autodoc2-docstring} chartbook.claims.TexNote
+:parser: rst
 ```
 
 ````{py:attribute} file
@@ -1110,6 +1313,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexNote.file
+:parser: rst
 ```
 
 ````
@@ -1121,6 +1325,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexNote.line
+:parser: rst
 ```
 
 ````
@@ -1132,6 +1337,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexNote.message
+:parser: rst
 ```
 
 ````
@@ -1143,6 +1349,7 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexNote.target
+:parser: rst
 ```
 
 ````
@@ -1153,13 +1360,15 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.check_tex_files
 
 ```{autodoc2-docstring} chartbook.claims.check_tex_files
+:parser: rst
 ```
 ````
 
-````{py:function} check_tex_macros(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], manifest: collections.abc.Mapping[str, typing.Any]) -> list[chartbook.claims.TexMacroProblem]
+````{py:function} check_tex_macros(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], manifest: collections.abc.Mapping[str, typing.Any], *, follow_inputs: bool = True) -> list[chartbook.claims.TexMacroProblem]
 :canonical: chartbook.claims.check_tex_macros
 
 ```{autodoc2-docstring} chartbook.claims.check_tex_macros
+:parser: rst
 ```
 ````
 
@@ -1167,6 +1376,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.get
 
 ```{autodoc2-docstring} chartbook.claims.get
+:parser: rst
 ```
 ````
 
@@ -1174,6 +1384,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.load
 
 ```{autodoc2-docstring} chartbook.claims.load
+:parser: rst
 ```
 ````
 
@@ -1181,6 +1392,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.load_from_location
 
 ```{autodoc2-docstring} chartbook.claims.load_from_location
+:parser: rst
 ```
 ````
 
@@ -1188,6 +1400,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.meta
 
 ```{autodoc2-docstring} chartbook.claims.meta
+:parser: rst
 ```
 ````
 
@@ -1195,6 +1408,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.parse_csv_payload
 
 ```{autodoc2-docstring} chartbook.claims.parse_csv_payload
+:parser: rst
 ```
 ````
 
@@ -1202,6 +1416,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.parse_provenance
 
 ```{autodoc2-docstring} chartbook.claims.parse_provenance
+:parser: rst
 ```
 ````
 
@@ -1209,6 +1424,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.parse_toml_payload
 
 ```{autodoc2-docstring} chartbook.claims.parse_toml_payload
+:parser: rst
 ```
 ````
 
@@ -1216,6 +1432,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.path
 
 ```{autodoc2-docstring} chartbook.claims.path
+:parser: rst
 ```
 ````
 
@@ -1223,6 +1440,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.render_tex_appendix
 
 ```{autodoc2-docstring} chartbook.claims.render_tex_appendix
+:parser: rst
 ```
 ````
 
@@ -1230,13 +1448,15 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.render_tex_appendix_latex
 
 ```{autodoc2-docstring} chartbook.claims.render_tex_appendix_latex
+:parser: rst
 ```
 ````
 
-````{py:function} scan_tex_cbchecks(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], *, root_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, follow_inputs: bool = True, notes: typing.Optional[list] = None) -> list[chartbook.claims.TexCheckHit]
+````{py:function} scan_tex_cbchecks(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], *, root_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, follow_inputs: bool = True, notes: typing.Optional[list] = None, read: typing.Optional[list] = None) -> list[chartbook.claims.TexCheckHit]
 :canonical: chartbook.claims.scan_tex_cbchecks
 
 ```{autodoc2-docstring} chartbook.claims.scan_tex_cbchecks
+:parser: rst
 ```
 ````
 
@@ -1244,6 +1464,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.serialize_toml_payload
 
 ```{autodoc2-docstring} chartbook.claims.serialize_toml_payload
+:parser: rst
 ```
 ````
 
@@ -1251,6 +1472,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.tex_scan_paths
 
 ```{autodoc2-docstring} chartbook.claims.tex_scan_paths
+:parser: rst
 ```
 ````
 
@@ -1258,6 +1480,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.val
 
 ```{autodoc2-docstring} chartbook.claims.val
+:parser: rst
 ```
 ````
 
@@ -1265,6 +1488,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.validate_part
 
 ```{autodoc2-docstring} chartbook.claims.validate_part
+:parser: rst
 ```
 ````
 
@@ -1272,6 +1496,7 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.vec
 
 ```{autodoc2-docstring} chartbook.claims.vec
+:parser: rst
 ```
 ````
 
@@ -1279,5 +1504,6 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.write
 
 ```{autodoc2-docstring} chartbook.claims.write
+:parser: rst
 ```
 ````

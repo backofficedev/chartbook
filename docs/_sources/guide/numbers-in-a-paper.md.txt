@@ -6,19 +6,21 @@ When a paper's numbers are typed by hand, a data refresh silently turns prose st
 
 ## 1. Declare a claim and write its values
 
-In `examples/rates_paper/chartbook.toml`, a claim pairs a human-readable sentence with a small TOML data file committed in git:
+In `us-rates-outlook/chartbook.toml`, a claim pairs a human-readable sentence with a small TOML data file committed in git:
 
 ```toml
 [claims.forecast_band]
 name = "A band around the twenty-day forecast"
 body = "From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). Two root mean squared errors either side, [48 bps](#half_width), give [3.78%](#low) to [4.74%](#high)."
-depends_on = ["yield_curve:claim/curve_at_end", "rate_forecast:table/forecast_eval"]
+depends_on = ["us_treasury_curve:claim/curve_at_end", "treasury_rate_forecasts:table/forecast_eval"]
 data_path = "./claims/forecast_band.toml"
 ```
 
 Write each number in `body` as `[displayed value](#key)` so ChartBook can check it against that key in `data_path`. Your build script writes the values with `claims.write`:
 
 ```python
+from datetime import date
+
 from chartbook import claims
 
 claims.write("forecast_band", {
@@ -31,14 +33,14 @@ claims.write("forecast_band", {
 })
 ```
 
-`chartbook run --check` checks `[4.26%](#ten_year)` against the stored `4.2568 pct` to the two decimals written in the prose. If a data refresh moves the value, the build stops immediately:
+`chartbook run --check` checks `[4.26%](#ten_year)` against the stored `4.2568 pct` to the two decimals written in the prose. If a data refresh moves the value, the run fails:
 
 ```console
 $ chartbook run
-backofficedev/rates_paper: build
-Error: backofficedev/rates_paper: post-build check failed:
+backofficedev/us_rates_outlook: build
+Error: backofficedev/us_rates_outlook: post-build check failed:
   chartbook.toml: [claims.forecast_band] body: line 1: [4.26%](#ten_year): Value mismatch: prose wrote
-  '4.26%', expected 4.31 pct (exact 4.3120 pct, stored 4.3120 pct). Nothing after it was run.
+  '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
 ```
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
@@ -66,7 +68,7 @@ path = "./_output/rmse_by_horizon.tex"
 data_path = "./tables/rmse_by_horizon.csv"
 key_cols = ["model", "horizon"]
 units = { rmse = "bps", mae = "bps" }
-depends_on = ["rate_forecast:table/forecast_eval"]
+depends_on = ["treasury_rate_forecasts:table/forecast_eval"]
 ```
 
 You can address any cell using its `key_cols` values and column name (`table/rmse_by_horizon#ar1/20/rmse`)—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
@@ -89,8 +91,8 @@ When a paper cites results from another pipeline whose underlying data you do no
 
 ```toml
 [dependencies]
-"backofficedev/yield_curve" = { path = "../yield_curve", mode = "results" }
-"backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
+"backofficedev/us_treasury_curve" = { git = "https://github.com/backofficedev/us-treasury-curve", mode = "results" }
+"backofficedev/treasury_rate_forecasts" = { git = "https://github.com/backofficedev/treasury-rate-forecasts", mode = "results" }
 ```
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
@@ -103,14 +105,16 @@ As the last step of your build, export macros for LaTeX:
 chartbook export tex paper/chartbook-values.tex
 ```
 
+Add `paper/chartbook-values.tex` to `.gitignore`. The build writes it, and `chartbook snapshot` refuses a build that changed a file git tracks.
+
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
-- `\cbval{rate_forecast:table/forecast_eval}{h1/slope}` — inserts the formatted value directly from the build (purely expandable, safe in `\num{...}` and captions). Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
+- `\cbval{treasury_rate_forecasts:table/forecast_eval}{h1/slope}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
 - `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
-- `\cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
+- `\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
 
-Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and any file it `\input`s (or run `chartbook claims check-tex` directly):
+Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and in the files it reads in, with `\input`, `\include`, `\subfile` or `\import` (or run `chartbook claims check-tex` directly):
 
 ```console
 $ chartbook claims check-tex
@@ -121,12 +125,12 @@ If a number in `paper/main.tex` drifts from its source, the check fails with the
 
 ```console
 $ chartbook claims check-tex
-FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{yield_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
+FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
 
 1 of 24 \cbcheck citation(s) failed.
 ```
 
-When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `examples/rates_paper`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
+When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
 
 ```{image} ../_static/screenshots/report-pdf-spread-light.png
 :alt: Cover and verified two-column page of the ChartBook Demo Outlook PDF with orange catalog-linked numbers

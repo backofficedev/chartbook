@@ -381,7 +381,7 @@ transformation of the one before:</p>
 </tr>
 <tr class="row-odd"><td><p><strong>site</strong></p></td>
 <td><p>HTML</p></td>
-<td><p>The site tool, by its name: the React shell by default, Sphinx when the settings say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;sphinx&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook[sphinx]</span></code>), or MkDocs when they say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;mkdocs&quot;</span></code></p></td>
+<td><p>The site tool, by its name: the React shell by default, Sphinx when the settings say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;sphinx&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook[sphinx]&quot;</span></code>), or MkDocs when they say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;mkdocs&quot;</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -486,13 +486,13 @@ record listing its snapshots, with the comparisons only a site can make
 <td><p>The organization or owner half of a pipeline’s ID. Taken from the git remote’s owner</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>catalog</strong></p></td>
-<td><p>A <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> that lists pipelines and builds one site over all of them. It declares no assets of its own</p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code> that lists stores and builds one site over all of their pipelines. It declares no assets of its own</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>asset</strong></p></td>
-<td><p>Something a pipeline declares: a dataframe, chart, notebook, note, model or files asset</p></td>
+<td><p>Something a pipeline declares: a dataframe, chart, notebook, note, model, table, claim or files asset</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>kind</strong></p></td>
-<td><p>Which of those six an asset is. Written singular: <code class="docutils literal notranslate"><span class="pre">chart</span></code></p></td>
+<td><p>Which of those eight an asset is. Written singular: <code class="docutils literal notranslate"><span class="pre">chart</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>dataframe</strong></p></td>
 <td><p>A table of data: a file (parquet, CSV, JSON lines or Arrow IPC), a folder or a glob of files, or a table or query in a source</p></td>
@@ -513,7 +513,7 @@ record listing its snapshots, with the comparisons only a site can make
 <td><p>A file, a folder or a glob of files that a pipeline keeps whatever is inside, declared in <code class="docutils literal notranslate"><span class="pre">[files]</span></code>: <code class="docutils literal notranslate"><span class="pre">file/name</span></code>. ChartBook does not read it, but for a short preview on its page</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>front door</strong></p></td>
-<td><p>A Python module that hands out one kind of asset: <code class="docutils literal notranslate"><span class="pre">chartbook.data</span></code> for dataframes, <code class="docutils literal notranslate"><span class="pre">chartbook.models</span></code> for models, <code class="docutils literal notranslate"><span class="pre">chartbook.files</span></code> for files assets, <code class="docutils literal notranslate"><span class="pre">chartbook.assets</span></code> for any kind</p></td>
+<td><p>A Python module that hands out one kind of asset: <code class="docutils literal notranslate"><span class="pre">chartbook.data</span></code> for dataframes, <code class="docutils literal notranslate"><span class="pre">chartbook.models</span></code> for models, <code class="docutils literal notranslate"><span class="pre">chartbook.files</span></code> for files assets, <code class="docutils literal notranslate"><span class="pre">chartbook.claims</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook.tables</span></code> for claims and tables, <code class="docutils literal notranslate"><span class="pre">chartbook.assets</span></code> for any kind</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>location</strong></p></td>
 <td><p>Where an asset physically is: a file, or a table or query in a source</p></td>
@@ -522,7 +522,13 @@ record listing its snapshots, with the comparisons only a site can make
 <td><p>One entry in the index, a lockfile or a snapshot. Each has a <code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">Dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">Chart</span></code>, …) and a <code class="docutils literal notranslate"><span class="pre">version</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><strong>store</strong></p></td>
-<td><p>A folder of snapshots, one folder per pipeline under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>: <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.6.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under <code class="docutils literal notranslate"><span class="pre">increments/</span></code>. ChartBook’s own notes are under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>. A store that ChartBook 0.5 laid out (<code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> at the top, each file kept once) is read as it is, and not written</p></td>
+<td><p>A folder of snapshots, one folder per pipeline under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>: <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.8.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under <code class="docutils literal notranslate"><span class="pre">increments/</span></code>. ChartBook’s own notes are under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>. A store that ChartBook 0.5 laid out (<code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> at the top, each file kept once) is read as it is, and not written</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>owner</strong></p></td>
+<td><p>The person a store belongs to, by the email git has for them: whoever made it, or whoever typed <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span></code>. Only the owner’s <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span></code> take anything out of it. It is a label, and changes nobody’s access</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>note</strong></p></td>
+<td><p>What a store keeps about a project that reads from it: the person, the project, the day it was last used, and the snapshots it needs. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> goes by the notes</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>object</strong></p></td>
 <td><p>An asset as the store holds it, named by its content hash: its files, each where the store keeps it, under their own names inside the asset</p></td>
@@ -531,31 +537,34 @@ record listing its snapshots, with the comparisons only a site can make
 <td><p>Another pipeline this one reads from, declared in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>: its ID, and where to find it: the store alone (<code class="docutils literal notranslate"><span class="pre">&quot;acme/rates&quot;</span> <span class="pre">=</span> <span class="pre">{}</span></code>), a folder (<code class="docutils literal notranslate"><span class="pre">path</span></code>) or a repository (<code class="docutils literal notranslate"><span class="pre">git</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>pin</strong></p></td>
-<td><p>To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile’s <code class="docutils literal notranslate"><span class="pre">inputs</span></code> half. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> makes locks and never moves one; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> moves them</p></td>
+<td><p>To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile’s <code class="docutils literal notranslate"><span class="pre">inputs</span></code> half. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> makes pins, and asks before it moves one; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> moves them without asking</p></td>
 </tr>
-<tr class="row-even"><td><p><strong>version</strong></p></td>
+<tr class="row-even"><td><p><strong>input lock</strong>, <strong>output lock</strong></p></td>
+<td><p>An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of something this pipeline makes (a dataframe, unless its entry says <code class="docutils literal notranslate"><span class="pre">lock_output</span></code>), so that another build of it can be compared</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>version</strong></p></td>
 <td><p>A model’s bytes as a snapshot first held them, named by the first twelve digits of their hash (more, if two would otherwise share a name); <code class="docutils literal notranslate"><span class="pre">[models.x.aliases]</span></code> gives labels such as <code class="docutils literal notranslate"><span class="pre">champion</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>source / backend</strong></p></td>
+<tr class="row-even"><td><p><strong>source / backend</strong></p></td>
 <td><p>A named database connection in a manifest / the engine behind it. DuckDB is the engine that is built</p></td>
 </tr>
-<tr class="row-even"><td><p><strong>writer</strong></p></td>
+<tr class="row-odd"><td><p><strong>writer</strong></p></td>
 <td><p>What turns the index into pages for one site tool</p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>scratch</strong></p></td>
+<tr class="row-even"><td><p><strong>scratch</strong></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">_data/_scratch/</span></code> inside a pipeline (or what <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">scratch</span></code> names): throwaway files that are not assets</p></td>
 </tr>
-<tr class="row-even"><td><p><strong>complete snapshot</strong></p></td>
+<tr class="row-odd"><td><p><strong>complete snapshot</strong></p></td>
 <td><p>A snapshot whose folder in the store holds every file of its version. The first snapshot of a pipeline is one, and so is one that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--complete</span></code> makes; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">ls</span></code> says which are; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> is how to remove one</p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>complete</strong>, <strong>increment</strong></p></td>
+<tr class="row-even"><td><p><strong>complete</strong>, <strong>increment</strong></p></td>
 <td><p>How the store keeps a snapshot. The two words are met in the store’s folders, in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">ls</span></code>, in what <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">migrate</span></code> say, in the option <code class="docutils literal notranslate"><span class="pre">--complete</span></code>, in the help of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">export</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">import</span></code>, in a reason <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> gives for keeping a snapshot, and in what <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">verify</span></code> says of a file that increments keep in a complete snapshot. A lockfile never says how a snapshot is kept, and nothing that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span></code>, a read or the catalog prints says it of a snapshot; the pages of a read say only where its files may sit. A complete snapshot’s folder, under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>, holds every file of its version and can be read or copied as it is. An increment’s folder, under <code class="docutils literal notranslate"><span class="pre">increments/</span></code>, holds the files that one complete snapshot of its pipeline does not have; the rest of its files are read from that one’s folder, which its <code class="docutils literal notranslate"><span class="pre">_chartbook/INCREMENT.txt</span></code> names. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> decides which to make: a snapshot is kept as an increment until the increments since the last complete one, with this one, add up to the size of a complete one. A pin, a read and the catalog take either as the snapshot it is</p></td>
 </tr>
 </tbody>
 </table>
 <p>Three different things are called “kind”, and they do not mix: an <strong>asset kind</strong>, lowercase, in
 a reference (<code class="docutils literal notranslate"><span class="pre">chart</span></code>); a <strong>record kind</strong>, capitalized, in the index (<code class="docutils literal notranslate"><span class="pre">Chart</span></code>, plus the non-asset
-records <code class="docutils literal notranslate"><span class="pre">Catalog</span></code>, <code class="docutils literal notranslate"><span class="pre">Pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">Series</span></code>); and a <strong>location kind</strong>, inside a record’s <code class="docutils literal notranslate"><span class="pre">location</span></code>
+records <code class="docutils literal notranslate"><span class="pre">Catalog</span></code>, <code class="docutils literal notranslate"><span class="pre">Pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">Series</span></code>, <code class="docutils literal notranslate"><span class="pre">Review</span></code>); and a <strong>location kind</strong>, inside a record’s <code class="docutils literal notranslate"><span class="pre">location</span></code>
 (<code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">table</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>).</p>
 </section>
 </section>
@@ -653,14 +662,12 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 <li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
@@ -668,6 +675,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -856,14 +864,12 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 <li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">API Reference</a></li>
@@ -871,6 +877,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -899,7 +906,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 
 
 
-  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

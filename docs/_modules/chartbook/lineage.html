@@ -644,6 +644,7 @@
             <span class="k">return</span> <span class="n">node</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">hashed</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">lock</span><span class="o">.</span><span class="n">names_a_snapshot</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
             <span class="n">node</span><span class="o">.</span><span class="n">kind</span> <span class="o">=</span> <span class="s2">"nothing"</span>
+            <span class="n">node</span><span class="o">.</span><span class="n">gaps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"nothing of it is pinned yet"</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">node</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">commit</span> <span class="ow">and</span> <span class="n">node</span><span class="o">.</span><span class="n">made_at</span><span class="p">):</span>
             <span class="n">node</span><span class="o">.</span><span class="n">kind</span> <span class="o">=</span> <span class="s2">"no_snapshot"</span>
@@ -1585,6 +1586,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1754,6 +1756,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

@@ -409,7 +409,7 @@
 ```
 ````
 
-````{py:function} check_output_locks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], *, allow_untracked: bool = False, not_built: typing.Optional[list] = None) -> list[chartbook.check.Problem]
+````{py:function} check_output_locks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], *, allow_untracked: bool = False) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_output_locks
 
 ```{autodoc2-docstring} chartbook.check.check_output_locks

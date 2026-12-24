@@ -7,15 +7,6 @@
 :allowtitles:
 ```
 
-## Submodules
-
-```{toctree}
-:titlesonly:
-:maxdepth: 1
-
-chartbook.backends.databricks
-```
-
 ## Package Contents
 
 ### Classes

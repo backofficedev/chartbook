@@ -481,6 +481,7 @@
     <span class="n">_found_whole</span><span class="p">,</span>
     <span class="n">_hash_once</span><span class="p">,</span>
     <span class="n">_link</span><span class="p">,</span>
+    <span class="n">_new_marker</span><span class="p">,</span>
     <span class="n">_read_records</span><span class="p">,</span>
     <span class="n">_remove_tree</span><span class="p">,</span>
     <span class="n">_split_hash</span><span class="p">,</span>
@@ -493,9 +494,7 @@
     <span class="n">read_kept_record</span><span class="p">,</span>
     <span class="n">read_root</span><span class="p">,</span>
     <span class="n">root_document</span><span class="p">,</span>
-    <span class="n">root_name</span><span class="p">,</span>
     <span class="n">snapshot_folder_name</span><span class="p">,</span>
-    <span class="n">this_machine</span><span class="p">,</span>
     <span class="n">what_is_wrong</span><span class="p">,</span>
     <span class="n">what_is_wrong_with</span><span class="p">,</span>
     <span class="n">unowned_files</span><span class="p">,</span>
@@ -818,7 +817,7 @@
         <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">url</span><span class="si">!r}</span><span class="s2"> is in S3, and that needs boto3, which is not installed: "</span>
-                <span class="sa">f</span><span class="s2">"pip install chartbook[s3]"</span>
+                <span class="sa">f</span><span class="s1">'pip install "chartbook[s3]"'</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">botocore.config</span>
 
@@ -1160,7 +1159,7 @@
                         <span class="sa">f</span><span class="s2">"finished), or was removed. Nothing is written to it. Wait for the copy; if store.json is gone, "</span>
                         <span class="sa">f</span><span class="s2">"run `chartbook store migrate` once every machine that uses it has ChartBook 0.3."</span>
                     <span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="o">**</span><span class="n">_new_marker</span><span class="p">(),</span> <span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_layout_checked</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">return</span>
         <span class="k">try</span><span class="p">:</span>
@@ -2351,57 +2350,55 @@
 
     <span class="c1"># -- roots ------------------------------------------------------------</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_root_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">))</span>
-
-<div class="viewcode-block" id="S3Store.add_root">
-<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.add_root">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">add_root</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-        <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
-        <span class="n">hashes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
-        <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">labelled</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
-        <span class="o">*</span><span class="p">,</span>
-        <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">node</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">hashes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">hashes</span><span class="p">))</span>
-        <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">hashes</span><span class="p">:</span>
+<div class="viewcode-block" id="S3Store.put_root">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.put_root">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">put_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">:</span>
             <span class="n">_split_hash</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">machine</span> <span class="o">=</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span>
-        <span class="n">document</span> <span class="o">=</span> <span class="n">root_document</span><span class="p">(</span>
-            <span class="n">lockfile</span><span class="p">,</span> <span class="n">hashes</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">labelled</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span> <span class="n">node</span><span class="o">=</span><span class="n">node</span><span class="p">,</span> <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_root_key</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">root_document</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_read_note</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
-        <span class="n">body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+<div class="viewcode-block" id="S3Store.note_named">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.note_named">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">note_named</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
+        <span class="n">body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">key</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">2</span><span class="p">])</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
-            <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="kc">None</span></div>
 
-<div class="viewcode-block" id="S3Store.root_of">
-<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.root_of">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">root_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
+
+<div class="viewcode-block" id="S3Store.remove_note">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.remove_note">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_note</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read_note</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_root_key</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">))</span></div>
-
-
-<div class="viewcode-block" id="S3Store.remove_root">
-<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.remove_root">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">remove_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_root_key</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">)</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_exists</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">False</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_delete_keys</span><span class="p">([</span><span class="n">key</span><span class="p">])</span>
         <span class="k">return</span> <span class="kc">True</span></div>
+
+
+<div class="viewcode-block" id="S3Store.owner">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">owner</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
+        <span class="n">marker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">))</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"owner"</span><span class="p">)</span> <span class="k">if</span> <span class="n">marker</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="n">said</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+<div class="viewcode-block" id="S3Store.set_owner">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.set_owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">set_owner</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">person</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
+        <span class="n">marker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">marker</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is no store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> yet: the first `chartbook snapshot` into it makes it."</span><span class="p">)</span>
+        <span class="n">document</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="s2">"owner"</span><span class="p">:</span> <span class="n">person</span><span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
 
 
 <div class="viewcode-block" id="S3Store.roots">
@@ -2424,7 +2421,7 @@
                 <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_name</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s1">'Key'</span><span class="p">])</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">detail</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">_unreadable_note_remedy</span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
                 <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
-        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">),</span> <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">person</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="n">root</span><span class="o">.</span><span class="n">project</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">))</span></div>
 </div>
 
 
@@ -2899,14 +2896,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
@@ -2914,6 +2909,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
@@ -3068,14 +3064,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
@@ -3083,6 +3077,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>

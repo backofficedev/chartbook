@@ -4,6 +4,7 @@
 ```
 
 ```{autodoc2-docstring} chartbook.assets
+:parser: rst
 :allowtitles:
 ```
 
@@ -17,30 +18,37 @@
 
 * - {py:obj}`files <chartbook.assets.files>`
   - ```{autodoc2-docstring} chartbook.assets.files
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`gathered <chartbook.assets.gathered>`
   - ```{autodoc2-docstring} chartbook.assets.gathered
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_docs <chartbook.assets.get_docs>`
   - ```{autodoc2-docstring} chartbook.assets.get_docs
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_docs_page <chartbook.assets.get_docs_page>`
   - ```{autodoc2-docstring} chartbook.assets.get_docs_page
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_docs_path <chartbook.assets.get_docs_path>`
   - ```{autodoc2-docstring} chartbook.assets.get_docs_path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`index <chartbook.assets.index>`
   - ```{autodoc2-docstring} chartbook.assets.index
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`path <chartbook.assets.path>`
   - ```{autodoc2-docstring} chartbook.assets.path
+    :parser: rst
     :summary:
     ```
 ````
@@ -53,14 +61,17 @@
 
 * - {py:obj}`INDEX_COLUMNS <chartbook.assets.INDEX_COLUMNS>`
   - ```{autodoc2-docstring} chartbook.assets.INDEX_COLUMNS
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`WRITE_UP_KINDS <chartbook.assets.WRITE_UP_KINDS>`
   - ```{autodoc2-docstring} chartbook.assets.WRITE_UP_KINDS
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`WRITE_UP_LIMIT <chartbook.assets.WRITE_UP_LIMIT>`
   - ```{autodoc2-docstring} chartbook.assets.WRITE_UP_LIMIT
+    :parser: rst
     :summary:
     ```
 ````
@@ -73,6 +84,7 @@
    ('path', 'size_bytes', 'sha256')
 
 ```{autodoc2-docstring} chartbook.assets.INDEX_COLUMNS
+:parser: rst
 ```
 
 ````
@@ -83,6 +95,7 @@
    ('dataframe', 'chart', 'table', 'model', 'file', 'claim')
 
 ```{autodoc2-docstring} chartbook.assets.WRITE_UP_KINDS
+:parser: rst
 ```
 
 ````
@@ -93,6 +106,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.assets.WRITE_UP_LIMIT
+:parser: rst
 ```
 
 ````
@@ -101,6 +115,7 @@
 :canonical: chartbook.assets.files
 
 ```{autodoc2-docstring} chartbook.assets.files
+:parser: rst
 ```
 ````
 
@@ -108,6 +123,7 @@
 :canonical: chartbook.assets.gathered
 
 ```{autodoc2-docstring} chartbook.assets.gathered
+:parser: rst
 ```
 ````
 
@@ -115,6 +131,7 @@
 :canonical: chartbook.assets.get_docs
 
 ```{autodoc2-docstring} chartbook.assets.get_docs
+:parser: rst
 ```
 ````
 
@@ -122,6 +139,7 @@
 :canonical: chartbook.assets.get_docs_page
 
 ```{autodoc2-docstring} chartbook.assets.get_docs_page
+:parser: rst
 ```
 ````
 
@@ -129,6 +147,7 @@
 :canonical: chartbook.assets.get_docs_path
 
 ```{autodoc2-docstring} chartbook.assets.get_docs_path
+:parser: rst
 ```
 ````
 
@@ -136,6 +155,7 @@
 :canonical: chartbook.assets.index
 
 ```{autodoc2-docstring} chartbook.assets.index
+:parser: rst
 ```
 ````
 
@@ -143,5 +163,6 @@
 :canonical: chartbook.assets.path
 
 ```{autodoc2-docstring} chartbook.assets.path
+:parser: rst
 ```
 ````

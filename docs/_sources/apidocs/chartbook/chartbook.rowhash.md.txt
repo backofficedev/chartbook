@@ -764,6 +764,17 @@ Bases: {py:obj}`chartbook.rowhash.NotHashed`
 
 ````
 
+````{py:attribute} still
+:canonical: chartbook.rowhash.Table.still
+:type: typing.Optional[typing.Callable[[], None]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.rowhash.Table.still
+```
+
+````
+
 `````
 
 ````{py:data} VALUE_MOST

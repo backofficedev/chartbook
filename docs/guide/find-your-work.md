@@ -6,15 +6,15 @@ When every script writes to ad-hoc folders, you lose track of which script produ
 
 ## Declare what your pipeline makes
 
-In `examples/fred_charts/chartbook.toml`, a pipeline declares a build script, a dataframe, and a chart built from it:
+In `us-macro-indicators/chartbook.toml`, a pipeline declares a build script, a dataframe, and a chart built from it:
 
 ```toml
 [project]
-name = "Example Charts from FRED"
+name = "US Macro Indicators"
 description = "Macroeconomic series and charts from FRED."
 
 [scripts]
-build = "doit"  # or "python src/build.py", "make", etc.
+build = "uv run doit"  # or "python src/build.py", "make", etc.
 
 [dataframes.fred]
 name = "FRED Economic Data"
@@ -47,7 +47,7 @@ Every output you declare has an explicit kind:
 | Claim | `[claims.<id>]` | Prose statement + optional `.toml` values |
 | Model | `[models.<id>]` | Trained model artifacts (`.pkl`, `.joblib`, …) |
 | Notebook | `[notebooks.<id>]` | `.ipynb` |
-| Note | `[notes.<id>]` | Markdown write-up (`docs_path`) |
+| Note | `[notes.<id>]` | `.md` or `.ipynb` page, at `path` |
 | File | `[files.<id>]` | Any other output |
 
 - Use `depends_on = ["dataframe/fred"]` on any asset to record what it was built from.
@@ -80,22 +80,30 @@ If you need temporary space for intermediate files that are not declared assets,
 
 ## Check your declarations
 
-Run the pipeline, then run `chartbook run --check` to verify that every declared output exists, cross-links resolve, and documentation is present:
+`chartbook run` stops if the build did not make something you declared. `chartbook run --check` builds nothing: it reads `chartbook.toml` and your notes, and says which links are broken and what is not described yet:
 
 ```console
 $ chartbook run
-backofficedev/fred_charts: build
-OK: 1 dataframe, 1 chart built.
+us_macro_indicators: build
+Locked 1 output(s) in chartbook.lock:
+  fred: 316 rows, through 2025-10-01
+Commit chartbook.lock so others can verify their pulls.
+Ran build in 1 pipeline(s).
+us_macro_indicators: built.
+  For other pipelines and the catalog: commit, then `chartbook snapshot`.
 
+$ git add chartbook.lock
 $ chartbook run --check
-Warning: chart/gdp_chart has no docs or docs_path.
+warning: chartbook.toml: [charts.gdp_chart] frequency: recommended, but missing or empty
+...
+chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
 ```
 
-Once `docs_path` (or inline `docs = """..."""`) is added, `chartbook run --check` passes cleanly.
+A warning is advice, and the check still passes. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either.
 
 ## Link and embed assets in Markdown
 
-In your `README.md` or any note (`docs_path`), link to assets with `cb:` links so ChartBook checks them and turns them into navigable links on the site:
+In your `README.md`, a note, or an asset's write-up (`docs` or `docs_path`), link to assets with `cb:` links so ChartBook checks them and turns them into navigable links on the site:
 
 ```markdown
 See the [FRED dataset](cb:dataframe/fred) for the underlying series.

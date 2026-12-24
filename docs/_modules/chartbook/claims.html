@@ -342,8 +342,8 @@
 
 <span class="sd">A claim lives in ``[claims.&lt;name&gt;]`` (in ``chartbook.toml`` or included via</span>
 <span class="sd">``[project] claims = ["./claims/*.toml"]``) with optional git-committed</span>
-<span class="sd">plain-text data in TOML (``data_path`` / inline ``values``) or small keyed CSV</span>
-<span class="sd">(``table_path`` + ``key_col``).</span>
+<span class="sd">plain-text data in TOML: in a file (``data_path``) or inline (``data``). A keyed</span>
+<span class="sd">CSV is a ``[tables.&lt;name&gt;]`` entry.</span>
 
 <span class="sd">Public front door::</span>
 
@@ -696,7 +696,7 @@
                     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Vector keys must be non-empty strings, got </span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">list</span><span class="p">)):</span>
                     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                        <span class="sa">f</span><span class="s2">"Nested structures are not allowed inside ClaimVector at key </span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2">; use table_path CSV for 2D data."</span>
+                        <span class="sa">f</span><span class="s2">"Nested structures are not allowed inside ClaimVector at key </span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2">; a table of rows and columns is a [tables.*] entry."</span>
                     <span class="p">)</span>
                 <span class="n">_check_finite_if_number</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"values[</span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2">]"</span><span class="p">)</span>
                 <span class="n">_numbers_only_under</span><span class="p">(</span><span class="n">unit_spec</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"values[</span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2">]"</span><span class="p">)</span>
@@ -704,7 +704,7 @@
             <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">values</span><span class="p">):</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">list</span><span class="p">)):</span>
                     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                        <span class="sa">f</span><span class="s2">"Nested structures are not allowed inside ClaimVector at index </span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">; use table_path CSV for 2D data."</span>
+                        <span class="sa">f</span><span class="s2">"Nested structures are not allowed inside ClaimVector at index </span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">; a table of rows and columns is a [tables.*] entry."</span>
                     <span class="p">)</span>
                 <span class="n">_check_finite_if_number</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"values[</span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
                 <span class="n">_numbers_only_under</span><span class="p">(</span><span class="n">unit_spec</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"values[</span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
@@ -970,7 +970,8 @@
         <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">rows_by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">rows_by_key</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">pl</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="n">c</span><span class="p">:</span> <span class="p">[]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">columns</span><span class="p">})</span>
-        <span class="k">return</span> <span class="n">pl</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span></div>
+        <span class="c1"># Every row is read for a column's type: from the first 100, 0.75 after 100 integers is 0</span>
+        <span class="k">return</span> <span class="n">pl</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">infer_schema_length</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ClaimTable.check_bounds">
@@ -1047,7 +1048,7 @@
 
 <span class="sd">    Indexing (``claim[key]``) and :meth:`get_part` ALWAYS address the claim's</span>
 <span class="sd">    data payload and NEVER built-in metadata (``body``, ``name``,</span>
-<span class="sd">    ``description``, ``derived_from``). Metadata is exposed on :attr:`meta`.</span>
+<span class="sd">    ``description``, ``depends_on``). Metadata is exposed on :attr:`meta`.</span>
 <span class="sd">    """</span>
 
     <span class="n">ref</span><span class="p">:</span> <span class="nb">str</span>
@@ -1692,7 +1693,8 @@
         <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">payload</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: cannot write empty row list without columns."</span><span class="p">)</span>
-        <span class="n">columns</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="c1"># Every row's keys, in the order they come: a column only a later row has is a column</span>
+        <span class="n">columns</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">key</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">row</span><span class="p">))</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: table_path claim expects a Polars DataFrame, Pandas DataFrame, or list of row dicts; "</span>
@@ -1920,7 +1922,7 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Return metadata for a claim (``body``, ``name``, ``description``, ``derived_from``, hashes)."""</span>
+<span class="w">    </span><span class="sd">"""Return metadata for a claim (``body``, ``name``, ``description``, ``depends_on``, hashes)."""</span>
     <span class="n">start_dirs</span> <span class="o">=</span> <span class="n">caller_start_dirs</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
     <span class="n">asset</span><span class="p">,</span> <span class="n">loc</span> <span class="o">=</span> <span class="n">_resolve_claim</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">load_from_location</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">),</span> <span class="n">loc</span><span class="p">)</span><span class="o">.</span><span class="n">meta</span><span class="p">)</span></div>
@@ -1974,9 +1976,9 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Return the path to a claim's ``data_path`` or ``table_path`` file.</span>
+<span class="w">    </span><span class="sd">"""Return the path to a claim's ``data_path`` file.</span>
 
-<span class="sd">    Raises :class:`TypeError` for prose-only or inline-``values`` claims.</span>
+<span class="sd">    Raises :class:`TypeError` for a claim that is prose alone, or whose data is inline.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.assets</span><span class="w"> </span><span class="kn">import</span> <span class="n">_make_room</span>
 
@@ -2001,11 +2003,11 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Atomically write validated claim data to a local claim's declared ``data_path`` or ``table_path``.</span>
+<span class="w">    </span><span class="sd">"""Atomically write validated claim data to a local claim's declared ``data_path``.</span>
 
-<span class="sd">    ChartBook never programmatically edits ``chartbook.toml``; prose-only or</span>
-<span class="sd">    inline-``values`` claims raise loudly instructing the user to declare</span>
-<span class="sd">    ``data_path`` or ``table_path``.</span>
+<span class="sd">    ChartBook never programmatically edits ``chartbook.toml``; a claim that</span>
+<span class="sd">    is prose alone, or whose data is inline, raises an error that says to</span>
+<span class="sd">    declare a ``data_path``.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.assets</span><span class="w"> </span><span class="kn">import</span> <span class="n">_make_room</span>
 
@@ -2025,8 +2027,8 @@
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expected a claim location for </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span><span class="si">!r}</span><span class="s2">, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">loc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">loc</span><span class="o">.</span><span class="n">data_format</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"toml"</span><span class="p">,</span> <span class="s2">"csv"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">loc</span><span class="o">.</span><span class="n">path</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Claim </span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">loc</span><span class="o">.</span><span class="n">data_format</span><span class="si">}</span><span class="s2">-backed and has no data_path or table_path. "</span>
-            <span class="sa">f</span><span class="s1">'Declare data_path = "./claims/data/</span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s1">.toml" (or table_path + key_col) '</span>
+            <span class="sa">f</span><span class="s2">"Claim </span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">loc</span><span class="o">.</span><span class="n">data_format</span><span class="si">}</span><span class="s2">-backed and has no data_path. "</span>
+            <span class="sa">f</span><span class="s1">'Declare data_path = "./claims/data/</span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s1">.toml" '</span>
             <span class="sa">f</span><span class="s2">"in [claims.</span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">] before calling claims.write(); ChartBook never edits chartbook.toml."</span>
         <span class="p">)</span>
     <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[claims.</span><span class="si">{</span><span class="n">asset</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">]"</span>
@@ -2101,7 +2103,11 @@
 
 
 
-<span class="n">_VERBATIM_ENVS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"verbatim"</span><span class="p">,</span> <span class="s2">"verbatim*"</span><span class="p">,</span> <span class="s2">"lstlisting"</span><span class="p">,</span> <span class="s2">"minted"</span><span class="p">,</span> <span class="s2">"comment"</span><span class="p">})</span>
+<span class="n">_VERBATIM_ENVS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
+    <span class="s2">"verbatim"</span><span class="p">,</span> <span class="s2">"verbatim*"</span><span class="p">,</span> <span class="s2">"Verbatim"</span><span class="p">,</span> <span class="s2">"lstlisting"</span><span class="p">,</span> <span class="s2">"minted"</span><span class="p">,</span> <span class="s2">"comment"</span><span class="p">,</span> <span class="s2">"filecontents"</span><span class="p">,</span> <span class="s2">"filecontents*"</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="c1">#: Commands that typeset what follows between two marks as it is: \\verb|...|, \\lstinline[...]|...|</span>
+<span class="n">_VERBATIM_COMMANDS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"verb"</span><span class="p">,</span> <span class="s2">"lstinline"</span><span class="p">,</span> <span class="s2">"Verb"</span><span class="p">,</span> <span class="s2">"mintinline"</span><span class="p">,</span> <span class="s2">"mint"</span><span class="p">})</span>
 <span class="n">_DEF_MACROS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
     <span class="s2">"newcommand"</span><span class="p">,</span> <span class="s2">"renewcommand"</span><span class="p">,</span> <span class="s2">"providecommand"</span><span class="p">,</span> <span class="s2">"def"</span><span class="p">,</span> <span class="s2">"edef"</span><span class="p">,</span> <span class="s2">"gdef"</span><span class="p">,</span> <span class="s2">"xdef"</span><span class="p">,</span> <span class="s2">"DeclareRobustCommand"</span><span class="p">,</span>
     <span class="s2">"NewDocumentCommand"</span><span class="p">,</span> <span class="s2">"RenewDocumentCommand"</span><span class="p">,</span> <span class="s2">"ProvideDocumentCommand"</span><span class="p">,</span> <span class="s2">"DeclareDocumentCommand"</span><span class="p">,</span>
@@ -2179,6 +2185,140 @@
     <span class="k">return</span> <span class="n">i</span>
 
 
+<span class="c1">#: Commands whose first argument is an address, in which % is a character and no comment</span>
+<span class="n">_ADDRESS_MACROS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"url"</span><span class="p">,</span> <span class="s2">"nolinkurl"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">,</span> <span class="s2">"href"</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_after_address</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pos</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Past the ``{...}`` at *pos*, read as an address: a ``%`` in it is itself. *pos* where there is none, or it does not close in its paragraph.</span>
+
+<span class="sd">    ``\\href``'s options before it (``[page=2]``) are passed, and</span>
+<span class="sd">    ``\\url|...|`` is read to its second bar.</span>
+<span class="sd">    """</span>
+    <span class="n">options</span> <span class="o">=</span> <span class="n">_ADDRESS_OPTIONS</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">options</span><span class="o">.</span><span class="n">end</span><span class="p">()</span> <span class="k">if</span> <span class="n">options</span> <span class="k">else</span> <span class="n">pos</span>
+    <span class="k">if</span> <span class="n">start</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="ow">and</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">]</span> <span class="ow">in</span> <span class="s2">"|!+"</span><span class="p">:</span>
+        <span class="n">ends</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\n"</span> <span class="o">+</span> <span class="n">re</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">])</span> <span class="o">+</span> <span class="s2">"]"</span><span class="p">)</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">ends</span><span class="o">.</span><span class="n">end</span><span class="p">()</span> <span class="k">if</span> <span class="n">ends</span> <span class="ow">and</span> <span class="n">ends</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="k">else</span> <span class="n">pos</span>
+    <span class="k">if</span> <span class="n">start</span> <span class="o">&gt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="ow">or</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"{"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">pos</span>
+    <span class="n">depth</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">found</span> <span class="ow">in</span> <span class="n">_ADDRESS_ENDS</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">start</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="s2">"</span><span class="si">{}</span><span class="s2">"</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_escaped</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">start</span><span class="p">()):</span>
+            <span class="n">depth</span> <span class="o">+=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"{"</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span>
+            <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">found</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">pos</span>
+
+
+<span class="c1">#: \href's options, on the line, before its address</span>
+<span class="n">_ADDRESS_OPTIONS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[ \t]*(?:\[[^\]\n]*\][ \t]*)?"</span><span class="p">)</span>
+<span class="c1">#: A brace, or a blank line, which ends any argument</span>
+<span class="n">_ADDRESS_ENDS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[</span><span class="si">{}</span><span class="s2">]|\n[ \t]*\n"</span><span class="p">)</span>
+<span class="n">_SPACES</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[ \t]*"</span><span class="p">)</span>
+<span class="n">_END_DOCUMENT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s*\{\s*document\s*\}"</span><span class="p">)</span>
+<span class="c1">#: Commands that a name follows, which is made or set there and not used: \\newif\\ifdraft, \\let\\code\\lstinline</span>
+<span class="n">_NAMES_FOLLOW</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"newif"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"let"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Nesting</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How deep a scan of a ``.tex`` file is in groups and in ``\\if…`` … ``\\fi``, told of each brace and command it passes.</span>
+
+<span class="sd">    The scan passes over comments, verbatim text, addresses and</span>
+<span class="sd">    ``\\iffalse`` blocks itself, so what is in them is not counted.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">groups</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">conditionals</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="c1">#: An \\if… with a { after it was passed: one with branches in groups, or \\ifdraft{\\small …}\\fi</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">unsure</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">character</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ch</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"{"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">groups</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"}"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">groups</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">groups</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">command</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"fi"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">conditionals</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conditionals</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">cmd</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"if"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">cmd</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NOT_CONDITIONALS</span><span class="p">:</span>
+            <span class="c1"># \ifthenelse{...}, \ifstrequal {a}...: their branches are groups, and they have no \fi.</span>
+            <span class="c1"># \newcommand{\ifempty}: a name, and no condition</span>
+            <span class="n">after</span> <span class="o">=</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">text</span><span class="p">[</span><span class="n">after</span><span class="p">:</span><span class="n">after</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"{"</span><span class="p">,</span> <span class="s2">"}"</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">conditionals</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">elif</span> <span class="n">text</span><span class="p">[</span><span class="n">after</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"{"</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">unsure</span> <span class="o">=</span> <span class="kc">True</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">ends_the_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether LaTeX reads nothing after this command: ``\\end{document}`` or ``\\endinput``, on no condition and in no group."""</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="o">!=</span> <span class="s2">"endinput"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">cmd</span> <span class="o">==</span> <span class="s2">"end"</span> <span class="ow">and</span> <span class="n">_END_DOCUMENT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">groups</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">conditionals</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">unsure</span> <span class="ow">or</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_has_a_fi_for_it</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_has_a_fi_for_it</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether a ``\\fi`` after *start* closes a condition begun before it."""</span>
+        <span class="n">depth</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">found</span> <span class="ow">in</span> <span class="n">_TEX_CONDITIONAL</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">start</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">_is_escaped</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">start</span><span class="p">()):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"fi"</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">True</span>
+                <span class="n">depth</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">elif</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NOT_CONDITIONALS</span> <span class="ow">and</span> <span class="n">text</span><span class="p">[</span><span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">end</span><span class="p">()):][:</span><span class="mi">1</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"{"</span><span class="p">,</span> <span class="s2">"}"</span><span class="p">):</span>
+                <span class="n">depth</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_after_names</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pos</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Past the names that follow ``\\newif``, ``\\let`` or a definition's command."""</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">_NAMES_FOLLOW</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cmd</span><span class="p">,</span> <span class="mi">1</span><span class="p">)):</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">text</span><span class="p">[</span><span class="n">at</span><span class="p">:</span><span class="n">at</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"="</span><span class="p">:</span>
+            <span class="n">at</span> <span class="o">=</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">at</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">_NAME_ONLY_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">at</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">pos</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_after_verbatim</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cmd</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pos</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Past what ``\\verb``, ``\\lstinline`` or another of their kind, whose name ends at *pos*, typesets as it is."""</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">cmd</span> <span class="o">!=</span> <span class="s2">"verb"</span><span class="p">:</span>
+        <span class="n">options</span> <span class="o">=</span> <span class="n">_ADDRESS_OPTIONS</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="n">options</span><span class="o">.</span><span class="n">end</span><span class="p">()</span> <span class="k">if</span> <span class="n">options</span> <span class="k">else</span> <span class="n">pos</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"mintinline"</span><span class="p">,</span> <span class="s2">"mint"</span><span class="p">):</span>  <span class="c1"># \mintinline[...]{python}|...|: its language first</span>
+            <span class="k">if</span> <span class="n">text</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"{"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">pos</span>
+            <span class="n">pos</span> <span class="o">=</span> <span class="n">_SPACES</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_after_address</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">))</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">text</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"{"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_after_address</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">text</span><span class="p">[</span><span class="n">pos</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span><span class="n">pos</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"*"</span><span class="p">:</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="n">_SPACES</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>  <span class="c1"># TeX passes over the spaces after a command's name: \verb |%|</span>
+    <span class="k">if</span> <span class="n">pos</span> <span class="o">&gt;=</span> <span class="n">n</span> <span class="ow">or</span> <span class="n">text</span><span class="p">[</span><span class="n">pos</span><span class="p">]</span> <span class="ow">in</span> <span class="s2">"</span><span class="se">\n</span><span class="s2"> }"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">pos</span>  <span class="c1"># named, and not used</span>
+    <span class="n">close</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="n">pos</span><span class="p">],</span> <span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">line_end</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">pos</span> <span class="k">if</span> <span class="n">close</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="ow">or</span> <span class="o">-</span><span class="mi">1</span> <span class="o">&lt;</span> <span class="n">line_end</span> <span class="o">&lt;</span> <span class="n">close</span> <span class="k">else</span> <span class="n">close</span> <span class="o">+</span> <span class="mi">1</span>  <span class="c1"># it closes on its line</span>
+
+
+<span class="c1">#: Commands that read another file in, by how many arguments name it: \import{folder/}{file} takes two</span>
+<span class="n">_INPUT_MACROS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"input"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"include"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"subfile"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"subfileinclude"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"InputIfFileExists"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"import"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"subimport"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"inputfrom"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"subinputfrom"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"includefrom"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"subincludefrom"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+<span class="p">}</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_parse_cbcheck_ref</span><span class="p">(</span><span class="n">raw_ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""Split ``ref[?as=...&amp;tol=...&amp;scale=...]`` into ``(ref_str, query_dict)``."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_qsl</span>
@@ -2193,6 +2333,32 @@
     <span class="k">return</span> <span class="n">ref_part</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">query</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain_name</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A file as LaTeX is asked for it, one way: ``./gen/v.tex`` and ``gen/v`` are one."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">posixpath</span>
+
+    <span class="k">return</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="TexInput">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.claims.html#chartbook.claims.TexInput">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TexInput</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An ``\\input``, or another command that reads a file in."""</span>
+
+    <span class="n">target</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">line</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="c1">#: The paper says itself that the file need not be there</span>
+    <span class="n">may_be_absent</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">command</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"input"</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">moves</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the file read in looks for its own ``\\input`` files in its own folder first."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">command</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"input"</span><span class="p">,</span> <span class="s2">"include"</span><span class="p">,</span> <span class="s2">"InputIfFileExists"</span><span class="p">)</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_scan_single_tex</span><span class="p">(</span><span class="n">tex_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="n">tex_path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
@@ -2204,6 +2370,8 @@
         <span class="n">text</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"latin-1"</span><span class="p">)</span>
     <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">events</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">may_be_absent</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">nesting</span> <span class="o">=</span> <span class="n">_Nesting</span><span class="p">()</span>
     <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -2222,6 +2390,7 @@
             <span class="n">i</span> <span class="o">=</span> <span class="n">n</span> <span class="k">if</span> <span class="n">nl</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="k">else</span> <span class="n">nl</span> <span class="o">+</span> <span class="mi">1</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">ch</span> <span class="o">!=</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">nesting</span><span class="o">.</span><span class="n">character</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span>
             <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">continue</span>
         <span class="c1"># Handle \\ line break</span>
@@ -2237,13 +2406,24 @@
         <span class="n">cmd_end</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
 
         <span class="c1"># Skip \verb|...| / \verb*|...|</span>
-        <span class="k">if</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"verb"</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">cmd_end</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
-                <span class="n">delim</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">cmd_end</span><span class="p">]</span>
-                <span class="n">close</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">delim</span><span class="p">,</span> <span class="n">cmd_end</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
-                <span class="n">i</span> <span class="o">=</span> <span class="n">n</span> <span class="k">if</span> <span class="n">close</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="k">else</span> <span class="n">close</span> <span class="o">+</span> <span class="mi">1</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">i</span> <span class="o">=</span> <span class="n">cmd_end</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_VERBATIM_COMMANDS</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">_after_verbatim</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+            <span class="k">continue</span>
+
+        <span class="k">if</span> <span class="n">nesting</span><span class="o">.</span><span class="n">ends_the_file</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="o">!=</span> <span class="s2">"iffalse"</span><span class="p">:</span>  <span class="c1"># its block is passed over whole, below</span>
+            <span class="n">nesting</span><span class="o">.</span><span class="n">command</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_NAMES_FOLLOW</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">_after_names</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+            <span class="k">continue</span>
+
+        <span class="c1"># \IfFileExists{x}{\input{x}}{}: the paper itself says x may not be there</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"IfFileExists"</span><span class="p">:</span>
+            <span class="n">asked</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_read_brace_group</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">asked</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">may_be_absent</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">_plain_name</span><span class="p">(</span><span class="n">asked</span><span class="p">))</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">cmd_end</span>
             <span class="k">continue</span>
 
         <span class="c1"># Skip \iffalse ... \fi, which LaTeX never typesets</span>
@@ -2311,8 +2491,12 @@
             <span class="n">i</span> <span class="o">=</span> <span class="n">after</span>
             <span class="k">continue</span>
 
-        <span class="c1"># Track \input{...} and \include{...} for document-order traversal</span>
-        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"input"</span><span class="p">,</span> <span class="s2">"include"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_ADDRESS_MACROS</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">_after_address</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+            <span class="k">continue</span>
+
+        <span class="c1"># Track \input{...}, \include{...} and their kin for document-order traversal</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_INPUT_MACROS</span><span class="p">:</span>
             <span class="n">j</span> <span class="o">=</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
             <span class="n">target</span><span class="p">,</span> <span class="n">after</span> <span class="o">=</span> <span class="n">_read_brace_group</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"input"</span><span class="p">:</span>
@@ -2320,12 +2504,20 @@
                 <span class="n">bare</span> <span class="o">=</span> <span class="n">_BARE_INPUT_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">bare</span><span class="p">:</span>
                     <span class="n">target</span><span class="p">,</span> <span class="n">after</span> <span class="o">=</span> <span class="n">bare</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">bare</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+            <span class="n">folder</span> <span class="o">=</span> <span class="s2">""</span>
+            <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_INPUT_MACROS</span><span class="p">[</span><span class="n">cmd</span><span class="p">]</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+                <span class="n">folder</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+                <span class="n">target</span><span class="p">,</span> <span class="n">after</span> <span class="o">=</span> <span class="n">_read_brace_group</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">_skip_ws_and_comments</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">after</span><span class="p">))</span>
             <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="c1"># `\input{"sub dir/part"}`: the quotes a path with a space is written in are not of the name</span>
                 <span class="n">name</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
                 <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">name</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">name</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'"'</span><span class="p">:</span>
                     <span class="n">name</span> <span class="o">=</span> <span class="n">name</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-                <span class="n">events</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"input"</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">_line_at</span><span class="p">(</span><span class="n">i</span><span class="p">))))</span>
+                <span class="k">if</span> <span class="n">folder</span><span class="p">:</span>
+                    <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">folder</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                <span class="c1"># \InputIfFileExists says itself that the file may not be there</span>
+                <span class="n">absent</span> <span class="o">=</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"InputIfFileExists"</span> <span class="ow">or</span> <span class="n">_plain_name</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">in</span> <span class="n">may_be_absent</span>
+                <span class="n">events</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"input"</span><span class="p">,</span> <span class="n">TexInput</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">_line_at</span><span class="p">(</span><span class="n">i</span><span class="p">),</span> <span class="n">absent</span><span class="p">,</span> <span class="n">cmd</span><span class="p">)))</span>
                 <span class="n">i</span> <span class="o">=</span> <span class="n">after</span>
                 <span class="k">continue</span>
 
@@ -2375,20 +2567,21 @@
     <span class="k">return</span> <span class="n">events</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">current_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">current_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">folders</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Resolve a LaTeX ``\\input`` / ``\\include`` path as LaTeX does.</span>
 
-<span class="sd">    LaTeX reads a path against the folder it runs in, the main file's</span>
-<span class="sd">    (*main_dir*); the including file's folder and *root_dir* are tried after,</span>
-<span class="sd">    for papers built from elsewhere. A file outside *root_dir* is never read.</span>
+<span class="sd">    LaTeX reads a path against the folder it runs in, the main file's, and</span>
+<span class="sd">    in an imported file against that file's folder before it (*folders*, in</span>
+<span class="sd">    order); the including file's folder and *root_dir* are tried after, for</span>
+<span class="sd">    papers built from elsewhere. A file outside *root_dir* is never read.</span>
 <span class="sd">    """</span>
     <span class="n">candidates</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">bases</span> <span class="o">=</span> <span class="p">[</span><span class="n">b</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="p">(</span><span class="n">main_dir</span><span class="p">,</span> <span class="n">current_file</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">b</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="n">bases</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">folders</span><span class="p">,</span> <span class="n">current_file</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">]</span>
     <span class="k">for</span> <span class="n">base</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">bases</span><span class="p">):</span>
-        <span class="n">p</span> <span class="o">=</span> <span class="n">base</span> <span class="o">/</span> <span class="n">target</span>
-        <span class="n">candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
-            <span class="n">candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">with_suffix</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">))</span>
+        <span class="c1"># LaTeX's order: `name.tex`, then `name`, and a dot in the name (res_v1.2) is no ending</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">target</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">):</span>
+            <span class="n">candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">base</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">.tex"</span><span class="p">)</span>
+        <span class="n">candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">base</span> <span class="o">/</span> <span class="n">target</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">cand</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">cand</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
             <span class="n">resolved</span> <span class="o">=</span> <span class="n">cand</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
@@ -2440,7 +2633,27 @@
     <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_unread_input_note</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">including</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">line</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">TexNote</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_written</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The files a name in an ``\\input`` may be of: the name with ``.tex``, and as it is where it has an ending."""</span>
+    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">".tex"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">path</span><span class="p">]</span>
+    <span class="n">with_tex</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.tex"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">path</span><span class="p">,</span> <span class="n">with_tex</span><span class="p">]</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">suffix</span> <span class="k">else</span> <span class="p">[</span><span class="n">with_tex</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_ignored</span><span class="p">(</span><span class="n">root_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">written</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether git ignores *written*, a file of the project that is not there."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">git_ignores</span>
+
+    <span class="c1"># The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">absolute</span><span class="p">(),</span> <span class="n">root_dir</span><span class="o">.</span><span class="n">absolute</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">written</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">git_ignores</span><span class="p">(</span><span class="n">root_dir</span><span class="p">,</span> <span class="n">asked</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unread_input_note</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">including</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">line</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">folders</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Path</span><span class="p">],</span> <span class="n">root_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">TexNote</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""What is said of an ``\\input`` that found no file to read; None for a name TeX finds on its own path.</span>
 
 <span class="sd">    A file of the project that git ignores, as the export ``chartbook export</span>
@@ -2448,23 +2661,42 @@
 <span class="sd">    command that writes it. A file outside the project is never read: a</span>
 <span class="sd">    note. Any other file of the project that is not there (a misspelled</span>
 <span class="sd">    ``\\input{sections/intor}``) is a failure: the message (a str) is returned.</span>
-<span class="sd">    In a project that is not in git, any file of it not there is a note.</span>
+<span class="sd">    In a project that is not in git, any file of it not there is a note, and</span>
+<span class="sd">    so is a path made of a macro (``\\input{\\PathToOutput/t.tex}``), whose</span>
+<span class="sd">    file is not known here.</span>
+
+<span class="sd">    :param folders: Where LaTeX looks, in order, as for :func:`_resolve_tex_include`.</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">git_ignores</span><span class="p">,</span> <span class="n">in_git_work_tree</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.missing</span><span class="w"> </span><span class="kn">import</span> <span class="n">_quoted</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_git_work_tree</span>
 
     <span class="n">text</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">if</span> <span class="n">_a_project_file</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">):</span>
-        <span class="n">written</span> <span class="o">=</span> <span class="n">main_dir</span> <span class="o">/</span> <span class="n">text</span>
-        <span class="k">if</span> <span class="n">written</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
-            <span class="n">written</span> <span class="o">=</span> <span class="n">written</span><span class="o">.</span><span class="n">with_suffix</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">_CONTROL_RE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">TexNote</span><span class="p">(</span>
+            <span class="n">including</span><span class="p">,</span> <span class="n">line</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">input</span><span class="se">{{</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="se">}}</span><span class="s2"> has a path made of a macro, which is not followed, so its citations are unchecked. "</span>
+            <span class="sa">f</span><span class="s2">"List the file in [project] tex_files to have them checked."</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">text</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"|"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># a command's output, \\input{|"date"}: no file</span>
+    <span class="n">looked_in</span> <span class="o">=</span> <span class="p">[</span><span class="n">folder</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="n">_a_project_file</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">)]</span>
+    <span class="n">outside</span> <span class="o">=</span> <span class="p">[</span><span class="n">folder</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="n">hashing</span><span class="o">.</span><span class="n">escapes</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">text</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">place</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">outside</span> <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">_as_written</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">text</span><span class="p">)):</span>
+        <span class="n">looked_in</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># one of the places LaTeX looks is outside the project, and it is there</span>
+    <span class="c1"># Where the build writes it, by what git ignores, may be beside the file that reads it in</span>
+    <span class="n">beside</span> <span class="o">=</span> <span class="p">[</span><span class="n">folder</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">[</span><span class="n">including</span><span class="o">.</span><span class="n">parent</span><span class="p">]</span> <span class="k">if</span> <span class="n">folder</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">folders</span> <span class="ow">and</span> <span class="n">_a_project_file</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">)]</span>
+    <span class="n">in_git</span> <span class="o">=</span> <span class="n">in_git_work_tree</span><span class="p">(</span><span class="n">root_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">looked_in</span> <span class="ow">or</span> <span class="n">beside</span> <span class="k">else</span> <span class="kc">False</span>
+    <span class="n">ignored</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+        <span class="p">(</span><span class="n">place</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="n">looked_in</span><span class="p">,</span> <span class="o">*</span><span class="n">beside</span><span class="p">]</span> <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">_as_written</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">text</span><span class="p">)</span> <span class="k">if</span> <span class="n">_ignored</span><span class="p">(</span><span class="n">root_dir</span><span class="p">,</span> <span class="n">place</span><span class="p">)),</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="k">if</span> <span class="n">in_git</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">looked_in</span> <span class="ow">or</span> <span class="n">ignored</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">written</span> <span class="o">=</span> <span class="n">ignored</span> <span class="ow">or</span> <span class="n">_as_written</span><span class="p">(</span><span class="n">looked_in</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">shown</span> <span class="o">=</span> <span class="n">written</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">root_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="n">shown</span> <span class="o">=</span> <span class="n">text</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">in_git_work_tree</span><span class="p">(</span><span class="n">root_dir</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">in_git</span><span class="p">:</span>
             <span class="c1"># No git to say what the build writes: a file not there yet is noted, as an export before its build</span>
             <span class="k">return</span> <span class="n">TexNote</span><span class="p">(</span>
                 <span class="n">including</span><span class="p">,</span> <span class="n">line</span><span class="p">,</span>
@@ -2472,12 +2704,7 @@
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_who_writes_it</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span><span class="si">}</span><span class="s2"> Else correct the path."</span><span class="p">,</span>
                 <span class="n">written</span><span class="o">.</span><span class="n">resolve</span><span class="p">(),</span>
             <span class="p">)</span>
-        <span class="c1"># The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">asked</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">absolute</span><span class="p">(),</span> <span class="n">root_dir</span><span class="o">.</span><span class="n">absolute</span><span class="p">())</span>
-        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-            <span class="n">asked</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">written</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">git_ignores</span><span class="p">(</span><span class="n">root_dir</span><span class="p">,</span> <span class="n">asked</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">ignored</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">TexNote</span><span class="p">(</span>
                 <span class="n">including</span><span class="p">,</span> <span class="n">line</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">input</span><span class="se">{{</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="se">}}</span><span class="s2"> names </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">, which git ignores and the build has not written yet, so its "</span>
@@ -2490,7 +2717,7 @@
             <span class="sa">f</span><span class="s2">"`chartbook export tex`, git-ignore it, and it is noted until the build writes it."</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="p">(</span><span class="s2">"/"</span> <span class="ow">in</span> <span class="n">text</span> <span class="ow">or</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">text</span> <span class="ow">or</span> <span class="n">text</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">))</span> <span class="ow">and</span> <span class="p">(</span>
-        <span class="n">Path</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="ow">or</span> <span class="n">hashing</span><span class="o">.</span><span class="n">escapes</span><span class="p">(</span><span class="n">main_dir</span> <span class="o">/</span> <span class="n">text</span><span class="p">,</span> <span class="n">root_dir</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="n">Path</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="ow">or</span> <span class="n">outside</span>
     <span class="p">):</span>
         <span class="k">return</span> <span class="n">TexNote</span><span class="p">(</span>
             <span class="n">including</span><span class="p">,</span> <span class="n">line</span><span class="p">,</span>
@@ -2507,18 +2734,20 @@
     <span class="n">root_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">follow_inputs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">notes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">read</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TexCheckHit</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros.</span>
 
 <span class="sd">    :param notes: A list to append a :class:`TexNote` to for each ``\\input`` that found</span>
 <span class="sd">        no file to read and is no failure (a file not made yet, one outside the project).</span>
+<span class="sd">    :param read: A list to append each file read to, in reading order.</span>
 <span class="sd">    """</span>
     <span class="n">hits</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">TexCheckHit</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">visited</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="c1"># What `chartbook export tex` says each \cbtable inputs, by the table's name</span>
     <span class="n">table_inputs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_walk</span><span class="p">(</span><span class="n">tex_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">],</span> <span class="n">main_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_walk</span><span class="p">(</span><span class="n">tex_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">],</span> <span class="n">folders</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">resolved</span> <span class="o">=</span> <span class="n">tex_file</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
         <span class="c1"># Read once: a file both listed (`tex_files = ["paper/*.tex"]`) and \input from another</span>
         <span class="c1"># is one file, its citations checked and numbered once</span>
@@ -2526,39 +2755,41 @@
             <span class="k">return</span>
         <span class="n">active_stack</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span>
         <span class="n">visited</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">read</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">read</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">payload</span> <span class="ow">in</span> <span class="n">_scan_single_tex</span><span class="p">(</span><span class="n">resolved</span><span class="p">):</span>
                 <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"cbcheck"</span><span class="p">:</span>
                     <span class="n">hits</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
                 <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"input"</span> <span class="ow">and</span> <span class="n">follow_inputs</span><span class="p">:</span>
-                    <span class="n">target</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="n">payload</span>
-                    <span class="n">child</span> <span class="o">=</span> <span class="n">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">)</span>
+                    <span class="n">target</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">target</span><span class="p">,</span> <span class="n">payload</span><span class="o">.</span><span class="n">line</span>
+                    <span class="n">child</span> <span class="o">=</span> <span class="n">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">folders</span><span class="p">)</span>
                     <span class="k">if</span> <span class="n">child</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                         <span class="c1"># Not a failure: an export git ignores and the build has not written (a fresh clone),</span>
                         <span class="c1"># or a file outside the project. Any other project file not there is one</span>
-                        <span class="n">note</span> <span class="o">=</span> <span class="n">_unread_input_note</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">at</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">,</span> <span class="n">root</span><span class="p">)</span>
-                        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                        <span class="n">note</span> <span class="o">=</span> <span class="n">_unread_input_note</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">at</span><span class="p">,</span> <span class="n">folders</span><span class="p">,</span> <span class="n">root</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">payload</span><span class="o">.</span><span class="n">may_be_absent</span><span class="p">:</span>
                             <span class="n">hits</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">TexCheckHit</span><span class="p">(</span><span class="n">file</span><span class="o">=</span><span class="n">resolved</span><span class="p">,</span> <span class="n">line</span><span class="o">=</span><span class="n">at</span><span class="p">,</span> <span class="n">written</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">raw_ref</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">problem</span><span class="o">=</span><span class="n">note</span><span class="p">))</span>
-                        <span class="k">elif</span> <span class="n">note</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">notes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">TexNote</span><span class="p">)</span> <span class="ow">and</span> <span class="n">notes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                             <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">note</span><span class="p">)</span>
                     <span class="k">elif</span> <span class="n">child</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">active_stack</span><span class="p">:</span>
-                        <span class="n">_walk</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">)</span>
+                        <span class="n">_walk</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">,</span> <span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="o">*</span><span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="n">payload</span><span class="o">.</span><span class="n">moves</span> <span class="k">else</span> <span class="n">folders</span><span class="p">)</span>
                 <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"cbtable_def"</span><span class="p">:</span>
                     <span class="n">table_inputs</span><span class="p">[</span><span class="n">payload</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="n">payload</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
                 <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"cbtable"</span> <span class="ow">and</span> <span class="n">follow_inputs</span><span class="p">:</span>
                     <span class="c1"># Where the paper uses the table, its citations are read; another pipeline's file in</span>
                     <span class="c1"># the store is outside the project, and is not</span>
                     <span class="n">target</span> <span class="o">=</span> <span class="n">table_inputs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">payload</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-                    <span class="n">child</span> <span class="o">=</span> <span class="n">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">target</span> <span class="k">else</span> <span class="kc">None</span>
+                    <span class="n">child</span> <span class="o">=</span> <span class="n">_resolve_tex_include</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">resolved</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="n">target</span> <span class="k">else</span> <span class="kc">None</span>
                     <span class="k">if</span> <span class="n">child</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">child</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">active_stack</span><span class="p">:</span>
-                        <span class="n">_walk</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">,</span> <span class="n">main_dir</span><span class="p">)</span>
+                        <span class="n">_walk</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">active_stack</span><span class="p">,</span> <span class="n">folders</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
             <span class="n">active_stack</span><span class="o">.</span><span class="n">discard</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">raw_p</span> <span class="ow">in</span> <span class="n">tex_paths</span><span class="p">:</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">raw_p</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
         <span class="n">r</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">if</span> <span class="n">root_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">p</span><span class="o">.</span><span class="n">parent</span>
-        <span class="n">_walk</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="nb">set</span><span class="p">(),</span> <span class="n">p</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+        <span class="n">_walk</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="nb">set</span><span class="p">(),</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">parent</span><span class="p">,))</span>
     <span class="k">return</span> <span class="n">hits</span></div>
 
 
@@ -2569,7 +2800,7 @@
 <span class="w">    </span><span class="sd">"""The ``.tex`` files whose ``\\cbcheck`` citations a pipeline checks, in reading order.</span>
 
 <span class="sd">    ``[project] tex_files`` first, then each ``[tables.*]`` whose display file</span>
-<span class="sd">    is a ``.tex`` file, so a paper that ``\\input``s a table reads it where the</span>
+<span class="sd">    is a ``.tex`` file, so a paper that reads a table with ``\\input`` has it read where the</span>
 <span class="sd">    paper does (a file is read once, :func:`scan_tex_cbchecks`). A table not</span>
 <span class="sd">    yet built, as a git-ignored output is before ``chartbook run``, is left</span>
 <span class="sd">    out here: ``chartbook run --check`` says it is missing.</span>
@@ -2645,6 +2876,7 @@
 <span class="sd">    is a line break, then one); after an odd number it is a percent sign.</span>
 <span class="sd">    """</span>
     <span class="n">out</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="n">nesting</span> <span class="o">=</span> <span class="n">_Nesting</span><span class="p">()</span>
     <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">blank</span><span class="p">(</span><span class="n">start</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">end</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -2662,6 +2894,7 @@
             <span class="n">i</span> <span class="o">=</span> <span class="n">end</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">ch</span> <span class="o">!=</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">nesting</span><span class="o">.</span><span class="n">character</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span>
             <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">text</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
@@ -2672,11 +2905,21 @@
             <span class="n">i</span> <span class="o">+=</span> <span class="mi">2</span>
             <span class="k">continue</span>
         <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">i</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
-        <span class="k">if</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"verb"</span> <span class="ow">and</span> <span class="n">cmd_end</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
-            <span class="n">close</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="n">cmd_end</span><span class="p">],</span> <span class="n">cmd_end</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
-            <span class="n">end</span> <span class="o">=</span> <span class="n">n</span> <span class="k">if</span> <span class="n">close</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="k">else</span> <span class="n">close</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_VERBATIM_COMMANDS</span> <span class="ow">and</span> <span class="n">cmd_end</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
+            <span class="n">end</span> <span class="o">=</span> <span class="n">_after_verbatim</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
             <span class="n">blank</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span>
             <span class="n">i</span> <span class="o">=</span> <span class="n">end</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">nesting</span><span class="o">.</span><span class="n">ends_the_file</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">):</span>
+            <span class="n">blank</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+            <span class="k">break</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="o">!=</span> <span class="s2">"iffalse"</span><span class="p">:</span>  <span class="c1"># its block is passed over whole, below</span>
+            <span class="n">nesting</span><span class="o">.</span><span class="n">command</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_NAMES_FOLLOW</span> <span class="ow">or</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_DEF_MACROS</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">_after_names</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">cmd</span> <span class="ow">in</span> <span class="n">_ADDRESS_MACROS</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">_after_address</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">cmd</span> <span class="o">==</span> <span class="s2">"iffalse"</span><span class="p">:</span>
             <span class="n">end</span> <span class="o">=</span> <span class="n">_iffalse_end</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">cmd_end</span><span class="p">)</span>
@@ -2699,9 +2942,10 @@
 <div class="viewcode-block" id="check_tex_macros">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.claims.html#chartbook.claims.check_tex_macros">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_tex_macros</span><span class="p">(</span>
-    <span class="n">tex_paths</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]],</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">manifest</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+    <span class="n">tex_paths</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]],</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">manifest</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span> <span class="n">follow_inputs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TexMacroProblem</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files.</span>
+<span class="w">    </span><span class="sd">"""Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files, and of those they read in.</span>
 
 <span class="sd">    A value must be one the claim or table holds; a table or chart must be</span>
 <span class="sd">    one this pipeline declares, with a file LaTeX includes (as ``chartbook</span>
@@ -2714,8 +2958,9 @@
     <span class="n">base_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">TexMacroProblem</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">loaded</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">tex_paths</span><span class="p">:</span>
-        <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">scan_tex_cbchecks</span><span class="p">(</span><span class="n">tex_paths</span><span class="p">,</span> <span class="n">root_dir</span><span class="o">=</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">follow_inputs</span><span class="o">=</span><span class="n">follow_inputs</span><span class="p">,</span> <span class="n">read</span><span class="o">=</span><span class="n">files</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">files</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">text</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
@@ -3055,7 +3300,7 @@
         <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="p">{</span>
                 <span class="s2">"index"</span><span class="p">:</span> <span class="n">res</span><span class="o">.</span><span class="n">index</span><span class="p">,</span>
-                <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"OK"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">ok</span> <span class="k">else</span> <span class="s2">"FAIL"</span><span class="p">,</span>
+                <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"UNCHECKED"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">unchecked</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"OK"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">ok</span> <span class="k">else</span> <span class="s2">"FAIL"</span><span class="p">),</span>
                 <span class="s2">"source"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                 <span class="c1"># On one line, as the paper prints it: a blank line in it would end the appendix's paragraph</span>
                 <span class="s2">"written"</span><span class="p">:</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">written</span><span class="o">.</span><span class="n">split</span><span class="p">()),</span>
@@ -3085,7 +3330,20 @@
         <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
     <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\begin</span><span class="si">{description}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">res</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">rows</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">problem</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># A file that could not be read, or a citation that is not one: there is no value to show</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">item[</span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'index'</span><span class="p">]</span><span class="si">}</span><span class="s2">.] FAIL (</span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'source'</span><span class="p">])</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">split</span><span class="p">()))</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">unchecked</span><span class="p">:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">res</span><span class="o">.</span><span class="n">unchecked_why</span> <span class="ow">or</span> <span class="n">res</span><span class="o">.</span><span class="n">message</span> <span class="ow">or</span> <span class="s2">"unchecked"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">item[</span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'index'</span><span class="p">]</span><span class="si">}</span><span class="s2">.] UNCHECKED: "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">texttt</span><span class="se">{{</span><span class="si">{</span><span class="n">_tex_as_written</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'written'</span><span class="p">])</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'written'</span><span class="p">])</span><span class="si">}</span><span class="se">}}</span><span class="s2"> "</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'source'</span><span class="p">])</span><span class="si">}</span><span class="s2">) is </span><span class="se">\\</span><span class="s2">texttt</span><span class="se">{{</span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'ref'</span><span class="p">])</span><span class="si">}</span><span class="se">}}</span><span class="s2">, "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">unit</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">_latex_escaped</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s1">'unit'</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"unit"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">""</span>
         <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">item[</span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'index'</span><span class="p">]</span><span class="si">}</span><span class="s2">.] </span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'status'</span><span class="p">]</span><span class="si">}</span><span class="s2">: "</span>
@@ -3113,7 +3371,7 @@
         <span class="s2">"|---|---|---|---|---|---|---|---|"</span><span class="p">,</span>
     <span class="p">]</span>
     <span class="k">for</span> <span class="n">res</span> <span class="ow">in</span> <span class="n">results</span><span class="p">:</span>
-        <span class="n">status</span> <span class="o">=</span> <span class="s2">"OK"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">ok</span> <span class="k">else</span> <span class="s2">"FAIL"</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="s2">"UNCHECKED"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">unchecked</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"OK"</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">ok</span> <span class="k">else</span> <span class="s2">"FAIL"</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">src</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">base_dir</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
@@ -3122,11 +3380,21 @@
             <span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="n">src</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">problem</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">split</span><span class="p">())</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"|"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">|"</span><span class="p">)</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"| </span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">index</span><span class="si">}</span><span class="s2"> | FAIL | `</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">` | </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> | | | | |"</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">short_hash</span> <span class="o">=</span> <span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">content_hash</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)[:</span><span class="mi">19</span><span class="p">]</span>
         <span class="n">unit_str</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">stored_unit</span> <span class="ow">or</span> <span class="s2">""</span>
         <span class="n">stored_str</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">stored_value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">stored_value</span><span class="p">)</span>
-        <span class="n">written</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">written</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"|"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">|"</span><span class="p">)</span>
+        <span class="n">written</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">written</span><span class="o">.</span><span class="n">split</span><span class="p">())</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"|"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">|"</span><span class="p">)</span>
         <span class="n">ref_disp</span> <span class="o">=</span> <span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">resolved_ref</span> <span class="ow">or</span> <span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"|"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">|"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">unchecked</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">stored_str</span><span class="p">:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">res</span><span class="o">.</span><span class="n">unchecked_why</span> <span class="ow">or</span> <span class="n">res</span><span class="o">.</span><span class="n">message</span> <span class="ow">or</span> <span class="s2">"unchecked"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"|"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">|"</span><span class="p">)</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"| </span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">index</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2"> | `</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">ref_disp</span><span class="si">}</span><span class="s2">` | </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2"> | | |"</span>
+            <span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"| </span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">index</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2"> | `</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">ref_disp</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">stored_str</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">unit_str</span><span class="si">}</span><span class="s2">` | `</span><span class="si">{</span><span class="n">short_hash</span><span class="si">}</span><span class="s2">` |"</span>
         <span class="p">)</span>
@@ -3193,14 +3461,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3208,6 +3474,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -3362,14 +3629,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3377,6 +3642,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

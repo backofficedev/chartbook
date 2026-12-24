@@ -545,7 +545,7 @@
 <span class="sd">    folder dataset's own folder when it writes with ``partition_by``.</span>
 
 <span class="sd">    Each kind of asset has its own names: ``[dataframes.gdp]`` and</span>
-<span class="sd">    ``[charts.gdp]`` are two assets, ``gdp`` and ``chart/gdp``. Asking for a</span>
+<span class="sd">    ``[charts.gdp]`` are two assets, ``dataframe/gdp`` and ``chart/gdp``. Asking for a</span>
 <span class="sd">    name its table does not declare raises immediately, naming the table to</span>
 <span class="sd">    add, or saying what kind of asset the name is declared as.</span>
 
@@ -565,7 +565,7 @@
 <span class="sd">    (``chartbook lock inputs``), and is for reading: never write to it.</span>
 
 <span class="sd">    **Another pipeline's folder or glob of files has no one path.** A</span>
-<span class="sd">    store may keep each file once (a bucket does, a store that ChartBook</span>
+<span class="sd">    store may keep each file once (a store that ChartBook</span>
 <span class="sd">    0.5 laid out, and a snapshot kept as an increment), so a snapshot's</span>
 <span class="sd">    files may sit in other snapshots' folders. Asking raises</span>
 <span class="sd">    :class:`~chartbook.errors.NoSinglePathError`, whatever the folders</span>
@@ -675,7 +675,7 @@
 <span class="sd">    others operating systems write by themselves. Of another pipeline's</span>
 <span class="sd">    asset they are the files of the pinned copy, as its record lists them,</span>
 <span class="sd">    each where the store keeps it: a store may keep each file once (a</span>
-<span class="sd">    bucket does, a store that ChartBook 0.5 laid out, and a snapshot kept</span>
+<span class="sd">    store that ChartBook 0.5 laid out, and a snapshot kept</span>
 <span class="sd">    as an increment, which keeps an unchanged file in the complete</span>
 <span class="sd">    snapshot it builds on, under the name it has there), so they may</span>
 <span class="sd">    sit in several snapshots' folders, and this is the call to read</span>
@@ -1232,7 +1232,7 @@
 <span class="sd">        repository URL.</span>
 <span class="sd">    :param asset: The asset within the pipeline, as ``kind/name``</span>
 <span class="sd">        (``"chart/gdp"``, ``"model/forecaster"``, ``"file/filings"``,</span>
-<span class="sd">        ``"note/methodology"``) or a bare name for a dataframe; None for the</span>
+<span class="sd">        ``"note/methodology"``, ``"dataframe/gdp"``); None for the</span>
 <span class="sd">        pipeline's README.</span>
 <span class="sd">    :param catalog_path: The catalog to look in; the default one if None.</span>
 <span class="sd">    :raises KeyError: If the pipeline, the asset or its write-up is not there.</span>
@@ -1307,7 +1307,7 @@
 <span class="sd">    snapshot it is from; then its write-up, and a table of its columns and</span>
 <span class="sd">    their types::</span>
 
-<span class="sd">        print(assets.get_docs_page("yield_curve", "repo_public"))</span>
+<span class="sd">        print(assets.get_docs_page("yield_curve", "dataframe/repo_public"))</span>
 
 <span class="sd">    Any other asset, and the README with no asset, is its write-up, as</span>
 <span class="sd">    :func:`get_docs` gives it. So is a dataframe whose snapshot's index</span>
@@ -1488,6 +1488,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1657,6 +1658,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

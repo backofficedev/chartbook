@@ -963,6 +963,9 @@
 <span class="sd">        read_options: Its entry's ``read_options``, if it has them.</span>
 <span class="sd">        files, listed, inside: For one read from a store, as</span>
 <span class="sd">            :func:`chartbook.formats.scan` takes them.</span>
+<span class="sd">        still: Raises :class:`NotNow` where its files are no longer the ones</span>
+<span class="sd">            whose hash what is read of them is kept under: a build that</span>
+<span class="sd">            writes a file between its hash and its rows.</span>
 <span class="sd">    """</span>
 
     <span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]</span>
@@ -971,6 +974,7 @@
     <span class="n">files</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
     <span class="n">listed</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
     <span class="n">inside</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">still</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">_schema</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">_added</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">_read_together</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
@@ -2652,6 +2656,14 @@
                 <span class="n">temporary</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_in_order</span><span class="p">(</span><span class="n">fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The fields of a record in one order, whether hashed now or read from the cache: the same data then makes the same lockfile."""</span>
+    <span class="n">ordered</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">FIELDS</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">}</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ordered</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rows"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="n">ordered</span><span class="p">[</span><span class="s2">"rows"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ordered</span><span class="p">[</span><span class="s2">"rows"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span>
+    <span class="k">return</span> <span class="n">ordered</span>
+
+
 <div class="viewcode-block" id="fields_of">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.rowhash.html#chartbook.rowhash.fields_of">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">fields_of</span><span class="p">(</span>
@@ -2675,6 +2687,7 @@
 <span class="sd">    :raises NotNow: If they could not be hashed this time, for no fault of</span>
 <span class="sd">        the table's.</span>
 <span class="sd">    """</span>
+    <span class="n">verify</span> <span class="o">=</span> <span class="n">verify</span> <span class="k">if</span> <span class="n">verify</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">table</span><span class="o">.</span><span class="n">still</span>
     <span class="n">cache_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">cache_path</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">content_hash</span><span class="p">:</span>
@@ -2686,7 +2699,7 @@
             <span class="n">cache_path</span> <span class="o">=</span> <span class="n">_fields_cache_path</span><span class="p">(</span><span class="n">cache_key</span><span class="p">)</span>
             <span class="n">cached</span> <span class="o">=</span> <span class="n">_read_fields_cache</span><span class="p">(</span><span class="n">cache_path</span><span class="p">,</span> <span class="n">cache_key</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">cached</span>
+                <span class="k">return</span> <span class="n">_in_order</span><span class="p">(</span><span class="n">cached</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">dated</span> <span class="o">=</span> <span class="n">dated_by</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">NotRead</span><span class="p">:</span>
@@ -2703,7 +2716,7 @@
             <span class="k">return</span> <span class="p">{}</span>  <span class="c1"># no table the reader reads: nothing to say of one</span>
         <span class="k">raise</span> <span class="n">NotNow</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="n">hash_rows</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span><span class="o">.</span><span class="n">fields</span><span class="p">()</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">_in_order</span><span class="p">(</span><span class="n">hash_rows</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span><span class="o">.</span><span class="n">fields</span><span class="p">())</span>
     <span class="k">except</span> <span class="n">NotHashed</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="c1"># One the reader reads, so there is something to say: why no rebuild can meet a pin of it</span>
         <span class="n">result</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">({</span><span class="s2">"date_col"</span><span class="p">:</span> <span class="n">dated</span><span class="p">}</span> <span class="k">if</span> <span class="n">dated</span> <span class="k">else</span> <span class="p">{}),</span> <span class="s2">"not_hashed"</span><span class="p">:</span> <span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)}</span>
@@ -3371,6 +3384,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -3540,6 +3554,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

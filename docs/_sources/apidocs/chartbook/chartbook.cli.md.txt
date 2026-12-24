@@ -255,6 +255,10 @@
   - ```{autodoc2-docstring} chartbook.cli.store_export
     :summary:
     ```
+* - {py:obj}`store_forget <chartbook.cli.store_forget>`
+  - ```{autodoc2-docstring} chartbook.cli.store_forget
+    :summary:
+    ```
 * - {py:obj}`store_gc <chartbook.cli.store_gc>`
   - ```{autodoc2-docstring} chartbook.cli.store_gc
     :summary:
@@ -277,6 +281,10 @@
     ```
 * - {py:obj}`store_move <chartbook.cli.store_move>`
   - ```{autodoc2-docstring} chartbook.cli.store_move
+    :summary:
+    ```
+* - {py:obj}`store_own <chartbook.cli.store_own>`
+  - ```{autodoc2-docstring} chartbook.cli.store_own
     :summary:
     ```
 * - {py:obj}`store_remove <chartbook.cli.store_remove>`
@@ -327,6 +335,10 @@
   - ```{autodoc2-docstring} chartbook.cli.TO_KNOW
     :summary:
     ```
+* - {py:obj}`UNUSED_DAYS <chartbook.cli.UNUSED_DAYS>`
+  - ```{autodoc2-docstring} chartbook.cli.UNUSED_DAYS
+    :summary:
+    ```
 ````
 
 ### API
@@ -347,6 +359,16 @@
    (('chartbook init', 'Start a project from the template'), ('chartbook run', 'Build pipeline, lock in...
 
 ```{autodoc2-docstring} chartbook.cli.TO_KNOW
+```
+
+````
+
+````{py:data} UNUSED_DAYS
+:canonical: chartbook.cli.UNUSED_DAYS
+:value: >
+   365
+
+```{autodoc2-docstring} chartbook.cli.UNUSED_DAYS
 ```
 
 ````
@@ -771,7 +793,14 @@
 ```
 ````
 
-````{py:function} store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False, undo=False)
+````{py:function} store_forget(email, project)
+:canonical: chartbook.cli.store_forget
+
+```{autodoc2-docstring} chartbook.cli.store_forget
+```
+````
+
+````{py:function} store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive)
 :canonical: chartbook.cli.store_gc
 
 ```{autodoc2-docstring} chartbook.cli.store_gc
@@ -810,6 +839,13 @@
 :canonical: chartbook.cli.store_move
 
 ```{autodoc2-docstring} chartbook.cli.store_move
+```
+````
+
+````{py:function} store_own(name)
+:canonical: chartbook.cli.store_own
+
+```{autodoc2-docstring} chartbook.cli.store_own
 ```
 ````
 

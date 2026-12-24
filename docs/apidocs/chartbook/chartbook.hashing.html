@@ -433,59 +433,65 @@ file rewritten with identical size and identical timestamp.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.cut_short" title="chartbook.hashing.cut_short"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cut_short</span></code></a></p></td>
 <td><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> is still writing, or left when it was cut short, where a declared <code class="docutils literal notranslate"><span class="pre">path</span></code>’s files go: the first found, or None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.directory_files" title="chartbook.hashing.directory_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">directory_files</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.declared_among" title="chartbook.hashing.declared_among"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declared_among</span></code></a></p></td>
+<td><p>The files that these fields of a claim’s or a table’s entry name, in a pipeline’s folder.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.directory_files" title="chartbook.hashing.directory_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">directory_files</span></code></a></p></td>
 <td><p>Every file under a directory that counts as part of it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.escapes" title="chartbook.hashing.escapes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">escapes</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.escapes" title="chartbook.hashing.escapes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">escapes</span></code></a></p></td>
 <td><p>The first file a declared <code class="docutils literal notranslate"><span class="pre">path</span></code> reaches outside <em>root</em>, or None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.find_files" title="chartbook.hashing.find_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find_files</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.find_files" title="chartbook.hashing.find_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find_files</span></code></a></p></td>
 <td><p>Find the files a declared <code class="docutils literal notranslate"><span class="pre">path</span></code> names: a file, a glob or a directory.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.format_hash" title="chartbook.hashing.format_hash"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_hash</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.format_hash" title="chartbook.hashing.format_hash"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_hash</span></code></a></p></td>
 <td><p>Write a hex digest the way every hash is written: <code class="docutils literal notranslate"><span class="pre">sha256:&lt;hex&gt;</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.glob_named" title="chartbook.hashing.glob_named"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_named</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.glob_named" title="chartbook.hashing.glob_named"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_named</span></code></a></p></td>
 <td><p>The first part of a declared path that is a file or folder with a glob character in its name; None if none is.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.glob_named_said" title="chartbook.hashing.glob_named_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_named_said</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.glob_named_said" title="chartbook.hashing.glob_named_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_named_said</span></code></a></p></td>
 <td><p>What is said of a path :func:<code class="docutils literal notranslate"><span class="pre">glob_named</span></code> refuses, after “its path”.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.glob_root" title="chartbook.hashing.glob_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_root</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.glob_root" title="chartbook.hashing.glob_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glob_root</span></code></a></p></td>
 <td><p>The fixed prefix of a glob pattern: its leading directories with no wildcard.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_asset_spec" title="chartbook.hashing.hash_asset_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_asset_spec</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_asset_spec" title="chartbook.hashing.hash_asset_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_asset_spec</span></code></a></p></td>
 <td><p>Compute canonical <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code> (<code class="docutils literal notranslate"><span class="pre">sha256:&lt;hex&gt;</span></code>) for any asset kind.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_claim" title="chartbook.hashing.hash_claim"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_claim</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_claim" title="chartbook.hashing.hash_claim"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_claim</span></code></a></p></td>
 <td><p>Compute <code class="docutils literal notranslate"><span class="pre">(spec_hash,</span> <span class="pre">content_hash)</span></code> for a claim.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_directory" title="chartbook.hashing.hash_directory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_directory</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_directory" title="chartbook.hashing.hash_directory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_directory</span></code></a></p></td>
 <td><p>Hash every file under a directory, as one asset.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_file" title="chartbook.hashing.hash_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_file</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_file" title="chartbook.hashing.hash_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_file</span></code></a></p></td>
 <td><p>Hash one file: the SHA-256 of its bytes.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_files" title="chartbook.hashing.hash_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_files</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_files" title="chartbook.hashing.hash_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_files</span></code></a></p></td>
 <td><p>Hash several files as one asset: the SHA-256 of their listing.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_listing" title="chartbook.hashing.hash_listing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_listing</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_listing" title="chartbook.hashing.hash_listing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_listing</span></code></a></p></td>
 <td><p>The hash of an asset of several files, from each file’s path, size and hash, reading none of them.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_path" title="chartbook.hashing.hash_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_path" title="chartbook.hashing.hash_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_path</span></code></a></p></td>
 <td><p>Hash whatever a declared <code class="docutils literal notranslate"><span class="pre">path</span></code> names: a file, a glob or a directory.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.hash_table" title="chartbook.hashing.hash_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_table</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.hash_table" title="chartbook.hashing.hash_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hash_table</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(spec_hash,</span> <span class="pre">content_hash)</span></code> of a structured table, as :func:<code class="docutils literal notranslate"><span class="pre">stage_table_bundle</span></code> would stage it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.is_arriving" title="chartbook.hashing.is_arriving"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_arriving</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.is_arriving" title="chartbook.hashing.is_arriving"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_arriving</span></code></a></p></td>
 <td><p>Whether a file or a folder is one <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> is still writing, or one that a restore which was killed left: by its name alone.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.is_ignored" title="chartbook.hashing.is_ignored"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_ignored</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.is_ignored" title="chartbook.hashing.is_ignored"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_ignored</span></code></a></p></td>
 <td><p>Whether a file is one of the few that are never part of an asset.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.is_pattern" title="chartbook.hashing.is_pattern"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_pattern</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.is_pattern" title="chartbook.hashing.is_pattern"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_pattern</span></code></a></p></td>
 <td><p>Whether a path, made absolute, is a glob: it has glob characters and is not there as written.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.lfs_pointer" title="chartbook.hashing.lfs_pointer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lfs_pointer</span></code></a></p></td>
+<td><p>The first of <em>files</em> that is a Git LFS pointer in place of the file it stands for; None if none is.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.parts_below" title="chartbook.hashing.parts_below"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parts_below</span></code></a></p></td>
 <td><p>The parts of <em>path</em> below <em>folder</em>, as <code class="docutils literal notranslate"><span class="pre">path.relative_to(folder).parts</span></code> gives them; None where it is not below it.</p></td>
@@ -511,13 +517,16 @@ file rewritten with identical size and identical timestamp.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.table_data_format" title="chartbook.hashing.table_data_format"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_data_format</span></code></a></p></td>
 <td><p>The structured format of a <code class="docutils literal notranslate"><span class="pre">[tables.*]</span></code> entry: <code class="docutils literal notranslate"><span class="pre">csv</span></code>, <code class="docutils literal notranslate"><span class="pre">toml</span></code>, <code class="docutils literal notranslate"><span class="pre">inline</span></code>, or <code class="docutils literal notranslate"><span class="pre">display</span></code> (Tier 1).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.table_definition_dict" title="chartbook.hashing.table_definition_dict"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_definition_dict</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.table_data_hash" title="chartbook.hashing.table_data_hash"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_data_hash</span></code></a></p></td>
+<td><p>The hash of a structured table’s data alone, as its bundle holds it (<code class="docutils literal notranslate"><span class="pre">data.*</span></code>), whatever its definition says; None if it has none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.table_definition_dict" title="chartbook.hashing.table_definition_dict"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_definition_dict</span></code></a></p></td>
 <td><p>The canonical <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> of a structured table (spec §3.2).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.table_is_structured" title="chartbook.hashing.table_is_structured"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_is_structured</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.table_is_structured" title="chartbook.hashing.table_is_structured"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_is_structured</span></code></a></p></td>
 <td><p>Whether a <code class="docutils literal notranslate"><span class="pre">[tables.*]</span></code> entry is Tier 2 or Tier 3: kept as a <code class="docutils literal notranslate"><span class="pre">table_bundle</span></code>, not as a display file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.under_arriving" title="chartbook.hashing.under_arriving"><code class="xref py py-obj docutils literal notranslate"><span class="pre">under_arriving</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.under_arriving" title="chartbook.hashing.under_arriving"><code class="xref py py-obj docutils literal notranslate"><span class="pre">under_arriving</span></code></a></p></td>
 <td><p>Whether a path is such a file or folder, or is inside such a folder: any of its parts, below <em>root</em> where one is given.</p></td>
 </tr>
 </tbody>
@@ -543,6 +552,12 @@ file rewritten with identical size and identical timestamp.</p>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.IGNORED_PREFIX" title="chartbook.hashing.IGNORED_PREFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IGNORED_PREFIX</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.LFS_POINTER" title="chartbook.hashing.LFS_POINTER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LFS_POINTER</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hashing.LFS_SAID" title="chartbook.hashing.LFS_SAID"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LFS_SAID</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hashing.TABLE_BUNDLE_DATA_FILES" title="chartbook.hashing.TABLE_BUNDLE_DATA_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TABLE_BUNDLE_DATA_FILES</span></code></a></p></td>
@@ -681,6 +696,18 @@ files come and go.</p>
 <dd><p>‘._’</p>
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.hashing.LFS_POINTER">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">LFS_POINTER</span></span><a class="headerlink" href="#chartbook.hashing.LFS_POINTER" title="Link to this definition">¶</a></dt>
+<dd><p>b’version <a class="reference external" href="https://git-lfs.github.com/spec/v1">https://git-lfs.github.com/spec/v1</a>’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.hashing.LFS_SAID">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">LFS_SAID</span></span><a class="headerlink" href="#chartbook.hashing.LFS_SAID" title="Link to this definition">¶</a></dt>
+<dd><p>‘is a Git LFS pointer, and not the file itself, which ChartBook does not fetch. In a clone of your ow…’</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="chartbook.hashing.PathFiles">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">PathFiles</span></span><a class="reference internal" href="../../_modules/chartbook/hashing.html#PathFiles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hashing.PathFiles" title="Link to this definition">¶</a></dt>
@@ -788,6 +815,12 @@ is none for it.</p>
 <dd class="field-odd"><p><strong>path</strong> – An absolute path, as :func:<code class="docutils literal notranslate"><span class="pre">find_files</span></code> takes it.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hashing.declared_among">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">declared_among</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/hashing.html#declared_among"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hashing.declared_among" title="Link to this definition">¶</a></dt>
+<dd><p>The files that these fields of a claim’s or a table’s entry name, in a pipeline’s folder.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1008,6 +1041,12 @@ a file or folder that is there under its own name is that file or folder.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hashing.lfs_pointer">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">lfs_pointer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">files</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/hashing.html#lfs_pointer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hashing.lfs_pointer" title="Link to this definition">¶</a></dt>
+<dd><p>The first of <em>files</em> that is a Git LFS pointer in place of the file it stands for; None if none is.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.hashing.parts_below">
 <span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">parts_below</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.PurePath" title="(in Python v3.15)"><span class="pre">pathlib.PurePath</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.PurePath" title="(in Python v3.15)"><span class="pre">pathlib.PurePath</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/hashing.html#parts_below"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hashing.parts_below" title="Link to this definition">¶</a></dt>
 <dd><p>The parts of <em>path</em> below <em>folder</em>, as <code class="docutils literal notranslate"><span class="pre">path.relative_to(folder).parts</span></code> gives them; None where it is not below it.</p>
@@ -1074,6 +1113,12 @@ Line endings are LF, whatever a checkout wrote.</p>
 <p>Tier 2 says it by its <code class="docutils literal notranslate"><span class="pre">path</span></code>’s ending, Tier 3 by its <code class="docutils literal notranslate"><span class="pre">data_path</span></code>’s, or
 inline <code class="docutils literal notranslate"><span class="pre">data</span></code>. A Tier 1 table is a display file alone (<code class="docutils literal notranslate"><span class="pre">.tex</span></code>,
 <code class="docutils literal notranslate"><span class="pre">.html</span></code>, <code class="docutils literal notranslate"><span class="pre">.png</span></code>…) and has no structured data.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hashing.table_data_hash">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hashing.</span></span><span class="sig-name descname"><span class="pre">table_data_hash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/hashing.html#table_data_hash"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hashing.table_data_hash" title="Link to this definition">¶</a></dt>
+<dd><p>The hash of a structured table’s data alone, as its bundle holds it (<code class="docutils literal notranslate"><span class="pre">data.*</span></code>), whatever its definition says; None if it has none.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1201,14 +1246,12 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1223,13 +1266,11 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1240,8 +1281,12 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1286,6 +1331,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1336,6 +1382,8 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 </li>
 <li><a class="reference internal" href="#chartbook.hashing.IGNORED_NAMES"><code class="docutils literal notranslate"><span class="pre">IGNORED_NAMES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.IGNORED_PREFIX"><code class="docutils literal notranslate"><span class="pre">IGNORED_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.LFS_POINTER"><code class="docutils literal notranslate"><span class="pre">LFS_POINTER</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.LFS_SAID"><code class="docutils literal notranslate"><span class="pre">LFS_SAID</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles"><code class="docutils literal notranslate"><span class="pre">PathFiles</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles.files"><code class="docutils literal notranslate"><span class="pre">PathFiles.files</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles.root"><code class="docutils literal notranslate"><span class="pre">PathFiles.root</span></code></a></li>
@@ -1350,6 +1398,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.claim_definition_bytes"><code class="docutils literal notranslate"><span class="pre">claim_definition_bytes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.claim_definition_dict"><code class="docutils literal notranslate"><span class="pre">claim_definition_dict()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.cut_short"><code class="docutils literal notranslate"><span class="pre">cut_short()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.declared_among"><code class="docutils literal notranslate"><span class="pre">declared_among()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.directory_files"><code class="docutils literal notranslate"><span class="pre">directory_files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.escapes"><code class="docutils literal notranslate"><span class="pre">escapes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.find_files"><code class="docutils literal notranslate"><span class="pre">find_files()</span></code></a></li>
@@ -1368,6 +1417,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.is_arriving"><code class="docutils literal notranslate"><span class="pre">is_arriving()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.is_ignored"><code class="docutils literal notranslate"><span class="pre">is_ignored()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.is_pattern"><code class="docutils literal notranslate"><span class="pre">is_pattern()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.lfs_pointer"><code class="docutils literal notranslate"><span class="pre">lfs_pointer()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.parts_below"><code class="docutils literal notranslate"><span class="pre">parts_below()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.real_path"><code class="docutils literal notranslate"><span class="pre">real_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.split_glob"><code class="docutils literal notranslate"><span class="pre">split_glob()</span></code></a></li>
@@ -1376,6 +1426,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.table_bundle_files"><code class="docutils literal notranslate"><span class="pre">table_bundle_files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_data_file"><code class="docutils literal notranslate"><span class="pre">table_data_file()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_data_format"><code class="docutils literal notranslate"><span class="pre">table_data_format()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.table_data_hash"><code class="docutils literal notranslate"><span class="pre">table_data_hash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_definition_dict"><code class="docutils literal notranslate"><span class="pre">table_definition_dict()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_is_structured"><code class="docutils literal notranslate"><span class="pre">table_is_structured()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.under_arriving"><code class="docutils literal notranslate"><span class="pre">under_arriving()</span></code></a></li>
@@ -1521,6 +1572,8 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 </li>
 <li><a class="reference internal" href="#chartbook.hashing.IGNORED_NAMES"><code class="docutils literal notranslate"><span class="pre">IGNORED_NAMES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.IGNORED_PREFIX"><code class="docutils literal notranslate"><span class="pre">IGNORED_PREFIX</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.LFS_POINTER"><code class="docutils literal notranslate"><span class="pre">LFS_POINTER</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.LFS_SAID"><code class="docutils literal notranslate"><span class="pre">LFS_SAID</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles"><code class="docutils literal notranslate"><span class="pre">PathFiles</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles.files"><code class="docutils literal notranslate"><span class="pre">PathFiles.files</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.PathFiles.root"><code class="docutils literal notranslate"><span class="pre">PathFiles.root</span></code></a></li>
@@ -1535,6 +1588,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.claim_definition_bytes"><code class="docutils literal notranslate"><span class="pre">claim_definition_bytes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.claim_definition_dict"><code class="docutils literal notranslate"><span class="pre">claim_definition_dict()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.cut_short"><code class="docutils literal notranslate"><span class="pre">cut_short()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.declared_among"><code class="docutils literal notranslate"><span class="pre">declared_among()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.directory_files"><code class="docutils literal notranslate"><span class="pre">directory_files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.escapes"><code class="docutils literal notranslate"><span class="pre">escapes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.find_files"><code class="docutils literal notranslate"><span class="pre">find_files()</span></code></a></li>
@@ -1553,6 +1607,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.is_arriving"><code class="docutils literal notranslate"><span class="pre">is_arriving()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.is_ignored"><code class="docutils literal notranslate"><span class="pre">is_ignored()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.is_pattern"><code class="docutils literal notranslate"><span class="pre">is_pattern()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.lfs_pointer"><code class="docutils literal notranslate"><span class="pre">lfs_pointer()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.parts_below"><code class="docutils literal notranslate"><span class="pre">parts_below()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.real_path"><code class="docutils literal notranslate"><span class="pre">real_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.split_glob"><code class="docutils literal notranslate"><span class="pre">split_glob()</span></code></a></li>
@@ -1561,6 +1616,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li><a class="reference internal" href="#chartbook.hashing.table_bundle_files"><code class="docutils literal notranslate"><span class="pre">table_bundle_files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_data_file"><code class="docutils literal notranslate"><span class="pre">table_data_file()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_data_format"><code class="docutils literal notranslate"><span class="pre">table_data_format()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hashing.table_data_hash"><code class="docutils literal notranslate"><span class="pre">table_data_hash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_definition_dict"><code class="docutils literal notranslate"><span class="pre">table_definition_dict()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.table_is_structured"><code class="docutils literal notranslate"><span class="pre">table_is_structured()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hashing.under_arriving"><code class="docutils literal notranslate"><span class="pre">under_arriving()</span></code></a></li>
@@ -1614,14 +1670,12 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1636,13 +1690,11 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1653,8 +1705,12 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1699,6 +1755,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1727,7 +1784,7 @@ manifest (the index) as from the raw TOML (a snapshot, a pin).</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

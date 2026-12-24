@@ -133,11 +133,6 @@ Bases: {py:obj}`chartbook.store.Store`
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.__init__
 ```
 
-````{py:method} add_root(lockfile: typing.Union[str, pathlib.Path], hashes: typing.Iterable[str], snapshots: typing.Iterable[tuple] = (), machine: typing.Optional[str] = None, labelled: typing.Iterable[tuple[str, str, str, str]] = (), *, host: typing.Optional[str] = None, node: typing.Optional[str] = None, keep_newest: bool = False) -> None
-:canonical: chartbook.stores.s3.S3Store.add_root
-
-````
-
 ````{py:method} age_of(content_hash: str, now: typing.Optional[float] = None) -> float
 :canonical: chartbook.stores.s3.S3Store.age_of
 
@@ -247,6 +242,11 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:method} note_named(name: str) -> typing.Optional[chartbook.store.Root]
+:canonical: chartbook.stores.s3.S3Store.note_named
+
+````
+
 ````{py:method} note_origin(commit: str, name: str, top: str) -> None
 :canonical: chartbook.stores.s3.S3Store.note_origin
 
@@ -260,6 +260,11 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:method} owner() -> str
+:canonical: chartbook.stores.s3.S3Store.owner
+
+````
+
 ````{py:method} pinned_snapshot_files() -> list[pathlib.Path]
 :canonical: chartbook.stores.s3.S3Store.pinned_snapshot_files
 
@@ -270,6 +275,11 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.put
 ```
+
+````
+
+````{py:method} put_root(root: chartbook.store.Root) -> None
+:canonical: chartbook.stores.s3.S3Store.put_root
 
 ````
 
@@ -289,8 +299,8 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} remove_root(lockfile: typing.Union[str, pathlib.Path], machine: typing.Optional[str] = None) -> bool
-:canonical: chartbook.stores.s3.S3Store.remove_root
+````{py:method} remove_note(name: str) -> bool
+:canonical: chartbook.stores.s3.S3Store.remove_note
 
 ````
 
@@ -302,13 +312,13 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} root_of(lockfile: typing.Union[str, pathlib.Path], machine: typing.Optional[str] = None) -> typing.Optional[chartbook.store.Root]
-:canonical: chartbook.stores.s3.S3Store.root_of
+````{py:method} roots() -> list[chartbook.store.Root]
+:canonical: chartbook.stores.s3.S3Store.roots
 
 ````
 
-````{py:method} roots() -> list[chartbook.store.Root]
-:canonical: chartbook.stores.s3.S3Store.roots
+````{py:method} set_owner(person: str) -> None
+:canonical: chartbook.stores.s3.S3Store.set_owner
 
 ````
 

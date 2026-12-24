@@ -23,7 +23,7 @@ transformation of the one before:
 | **repository** | A pipeline's folder in git: its manifest, its code, its write-ups and the data it builds. For a catalog, several of these. The **source**: when anything disagrees with the repository, the repository is right | People |
 | **index** | One JSON file, `index.json`, describing everything a site contains: every pipeline and asset by ID, where each is, its content hash, what it was made from and at which hashes, what pins what. The record of what was true when the build ran | `chartbook docs build`, which a build script usually runs last. Never `chartbook snapshot` or `chartbook lock` |
 | **pages** | The files a site tool reads: Markdown for Sphinx or MkDocs. Text, never data | A **writer**: one per site tool, reading the index and the write-ups it points at |
-| **site** | HTML | The site tool, by its name: the React shell by default, Sphinx when the settings say `[site] writer = "sphinx"` (`pip install chartbook[sphinx]`), or MkDocs when they say `[site] writer = "mkdocs"` |
+| **site** | HTML | The site tool, by its name: the React shell by default, Sphinx when the settings say `[site] writer = "sphinx"` (`pip install "chartbook[sphinx]"`), or MkDocs when they say `[site] writer = "mkdocs"` |
 
 Two roles, named by what each does and not by what it produces:
 
@@ -98,22 +98,25 @@ record listing its snapshots, with the comparisons only a site can make
 |---|---|
 | **pipeline** | One project with a `chartbook.toml`: code that produces assets. Identified as `scope/name`, e.g. `ftsfr/fed_yield_curve` |
 | **scope** | The organization or owner half of a pipeline's ID. Taken from the git remote's owner |
-| **catalog** | A `chartbook.toml` that lists pipelines and builds one site over all of them. It declares no assets of its own |
-| **asset** | Something a pipeline declares: a dataframe, chart, notebook, note, model or files asset |
-| **kind** | Which of those six an asset is. Written singular: `chart` |
+| **catalog** | A `catalog.toml` that lists stores and builds one site over all of their pipelines. It declares no assets of its own |
+| **asset** | Something a pipeline declares: a dataframe, chart, notebook, note, model, table, claim or files asset |
+| **kind** | Which of those eight an asset is. Written singular: `chart` |
 | **dataframe** | A table of data: a file (parquet, CSV, JSON lines or Arrow IPC), a folder or a glob of files, or a table or query in a source |
 | **series** | One column of a dataframe, given its own address and documentation |
 | **part** | Something inside an asset, addressed with `#`. A series is a dataframe's part; a file is a model's part |
 | **reference** | The address of an asset: `[registry/][scope/]pipeline:[kind/]name[#part][@rev]` |
 | **local reference** | A reference with no `pipeline:` in front: "in the pipeline I am in" |
 | **files asset** | A file, a folder or a glob of files that a pipeline keeps whatever is inside, declared in `[files]`: `file/name`. ChartBook does not read it, but for a short preview on its page |
-| **front door** | A Python module that hands out one kind of asset: `chartbook.data` for dataframes, `chartbook.models` for models, `chartbook.files` for files assets, `chartbook.assets` for any kind |
+| **front door** | A Python module that hands out one kind of asset: `chartbook.data` for dataframes, `chartbook.models` for models, `chartbook.files` for files assets, `chartbook.claims` and `chartbook.tables` for claims and tables, `chartbook.assets` for any kind |
 | **location** | Where an asset physically is: a file, or a table or query in a source |
 | **record** | One entry in the index, a lockfile or a snapshot. Each has a `kind` (`Dataframe`, `Chart`, …) and a `version` |
-| **store** | A folder of snapshots, one folder per pipeline under `snapshots/`: `~/.chartbook/store`, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.6.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under `increments/`. ChartBook's own notes are under `_chartbook/`. A store that ChartBook 0.5 laid out (`pipelines/` at the top, each file kept once) is read as it is, and not written |
+| **store** | A folder of snapshots, one folder per pipeline under `snapshots/`: `~/.chartbook/store`, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.8.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under `increments/`. ChartBook's own notes are under `_chartbook/`. A store that ChartBook 0.5 laid out (`pipelines/` at the top, each file kept once) is read as it is, and not written |
+| **owner** | The person a store belongs to, by the email git has for them: whoever made it, or whoever typed `chartbook store own`. Only the owner's `chartbook store gc` and `chartbook store move` take anything out of it. It is a label, and changes nobody's access |
+| **note** | What a store keeps about a project that reads from it: the person, the project, the day it was last used, and the snapshots it needs. `chartbook store gc` goes by the notes |
 | **object** | An asset as the store holds it, named by its content hash: its files, each where the store keeps it, under their own names inside the asset |
 | **dependency** | Another pipeline this one reads from, declared in `[dependencies]`: its ID, and where to find it: the store alone (`"acme/rates" = {}`), a folder (`path`) or a repository (`git`) |
-| **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes locks and never moves one; `chartbook lock inputs --update` moves them |
+| **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes pins, and asks before it moves one; `chartbook lock inputs --update` moves them without asking |
+| **input lock**, **output lock** | An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of something this pipeline makes (a dataframe, unless its entry says `lock_output`), so that another build of it can be compared |
 | **version** | A model's bytes as a snapshot first held them, named by the first twelve digits of their hash (more, if two would otherwise share a name); `[models.x.aliases]` gives labels such as `champion` |
 | **source / backend** | A named database connection in a manifest / the engine behind it. DuckDB is the engine that is built |
 | **writer** | What turns the index into pages for one site tool |
@@ -123,5 +126,5 @@ record listing its snapshots, with the comparisons only a site can make
 
 Three different things are called "kind", and they do not mix: an **asset kind**, lowercase, in
 a reference (`chart`); a **record kind**, capitalized, in the index (`Chart`, plus the non-asset
-records `Catalog`, `Pipeline`, `Series`); and a **location kind**, inside a record's `location`
+records `Catalog`, `Pipeline`, `Series`, `Review`); and a **location kind**, inside a record's `location`
 (`file`, `table`, `query`).

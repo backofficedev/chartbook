@@ -115,6 +115,10 @@
   - ```{autodoc2-docstring} chartbook.built.COARSEST_TIMES
     :summary:
     ```
+* - {py:obj}`ENVIRONMENT_LOCKS <chartbook.built.ENVIRONMENT_LOCKS>`
+  - ```{autodoc2-docstring} chartbook.built.ENVIRONMENT_LOCKS
+    :summary:
+    ```
 * - {py:obj}`FOLDER <chartbook.built.FOLDER>`
   - ```{autodoc2-docstring} chartbook.built.FOLDER
     :summary:
@@ -246,6 +250,17 @@
 
 ````
 
+````{py:attribute} replaced
+:canonical: chartbook.built.Building.replaced
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.built.Building.replaced
+```
+
+````
+
 ````{py:attribute} source
 :canonical: chartbook.built.Building.source
 :type: dict
@@ -276,6 +291,16 @@
    2
 
 ```{autodoc2-docstring} chartbook.built.COARSEST_TIMES
+```
+
+````
+
+````{py:data} ENVIRONMENT_LOCKS
+:canonical: chartbook.built.ENVIRONMENT_LOCKS
+:value: >
+   ('uv.lock', 'pixi.lock')
+
+```{autodoc2-docstring} chartbook.built.ENVIRONMENT_LOCKS
 ```
 
 ````

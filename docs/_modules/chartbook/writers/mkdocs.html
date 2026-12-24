@@ -385,7 +385,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">_readme_body</span><span class="p">,</span> <span class="n">SphinxWriter</span><span class="p">,</span> <span class="n">_laid_out_version</span><span class="p">,</span> <span class="n">_literal</span><span class="p">,</span> <span class="n">_local_name</span><span class="p">,</span> <span class="n">_sandboxed</span><span class="p">,</span> <span class="n">_slug</span>
 
 <span class="c1">#: The install extra that brings MkDocs, the Material theme and the notebook plugin.</span>
-<span class="n">EXTRA</span> <span class="o">=</span> <span class="s2">"chartbook[mkdocs]"</span>
+<span class="n">EXTRA</span> <span class="o">=</span> <span class="s1">'"chartbook[mkdocs]"'</span>
 <span class="c1">#: The folder under the MkDocs project that holds the pages; ``mkdocs.yml`` sits beside it.</span>
 <span class="n">PAGES_DIR</span> <span class="o">=</span> <span class="s2">"pages"</span>
 <span class="c1">#: The Sphinx theme's templates this writer shares, found when its own folder has none.</span>
@@ -444,6 +444,21 @@
         <span class="k">if</span> <span class="n">page_path</span> <span class="o">==</span> <span class="s2">"cb/charts.md"</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_charts_page</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">catalog_page</span><span class="p">(</span><span class="n">page_path</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="MkDocsWriter.resolve_cb_url">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.writers.mkdocs.html#chartbook.writers.mkdocs.MkDocsWriter.resolve_cb_url">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_cb_url</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">link</span><span class="p">,</span> <span class="n">from_page</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""As Sphinx's, but for a link in a notebook: the notebook plugin leaves it as written, so it names the page as built."""</span>
+        <span class="n">resolved</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">resolve_cb_url</span><span class="p">(</span><span class="n">link</span><span class="p">,</span> <span class="n">from_page</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">resolved</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">resolved</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">from_page</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".ipynb"</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">resolved</span>
+        <span class="n">path</span><span class="p">,</span> <span class="n">hash_mark</span><span class="p">,</span> <span class="n">part</span> <span class="o">=</span> <span class="n">resolved</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">ending</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">".md"</span><span class="p">,</span> <span class="s2">".ipynb"</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="n">ending</span><span class="p">):</span>
+                <span class="n">path</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="n">ending</span><span class="p">)</span> <span class="o">+</span> <span class="s2">".html"</span>
+                <span class="k">break</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">path</span> <span class="o">+</span> <span class="n">hash_mark</span> <span class="o">+</span> <span class="n">part</span><span class="p">,</span> <span class="o">*</span><span class="n">resolved</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_pages</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">from_root</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">plain</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -537,13 +552,15 @@
             <span class="n">pipeline_page_link</span><span class="o">=</span><span class="s2">"./index.md"</span><span class="p">,</span>
             <span class="n">dot_or_dotdot</span><span class="o">=</span><span class="s2">"cb"</span><span class="p">,</span>
             <span class="n">show_code_updated</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="n">readme_text</span><span class="o">=</span><span class="n">_readme_body</span><span class="p">(</span><span class="n">readme</span><span class="p">),</span>
+            <span class="n">readme_text</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">rewrite_cb</span><span class="p">(</span><span class="n">_readme_body</span><span class="p">(</span><span class="n">readme</span><span class="p">),</span> <span class="s2">"index.md"</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">),</span>
             <span class="n">today</span><span class="o">=</span><span class="n">_built_at</span><span class="p">(),</span>
             <span class="n">site_pages</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_site_pages</span><span class="p">(</span><span class="n">pipeline</span><span class="p">),</span>
             <span class="n">notebooks</span><span class="o">=</span><span class="n">notebooks</span><span class="p">,</span>
             <span class="n">notes</span><span class="o">=</span><span class="n">notes</span><span class="p">,</span>
             <span class="n">charts</span><span class="o">=</span><span class="p">[{</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"All charts"</span><span class="p">,</span> <span class="s2">"link"</span><span class="p">:</span> <span class="s2">"cb/charts.md"</span><span class="p">},</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Chart"</span><span class="p">)],</span>
             <span class="n">dataframes</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Dataframe"</span><span class="p">),</span>
+            <span class="n">tables</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Table"</span><span class="p">),</span>
+            <span class="n">claims</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Claim"</span><span class="p">),</span>
             <span class="n">models</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Model"</span><span class="p">),</span>
             <span class="n">files</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"File"</span><span class="p">),</span>
             <span class="n">freshness</span><span class="o">=</span><span class="p">[</span><span class="n">fact</span> <span class="k">for</span> <span class="n">fact</span> <span class="ow">in</span> <span class="p">[</span><span class="n">_freshness_of</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)]</span> <span class="k">if</span> <span class="n">fact</span><span class="p">],</span>
@@ -600,7 +617,7 @@
         <span class="n">toc</span> <span class="o">=</span> <span class="n">site_root</span> <span class="o">/</span> <span class="s2">"index_toc.md"</span> <span class="k">if</span> <span class="n">site_root</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">toc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">toc</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">untrusted</span> <span class="ow">or</span> <span class="n">escapes</span><span class="p">(</span><span class="n">toc</span><span class="p">,</span> <span class="n">site_root</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
             <span class="n">listed</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">toc</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">toc</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
                 <span class="n">entry</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">":"</span><span class="p">,</span> <span class="s2">"```"</span><span class="p">,</span> <span class="s2">"#"</span><span class="p">,</span> <span class="s2">"%"</span><span class="p">)):</span>
                     <span class="k">continue</span>
@@ -638,6 +655,8 @@
             <span class="n">charts</span> <span class="o">=</span> <span class="p">[{</span><span class="n">p</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]:</span> <span class="n">p</span><span class="p">[</span><span class="s2">"link"</span><span class="p">]}</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Chart"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
             <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Charts"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"All charts"</span><span class="p">:</span> <span class="s2">"cb/charts.md"</span><span class="p">},</span> <span class="o">*</span><span class="n">charts</span><span class="p">]})</span>
             <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Dataframes"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Dataframe"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+            <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Tables"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Table"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+            <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Claims"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Claim"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Models"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Model"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="n">_append</span><span class="p">(</span><span class="n">nav</span><span class="p">,</span> <span class="s2">"Files"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"File"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="n">_append</span><span class="p">(</span>
@@ -660,6 +679,10 @@
 
             <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Charts"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"All charts"</span><span class="p">:</span> <span class="s2">"cb/charts.md"</span><span class="p">},</span> <span class="o">*</span><span class="n">titled</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Chart"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))]})</span>
             <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Dataframes"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"All dataframes"</span><span class="p">:</span> <span class="s2">"cb/dataframes.md"</span><span class="p">},</span> <span class="o">*</span><span class="n">titled</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Dataframe"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))]})</span>
+            <span class="k">for</span> <span class="n">heading</span><span class="p">,</span> <span class="n">kind</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"Tables"</span><span class="p">,</span> <span class="s2">"Table"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"Claims"</span><span class="p">,</span> <span class="s2">"Claim"</span><span class="p">)):</span>
+                <span class="n">pages</span> <span class="o">=</span> <span class="n">titled</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">pages</span><span class="p">:</span>
+                    <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="n">heading</span><span class="p">:</span> <span class="n">pages</span><span class="p">})</span>
             <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Model"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
                 <span class="n">nav</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"Models"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"All models"</span><span class="p">:</span> <span class="s2">"cb/models.md"</span><span class="p">},</span> <span class="o">*</span><span class="n">titled</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pages</span><span class="p">(</span><span class="s2">"Model"</span><span class="p">,</span> <span class="n">plain</span><span class="o">=</span><span class="kc">True</span><span class="p">))]})</span>
             <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"File"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
@@ -865,29 +888,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
@@ -1034,29 +1056,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
@@ -1085,7 +1106,7 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>

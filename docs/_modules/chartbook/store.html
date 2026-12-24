@@ -384,7 +384,7 @@
 <span class="sd">``roots/``, ``origins/`` and ``tmp/`` at the top) kept each file once in</span>
 <span class="sd">its pipeline's folder: a later snapshot's folder held only what was new,</span>
 <span class="sd">and its record named the earlier folder that keeps each other file. Such</span>
-<span class="sd">a store is read as it is, and the notes of lockfiles are written where it</span>
+<span class="sd">a store is read as it is, and the notes of who uses it are written where it</span>
 <span class="sd">keeps them. Nothing else is written to it or removed from it</span>
 <span class="sd">(:class:`EarlierLayoutError`) until ``chartbook store migrate`` has moved</span>
 <span class="sd">it. A bucket (:mod:`chartbook.stores.s3`) has that layout still.</span>
@@ -423,8 +423,10 @@
 <span class="sd">:meth:`Store.verify` hashes every file again and reports each that is no</span>
 <span class="sd">longer what its record says.</span>
 
-<span class="sd">Pinning leaves a note of each lockfile under ``_chartbook/roots/`` so that</span>
-<span class="sd">clearing the store out never removes another project's pins.</span>
+<span class="sd">A project that uses a snapshot leaves a note under ``_chartbook/roots/``: who,</span>
+<span class="sd">which project, and when last (:class:`Root`). ``store gc`` goes by the notes</span>
+<span class="sd">alone. ``store.json`` says who owns the store, and only the owner's ``gc``</span>
+<span class="sd">moves anything out of it (``docs_src/design/store-owners-and-gc.md``).</span>
 
 <span class="sd">**A store in a synced folder.** A folder that a sync service (Google</span>
 <span class="sd">Drive, Dropbox, OneDrive) keeps in step between machines is a store they</span>
@@ -434,7 +436,7 @@
 <span class="sd">costs no read. And a file changed in two places at once is kept twice, the</span>
 <span class="sd">second under a name of the service's (``snapshot (1).json``): a record is</span>
 <span class="sd">read under its own name only, so such a copy is passed over; a copy of a</span>
-<span class="sd">note of a lockfile is read (:attr:`Root.copy`), as a note only ever adds</span>
+<span class="sd">note is read too (:attr:`Root.copy`), as a note only ever adds</span>
 <span class="sd">to what is kept.</span>
 <span class="sd">"""</span>
 
@@ -665,11 +667,14 @@
 
 <span class="sd">    :param store: The store it is a run of.</span>
 <span class="sd">    :param command: The command, as the person typed it, for the record.</span>
+<span class="sd">    :param gc: What the runs of one ``store gc`` in several stores share, so</span>
+<span class="sd">        that ``--undo`` puts back all of them.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="s2">"FolderStore"</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook store gc"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="s2">"FolderStore"</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook store gc"</span><span class="p">,</span> <span class="n">gc</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">store</span> <span class="o">=</span> <span class="n">store</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">command</span> <span class="o">=</span> <span class="n">command</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gc</span> <span class="o">=</span> <span class="n">gc</span>
         <span class="n">now</span> <span class="o">=</span> <span class="n">_trash_clock</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">made_at</span> <span class="o">=</span> <span class="n">now</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="p">(</span>
@@ -702,6 +707,7 @@
             <span class="s2">"machine"</span><span class="p">:</span> <span class="n">machine</span><span class="p">,</span>
             <span class="s2">"host"</span><span class="p">:</span> <span class="n">this_host</span><span class="p">(),</span>
             <span class="s2">"command"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">command</span><span class="p">,</span>
+            <span class="s2">"gc"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">gc</span><span class="p">,</span>
             <span class="s2">"finished"</span><span class="p">:</span> <span class="n">finished</span><span class="p">,</span>
             <span class="s2">"files"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">files</span><span class="p">,</span>
             <span class="s2">"size_bytes"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">size_bytes</span><span class="p">,</span>
@@ -814,6 +820,12 @@
         <span class="n">command</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">command</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
 
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">gc</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the runs of one ``store gc`` in several stores share; empty for a run from before they shared one."""</span>
+        <span class="n">gc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"gc"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">gc</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">gc</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+
 <div class="viewcode-block" id="TrashRunFound.size">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.TrashRunFound.size">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">size</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
@@ -841,10 +853,13 @@
 <span class="sd">        run: The run.</span>
 <span class="sd">        snapshots: How many snapshots' records it put back.</span>
 <span class="sd">        objects: How many objects no pipeline owns.</span>
-<span class="sd">        notes: How many notes of lockfiles.</span>
+<span class="sd">        notes: How many notes of who uses it.</span>
 <span class="sd">        files: How many files in all.</span>
 <span class="sd">        size_bytes: Their bytes.</span>
 <span class="sd">        before: How many trash runs are left before it.</span>
+<span class="sd">        lacking: The pipelines of which it put back a snapshot that builds</span>
+<span class="sd">            on a complete one that is not in the store, nor in its trash:</span>
+<span class="sd">            moved to another store since, most likely.</span>
 <span class="sd">    """</span>
 
     <span class="n">run</span><span class="p">:</span> <span class="n">TrashRunFound</span>
@@ -853,7 +868,8 @@
     <span class="n">notes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">files</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">size_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="n">before</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span></div>
+    <span class="n">before</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">lacking</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span></div>
 
 
 
@@ -909,7 +925,7 @@
 <span class="s2">at. It holds every file of that version in its own place, and _chartbook/snapshot.json, the</span>
 <span class="s2">record that lists each file with its hash. A snapshot's folder can be read or copied as it is.</span>
 
-<span class="s2">Remove one with `chartbook store gc`, not by hand: gc keeps what a lockfile pins, and a snapshot</span>
+<span class="s2">Remove one with `chartbook store gc`, not by hand: gc keeps what a project uses, and a snapshot</span>
 <span class="s2">that an increment builds on (increments/, beside snapshots/, keeps the files such a one has and</span>
 <span class="s2">this folder's snapshot does not; the rest of its files are read from here).</span>
 <span class="s2">"""</span>
@@ -1244,6 +1260,21 @@
         <span class="n">_check_length</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_there</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a snapshot's record is there: no only where the disk says there is no such file.</span>
+
+<span class="sd">    A drive that does not answer just now says neither, and a record taken</span>
+<span class="sd">    to be missing for it would leave its snapshot's files to a tidy.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">NotADirectoryError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_any_length</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""*path* in the form Windows takes whatever its length, for ChartBook's own questions and reads of the store.</span>
 
@@ -1331,62 +1362,54 @@
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Root">[docs]</a>
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Root</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A lockfile whose pins the store keeps.</span>
+<span class="w">    </span><span class="sd">"""A note in a store: who uses what of it, for which project, and when last. ``store gc`` keeps what a note names.</span>
+
+<span class="sd">    One is kept for each lockfile on each computer. Its file's name is a</span>
+<span class="sd">    hash of the two (:func:`root_name`), so two clones of a project, or two</span>
+<span class="sd">    computers, never replace each other's; what it says is for a person:</span>
+<span class="sd">    never a folder, and never a computer.</span>
 
 <span class="sd">    Attributes:</span>
-<span class="sd">        lockfile: The absolute path of a ``chartbook.lock``.</span>
-<span class="sd">        hashes: The objects it named when it was last pinned or updated.</span>
-<span class="sd">            That is what the store goes by if the file can no longer be</span>
-<span class="sd">            found, on a drive that is unplugged, say.</span>
-<span class="sd">        machine: The machine the lockfile is on</span>
-<span class="sd">            (:func:`chartbook.config.get_machine_id`). A path names a file</span>
-<span class="sd">            on one machine only, and one person's two machines can each</span>
-<span class="sd">            have a lockfile at the same path. Empty for a note from before</span>
-<span class="sd">            notes named their machine, which may be any machine's.</span>
-<span class="sd">        host: That machine's host name when the note was written, for a</span>
-<span class="sd">            person to read; nothing goes by it, as it may follow the network.</span>
-<span class="sd">        note: The name of the note's file under ``roots/``, so that a</span>
-<span class="sd">            person can find it; another name than the store gives a note</span>
-<span class="sd">            is a sync service's copy of one (:attr:`copy`).</span>
-<span class="sd">        snapshots: The snapshots the lockfile pinned when it was last</span>
-<span class="sd">            pinned or updated, each ``(pipeline, commit, made_at)`` as the</span>
-<span class="sd">            lockfile names it (the dependency's ID, then the moment), which</span>
-<span class="sd">            ``store gc`` keeps. A note from before notes recorded the</span>
-<span class="sd">            pipeline has ``""`` for it, and is still read. None for a note</span>
-<span class="sd">            from before notes recorded snapshots: the snapshots holding its</span>
-<span class="sd">            objects are kept then, the newest holding each.</span>
-<span class="sd">        node: The hardware address of the machine that wrote it</span>
-<span class="sd">            (:func:`this_node`), for a person to read; nothing goes by it.</span>
-<span class="sd">            Empty where it had none to give, or for a note from before</span>
-<span class="sd">            notes recorded it.</span>
-<span class="sd">        labelled: The model versions the lockfile pinned by label when it</span>
-<span class="sd">            was last pinned or updated, each ``(commit, made_at, name,</span>
-<span class="sd">            content_hash)``: the snapshot moment of the dependency the label</span>
-<span class="sd">            was pinned from, the model's reference within its pipeline, and</span>
-<span class="sd">            the version's hash. A label resolves to a version an older</span>
-<span class="sd">            snapshot may hold, which the moment alone does not keep, so</span>
-<span class="sd">            ``store gc`` keeps a snapshot holding each. None for a note</span>
-<span class="sd">            from before notes recorded them.</span>
-<span class="sd">        written: The lockfile's path as the note writes it, for a person to</span>
-<span class="sd">            read: another machine's may be another system's path, which</span>
-<span class="sd">            :attr:`lockfile` would spell with this one's separators.</span>
+<span class="sd">        hashes: The objects the project's lockfile names.</span>
+<span class="sd">        person: Who uses them (:func:`chartbook.config.get_person`): an</span>
+<span class="sd">            email, as git has it. Empty for a note from before notes named</span>
+<span class="sd">            their person (:attr:`old`).</span>
+<span class="sd">        project: The project's ID, as its lockfile says it.</span>
+<span class="sd">        last_used: The day the project last used the store, ``2026-12-23``.</span>
+<span class="sd">        snapshots: The snapshots the lockfile pins, each ``(pipeline,</span>
+<span class="sd">            commit, made_at)``. A note from before notes recorded the</span>
+<span class="sd">            pipeline has ``""`` for it. None for a note from before notes</span>
+<span class="sd">            recorded snapshots: the newest snapshot holding each of its</span>
+<span class="sd">            objects is kept then.</span>
+<span class="sd">        labelled: The model versions the lockfile pins by label, each</span>
+<span class="sd">            ``(commit, made_at, name, content_hash)``: a label resolves to a</span>
+<span class="sd">            version an older snapshot may hold, which the moment alone does</span>
+<span class="sd">            not keep. None for a note from before notes recorded them.</span>
+<span class="sd">        commits: Each ``(pipeline, commit)`` the lockfile pins from a</span>
+<span class="sd">            repository, and so from no snapshot: a table's display file is</span>
+<span class="sd">            kept by it (:func:`chartbook.lock._keep_a_display_of_each_pinned_commit`).</span>
 <span class="sd">        keep_newest: Whether, beside any snapshots it lists, the note still</span>
-<span class="sd">            keeps the newest snapshot holding each of its objects. A note</span>
-<span class="sd">            from before notes recorded snapshots has no list, which means</span>
-<span class="sd">            the same (:meth:`keeps_newest`). A partial read must not replace</span>
-<span class="sd">            that with the snapshots it happened to see.</span>
+<span class="sd">            keeps the newest snapshot holding each of its objects</span>
+<span class="sd">            (:meth:`keeps_newest`).</span>
+<span class="sd">        note: The name of the note's file; another name than the store gives</span>
+<span class="sd">            a note is a sync service's copy of one (:attr:`copy`).</span>
+<span class="sd">        lockfile, machine, host: What a note said before it named its</span>
+<span class="sd">            person: the lockfile's path as it was written, and the computer.</span>
+<span class="sd">            Empty in a note of this version.</span>
 <span class="sd">    """</span>
 
-    <span class="n">lockfile</span><span class="p">:</span> <span class="n">Path</span>
     <span class="n">hashes</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
-    <span class="n">machine</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">host</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">person</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">project</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">last_used</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">snapshots</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">labelled</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">commits</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">snapshots</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">node</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">labelled</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">written</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">lockfile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">machine</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">host</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
 <div class="viewcode-block" id="Root.keeps_newest">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Root.keeps_newest">[docs]</a>
@@ -1399,6 +1422,11 @@
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">keep_newest</span></div>
 
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">old</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether this note is from before notes named their person: ``chartbook store own`` converts it."""</span>
+        <span class="k">return</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">person</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">copy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1528,8 +1556,34 @@
     <span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_new_marker</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What the marker of a store made now says: this version's layout, and whoever makes it as its owner, where git knows them."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_person</span>
+
+    <span class="n">person</span> <span class="o">=</span> <span class="n">get_person</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"schema"</span><span class="p">:</span> <span class="n">FOLDER_SCHEMA</span><span class="p">,</span> <span class="o">**</span><span class="p">({</span><span class="s2">"owner"</span><span class="p">:</span> <span class="n">person</span><span class="p">}</span> <span class="k">if</span> <span class="n">person</span> <span class="k">else</span> <span class="p">{})}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_whole</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write a file of the store whole or not at all, over the one there: a half-written one is never left, nor read by another process."""</span>
+    <span class="n">temporary</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">temporary</span><span class="p">)</span>
+        <span class="k">raise</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_read_marker</span><span class="p">(</span><span class="n">marker</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""The layout a store's marker names.</span>
+<span class="w">    </span><span class="sd">"""The layout a store's marker names (:func:`_read_marker_document`)."""</span>
+    <span class="k">return</span> <span class="n">_read_marker_document</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_marker_document</span><span class="p">(</span><span class="n">marker</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a store's marker says: its layout, and its owner.</span>
 
 <span class="sd">    On Windows a file another thread or process is replacing cannot be</span>
 <span class="sd">    opened for a moment (it is "delete pending"): it is tried again for a</span>
@@ -1537,8 +1591,8 @@
 <span class="sd">    """</span>
     <span class="k">for</span> <span class="n">attempt</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8-sig"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>  <span class="c1"># one written by hand may begin with a byte-order mark</span>
+                <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">PermissionError</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"nt"</span> <span class="ow">or</span> <span class="n">attempt</span> <span class="o">==</span> <span class="mi">19</span><span class="p">:</span>
                 <span class="k">raise</span>
@@ -1657,7 +1711,7 @@
 <span class="n">_FULL_COMMIT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9a-f]</span><span class="si">{40}</span><span class="s2">\Z"</span><span class="p">)</span>
 <span class="c1">#: A record's name in a store of ChartBook 0.2: when it was made, ``20261013T182205.123456Z``, and a count if two share that time.</span>
 <span class="n">_RECORD_NAME</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9]</span><span class="si">{8}</span><span class="s2">T[0-9]</span><span class="si">{6}</span><span class="s2">(\.[0-9]{1,9})?Z(-[0-9]+)?\.json\Z"</span><span class="p">)</span>
-<span class="c1">#: A note of a lockfile's name: 32 hex digits of a hash (:func:`root_name`).</span>
+<span class="c1">#: The name of a note's file: 32 hex digits of a hash (:func:`root_name`).</span>
 <span class="n">_ROOT_NAME</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9a-f]</span><span class="si">{32}</span><span class="s2">\.json\Z"</span><span class="p">)</span>
 
 
@@ -1677,7 +1731,7 @@
 <div class="viewcode-block" id="is_root_name">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.is_root_name">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">is_root_name</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether a file is named as a store names its note of a lockfile; a sync service's copy of one is not."""</span>
+<span class="w">    </span><span class="sd">"""Whether a file is named as a store names a note; a sync service's copy of one is not."""</span>
     <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_ROOT_NAME</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">name</span><span class="p">))</span></div>
 
 
@@ -1725,7 +1779,7 @@
 <div class="viewcode-block" id="this_machine">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.this_machine">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">this_machine</span><span class="p">(</span><span class="n">create</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The name this machine goes by in a store's notes of lockfiles (:func:`chartbook.config.get_machine_id`).</span>
+<span class="w">    </span><span class="sd">"""What tells this machine's notes in a store from another's (:func:`chartbook.config.get_machine_id`).</span>
 
 <span class="sd">    :param create: Whether to make it if there is none yet: only writing a note needs one.</span>
 <span class="sd">    """</span>
@@ -1745,76 +1799,42 @@
 
 
 
-<div class="viewcode-block" id="this_node">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.this_node">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">this_node</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The hardware address of one of this machine's network interfaces, as twelve hex digits; empty if it has none to give.</span>
+<div class="viewcode-block" id="today">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.today">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">today</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The day it is here, as a note says when it was last used: ``2026-12-23``."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
 
-<span class="sd">    For a person to read in a note, beside the host name: nothing goes by</span>
-<span class="sd">    it, since one machine's may change (another interface, a dock, a</span>
-<span class="sd">    restart). Asked only when a note is written. An address that is not</span>
-<span class="sd">    the hardware's is none: Python's random stand-in (the multicast bit</span>
-<span class="sd">    set), and a locally administered one.</span>
-<span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
-
-    <span class="n">node</span> <span class="o">=</span> <span class="n">uuid</span><span class="o">.</span><span class="n">getnode</span><span class="p">()</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">node</span> <span class="ow">or</span> <span class="p">(</span><span class="n">node</span> <span class="o">&gt;&gt;</span> <span class="mi">40</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mb">0b11</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">""</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">node</span><span class="si">:</span><span class="s2">012x</span><span class="si">}</span><span class="s2">"</span></div>
+    <span class="k">return</span> <span class="n">date</span><span class="o">.</span><span class="n">today</span><span class="p">()</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span></div>
 
 
 
 <div class="viewcode-block" id="root_document">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.root_document">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">root_document</span><span class="p">(</span>
-    <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
-    <span class="n">hashes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-    <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
-    <span class="n">machine</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
-    <span class="n">labelled</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">node</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A note of a lockfile on this machine, named *machine*, as a store keeps it.</span>
-
-<span class="sd">    :param snapshots: Each pin, ``(pipeline, commit, made_at)`` or the older</span>
-<span class="sd">        ``(commit, made_at)``; the pipeline is the dependency's ID. None</span>
-<span class="sd">        leaves the list out: the note keeps the newest snapshot holding</span>
-<span class="sd">        each of its objects, as a note from before notes recorded snapshots.</span>
-<span class="sd">    :param labelled: The model versions the lockfile pins by label, each</span>
-<span class="sd">        ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`);</span>
-<span class="sd">        the moment may be empty for a pin that names no snapshot.</span>
-<span class="sd">    :param host: The host name to record (this machine's by default; kept</span>
-<span class="sd">        from the source note when moving another machine's note).</span>
-<span class="sd">    :param node: The hardware address to record (this machine's by default).</span>
-<span class="sd">    :param keep_newest: With a snapshot list, also keep the newest snapshot</span>
-<span class="sd">        holding each object. A partial read of a note that named no snapshots</span>
-<span class="sd">        records the snapshots it did see and still keeps that newest holder.</span>
-<span class="sd">    """</span>
-    <span class="n">document</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">"lockfile"</span><span class="p">:</span> <span class="n">_root_path</span><span class="p">(</span><span class="n">lockfile</span><span class="p">),</span>
-        <span class="s2">"machine"</span><span class="p">:</span> <span class="n">machine</span><span class="p">,</span>
-        <span class="s2">"host"</span><span class="p">:</span> <span class="n">this_host</span><span class="p">()</span> <span class="k">if</span> <span class="n">host</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">host</span><span class="p">,</span>
-        <span class="s2">"node"</span><span class="p">:</span> <span class="n">this_node</span><span class="p">()</span> <span class="k">if</span> <span class="n">node</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">node</span><span class="p">,</span>
-        <span class="s2">"hashes"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">hashes</span><span class="p">),</span>
-    <span class="p">}</span>
-    <span class="k">if</span> <span class="n">snapshots</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">root_document</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A note, as a store keeps it in a file."""</span>
+    <span class="n">document</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">{</span><span class="s2">"lockfile"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">,</span> <span class="s2">"machine"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">,</span> <span class="s2">"host"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">host</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">old</span>
+        <span class="k">else</span> <span class="p">{</span><span class="s2">"person"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">person</span><span class="p">,</span> <span class="s2">"project"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">project</span><span class="p">,</span> <span class="s2">"last_used"</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">last_used</span><span class="p">}</span>
+    <span class="p">)</span>
+    <span class="n">document</span><span class="p">[</span><span class="s2">"hashes"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">document</span><span class="p">[</span><span class="s2">"snapshots"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">entry</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span>
-                <span class="n">_snapshot_entry</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">snapshots</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_snapshot_sort_key</span><span class="p">)</span>
+                <span class="n">_snapshot_entry</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">snapshots</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_snapshot_sort_key</span><span class="p">)</span>
             <span class="p">)</span> <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="p">]</span>
-        <span class="k">if</span> <span class="n">keep_newest</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">keep_newest</span><span class="p">:</span>
             <span class="c1"># Beside the snapshots a partial read saw: the newest holder of each object stays kept</span>
             <span class="n">document</span><span class="p">[</span><span class="s2">"newest"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">document</span><span class="p">[</span><span class="s2">"labelled"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
         <span class="p">{</span><span class="s2">"commit"</span><span class="p">:</span> <span class="n">commit</span><span class="p">,</span> <span class="s2">"made_at"</span><span class="p">:</span> <span class="n">made_at</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">:</span> <span class="n">content_hash</span><span class="p">}</span>
-        <span class="k">for</span> <span class="n">commit</span><span class="p">,</span> <span class="n">made_at</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">labelled</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">commit</span><span class="p">,</span> <span class="n">made_at</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">labelled</span> <span class="ow">or</span> <span class="p">()))</span>
         <span class="k">if</span> <span class="n">_is_labelled_entry</span><span class="p">(</span><span class="n">commit</span><span class="p">,</span> <span class="n">made_at</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">)</span>
     <span class="p">]</span>
+    <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">commits</span><span class="p">:</span>
+        <span class="n">document</span><span class="p">[</span><span class="s2">"commits"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">"pipeline"</span><span class="p">:</span> <span class="n">pipeline</span><span class="p">,</span> <span class="s2">"commit"</span><span class="p">:</span> <span class="n">commit</span><span class="p">}</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">commit</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">commits</span><span class="p">))]</span>
     <span class="k">return</span> <span class="n">document</span></div>
 
 
@@ -1861,14 +1881,18 @@
 <div class="viewcode-block" id="read_root">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.read_root">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">read_root</span><span class="p">(</span><span class="n">stored</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Root</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A note of a lockfile, from what a store kept in the file named *note*.</span>
+<span class="w">    </span><span class="sd">"""A note of who uses the store, from what a store kept in the file named *note*.</span>
 
 <span class="sd">    :raises ValueError: If it is not a note a store writes, or a hash in it</span>
 <span class="sd">        is not a content hash. So may ``KeyError`` and ``TypeError``.</span>
 <span class="sd">    """</span>
-    <span class="n">machine</span><span class="p">,</span> <span class="n">host</span><span class="p">,</span> <span class="n">node</span> <span class="o">=</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machine"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"host"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"node"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">machine</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"its machine, host and node are not names"</span><span class="p">)</span>
+    <span class="n">person</span><span class="p">,</span> <span class="n">project</span><span class="p">,</span> <span class="n">last_used</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">host</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"person"</span><span class="p">,</span> <span class="s2">"project"</span><span class="p">,</span> <span class="s2">"last_used"</span><span class="p">,</span> <span class="s2">"lockfile"</span><span class="p">,</span> <span class="s2">"machine"</span><span class="p">,</span> <span class="s2">"host"</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">said</span> <span class="ow">in</span> <span class="p">(</span><span class="n">person</span><span class="p">,</span> <span class="n">project</span><span class="p">,</span> <span class="n">last_used</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">host</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"what it says of its person and project is not text"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">person</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">lockfile</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"it names no person"</span><span class="p">)</span>
     <span class="n">snapshots</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">keep_newest</span> <span class="o">=</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"newest"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshots"</span><span class="p">),</span> <span class="nb">list</span><span class="p">):</span>
@@ -1895,9 +1919,14 @@
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
             <span class="ow">and</span> <span class="n">_is_labelled_entry</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commit"</span><span class="p">),</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"made_at"</span><span class="p">),</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content_hash"</span><span class="p">))</span>
         <span class="p">}))</span>
+    <span class="n">commits</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">({</span>
+        <span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">],</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"commit"</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">stored</span><span class="p">[</span><span class="s2">"commits"</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commits"</span><span class="p">),</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commit"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span>
+    <span class="p">}))</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">Root</span><span class="p">(</span>
-        <span class="n">Path</span><span class="p">(</span><span class="n">stored</span><span class="p">[</span><span class="s2">"lockfile"</span><span class="p">]),</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">stored</span><span class="p">[</span><span class="s2">"hashes"</span><span class="p">]),</span> <span class="n">machine</span><span class="p">,</span> <span class="n">host</span><span class="p">,</span> <span class="n">note</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">node</span><span class="p">,</span> <span class="n">labelled</span><span class="p">,</span>
-        <span class="n">written</span><span class="o">=</span><span class="n">stored</span><span class="p">[</span><span class="s2">"lockfile"</span><span class="p">],</span> <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span><span class="p">,</span>
+        <span class="nb">tuple</span><span class="p">(</span><span class="n">stored</span><span class="p">[</span><span class="s2">"hashes"</span><span class="p">]),</span> <span class="n">person</span><span class="p">,</span> <span class="n">project</span><span class="p">,</span> <span class="n">last_used</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">labelled</span><span class="p">,</span> <span class="n">commits</span><span class="p">,</span> <span class="n">keep_newest</span><span class="p">,</span> <span class="n">note</span><span class="p">,</span>
+        <span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">host</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">:</span>
         <span class="n">_split_hash</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
@@ -1915,7 +1944,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_unreadable_note_remedy</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="ne">Exception</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">ROOTS_DIR</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""What to do about a file among the notes of lockfiles that cannot be read.</span>
+<span class="w">    </span><span class="sd">"""What to do about a file among a store's notes that cannot be read.</span>
 
 <span class="sd">    A sync that has not finished is the likeliest cause when the file cannot</span>
 <span class="sd">    be opened or is not JSON (a file can be there before its bytes), for a</span>
@@ -2416,49 +2445,113 @@
 
 <div class="viewcode-block" id="Store.add_root">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.add_root">[docs]</a>
-    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_root</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
         <span class="n">hashes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">labelled</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="o">*</span><span class="p">,</span>
-        <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">node</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">project</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+        <span class="n">person</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">last_used</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">commits</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Note that a lockfile names these objects, pins these snapshots, and pins these model versions by label (:attr:`Root.labelled`), so that they are kept: under this machine's name, or *machine* (``""`` names the path alone).</span>
+<span class="w">        </span><span class="sd">"""Note that a project uses these objects and snapshots, so that they are kept (:class:`Root`).</span>
 
+<span class="sd">        One note is kept per lockfile and computer, and a later call replaces it.</span>
+
+<span class="sd">        :param lockfile: The project's ``chartbook.lock``: with *machine*,</span>
+<span class="sd">            what the note's file is named by. The note does not say it.</span>
 <span class="sd">        :param snapshots: Each ``(pipeline, commit, made_at)``, or the older</span>
 <span class="sd">            ``(commit, made_at)``. None leaves the list out, so the note</span>
 <span class="sd">            keeps the newest snapshot holding each object.</span>
+<span class="sd">        :param machine: The computer the lockfile is on: this one by</span>
+<span class="sd">            default; ``""`` for the path alone (a CI runner with no name of</span>
+<span class="sd">            its own).</span>
+<span class="sd">        :param person: Who uses them: this user by default.</span>
+<span class="sd">        :param last_used: The day: today by default.</span>
 <span class="sd">        :param keep_newest: With a snapshot list, also keep that newest holder.</span>
-<span class="sd">        """</span></div>
+<span class="sd">        :raises ValueError: If one of *hashes* is not a content hash.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_person_said</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">put_root</span><span class="p">(</span><span class="n">Root</span><span class="p">(</span>
+            <span class="n">hashes</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">hashes</span><span class="p">),</span>
+            <span class="n">person</span><span class="o">=</span><span class="n">get_person_said</span><span class="p">()</span> <span class="k">if</span> <span class="n">person</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">person</span><span class="p">,</span>
+            <span class="n">project</span><span class="o">=</span><span class="n">project</span><span class="p">,</span>
+            <span class="n">last_used</span><span class="o">=</span><span class="n">today</span><span class="p">()</span> <span class="k">if</span> <span class="n">last_used</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">last_used</span><span class="p">,</span>
+            <span class="n">snapshots</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">snapshots</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">snapshots</span><span class="p">),</span>
+            <span class="n">labelled</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">labelled</span><span class="p">),</span>
+            <span class="n">commits</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">commits</span><span class="p">),</span>
+            <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span><span class="p">,</span>
+            <span class="n">note</span><span class="o">=</span><span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">),</span>
+        <span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="Store.put_root">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.put_root">[docs]</a>
+    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">put_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="s2">"Root"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write a note as it is, in the file it names (:attr:`Root.note`), over the one there."""</span></div>
+
+
+<div class="viewcode-block" id="Store.remove_note">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.remove_note">[docs]</a>
+    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_note</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Remove the note in the file of this name; True if there was one. What it named is then kept by nothing."""</span></div>
 
 
 <div class="viewcode-block" id="Store.remove_root">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.remove_root">[docs]</a>
-    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">remove_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Forget a lockfile on this machine (or, with ``machine=""``, its note from before notes named their machine); True if the store had a note of it."""</span></div>
+<span class="w">        </span><span class="sd">"""Remove this machine's note of a lockfile (or *machine*'s); True if the store had one."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">remove_note</span><span class="p">(</span><span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">))</span></div>
 
 
 <div class="viewcode-block" id="Store.roots">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.roots">[docs]</a>
     <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">roots</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Root"</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Every lockfile the store has a note of."""</span></div>
+<span class="w">        </span><span class="sd">"""Every note the store has."""</span></div>
+
+
+<div class="viewcode-block" id="Store.note_named">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.note_named">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">note_named</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"Root"</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The note in the file of this name; None if there is none, or it cannot be read."""</span>
+        <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">root</span> <span class="k">for</span> <span class="n">root</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots</span><span class="p">()</span> <span class="k">if</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span> <span class="o">==</span> <span class="n">name</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Store.root_of">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.root_of">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">root_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"Root"</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""This machine's note of a lockfile (or *machine*'s), if the store has one."""</span>
-        <span class="n">here</span> <span class="o">=</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="n">_root_path</span><span class="p">(</span><span class="n">lockfile</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots</span><span class="p">()</span> <span class="k">if</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">written</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">lockfile</span><span class="p">))</span> <span class="o">==</span> <span class="n">key</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">machine</span> <span class="o">==</span> <span class="n">here</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">copy</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span></div>
+<span class="w">        </span><span class="sd">"""This machine's note of a lockfile (or *machine*'s), if the store has one it can read."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">note_named</span><span class="p">(</span><span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="Store.root_unread">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.root_unread">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">root_unread</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Why this machine's note of a lockfile (or *machine*'s) cannot be read, where there is one; else empty. No other note is asked about."""</span>
+        <span class="k">return</span> <span class="s2">""</span></div>
+
+
+<div class="viewcode-block" id="Store.owner">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">owner</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Who the store belongs to, as its ``store.json`` says; empty where it says no one."""</span>
+        <span class="k">return</span> <span class="s2">""</span></div>
+
+
+<div class="viewcode-block" id="Store.set_owner">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.Store.set_owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">set_owner</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">person</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Say in the store who it belongs to. A label: it changes nothing about who can read or write it."""</span>
+        <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> cannot say who owns it."</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Store.snapshot_commits">
@@ -2597,7 +2690,7 @@
 <span class="w">        </span><span class="sd">"""Raise if this is a store this ChartBook reads and does not write with data; nothing otherwise.</span>
 
 <span class="sd">        Asked before a command that would write or remove does anything</span>
-<span class="sd">        else. The notes of lockfiles are not data, and are written either way.</span>
+<span class="sd">        else. The notes of who uses it are not data, and are written either way.</span>
 
 <span class="sd">        :raises EarlierLayoutError: For a folder store laid out as ChartBook 0.5 laid one out.</span>
 <span class="sd">        """</span></div>
@@ -3692,11 +3785,11 @@
 <div class="viewcode-block" id="FolderStore.trashing">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.trashing">[docs]</a>
     <span class="nd">@contextlib</span><span class="o">.</span><span class="n">contextmanager</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">trashing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook store gc"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">trashing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook store gc"</span><span class="p">,</span> <span class="n">gc</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Move what is removed into one run's folder of the trash, until the block ends, instead of removing it for good.</span>
 
 <span class="sd">        What ``store gc`` removes goes through here: a snapshot's record and</span>
-<span class="sd">        files, an object no pipeline owns, a note of a lockfile, what a</span>
+<span class="sd">        files, an object no pipeline owns, a note, what a</span>
 <span class="sd">        writer that died left. A block inside another is the same run.</span>
 <span class="sd">        Nothing is made in the trash until something is moved.</span>
 
@@ -3713,7 +3806,7 @@
                     <span class="sa">f</span><span class="s2">"The store's trash at </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="n">trash</span><span class="p">)</span><span class="si">}</span><span class="s2"> cannot be used: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="n">part</span><span class="p">)</span><span class="si">}</span><span class="s2"> is not a folder. "</span>
                     <span class="sa">f</span><span class="s2">"Nothing was removed. Move it aside (out of the store, so nothing is lost), and run </span><span class="si">{</span><span class="n">command</span><span class="si">}</span><span class="s2"> again."</span>
                 <span class="p">)</span>
-        <span class="n">run</span> <span class="o">=</span> <span class="n">TrashRun</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">)</span>
+        <span class="n">run</span> <span class="o">=</span> <span class="n">TrashRun</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">,</span> <span class="n">gc</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_trash</span> <span class="o">=</span> <span class="n">run</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">yield</span> <span class="n">run</span>
@@ -3798,6 +3891,30 @@
         <span class="k">return</span> <span class="n">emptied</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_runs_to_undo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mine</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TrashRunFound</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The runs in the trash in the order ``--undo`` takes them, the next one last.</span>
+
+<span class="sd">        This machine's runs first, the newest first: a clock behind on one machine would otherwise put back</span>
+<span class="sd">        another machine's older run before the one just made here.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trash_runs</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">found</span><span class="p">:</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span> <span class="ow">and</span> <span class="n">found</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machine"</span><span class="p">)</span> <span class="o">==</span> <span class="n">mine</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">ran_at</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+
+<div class="viewcode-block" id="FolderStore.next_undo">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.next_undo">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">next_undo</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="n">TrashRunFound</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""The run ``--undo`` would put back next, and whether this machine made it; None where the trash holds none."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_machine_id</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">mine</span> <span class="o">=</span> <span class="n">get_machine_id</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="n">mine</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">for</span> <span class="n">run</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_runs_to_undo</span><span class="p">(</span><span class="n">mine</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="kc">True</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_moves_of</span><span class="p">(</span><span class="n">run</span><span class="p">)):</span>
+                <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span> <span class="ow">and</span> <span class="n">run</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machine"</span><span class="p">)</span> <span class="o">==</span> <span class="n">mine</span><span class="p">,</span> <span class="n">run</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
+
+
 <div class="viewcode-block" id="FolderStore.undo_trash">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.undo_trash">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">undo_trash</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">PutBack</span><span class="p">]:</span>
@@ -3830,9 +3947,7 @@
             <span class="n">mine</span> <span class="o">=</span> <span class="n">get_machine_id</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="n">mine</span> <span class="o">=</span> <span class="s2">""</span>
-        <span class="c1"># This machine's runs first, the newest first: a clock behind on one machine would otherwise put back</span>
-        <span class="c1"># another machine's older run before the one just made here</span>
-        <span class="n">runs</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trash_runs</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">found</span><span class="p">:</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span> <span class="ow">and</span> <span class="n">found</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machine"</span><span class="p">)</span> <span class="o">==</span> <span class="n">mine</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">ran_at</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+        <span class="n">runs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_runs_to_undo</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span>
         <span class="n">run</span><span class="p">,</span> <span class="n">moves</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="p">[]</span>
         <span class="k">while</span> <span class="n">runs</span><span class="p">:</span>
             <span class="n">candidate</span> <span class="o">=</span> <span class="n">runs</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
@@ -3870,7 +3985,7 @@
                     <span class="n">runs</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">later</span><span class="p">)</span>
         <span class="n">restored_records</span> <span class="o">=</span> <span class="p">{</span><span class="n">target</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">moves</span> <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">RECORD_FILE</span> <span class="ow">and</span> <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">OWN_DIR</span><span class="p">}</span>
         <span class="n">cleared_by_run</span> <span class="o">=</span> <span class="p">{</span><span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span> <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">restored_records</span><span class="p">}</span>
-        <span class="n">done</span> <span class="o">=</span> <span class="n">PutBack</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">before</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">))</span>
+        <span class="n">done</span> <span class="o">=</span> <span class="n">PutBack</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">before</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">),</span> <span class="n">lacking</span><span class="o">=</span><span class="nb">sorted</span><span class="p">({</span><span class="n">pipeline</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bases_not_there</span><span class="p">(</span><span class="n">moves</span><span class="p">)}))</span>
         <span class="n">to_move</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">taken</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="c1">#: Notes of the folders snapshots were made from that a snapshot since wrote again: their lines go into that one</span>
@@ -4048,6 +4163,15 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_run_holding_a_base</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">moves</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">runs</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"TrashRunFound"</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Of *runs*, one that holds the record of a complete snapshot an increment in *moves* builds on, which neither the store nor *moves* has; None if none does."""</span>
+        <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">base</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bases_not_there</span><span class="p">(</span><span class="n">moves</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">:</span>
+                <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="n">StoreError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">held</span> <span class="o">==</span> <span class="n">base</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">held</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_moves_of</span><span class="p">(</span><span class="n">other</span><span class="p">)):</span>
+                        <span class="k">return</span> <span class="n">other</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_bases_not_there</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">moves</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""For each increment in *moves* that builds on a complete snapshot neither the store nor *moves* has: its pipeline, and where that snapshot's record would be."""</span>
         <span class="n">targets</span> <span class="o">=</span> <span class="p">{</span><span class="n">target</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">moves</span><span class="p">}</span>
         <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">moves</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="n">RECORD_FILE</span> <span class="ow">or</span> <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="n">OWN_DIR</span><span class="p">:</span>
@@ -4060,13 +4184,8 @@
             <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
                 <span class="k">continue</span>
             <span class="n">base</span> <span class="o">=</span> <span class="n">found</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span>
-            <span class="k">if</span> <span class="n">base</span> <span class="ow">in</span> <span class="n">targets</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">base</span><span class="p">)):</span>
-                <span class="k">continue</span>
-            <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">:</span>
-                <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="n">StoreError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">):</span>
-                    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">held</span> <span class="o">==</span> <span class="n">base</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">held</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_moves_of</span><span class="p">(</span><span class="n">other</span><span class="p">)):</span>
-                        <span class="k">return</span> <span class="n">other</span>
-        <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">base</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">targets</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">base</span><span class="p">)):</span>
+                <span class="k">yield</span> <span class="nb">str</span><span class="p">(</span><span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"root"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">found</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="p">),</span> <span class="n">base</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_moves_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run</span><span class="p">:</span> <span class="n">TrashRunFound</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""</span>
@@ -4152,7 +4271,7 @@
 <div class="viewcode-block" id="FolderStore.roots_path">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.roots_path">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">roots_path</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The folder of the store's notes of lockfiles."""</span>
+<span class="w">        </span><span class="sd">"""The folder of the store's notes."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">_places</span><span class="p">()</span><span class="o">.</span><span class="n">roots</span></div>
 
 
@@ -4277,7 +4396,7 @@
         <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">snapshot_name</span> <span class="ow">in</span> <span class="n">snapshots</span><span class="p">:</span>
             <span class="n">path</span> <span class="o">=</span> <span class="n">pipeline_path</span> <span class="o">/</span> <span class="n">snapshot_name</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">path</span><span class="p">)):</span>  <span class="c1"># a record past Windows' limit is there, not being made</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>  <span class="c1"># a record past Windows' limit is there, not being made</span>
                 <span class="k">continue</span>  <span class="c1"># being made, or cleared</span>
             <span class="n">kept</span> <span class="o">=</span> <span class="n">read_kept_record</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">kept</span><span class="o">.</span><span class="n">readable</span> <span class="ow">and</span> <span class="p">(</span><span class="n">pipeline_folder</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span> <span class="o">!=</span> <span class="n">name</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">snapshot_name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"_"</span> <span class="o">+</span> <span class="n">kept</span><span class="o">.</span><span class="n">commit</span><span class="p">[:</span><span class="mi">12</span><span class="p">])):</span>
@@ -4285,6 +4404,25 @@
                 <span class="n">kept</span> <span class="o">=</span> <span class="n">KeptRecord</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">stamp</span><span class="o">=</span><span class="n">kept</span><span class="o">.</span><span class="n">stamp</span><span class="p">)</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">found</span>
+
+<div class="viewcode-block" id="FolderStore.unrecorded">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.unrecorded">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">unrecorded</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The folders of a pipeline's snapshots that hold files and no record: one being made, one a sync is still bringing, one whose making was stopped."""</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">tree</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_trees</span><span class="p">():</span>
+            <span class="n">place</span> <span class="o">=</span> <span class="n">tree</span> <span class="o">/</span> <span class="n">pipeline_folder</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="k">if</span> <span class="n">is_snapshot_folder</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">NotADirectoryError</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">(</span><span class="n">place</span> <span class="o">/</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">CLEARED_FILE</span><span class="p">):</span>
+                    <span class="k">continue</span>
+                <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="ow">not</span> <span class="n">hashing</span><span class="o">.</span><span class="n">is_ignored</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">files</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">folder</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">files</span><span class="p">):</span>
+                    <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found</span></div>
+
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_forget</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Read the records again next time: this process has just written or removed one."""</span>
@@ -4512,13 +4650,14 @@
             <span class="k">try</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">note</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mtime</span> <span class="o">&gt;</span> <span class="n">PENDING_FOLDER_SECONDS</span><span class="p">:</span>
                     <span class="k">continue</span>
-                <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">note</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+                <span class="c1"># A last line cut in the middle of a letter is of no use, and the ones before it are</span>
+                <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">note</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
                     <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">FOLDER_MARK</span><span class="p">):</span>
                         <span class="n">folders</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">line</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">FOLDER_MARK</span><span class="p">):]))</span>
                     <span class="k">elif</span> <span class="n">line</span><span class="p">:</span>
                         <span class="n">files</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">line</span><span class="p">))</span>
-            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-                <span class="k">continue</span>
+            <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+                <span class="k">continue</span>  <span class="c1"># its snapshot is made, or let go</span>
         <span class="k">return</span> <span class="n">folders</span><span class="p">,</span> <span class="n">files</span>
 
 <div class="viewcode-block" id="FolderStore.sweep">
@@ -4573,10 +4712,12 @@
         <span class="n">folders</span><span class="p">,</span> <span class="n">noted</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_notes</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_forget</span><span class="p">()</span>
         <span class="c1"># With the pipeline's increments, where this is its folder of complete snapshots: each keeps files in one of them</span>
+        <span class="c1"># An increment by the folder it is in: one whose record cannot be read says nothing of what it is</span>
+        <span class="n">increments</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">increments_path</span><span class="p">()</span>
         <span class="n">here</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">record</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="p">()</span>
             <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span> <span class="o">==</span> <span class="n">pipeline_path</span>
-            <span class="ow">or</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">increment</span> <span class="ow">and</span> <span class="n">pipeline_path</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">pipelines_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">record</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span> <span class="o">==</span> <span class="n">increments</span> <span class="ow">and</span> <span class="n">pipeline_path</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">pipelines_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">record</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
         <span class="p">]</span>
         <span class="c1"># And the increments of a snapshot the pipeline also has complete, which are not read: their files count as used,</span>
         <span class="c1"># and nothing of them is removed. If the complete one has a hole, such a folder may hold the last copy</span>
@@ -4595,6 +4736,7 @@
         <span class="n">used</span> <span class="o">=</span> <span class="p">{</span><span class="n">path</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">here</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">mentioned</span><span class="p">}</span>
         <span class="n">used</span> <span class="o">|=</span> <span class="n">noted</span> <span class="o">|</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">keep</span><span class="p">}</span>
         <span class="n">used_ids</span> <span class="o">=</span> <span class="p">{</span><span class="n">identity</span> <span class="k">for</span> <span class="n">identity</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">_identity</span><span class="p">,</span> <span class="n">used</span><span class="p">)</span> <span class="k">if</span> <span class="n">identity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">}</span>
+        <span class="n">read</span> <span class="o">=</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">path</span><span class="p">)</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">here</span><span class="p">}</span>
         <span class="c1"># As a disk that tells neither letter case nor Unicode's two forms apart reads them: another</span>
         <span class="c1"># machine syncing this store may have one, where these names are the same file</span>
         <span class="n">used_folded</span> <span class="o">=</span> <span class="p">{</span><span class="n">_folded</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">used</span><span class="p">}</span>
@@ -4610,7 +4752,9 @@
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">or</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
                 <span class="k">continue</span>
-            <span class="n">recorded</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">))</span>
+            <span class="n">recorded</span> <span class="o">=</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">recorded</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">read</span><span class="p">:</span>
+                <span class="k">continue</span>  <span class="c1"># its record came after the records were read (a sync's): what it names is not known</span>
             <span class="n">cleared</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">CLEARED_FILE</span><span class="p">))</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">recorded</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">cleared</span><span class="p">:</span>
                 <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="ow">in</span> <span class="n">folders</span> <span class="ow">or</span> <span class="p">(</span><span class="n">older_than</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">_newest_in</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">PENDING_FOLDER_SECONDS</span><span class="p">):</span>
@@ -4659,7 +4803,7 @@
                 <span class="k">continue</span>
             <span class="n">cleared</span> <span class="o">=</span> <span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">CLEARED_FILE</span>
             <span class="n">has_cleared</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">cleared</span><span class="p">))</span>
-            <span class="n">has_record</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">))</span>
+            <span class="n">has_record</span> <span class="o">=</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">has_record</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_cleared</span> <span class="ow">and</span> <span class="n">older_than</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">_newest_in</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">PENDING_FOLDER_SECONDS</span><span class="p">:</span>
                 <span class="k">continue</span>  <span class="c1"># an unrecorded, uncleared snapshot folder still within its pending window</span>
             <span class="k">if</span> <span class="n">has_cleared</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_record</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span>
@@ -4682,7 +4826,7 @@
                 <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
                     <span class="k">pass</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">dry_run</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span>
-            <span class="n">is_snapshot_folder</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">pipeline_path</span> <span class="o">/</span> <span class="n">name</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">))</span>
+            <span class="n">is_snapshot_folder</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_is_there</span><span class="p">(</span><span class="n">pipeline_path</span> <span class="o">/</span> <span class="n">name</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">pipeline_path</span><span class="p">)</span> <span class="k">if</span> <span class="n">pipeline_path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">[])</span>
         <span class="p">):</span>
             <span class="c1"># The last snapshot gone, the note for a person who finds the folder goes with it</span>
@@ -4963,6 +5107,30 @@
         <span class="k">if</span> <span class="n">seen_and_missing</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">StoreUnreachableError</span><span class="p">(</span><span class="n">seen_and_missing_said</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"catalog_name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="bp">self</span><span class="p">))</span>
 
+<div class="viewcode-block" id="FolderStore.is_made">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.is_made">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">is_made</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether there is a store in the folder, all of it come or not."""</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">MARKER_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">has_no_marker_yet</span><span class="p">()</span></div>
+
+
+<div class="viewcode-block" id="FolderStore.has_no_marker_yet">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.has_no_marker_yet">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">has_no_marker_yet</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""</span>
+        <span class="k">if</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">MARKER_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">for</span> <span class="n">tree</span> <span class="ow">in</span> <span class="p">(</span><span class="n">V3_LAYOUT</span><span class="o">.</span><span class="n">pipelines</span><span class="p">,</span> <span class="n">INCREMENTS_DIR</span><span class="p">):</span>
+            <span class="c1"># The folder of a pipeline comes before what is in it: `acme+rates`, which no folder of another make is named as</span>
+            <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+                <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="s2">"+"</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"+"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">scandir</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">tree</span><span class="p">)):</span>
+                    <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="nb">any</span><span class="p">(</span><span class="n">_snapshot_folder_in</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="n">V3_LAYOUT</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">tree</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">INCREMENTS_DIR</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="nb">next</span><span class="p">(</span><span class="n">_files_in</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">OWN_DIR</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="FolderStore.layout">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.layout">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">layout</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -4985,7 +5153,7 @@
 <span class="sd">        A folder with no ``store.json`` that holds what a store of 0.5 held</span>
 <span class="sd">        (:func:`holds_v2`) is a store of 0.5 whose ``store.json`` has not</span>
 <span class="sd">        arrived, or was removed: no store is made over it, it is read as</span>
-<span class="sd">        one, its notes of lockfiles go where 0.5 wrote them, and</span>
+<span class="sd">        one, its notes go where 0.5 wrote them, and</span>
 <span class="sd">        :meth:`check_writable` refuses the rest. And one whose ``store.json``</span>
 <span class="sd">        says one of the two layouts while it holds folders of the other</span>
 <span class="sd">        (what 0.5 keeps at the top under this version's; ``snapshots/`` or</span>
@@ -5053,13 +5221,15 @@
                 <span class="c1"># A store of 0.5 whose store.json has not arrived, or was removed: no store is made over</span>
                 <span class="c1"># it, and nothing is remembered, since its store.json may arrive at any moment</span>
                 <span class="k">return</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">has_no_marker_yet</span><span class="p">():</span>
+                <span class="k">return</span>  <span class="c1"># likewise one of this layout: a store.json written now would name another owner, and be synced over it</span>
             <span class="c1"># A store in too long a folder is said as such, where Windows would say only that the path is not there</span>
             <span class="n">_check_length</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="c1"># Written whole or not at all, for another process reading it</span>
             <span class="n">temporary</span> <span class="o">=</span> <span class="n">marker</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MARKER_FILE</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">12</span><span class="p">]</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
             <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="s2">"schema"</span><span class="p">:</span> <span class="n">FOLDER_SCHEMA</span><span class="p">},</span> <span class="n">f</span><span class="p">)</span>
+                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">_new_marker</span><span class="p">(),</span> <span class="n">f</span><span class="p">)</span>
                 <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">marker</span><span class="p">)</span>
@@ -5179,76 +5349,83 @@
             <span class="k">pass</span>
         <span class="k">return</span> <span class="kc">False</span>
 
-<div class="viewcode-block" id="FolderStore.add_root">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.add_root">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">add_root</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-        <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
-        <span class="n">hashes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
-        <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">labelled</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
-        <span class="o">*</span><span class="p">,</span>
-        <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">node</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Note that a lockfile on this machine names these objects, and pins these snapshots, so that they are kept.</span>
-
-<span class="sd">        Called whenever a lockfile is written. One note is kept per</span>
-<span class="sd">        lockfile and machine, and a later call replaces it. A note of the</span>
-<span class="sd">        same path from before notes named their machine is left as it is:</span>
-<span class="sd">        it may be another machine's, and only a person can tell. In this</span>
-<span class="sd">        user's own store (:meth:`is_users_own`) it can only be this</span>
-<span class="sd">        machine's, and this note takes its place.</span>
-
-<span class="sd">        Machines are told apart by name only</span>
-<span class="sd">        (:func:`chartbook.config.get_machine_id`): two that share one (a</span>
-<span class="sd">        clone that kept its operating system's identity, with a copied</span>
-<span class="sd">        home) write one note per path.</span>
-
-<span class="sd">        :param lockfile: The path of a ``chartbook.lock``.</span>
-<span class="sd">        :param hashes: The content hashes it names.</span>
-<span class="sd">        :param snapshots: The snapshots it pins, each</span>
-<span class="sd">            ``(pipeline, commit, made_at)`` or the older ``(commit, made_at)``.</span>
-<span class="sd">        :param machine: The name to note it under: this machine's by</span>
-<span class="sd">            default; ``""`` for the path alone, as notes were named before</span>
-<span class="sd">            they named machines (a CI runner with no name of its own),</span>
-<span class="sd">            which no note under a name then takes the place of.</span>
-<span class="sd">        :param labelled: The model versions it pins by label, each</span>
-<span class="sd">            ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`).</span>
-<span class="sd">        :param host: The host name to record (this machine's by default).</span>
-<span class="sd">        :param node: The hardware address to record (this machine's by default).</span>
-<span class="sd">        :raises ValueError: If one of *hashes* is not a content hash.</span>
-<span class="sd">        """</span>
-        <span class="n">hashes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">hashes</span><span class="p">))</span>
-        <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">hashes</span><span class="p">:</span>
+<div class="viewcode-block" id="FolderStore.put_root">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.put_root">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">put_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">:</span>
             <span class="n">_split_hash</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">machine</span> <span class="o">=</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span>
-        <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_root_file</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">)</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span>
         <span class="n">note</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">temporary</span> <span class="o">=</span> <span class="n">note</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">note</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
+        <span class="n">_write_whole</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">root_document</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="FolderStore.note_named">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.note_named">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">note_named</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="n">_read_note</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="FolderStore.root_unread">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.root_unread">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">root_unread</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span>
-                    <span class="n">root_document</span><span class="p">(</span>
-                        <span class="n">lockfile</span><span class="p">,</span> <span class="n">hashes</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">labelled</span><span class="p">,</span>
-                        <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span> <span class="n">node</span><span class="o">=</span><span class="n">node</span><span class="p">,</span> <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span><span class="p">,</span>
-                    <span class="p">),</span>
-                    <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-            <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">note</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
-            <span class="c1"># Whole or not at all: a half-written note is not left behind</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">temporary</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-                <span class="k">pass</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+                <span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="n">note</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_unread_said</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">""</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_unread_said</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">note</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""That a note cannot be read, and what to do about it."""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="n">note</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">unreadable_detail</span><span class="p">(</span><span class="n">note</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_unreadable_note_remedy</span><span class="p">(</span><span class="n">note</span><span class="o">.</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_places</span><span class="p">()</span><span class="o">.</span><span class="n">roots</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+
+<div class="viewcode-block" id="FolderStore.remove_note">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.remove_note">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_note</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">name</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">note</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_discard</span><span class="p">(</span><span class="n">note</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gone_meanwhile</span><span class="p">(</span><span class="n">note</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">False</span>  <span class="c1"># gone meanwhile: another command removed it</span>
             <span class="k">raise</span>
-        <span class="k">if</span> <span class="n">machine</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_users_own</span><span class="p">():</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_remove_old_note</span><span class="p">(</span><span class="n">lockfile</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+
+<div class="viewcode-block" id="FolderStore.owner">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">owner</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="n">_read_marker_document</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">MARKER_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"owner"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">MARKER_FILE</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="n">said</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+<div class="viewcode-block" id="FolderStore.set_owner">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.set_owner">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">set_owner</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">person</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">check_writable</span><span class="p">()</span>
+        <span class="n">marker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">MARKER_FILE</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">document</span> <span class="o">=</span> <span class="n">_read_marker_document</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is no store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> yet: the first `chartbook snapshot` into it makes it."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="n">document</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"owner"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">_write_whole</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="o">**</span><span class="n">document</span><span class="p">,</span> <span class="o">**</span><span class="p">({</span><span class="s2">"owner"</span><span class="p">:</span> <span class="n">person</span><span class="p">}</span> <span class="k">if</span> <span class="n">person</span> <span class="k">else</span> <span class="p">{})})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="FolderStore.is_users_own">
@@ -5268,50 +5445,6 @@
         <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="p">))</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">home</span><span class="p">)</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_old_note</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Remove the note of a lockfile from before notes named their machine; True if there was one."""</span>
-        <span class="n">old</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">old</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_discard</span><span class="p">(</span><span class="n">old</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>  <span class="c1"># left for `store gc`, which removes it once this machine has a note of the lockfile</span>
-        <span class="k">return</span> <span class="kc">True</span>
-
-<div class="viewcode-block" id="FolderStore.root_of">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.root_of">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">root_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""This machine's note of a lockfile (or *machine*'s), if the store has one it can read."""</span>
-        <span class="k">return</span> <span class="n">_read_note</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_root_file</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">))</span></div>
-
-
-<div class="viewcode-block" id="FolderStore.remove_root">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.remove_root">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">remove_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Forget a lockfile on this machine. Its objects are then kept by nothing.</span>
-
-<span class="sd">        :param machine: ``""`` for the note from before notes named their</span>
-<span class="sd">            machine; this machine's by default, and, in this user's own</span>
-<span class="sd">            store, where it can only be this machine's, the note from</span>
-<span class="sd">            before as well.</span>
-<span class="sd">        :returns: True if the store had a note of it.</span>
-<span class="sd">        """</span>
-        <span class="n">old</span> <span class="o">=</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_users_own</span><span class="p">()</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_remove_old_note</span><span class="p">(</span><span class="n">lockfile</span><span class="p">)</span>
-        <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_root_file</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">note</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="k">return</span> <span class="n">old</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_discard</span><span class="p">(</span><span class="n">note</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gone_meanwhile</span><span class="p">(</span><span class="n">note</span><span class="p">):</span>
-                <span class="k">return</span> <span class="n">old</span>  <span class="c1"># gone meanwhile: another `store gc` forgot it</span>
-            <span class="k">raise</span>
-        <span class="k">return</span> <span class="kc">True</span></div>
-
-
     <span class="k">def</span><span class="w"> </span><span class="nf">_gone_meanwhile</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whether *path* went because another `store gc` took it: it is gone and the store itself is still here.</span>
 
@@ -5326,14 +5459,10 @@
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">False</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_root_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Where the store notes one lockfile of a machine; this machine's by default."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">root_name</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">)</span>
-
 <div class="viewcode-block" id="FolderStore.roots">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.store.html#chartbook.store.FolderStore.roots">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">roots</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Root</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Every lockfile the store has a note of, on every machine, by path.</span>
+<span class="w">        </span><span class="sd">"""Every note the store has, by person and project.</span>
 
 <span class="sd">        A sync service's copy of a note, a ``.json`` file among the notes under</span>
 <span class="sd">        another name than a note's, is read too (:attr:`Root.copy`): it may</span>
@@ -5346,19 +5475,22 @@
 <span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
         <span class="n">directory</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">roots_path</span><span class="p">()</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">directory</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+        <span class="c1"># Only a folder that is not there is one with no notes: one that cannot be listed (its permissions, a</span>
+        <span class="c1"># network share that does not answer) may hold any, and what they keep is then in doubt</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span> <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".json"</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">[]</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot read the notes in </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">error</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">directory</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.json"</span><span class="p">)):</span>
+        <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
                     <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="n">note</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
             <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_shown</span><span class="p">(</span><span class="n">note</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">unreadable_detail</span><span class="p">(</span><span class="n">note</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_unreadable_note_remedy</span><span class="p">(</span><span class="n">note</span><span class="o">.</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_places</span><span class="p">()</span><span class="o">.</span><span class="n">roots</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
-                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
-        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">),</span> <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">))</span></div>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_unread_said</span><span class="p">(</span><span class="n">note</span><span class="p">,</span> <span class="n">error</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">person</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="n">root</span><span class="o">.</span><span class="n">project</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">))</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_shown</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -7335,7 +7467,7 @@
         <span class="c1"># write. Refused here, the one place a URL becomes a store, before anything of it is loaded or contacted</span>
         <span class="k">raise</span> <span class="n">StoreNotAvailableError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">shown_store_url</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="si">}</span><span class="s2"> is a store in a bucket, and a store in a bucket is not available in "</span>
-            <span class="sa">f</span><span class="s2">"ChartBook 0.6: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "</span>
+            <span class="sa">f</span><span class="s2">"ChartBook 0.6 or later: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "</span>
             <span class="sa">f</span><span class="s2">"store in a folder ([store] url in your settings, or CHARTBOOK_STORE; in a catalog, that store's url): one "</span>
             <span class="sa">f</span><span class="s2">"on a network drive or in a synced folder is shared between machines. Nothing is lost: the bucket is as it "</span>
             <span class="sa">f</span><span class="s2">"was, and ChartBook 0.5 still reads and writes it."</span>
@@ -7348,6 +7480,12 @@
             <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">shown_store_url</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">:// store, and nothing provides one: only a folder "</span>
             <span class="sa">f</span><span class="s2">"store is built in, and no installed package has a `</span><span class="si">{</span><span class="n">STORE_PLUGIN_GROUP</span><span class="si">}</span><span class="s2">` entry "</span>
             <span class="sa">f</span><span class="s2">"point named </span><span class="si">{</span><span class="n">kind</span><span class="si">!r}</span><span class="s2">; see the design page on stores and backends."</span>
+        <span class="p">)</span>
+    <span class="n">lacks</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"__abstractmethods__"</span><span class="p">,</span> <span class="p">()))</span>
+    <span class="k">if</span> <span class="n">lacks</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">shown_store_url</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">:// store, and the package that provides it was made for an "</span>
+            <span class="sa">f</span><span class="s2">"earlier ChartBook: it lacks </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lacks</span><span class="p">)</span><span class="si">}</span><span class="s2">. Update that package."</span>
         <span class="p">)</span>
     <span class="k">return</span> <span class="n">plugin</span><span class="p">(</span><span class="n">url</span><span class="p">)</span></div>
 
@@ -7478,6 +7616,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -7647,6 +7786,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

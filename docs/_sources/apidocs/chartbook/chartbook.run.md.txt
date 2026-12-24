@@ -220,6 +220,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} not_in_git
+:canonical: chartbook.run.RunReport.not_in_git
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.not_in_git
+```
+
+````
+
 ````{py:attribute} not_in_store
 :canonical: chartbook.run.RunReport.not_in_store
 :type: typing.Optional[object]

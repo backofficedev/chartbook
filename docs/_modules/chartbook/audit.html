@@ -962,7 +962,9 @@
 <div class="viewcode-block" id="ClaimAuditReport.to_dict">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.audit.html#chartbook.audit.ClaimAuditReport.to_dict">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-        <span class="n">kind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">claim_id</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">claim_id</span> <span class="k">else</span> <span class="s2">"claim"</span>
+        <span class="c1"># An asset's ID names its kind, but a dataframe's: `acme/rates:treasury`</span>
+        <span class="n">pipeline</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">local</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">claim_id</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">local</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">local</span> <span class="k">else</span> <span class="s2">"dataframe"</span> <span class="k">if</span> <span class="n">pipeline</span> <span class="k">else</span> <span class="s2">"claim"</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"asset"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">claim_id</span><span class="p">,</span>
             <span class="s2">"kind"</span><span class="p">:</span> <span class="n">kind</span><span class="p">,</span>
@@ -1922,6 +1924,7 @@
     <span class="n">tex_warned</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">tex_notes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">claims_mod</span><span class="o">.</span><span class="n">TexNote</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">tex_macro_problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">prose_problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="n">is_pipeline</span><span class="p">:</span>
         <span class="c1"># Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well</span>
         <span class="k">for</span> <span class="n">prob</span> <span class="ow">in</span> <span class="n">check_mod</span><span class="o">.</span><span class="n">check_claims</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base</span><span class="p">,</span> <span class="n">allow_untracked</span><span class="o">=</span><span class="n">allow_untracked</span><span class="p">,</span> <span class="n">tex_warnings</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
@@ -1935,6 +1938,9 @@
                 <span class="c1"># A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures</span>
                 <span class="c1"># are said below, by the asset they cite)</span>
                 <span class="n">tex_macro_problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_rel</span><span class="p">(</span><span class="n">prob</span><span class="o">.</span><span class="n">file</span><span class="p">)</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">prob</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s1">'line '</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">prob</span><span class="o">.</span><span class="n">message</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">prob</span><span class="o">.</span><span class="n">table</span> <span class="o">!=</span> <span class="s2">"tex"</span><span class="p">:</span>
+                <span class="c1"># A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does</span>
+                <span class="n">prose_problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">prob</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">base</span><span class="p">))</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">tex_files</span> <span class="o">=</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">tex_scan_paths</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">tex_files</span><span class="p">:</span>
@@ -2158,6 +2164,7 @@
                 <span class="n">tex_warned</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_rel</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">file</span><span class="p">)</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">tr</span><span class="o">.</span><span class="n">hit</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">said</span> <span class="ow">in</span> <span class="n">tr</span><span class="o">.</span><span class="n">warnings</span><span class="p">)</span>
         <span class="n">report_problems</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_tex_said</span><span class="p">(</span><span class="n">tr</span><span class="p">)</span> <span class="k">for</span> <span class="n">tr</span> <span class="ow">in</span> <span class="n">tex_unattributed</span><span class="p">)</span>
         <span class="n">report_problems</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">tex_macro_problems</span><span class="p">)</span>
+        <span class="n">report_problems</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">prose_problems</span><span class="p">)</span>
 
     <span class="c1"># Opt-in chartbook.auditors plugins</span>
     <span class="n">report_warnings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">tex_warned</span><span class="p">)</span>
@@ -2246,7 +2253,7 @@
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">rel_unlocked</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">over</span><span class="o">.</span><span class="n">unlocked</span><span class="p">)</span>
                 <span class="n">outputs_ok</span> <span class="o">=</span> <span class="n">over</span><span class="o">.</span><span class="n">ok</span>
-            <span class="k">for</span> <span class="n">chk</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unbuilt_checks</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">chk</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unbuilt_checks</span> <span class="k">if</span> <span class="n">cone_local</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">over</span><span class="o">.</span><span class="n">unbuilt_checks</span> <span class="k">if</span> <span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="ow">in</span> <span class="n">cone_local</span><span class="p">]:</span>
                 <span class="n">report_warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"output </span><span class="si">{</span><span class="n">chk</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: unbuilt (not verified against chartbook.lock)"</span><span class="p">)</span>
             <span class="n">output_locks_data</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="s2">"ok"</span><span class="p">:</span> <span class="n">outputs_ok</span><span class="p">,</span>
@@ -2792,6 +2799,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2961,6 +2969,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

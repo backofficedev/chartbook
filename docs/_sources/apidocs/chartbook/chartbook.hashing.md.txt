@@ -67,6 +67,10 @@
   - ```{autodoc2-docstring} chartbook.hashing.cut_short
     :summary:
     ```
+* - {py:obj}`declared_among <chartbook.hashing.declared_among>`
+  - ```{autodoc2-docstring} chartbook.hashing.declared_among
+    :summary:
+    ```
 * - {py:obj}`directory_files <chartbook.hashing.directory_files>`
   - ```{autodoc2-docstring} chartbook.hashing.directory_files
     :summary:
@@ -139,6 +143,10 @@
   - ```{autodoc2-docstring} chartbook.hashing.is_pattern
     :summary:
     ```
+* - {py:obj}`lfs_pointer <chartbook.hashing.lfs_pointer>`
+  - ```{autodoc2-docstring} chartbook.hashing.lfs_pointer
+    :summary:
+    ```
 * - {py:obj}`parts_below <chartbook.hashing.parts_below>`
   - ```{autodoc2-docstring} chartbook.hashing.parts_below
     :summary:
@@ -169,6 +177,10 @@
     ```
 * - {py:obj}`table_data_format <chartbook.hashing.table_data_format>`
   - ```{autodoc2-docstring} chartbook.hashing.table_data_format
+    :summary:
+    ```
+* - {py:obj}`table_data_hash <chartbook.hashing.table_data_hash>`
+  - ```{autodoc2-docstring} chartbook.hashing.table_data_hash
     :summary:
     ```
 * - {py:obj}`table_definition_dict <chartbook.hashing.table_definition_dict>`
@@ -213,6 +225,14 @@
     ```
 * - {py:obj}`IGNORED_PREFIX <chartbook.hashing.IGNORED_PREFIX>`
   - ```{autodoc2-docstring} chartbook.hashing.IGNORED_PREFIX
+    :summary:
+    ```
+* - {py:obj}`LFS_POINTER <chartbook.hashing.LFS_POINTER>`
+  - ```{autodoc2-docstring} chartbook.hashing.LFS_POINTER
+    :summary:
+    ```
+* - {py:obj}`LFS_SAID <chartbook.hashing.LFS_SAID>`
+  - ```{autodoc2-docstring} chartbook.hashing.LFS_SAID
     :summary:
     ```
 * - {py:obj}`TABLE_BUNDLE_DATA_FILES <chartbook.hashing.TABLE_BUNDLE_DATA_FILES>`
@@ -395,6 +415,26 @@
 
 ````
 
+````{py:data} LFS_POINTER
+:canonical: chartbook.hashing.LFS_POINTER
+:value: >
+   b'version https://git-lfs.github.com/spec/v1'
+
+```{autodoc2-docstring} chartbook.hashing.LFS_POINTER
+```
+
+````
+
+````{py:data} LFS_SAID
+:canonical: chartbook.hashing.LFS_SAID
+:value: >
+   'is a Git LFS pointer, and not the file itself, which ChartBook does not fetch. In a clone of your ow...'
+
+```{autodoc2-docstring} chartbook.hashing.LFS_SAID
+```
+
+````
+
 `````{py:class} PathFiles
 :canonical: chartbook.hashing.PathFiles
 
@@ -492,6 +532,13 @@
 :canonical: chartbook.hashing.cut_short
 
 ```{autodoc2-docstring} chartbook.hashing.cut_short
+```
+````
+
+````{py:function} declared_among(folder: pathlib.Path, entry: dict, *fields: str) -> list[pathlib.Path]
+:canonical: chartbook.hashing.declared_among
+
+```{autodoc2-docstring} chartbook.hashing.declared_among
 ```
 ````
 
@@ -621,6 +668,13 @@
 ```
 ````
 
+````{py:function} lfs_pointer(files: typing.Iterable[pathlib.Path]) -> typing.Optional[pathlib.Path]
+:canonical: chartbook.hashing.lfs_pointer
+
+```{autodoc2-docstring} chartbook.hashing.lfs_pointer
+```
+````
+
 ````{py:function} parts_below(path: typing.Union[str, pathlib.PurePath], folder: typing.Union[str, pathlib.PurePath]) -> typing.Optional[tuple[str, ...]]
 :canonical: chartbook.hashing.parts_below
 
@@ -674,6 +728,13 @@
 :canonical: chartbook.hashing.table_data_format
 
 ```{autodoc2-docstring} chartbook.hashing.table_data_format
+```
+````
+
+````{py:function} table_data_hash(entry: dict, base_dir: typing.Union[str, pathlib.Path]) -> typing.Optional[str]
+:canonical: chartbook.hashing.table_data_hash
+
+```{autodoc2-docstring} chartbook.hashing.table_data_hash
 ```
 ````
 

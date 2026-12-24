@@ -5,21 +5,103 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.8.0.dev0] - Unreleased
+## [0.8.0] - 2026-12-24
 
-### Added — output locks in `chartbook.lock` (`chartbook/lock/v4`)
+### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)
 
-- **Git-committed output fingerprints:** `chartbook.lock` now uses `chartbook/lock/v4` with strictly separated top-level `inputs` (upstream dependency snapshots) and `outputs` (this pipeline's own dataframe hashes, schemas, row counts, and `as_of` dates — no data bytes committed). Anyone who clones a standalone repo and pulls licensed data can verify their build locally with no store required, and verification matches by local `(kind, name)` for fork/ZIP safety.
-- **Unified `chartbook lock` CLI (breaking):** Replaces `chartbook pin` with `chartbook lock` (`chartbook lock --check`, `chartbook lock inputs [--update] [--check]`, `chartbook lock outputs [--update|-y] [--clear] [--as-is] [--check] [--strict-dates] [--strict-bytes]`). Typing `chartbook pin` or `chartbook update` now prints a redirect pointing to the new command.
-- **Auto-lock & verify on `chartbook run`:** `chartbook run` locks any unlocked input or output and verifies every already-locked output after the build script completes — warning without failing on plain `run` (pass `--no-output-lock` to skip auto-locking) and failing on `--frozen` or `chartbook snapshot`. Added `[project] lock_outputs` (default `true`), per-asset `lock_output` (`true`/`false`/`"bytes"`), and `[policy.locks] require_outputs`.
-- **Checks & audit integration:** `chartbook run --check`, `chartbook audit`, and `chartbook snapshot` all verify output locks, including `depends_on`-based sample-extension drift diagnostics on undated derived tables and cached column-field metadata under `~/.chartbook/cache/rows/fields/`.
+See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
+
+**Before your first gc with 0.8.0:** run each project that reads from a store once, so that the store knows it is in use, and run `chartbook store own NAME` for each store that is yours.
+
+- **`chartbook store gc` shows one screen and asks one question**, for every store in your catalog. What a project uses in one store is kept in all of them; before, each store was judged by its own notes, and a snapshot that a project still used could go. `--verbose` lists each snapshot and who uses it. `--undo` puts the last gc back in every store it moved from. Where a snapshot it put back needs files that were moved to another store since, it names the command that brings them back, and exits 1.
+- **Every store has one owner**, whoever made it, by git email. Only the owner's gc moves anything out of a store, and `chartbook store move` refuses to take snapshots out of someone else's; with `--keep` it still copies them. A move names the projects of other people that read what it takes. `chartbook store own NAME` makes a store yours; a store made before 0.8.0 has no owner until someone does. It is a label, and changes nobody's access.
+- **A store's notes say who uses it**: the person's git email, the project's ID and the day it was last used, where they named a file on some computer. Everyone who can open the store can read them. `chartbook store own` turns the notes of before into new ones, and shows those it cannot.
+- **`chartbook store forget EMAIL [PROJECT]`** takes out the notes of someone who has moved on. It replaces `gc --forget-missing` and `gc --forget-note`, which are gone, as is `gc --store`.
+- A project nobody has run for a year still keeps its snapshots; gc shows it, with the command that lets it go.
+- A run that reads from a store you may only read says so in one line: its owner cannot see that you use it.
+
+### Changed — `chartbook.lock` also locks what a project makes, and `chartbook lock` replaces `chartbook pin` (breaking)
+
+- **The lockfile has two halves.** `inputs` says which snapshots of other pipelines the project reads. `outputs`, which is new, holds hashes of its own dataframes, with their columns, row counts and last dates, and never the data. Whoever clones the project and pulls the same licensed data can check that the rows are the same, with no store. The format is `chartbook/lock/v4`, which 0.7 cannot read.
+- **`chartbook lock` replaces `chartbook pin`**: `chartbook lock inputs [--update]` for what the project reads, `chartbook lock outputs` for what it makes (with `--update`, `--clear`, `--as-is` and `--check`), and `chartbook lock --check` for both, with `--strict-dates` and `--strict-bytes`. `chartbook pin` and `chartbook update` print the new command.
+- **`chartbook run` locks each output that is not locked yet, and checks the others** once the build is done. One that differs is a warning, and stops `chartbook run --frozen` and `chartbook snapshot`. `--frozen` also stops at an output that is not locked yet: run `chartbook run` once and commit `chartbook.lock` before CI does. `chartbook run --check` and `chartbook audit` check them too. Where a dataframe with no dates differs because one it `depends_on` has newer rows, the message says so. `--no-output-lock` locks nothing new.
+- **What is locked is yours to set.** Dataframes are, unless `[project] lock_outputs = false`; a chart, model, notebook, note or file is where its entry says `lock_output = true`. `lock_output = "bytes"` holds a dataframe to its exact bytes, and `[policy.locks] require_outputs` asks for a lock on every dataframe.
+- **`chartbook restore` follows the lockfile:** it puts back the newest version that passes `chartbook.lock` (for a dataframe with a `date_col`, newer rows pass), going past one that is missing or damaged; else the newest, and says so. A dataframe locked in another format, or with other read options, than the manifest gives now does not pass; a file whose `path` has changed since does.
+
+### Removed — `chartbook.plotting` (breaking)
+
+- **ChartBook no longer ships a built-in plotting wrapper (`chartbook.plotting`).** Write charts directly with your own plotting library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare the output file in `[charts.<name>]`. Removing `chartbook.plotting` drops `matplotlib`, `plotly`, `kaleido`, `pluggy`, `fredapi`, and `pandas-datareader` from ChartBook's core dependencies. A project that imports one of them lists it in its own requirements now. `import chartbook.plotting` says what to do.
+- **`[charts.*]` now renders `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, and `.pdf` natively alongside `.html`** across the React, Sphinx, and MkDocs writers and `![...](cb:chart/...)` embeds, and accepts an optional `preview_path` (for example, a `.pdf` or `.png` companion to an `.html` chart for `chartbook export tex` / `\cbchart`). An `.svg` can hold a script, so a site made from a store leaves it out: the React site shows the chart's `preview_path` in its place, or says why it shows none.
+
+### Changed — `chartbook init` makes a uv project
+
+- A new project uses uv unless you choose pip, conda or pixi; pip was the default before. Its build is `uv run doit`, so type `uv run chartbook run`.
+- The example pipelines are repositories of their own now, and `examples/` is gone from this one ({doc}`tutorials/explore-a-catalog`).
 
 ### Fixed
 
-- The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
-- A project made by `chartbook init` asks for the ChartBook that made it, `chartbook>=0.7.1`; 0.7.0 wrote `>=0.6.0`.
-- `chartbook lock inputs` raises `requires_chartbook` to match the lockfile format; 0.7.0 wrote `>=0.7.0.dev0`. A manifest that says so already is right as it is.
+Numbers and their checks:
+
+- `chartbook run --check` finds a wrong number in Markdown where its paragraph or bullet begins with inline code or math. The link was read as a block of code, and passed.
+- `chartbook audit` lists a wrong number in a note or a page among its problems, and `chartbook audit --check` exits 1 for it. It said OK.
+- `chartbook run --check` and `chartbook claims check-tex` read a paper as LaTeX does. They follow `\subfile`, `\import`, `\subimport` and `\InputIfFileExists`, find a file with a dot in its name (`\input{res_v1.2}`), and check the `\cbval`s of every file read in. A `%` in a `\url`, a `\Verb` or a `\mintinline` no longer hides the rest of its line, and nothing after `\end{document}` or `\endinput` is checked. The appendix that `check-tex --appendix` writes says which file could not be read; it had an empty row. A path made of a macro (`\input{\PathToOutput/t.tex}`) gives a note, and a file that is not there passes where the paper asks for it with `\IfFileExists`; both failed the check.
+- `chartbook run --frozen` checks numbers and `cb:` links against what is pinned; it followed `chartbook.links.toml`, so a number could be checked against a linked folder.
+- `tables.load(...).to_dataframe()` keeps the fractions of a column whose first 100 rows are integers (0.75 became 0), and `tables.write` of a list of rows keeps a column that only later rows have.
 - `chartbook claims audit --run-verifiers` runs a pytest verifier as it now is: one edited to the same length within a second of an earlier run, or whose imported module was, could pass on what the file said before.
+- `chartbook run --check` warns that `bounds` and `range` are not checked on a dataframe read from a source. It said nothing.
+- `chartbook export tex` writes the values of other pipelines that are cited in the sections a paper reads in with `\input`. It left them out, and LaTeX stopped on them.
+- `chartbook claims show` prints a claim whose values are in groups (`[claims.x.data.ols]`); it stopped with a traceback.
+
+Snapshots and stores:
+
+- Where the newest snapshot of a pipeline cannot be read, as while a sync is still bringing it, `chartbook lock inputs`, a first read, `chartbook store export` and `chartbook restore` stop and say so, and so does `chartbook run`, before it makes a `keep = true` output again. They took an older snapshot for the newest. `chartbook store move` stops too, and it and `chartbook store export --latest` stop where a snapshot has files and no record yet; a move moved the others, and removed files that one needed.
+- `chartbook snapshot` makes no snapshot of a folder that changes while it is made. It could hold one file of each of two builds, or text that is in no commit.
+- `chartbook store gc` keeps every snapshot dated after today, and says to check the clock. On a computer whose clock was far behind it took each pipeline's newest snapshot.
+- A snapshot whose record arrives while `store gc` or `store move` tidies its folder keeps its files.
+- `chartbook store import` of one pipeline's folder in a store (`STORE/snapshots/acme+rates`) takes the snapshots kept as increments too, which are beside it. It left them, and said nothing.
+- `chartbook restore` puts no file back under a name of another format: a parquet file as `.csv`, say.
+- `chartbook restore` puts a table's picture back only from a snapshot of the data that is on disk. It could put the newest snapshot's picture beside other data. Where no snapshot has it, `chartbook run` draws it.
+- `chartbook store gc` keeps a version marked `keep = true`, or named by a model label, where the pipeline's newest snapshot, which says so, is in another of your stores.
+- `chartbook snapshot` makes a new snapshot when only a model's scores (`metrics_path`) have changed. The new scores were not kept.
+- A file kept in Git LFS that git has not fetched is refused, by name, by `chartbook snapshot`, by a pin of a `git` dependency and by `chartbook lock outputs`. Its pointer, a few lines of text, was kept as the data. A `mode = "results"` dependency on a folder that has the file pins the file.
+- `chartbook publish` also refuses a link to a `publish = false` asset that is written with the pipeline's own ID (`cb:acme/rates:claim/x`). It let the link through.
+
+The lockfile:
+
+- `chartbook lock inputs`, `run` and `lock --check` stop where a git merge left a dependency with pins of two snapshots in `chartbook.lock`. The check passed, and the next run wrote it over.
+- A plain `chartbook lock inputs` keeps the pin of a claim or a table whose file its repository does not commit. It dropped the pin, and the lockfile was no longer complete.
+- `chartbook lock inputs` of a `mode = "results"` dependency on a folder pins no claim that is newer than the commit pinned. It names it, and `--update` takes it.
+- `chartbook lock inputs` of a `mode = "results"` dependency says so where git cannot tell what is not committed in its folder; it stopped with a traceback. From a repository, a pattern in `includes` now takes the same files as on disk: `*.toml` no longer takes `.old.toml`.
+- `chartbook lock inputs --update` says when it moves a pin back to an older snapshot, because the store does not have the one pinned.
+- `chartbook lock inputs` raises `requires_chartbook` to match the lockfile format; 0.7.0 wrote a development version, `>=0.7.0.dev0`, and that line is raised too. A project made by `chartbook init` asks for the ChartBook that made it, `chartbook>=0.8.0`; 0.7.0 wrote `>=0.6.0`.
+
+Sites and charts:
+
+- A LaTeX table drawn on the site keeps its units (`\SI{3.2}{\kilo\metre}` is 3.2 km; only `\percent` was kept), the sign of `\textminus 0.5`, and `\nicefrac{1}{2}` as 1/2, not 12. A table that cannot be drawn, as one with a command of several arguments that ChartBook does not know, shows its `preview_path`, if it has one, after an incremental build too.
+- `chartbook docs build --incremental` writes a page again where `git checkout` put an older one of the same size back. It kept the old number. `--watch` builds again for a file saved during its first build.
+- On Sphinx and MkDocs sites a table cut at 200 rows, or at 20 where it is embedded, says so, and an empty cell is empty; it was `None`.
+- A dataframe's date range is right for text dates such as `01/31/2020`, and is not shown where day and month cannot be told apart. A date stored as a number (`20200131`) is no longer shown as one in 1970.
+- A snapshot's site that took too long to build is tried again at the next catalog build.
+- One private note (`publish = false`), or a private asset with a `docs_path`, no longer takes its pipeline's whole site out of every catalog.
+- A MkDocs site lists its tables and claims, and a `cb:` link in a notebook opens its page there. A chart with no `name` is titled by its key on MkDocs and Sphinx sites.
+- A catalog shows the pictures in a notebook that a snapshot holds. They were broken links.
+- A chart card's bars are drawn from zero; the smallest bar had no height, whatever its value.
+- A link to one value of a claim or a table, or to one column of a dataframe, opens the page at that row and marks it, also where its name is a number (`#2020`). A link to a column opened the overview, and a search for a number from the address bar stopped the page.
+- The list of charts filters on its own words: every chart without a description matched `undefined`. It counts only the pipelines that have charts.
+- A chart or notebook that failed to load is asked for again at the next visit; its page stayed grey.
+
+Commands and files:
+
+- Two `claims write --set` (or `tables write`, `add`, `link`, `trust`, `store add`, `catalog disable`) at once both count; one was lost.
+- `store add` and `store move` keep the permissions of `catalog.toml`, and a symbolic link to it; a shared catalog became unreadable to others. `catalog disable`, `catalog enable` and `add` leave the file as it was where it cannot be written whole, such as on a full disk.
+- `chartbook add` without `--commit`, and `chartbook run --frozen` at an output that is not locked or no longer declared, name the commands that put it right.
+- `chartbook publish` refuses a model, notebook, note or files asset, or a preview, that is not there, as it does a chart. It said they were staged.
+- `chartbook catalog disable NAME` stops where the pipeline's ID is another (`acme/NAME`), and says so. It said it was disabled, and the catalog still showed it.
+- Ctrl-C at the question of `chartbook lock outputs` stops it, and says so.
+- A new uv project with CRSP data reads and writes parquet. Its pin of `wrds` held NumPy at 1.26, which pyarrow no longer takes.
+- The commands ChartBook prints to install an extra are quoted, `pip install "chartbook[mkdocs]"`: zsh refuses them without.
+- After a run in a folder that is not in git, the last line says to put it in git, commit and run once more before `chartbook snapshot`, which would refuse the build otherwise.
+- The Claude skill in 0.7.0 named itself `0.7.0.dev0`, so a copy just installed by `chartbook install claude-skill` was still called out of date. It names the version it comes with again.
 
 ## [0.7.0] - 2026-12-21
 

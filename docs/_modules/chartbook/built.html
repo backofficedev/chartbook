@@ -389,6 +389,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
@@ -464,6 +465,8 @@
 <span class="sd">            its hash, size and time of last change.</span>
 <span class="sd">        kept: Whether the note could be written. A cache that cannot be</span>
 <span class="sd">            written keeps none, and the build runs all the same.</span>
+<span class="sd">        replaced: Whether another run of the folder began before this one</span>
+<span class="sd">            ended, and the note is that run's.</span>
 <span class="sd">        before: The note that was there before this build began, to put</span>
 <span class="sd">            back where its script is never started.</span>
 <span class="sd">        links: The dependencies it reads from working folders in place</span>
@@ -482,6 +485,7 @@
     <span class="n">hashed_at</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">source</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">kept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">replaced</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">before</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">links</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
     <span class="n">inherited</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
@@ -1056,6 +1060,27 @@
     <span class="p">}</span>
 
 
+<span class="c1">#: The lockfiles that `uv run` and `pixi run` write where there is none, before they run what they were asked to</span>
+<span class="n">ENVIRONMENT_LOCKS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"uv.lock"</span><span class="p">,</span> <span class="s2">"pixi.lock"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_take_the_environments_lock</span><span class="p">(</span><span class="n">building</span><span class="p">:</span> <span class="n">Building</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Count a ``uv.lock`` or ``pixi.lock`` that the build's own command made as what the build ran on.</span>
+
+<span class="sd">    A build of ``uv run doit`` in a new project writes ``uv.lock`` first and</span>
+<span class="sd">    runs in the environment it names. It is source, to be committed, and</span>
+<span class="sd">    the snapshot after that is of this build: not one to build again for.</span>
+<span class="sd">    One that was there and changed as the build ran is a change like any.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">name</span> <span class="ow">in</span> <span class="n">building</span><span class="o">.</span><span class="n">source</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ENVIRONMENT_LOCKS</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="n">source</span> <span class="o">=</span> <span class="n">source_files</span><span class="p">(</span><span class="n">building</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ENVIRONMENT_LOCKS</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">source</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">building</span><span class="o">.</span><span class="n">source</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+                <span class="n">building</span><span class="o">.</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_as_it_is</span><span class="p">(</span><span class="n">source</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+
+
 <div class="viewcode-block" id="finished">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.built.html#chartbook.built.finished">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">finished</span><span class="p">(</span><span class="n">building</span><span class="p">:</span> <span class="n">Building</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -1087,6 +1112,7 @@
                 <span class="n">outputs</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">"hash"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_hash</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="k">continue</span>
+    <span class="n">_take_the_environments_lock</span><span class="p">(</span><span class="n">building</span><span class="p">)</span>
     <span class="n">note</span> <span class="o">=</span> <span class="n">_note</span><span class="p">(</span><span class="n">building</span><span class="p">,</span> <span class="s2">"built"</span><span class="p">,</span> <span class="n">linked_outputs</span><span class="o">=</span><span class="n">marked</span><span class="p">,</span> <span class="n">built_at</span><span class="o">=</span><span class="n">_now</span><span class="p">()</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span><span class="p">),</span> <span class="n">outputs</span><span class="o">=</span><span class="n">outputs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">building</span><span class="o">.</span><span class="n">kept</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">note_path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
@@ -1098,6 +1124,7 @@
                 <span class="n">building</span><span class="o">.</span><span class="n">kept</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">building</span><span class="o">.</span><span class="n">kept</span> <span class="o">=</span> <span class="kc">False</span>
+            <span class="n">building</span><span class="o">.</span><span class="n">replaced</span> <span class="o">=</span> <span class="n">on_disk</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">building</span><span class="o">.</span><span class="n">token</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">note</span></div>
 
 
@@ -1498,6 +1525,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1667,6 +1695,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

@@ -584,7 +584,8 @@
 <span class="sd">    A date or datetime column is read as it is. A text column is parsed as</span>
 <span class="sd">    dates first, since its least and greatest text need not be its first</span>
 <span class="sd">    and last date; what does not parse is left out, and a column with no</span>
-<span class="sd">    date in it gives nothing. One column is read, lazily, so a large</span>
+<span class="sd">    date in it, or whose days and months cannot be told apart, gives nothing</span>
+<span class="sd">    (:func:`chartbook.utils.text_dates`). One column is read, lazily, so a large</span>
 <span class="sd">    parquet file costs one column and not the whole. The file is read as</span>
 <span class="sd">    its entry's ``format`` and ``read_options`` say (:mod:`chartbook.formats`).</span>
 <span class="sd">    None when the column is not there, holds no dates, or cannot be read.</span>
@@ -602,7 +603,12 @@
             <span class="k">return</span> <span class="kc">None</span>
         <span class="n">column</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">nth</span><span class="p">(</span><span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">date_col</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span> <span class="o">==</span> <span class="n">pl</span><span class="o">.</span><span class="n">String</span><span class="p">:</span>
-            <span class="n">column</span> <span class="o">=</span> <span class="n">column</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">text_dates</span>
+
+            <span class="n">dates</span> <span class="o">=</span> <span class="n">text_dates</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">column</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">to_series</span><span class="p">())</span>
+            <span class="k">if</span> <span class="n">dates</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="n">_span_as_text</span><span class="p">(</span><span class="n">dates</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">dates</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
         <span class="k">elif</span> <span class="ow">not</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span><span class="o">.</span><span class="n">is_temporal</span><span class="p">():</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="n">first</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="p">(</span>
@@ -1557,6 +1563,10 @@
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="k">pass</span>
 
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"chart"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"preview_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span>
+
     <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"table"</span><span class="p">:</span>
         <span class="n">_table_facts</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
 
@@ -1588,6 +1598,8 @@
     <span class="n">record</span><span class="p">[</span><span class="s2">"tier"</span><span class="p">]</span> <span class="o">=</span> <span class="n">tier</span>
     <span class="n">record</span><span class="p">[</span><span class="s2">"data_format"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data_format</span>
     <span class="n">_tex_facts</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"preview_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">tier</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">return</span>
     <span class="n">key_cols</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key_cols"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">([</span><span class="n">entry</span><span class="p">[</span><span class="s2">"key_col"</span><span class="p">]]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key_col"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
@@ -1596,8 +1608,6 @@
     <span class="n">data_file</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">table_data_file</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">data_file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">tier</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
         <span class="n">record</span><span class="p">[</span><span class="s2">"data_path"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data_file</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"preview_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
-        <span class="n">record</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"preview_path"</span><span class="p">]</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">spec_hash</span><span class="p">,</span> <span class="n">bundle</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">hash_table</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
@@ -1642,7 +1652,7 @@
 <span class="sd">    The tip says what the checked value is and whether the number written</span>
 <span class="sd">    matches it, as ``chartbook run --check`` would. A file past the IR's</span>
 <span class="sd">    bounds, or with no table in it, is recorded with no IR: its page shows</span>
-<span class="sd">    the file as it shows any other.</span>
+<span class="sd">    its ``preview_path``, if it has one.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">texir</span>
 
@@ -2360,7 +2370,7 @@
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">public</span><span class="p">[</span><span class="s2">"records"</span><span class="p">]:</span>
         <span class="c1"># What a catalog's page of an asset is made of, the stored record and its write-up's text:</span>
         <span class="c1"># the published index says of an asset what its own record says, and the snapshot's index has the rest</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="n">_without</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="s2">"write_up"</span><span class="p">,</span> <span class="s2">"_notebook_text"</span><span class="p">)</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">_without</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="s2">"write_up"</span><span class="p">,</span> <span class="s2">"_notebook_text"</span><span class="p">,</span> <span class="s2">"_notebook_pictures"</span><span class="p">)</span>
         <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
         <span class="k">if</span> <span class="s2">"stores"</span> <span class="ow">in</span> <span class="n">record</span><span class="p">:</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_public_store_entries</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">])</span>
@@ -2420,6 +2430,7 @@
         <span class="k">for</span> <span class="n">linked</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"links"</span><span class="p">,</span> <span class="p">[]):</span>
             <span class="n">linked</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_notebook_text"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_notebook_pictures"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">location</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">continue</span>
@@ -2540,14 +2551,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2555,6 +2564,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2709,14 +2719,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2724,6 +2732,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

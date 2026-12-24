@@ -347,8 +347,8 @@
 <blockquote>
 <div><p>“I have a script that writes a dataset and a chart. I want them documented and findable, without changing how I build them.”</p>
 </div></blockquote>
-<p>ChartBook wraps your existing scripts with three small files (<code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, and <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>) so your build tool stays as it is.</p>
-<p><strong>Prerequisites:</strong> Python 3.10+ and <code class="docutils literal notranslate"><span class="pre">git</span></code>.</p>
+<p>Add three small files (<code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, and <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>) beside your scripts. Your build tool stays as it is.</p>
+<p><strong>Prerequisites:</strong> Python 3.10+, <code class="docutils literal notranslate"><span class="pre">git</span></code>, and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Plain <code class="docutils literal notranslate"><span class="pre">pip</span></code> works too.</p>
 <div class="cb-video-wrap">
   <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook run, commit, chartbook snapshot, and chartbook ls on a minimal pipeline">
     <source src="_static/tapes/quickstart.webm" type="video/webm">
@@ -363,37 +363,38 @@ macOS / Linux</label><div class="sd-tab-content docutils">
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>my-pipeline/src
 <span class="nb">cd</span><span class="w"> </span>my-pipeline
 git<span class="w"> </span>init
-python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+uv<span class="w"> </span>venv
 <span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-pip<span class="w"> </span>install<span class="w"> </span>chartbook
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>matplotlib
 </pre></div>
 </div>
 </div>
 <input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
-<label class="sd-tab-label" data-sync-group="shell" data-sync-id="uv" for="sd-tab-item-1">
-uv</label><div class="sd-tab-content docutils">
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>my-pipeline/src
-<span class="nb">cd</span><span class="w"> </span>my-pipeline
-git<span class="w"> </span>init
-uv<span class="w"> </span>venv
-<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook
-</pre></div>
-</div>
-</div>
-<input id="sd-tab-item-2" name="sd-tab-set-0" type="radio">
-<label class="sd-tab-label" data-sync-group="shell" data-sync-id="powershell" for="sd-tab-item-2">
+<label class="sd-tab-label" data-sync-group="shell" data-sync-id="powershell" for="sd-tab-item-1">
 Windows PowerShell</label><div class="sd-tab-content docutils">
 <div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">mkdir</span> <span class="n">my-pipeline</span><span class="p">\</span><span class="n">src</span>
 <span class="nb">cd </span><span class="n">my-pipeline</span>
 <span class="n">git</span> <span class="n">init</span>
-<span class="n">python</span> <span class="n">-m</span> <span class="n">venv</span> <span class="p">.</span><span class="n">venv</span>
+<span class="n">uv</span> <span class="n">venv</span>
 <span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">Activate</span><span class="p">.</span><span class="n">ps1</span>
-<span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span>
+<span class="n">uv</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span> <span class="n">matplotlib</span>
+</pre></div>
+</div>
+</div>
+<input id="sd-tab-item-2" name="sd-tab-set-0" type="radio">
+<label class="sd-tab-label" data-sync-group="shell" data-sync-id="pip" for="sd-tab-item-2">
+pip, without uv</label><div class="sd-tab-content docutils">
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>my-pipeline/src
+<span class="nb">cd</span><span class="w"> </span>my-pipeline
+git<span class="w"> </span>init
+python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate<span class="w">      </span><span class="c1"># Windows: .venv\Scripts\Activate.ps1</span>
+pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>matplotlib
 </pre></div>
 </div>
 </div>
 </div>
+<p>Keep this environment active for the steps below. matplotlib draws this page’s chart: ChartBook brings no plotting library, so install the one your scripts use.</p>
 </section>
 <section id="declare-what-your-pipeline-builds">
 <h2>2. Declare what your pipeline builds<a class="headerlink" href="#declare-what-your-pipeline-builds" title="Link to this heading">¶</a></h2>
@@ -419,7 +420,7 @@ Windows PowerShell</label><div class="sd-tab-content docutils">
 <span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Two Random Walks"</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Cumulative sums of daily standard-normal draws"</span>
 <span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"dataframe/walks"</span><span class="p">]</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/random_walks.html"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/random_walks.png"</span>
 <span class="n">docs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Both series are pure noise. Any pattern you see is your brain's doing."</span>
 </pre></div>
 </div>
@@ -449,10 +450,12 @@ docs/
 <p>Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script that asks ChartBook where <code class="docutils literal notranslate"><span class="pre">walks</span></code> lives instead of hardcoding a path:</p>
 <div class="literal-block-wrapper docutils container" id="id4">
 <div class="code-block-caption"><span class="caption-text">src/build_chart.py</span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">chartbook</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
 
 <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
@@ -463,9 +466,15 @@ docs/
 <span class="p">})</span>
 <span class="hll"><span class="n">df</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"walks"</span><span class="p">))</span>  <span class="c1"># chartbook.toml says where "walks" goes</span>
 </span>
-<span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span>
-    <span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="p">[</span><span class="s2">"walk_a"</span><span class="p">,</span> <span class="s2">"walk_b"</span><span class="p">],</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Two Random Walks"</span><span class="p">,</span>
-<span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"random_walks"</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"_output"</span><span class="p">)</span>
+<span class="n">Path</span><span class="p">(</span><span class="s2">"_output"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mf">4.5</span><span class="p">))</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"date"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="s2">"walk_a"</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">"walk_a"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"date"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="s2">"walk_b"</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">"walk_b"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"Two Random Walks"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"_output/random_walks.png"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -476,15 +485,25 @@ docs/
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
 </pre></div>
 </div>
-<p>The first time you run a new folder, ChartBook asks once whether you trust it (type <code class="docutils literal notranslate"><span class="pre">y</span></code>). Then it runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build_chart.py</span></code>, confirms that <code class="docutils literal notranslate"><span class="pre">_data/walks.parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">_output/random_walks.html</span></code> were created, and reminds you that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes the build for other pipelines.</p>
-<p>Commit your code and take a snapshot:</p>
+<p>The first time you run a new folder, ChartBook asks once whether you trust it (type <code class="docutils literal notranslate"><span class="pre">y</span></code>). Then it runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build_chart.py</span></code> and checks that <code class="docutils literal notranslate"><span class="pre">_data/walks.parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">_output/random_walks.png</span></code> were created:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my_pipeline: build
+Locked 1 output(s) in chartbook.lock:
+  walks: 365 rows, through 2024-12-30
+Commit chartbook.lock so others can verify their pulls.
+Ran build in 1 pipeline(s).
+my_pipeline: built.
+  For other pipelines and the catalog: commit, then `chartbook snapshot`.
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> is new. It holds a fingerprint of <code class="docutils literal notranslate"><span class="pre">walks</span></code>, never the data, so that anyone who builds this project later can check that they got the same rows.</p>
+<p>Commit your code and the lockfile, and take a snapshot:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>add<span class="w"> </span>-A
 git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"First pipeline"</span>
 chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my_pipeline at ad2f29a: 2 asset(s) in the store
-Snapshot made: 5 files, 18.2 KB.
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my_pipeline at b99c7e7: 2 asset(s) in the store
+Snapshot made: 6 files, 54.3 KB.
 A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
@@ -497,12 +516,12 @@ Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open
 </pre></div>
 </div>
-<p>ChartBook builds your searchable catalog site and opens it in your browser.</p>
+<p>The first time, it asks whether to build the catalog’s site. Press <strong>Enter</strong>. ChartBook builds the site and opens it in your browser.</p>
 <img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-light cb-screenshot" src="_images/quickstart-site-light.png" />
 <img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-dark cb-screenshot" src="_images/quickstart-site-dark.png" />
-<p>Each chart page renders the interactive Plotly figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:</p>
-<img alt="A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency" class="align-center only-light cb-screenshot" src="_images/quickstart-chart-light.png" />
-<img alt="A chart page showing the interactive Two Random Walks plot and its upstream dataframe dependency" class="align-center only-dark cb-screenshot" src="_images/quickstart-chart-dark.png" />
+<p>Each chart page renders the figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:</p>
+<img alt="A chart page showing the Two Random Walks plot and its upstream dataframe dependency" class="align-center only-light cb-screenshot" src="_images/quickstart-chart-light.png" />
+<img alt="A chart page showing the Two Random Walks plot and its upstream dataframe dependency" class="align-center only-dark cb-screenshot" src="_images/quickstart-chart-dark.png" />
 <img alt="A dataframe page showing its schema, row count, date span, and preview rows" class="align-center only-light cb-screenshot" src="_images/quickstart-dataframe-light.png" />
 <img alt="A dataframe page showing its schema, row count, date span, and preview rows" class="align-center only-dark cb-screenshot" src="_images/quickstart-dataframe-dark.png" />
 </section>
@@ -523,7 +542,7 @@ Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 <td><p>Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code></p></td>
-<td><p>Moves upstream dependency locks forward in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
+<td><p>Locks unlocked upstream dependencies in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (<code class="docutils literal notranslate"><span class="pre">--update</span></code> moves existing locks forward)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code></p></td>
 <td><p>Updates or clears this pipeline’s own output data hashes in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
@@ -542,14 +561,15 @@ Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>Want a full project template?
-If you want a ready-made project with <code class="docutils literal notranslate"><span class="pre">doit</span></code>, example notebooks, and pre-wired data sources, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code>.</p>
+If you want a ready-made project with <code class="docutils literal notranslate"><span class="pre">uv</span></code>, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code>, example notebooks, and pre-wired data sources, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code>.</p>
 </div>
 </section>
 <section id="pick-your-use-case">
 <h2>Pick your use case<a class="headerlink" href="#pick-your-use-case" title="Link to this heading">¶</a></h2>
 <ul class="simple">
+<li><p><a class="reference internal" href="guide/catalogs-and-data.html"><span class="doc">Share With Your Team</span></a> — share a store with your team, and clean up old snapshots</p></li>
 <li><p><a class="reference internal" href="guide/find-your-work.html"><span class="doc">Find Your Work Again</span></a> — organize a pipeline’s charts, datasets, and docs</p></li>
-<li><p><a class="reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a> — read another project’s data at a pinned version</p></li>
+<li><p><a class="reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a> — read another project’s data at a pinned version, and check that a fresh pull of your own data is the same</p></li>
 <li><p><a class="reference internal" href="guide/agents.html"><span class="doc">Let Your Agent Use It</span></a> — teach Claude Code, Cursor, or other agents to use your catalog</p></li>
 <li><p><a class="reference internal" href="guide/numbers-in-a-paper.html"><span class="doc">Keep the Numbers in Your Paper True</span></a> — check every number in your prose and LaTeX against the build</p></li>
 <li><p><a class="reference internal" href="tutorials/explore-a-catalog.html"><span class="doc">Explore a Catalog</span></a> — tour the four example pipelines end to end</p></li>
@@ -650,14 +670,12 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -665,6 +683,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -857,14 +876,12 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -872,6 +889,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -900,7 +918,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 
 
 
-  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="_static/documentation_options.js?v=15de0ebe"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

@@ -350,7 +350,7 @@
 versions, traces the lineage and catalogs it all, so you and your coding agents can find, reuse and
 audit every result.</p>
 </div>
-<div class="cb-hero-install highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>chartbook
+<div class="cb-hero-install highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook
 </pre></div>
 </div>
 <div class="cb-hero-bar">
@@ -403,7 +403,7 @@ audit every result.</p>
   const caption = document.getElementById("cb-showcase-caption");
   const captions = [
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
-    'Every snapshot builds a searchable, static site for your team—charts, datasets, models, tables, claims, and versions, with no server.',
+    'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
     'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
   ];
@@ -432,7 +432,7 @@ audit every result.</p>
 })();
 </script><section id="what-are-you-trying-to-do">
 <h2>What are you trying to do?<a class="headerlink" href="#what-are-you-trying-to-do" title="Link to this heading">¶</a></h2>
-<p>Each guide below follows one continuous, runnable demo (<code class="docutils literal notranslate"><span class="pre">fred_charts</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">yield_curve</span></code> → shared catalog → <code class="docutils literal notranslate"><span class="pre">rate_forecast</span></code> → <code class="docutils literal notranslate"><span class="pre">rates_paper</span></code>)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:</p>
+<p>Each guide below follows one continuous, runnable demo (<code class="docutils literal notranslate"><span class="pre">us-macro-indicators</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> → local catalog → <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code> → <code class="docutils literal notranslate"><span class="pre">us-rates-outlook</span></code>)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="guide/notes-and-notebooks.html"><span class="doc">“I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/find-your-work.html"><span class="doc">“My charts and tables live in scripts nobody can find, me included.”</span></a></p></li>
@@ -447,7 +447,7 @@ audit every result.</p>
 <section id="why-chartbook">
 <h2>Why ChartBook<a class="headerlink" href="#why-chartbook" title="Link to this heading">¶</a></h2>
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
-<p>ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes a committed build, and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> locks both upstream snapshots it reads (<code class="docutils literal notranslate"><span class="pre">inputs</span></code>) and this pipeline’s own pulled dataframe hashes (<code class="docutils literal notranslate"><span class="pre">outputs</span></code>), so clones can verify their data without a shared store. Your code and your build tool stay as they are. From that you can:</p>
+<p>ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> freezes a committed build, and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> records the upstream snapshots it reads (<code class="docutils literal notranslate"><span class="pre">inputs</span></code>) and the hashes of its own dataframes (<code class="docutils literal notranslate"><span class="pre">outputs</span></code>), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are. From that you can:</p>
 <div class="sd-container-fluid sd-sphinx-override sd-mb-4 docutils">
 <div class="sd-row sd-row-cols-1 sd-row-cols-xs-1 sd-row-cols-sm-2 sd-row-cols-md-2 sd-row-cols-lg-2 sd-g-3 sd-g-xs-3 sd-g-sm-3 sd-g-md-3 sd-g-lg-3 docutils">
 <div class="sd-col sd-d-flex-row docutils">
@@ -455,7 +455,7 @@ audit every result.</p>
 <div class="sd-card-body docutils">
 <div class="sd-card-title sd-font-weight-bold docutils">
 <svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-package-dependencies" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.126.64a1.748 1.748 0 0 1 1.75 0l8.25 4.762c.103.06.199.128.286.206a.75.75 0 0 1 .554.96c.023.113.035.23.035.35v3.332a.75.75 0 0 1-1.5 0V7.64l-7.75 4.474V22.36a.75.75 0 0 1-1.125.65l-8.75-5.052a1.75 1.75 0 0 1-.875-1.515V6.917c0-.119.012-.236.035-.35a.749.749 0 0 1 .554-.96c.088-.078.184-.146.286-.205L9.126.639Zm.875 10.173v.001l7.75-4.474-7.625-4.402a.248.248 0 0 0-.25 0L2.251 6.34Zm-8.5-3.175v8.803c0 .09.048.172.125.216l7.625 4.402v-8.947Z"></path><path d="m16.617 17.5 2.895-2.702a.75.75 0 0 0-1.024-1.096l-4.285 4a.75.75 0 0 0 0 1.096l4.285 4a.75.75 0 1 0 1.024-1.096L16.617 19h6.633a.75.75 0 0 0 0-1.5h-6.633Z"></path></svg> Depend</div>
-<p class="sd-card-text">Read another project’s dataset by name with <code class="docutils literal notranslate"><span class="pre">data.load(&quot;yield_curve:repo_public&quot;)</span></code>, pinned by content hash. Nothing moves until you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>.</p>
+<p class="sd-card-text">Read another project’s dataset by name with <code class="docutils literal notranslate"><span class="pre">data.load(&quot;us_treasury_curve:repo_public&quot;)</span></code>, pinned by content hash. Nothing moves until you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>.</p>
 </div>
 <a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a></div>
 </div>
@@ -524,7 +524,7 @@ audit every result.</p>
 <td><p>Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code></p></td>
-<td><p>Moves upstream dependency locks forward in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
+<td><p>Locks unlocked upstream dependencies in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (<code class="docutils literal notranslate"><span class="pre">--update</span></code> moves existing locks forward)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code></p></td>
 <td><p>Updates or clears this pipeline’s own output data hashes in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
@@ -558,11 +558,11 @@ audit every result.</p>
 </tr>
 <tr class="row-odd"><td><p><strong>What is this dataset?</strong></p></td>
 <td><p>Dataset page, schema &amp; glimpse</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">yield_curve:repo_public</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">us_treasury_curve:repo_public</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><strong>How do I use it?</strong></p></td>
 <td><p>Copy-paste snippet on the page</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">data.load(&quot;yield_curve:repo_public&quot;)</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">data.load(&quot;us_treasury_curve:repo_public&quot;)</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Can I trust it?</strong></p></td>
 <td><p>Provenance table &amp; Versions page</p></td>
@@ -597,7 +597,7 @@ chartbook.toml</label><div class="sd-tab-content docutils">
 <span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Two Random Walks"</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Cumulative sums of daily standard-normal draws"</span>
 <span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"dataframe/walks"</span><span class="p">]</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/random_walks.html"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/random_walks.png"</span>
 <span class="n">docs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Both series are pure noise. Any pattern you see is your brain's doing."</span>
 </pre></div>
 </div>
@@ -605,10 +605,12 @@ chartbook.toml</label><div class="sd-tab-content docutils">
 <input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" for="sd-tab-item-1">
 src/build_chart.py</label><div class="sd-tab-content docutils">
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">chartbook</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
 
 <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
@@ -619,16 +621,23 @@ src/build_chart.py</label><div class="sd-tab-content docutils">
 <span class="p">})</span>
 <span class="n">df</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="s2">"walks"</span><span class="p">))</span>  <span class="c1"># chartbook.toml says where "walks" goes</span>
 
-<span class="n">chartbook</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">line</span><span class="p">(</span>
-    <span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">"date"</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="p">[</span><span class="s2">"walk_a"</span><span class="p">,</span> <span class="s2">"walk_b"</span><span class="p">],</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Two Random Walks"</span><span class="p">,</span>
-<span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">chart_id</span><span class="o">=</span><span class="s2">"random_walks"</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"_output"</span><span class="p">)</span>
+<span class="n">Path</span><span class="p">(</span><span class="s2">"_output"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mf">4.5</span><span class="p">))</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"date"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="s2">"walk_a"</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">"walk_a"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"date"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="s2">"walk_b"</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">"walk_b"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"Two Random Walks"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"_output/random_walks.png"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <input id="sd-tab-item-2" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" for="sd-tab-item-2">
 Terminal</label><div class="sd-tab-content docutils">
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w">                              </span><span class="c1"># runs build script &amp; checks outputs</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>git<span class="w"> </span>init<span class="w">                                   </span><span class="c1"># if the folder is not in git yet</span>
+<span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w">                              </span><span class="c1"># runs build script &amp; checks outputs</span>
 <span class="gp">$ </span>git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"First build"</span>
 <span class="gp">$ </span>chartbook<span class="w"> </span>snapshot<span class="w">                         </span><span class="c1"># saves verified snapshot to your store</span>
 <span class="gp">$ </span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open<span class="w">                     </span><span class="c1"># opens the catalog in your browser</span>
@@ -778,14 +787,12 @@ Terminal</label><div class="sd-tab-content docutils">
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -793,6 +800,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -987,14 +995,12 @@ Terminal</label><div class="sd-tab-content docutils">
 <li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/api.html">API Reference</a></li>
@@ -1002,6 +1008,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
@@ -1030,7 +1037,7 @@ Terminal</label><div class="sd-tab-content docutils">
 
 
 
-  <script src="_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="_static/documentation_options.js?v=15de0ebe"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

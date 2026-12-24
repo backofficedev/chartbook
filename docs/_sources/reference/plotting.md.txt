@@ -4,11 +4,11 @@
 
 ## Chart types
 
-- `chartbook.plotting.line(df, x=..., y=..., ...)` — Line chart (`y` can be a column or list of columns).
+- `chartbook.plotting.line(df, x=..., y=..., regression_line=False, ...)` — Line chart (`y` can be a column or list of columns).
 - `chartbook.plotting.bar(df, x=..., y=..., stacked=False, ...)` — Bar chart (grouped or stacked).
 - `chartbook.plotting.scatter(df, x=..., y=..., size=..., color_by=..., regression_line=False, ...)` — Scatter plot.
 - `chartbook.plotting.pie(df, names=..., values=..., ...)` — Pie chart.
-- `chartbook.plotting.area(df, x=..., y=..., stacked=False, ...)` — Area chart.
+- `chartbook.plotting.area(df, x=..., y=..., stacked=True, ...)` — Area chart (stacked unless you say `stacked=False`).
 - `chartbook.plotting.dual(df, x=..., left_y=..., right_y=..., left_type=..., right_type=..., ...)` — Dual-axis chart combining `"line"`, `"bar"`, `"scatter"`, or `"area"`.
 
 All chart functions return a `ChartResult`:
@@ -18,7 +18,9 @@ All chart functions return a `ChartResult`:
 
 ## Overlays
 
-- `nber_recessions=True`: shades U.S. NBER recessions (fetched from FRED `USREC` via `pandas-datareader`; requires network access).
+`line` takes them all. `bar`, `area` and `dual` take `nber_recessions`, `hlines` and `shaded_regions`; `scatter` takes `hlines` and `vlines`; `pie` takes none.
+
+- `nber_recessions=True`: shades U.S. NBER recessions (fetched from FRED `USREC` via `pandas-datareader`; requires network access; when they cannot be fetched, the chart is drawn without them, with a warning).
 - `hlines=[{"y": ..., "color": ..., "dash": ..., "width": ..., "label": ...}]`
 - `vlines=[{"x": ..., "color": ..., "dash": ..., "width": ..., "label": ...}]`
 - `shaded_regions=[{"x0": ..., "x1": ..., "color": ..., "alpha": ..., "label": ...}]`

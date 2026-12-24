@@ -6,7 +6,7 @@ can look at, which is what you want when a build fails or a page looks wrong.
 ```console
 $ chartbook docs build --keep-build-dirs
 $ cat _docs/index.json                                  # 1. the index: every fact the pages show
-$ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as Sphinx saw it
+$ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as the writer wrote it (when using Sphinx or MkDocs)
 $ open docs/index.html                                  # 3. the site
 ```
 
@@ -23,11 +23,12 @@ $ open docs/index.html                                  # 3. the site
 ```
 
 1. **Resolve.** Read `chartbook.toml` and the files it names, and write the **index**: one record
-   for every pipeline, dataframe, column, chart, notebook, note, model and files asset.
+   for every pipeline, every asset and every column.
 2. **Write.** A **writer** turns the index into Markdown **pages** for one site tool. It reads the
    index and the write-ups the index names, and nothing else.
 3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
-   written beside the site.
+   written beside the site. It is your own site, so it also has the assets marked `publish = false`;
+   {doc}`../guide/catalogs-and-data` says how to make one without them.
 
 Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until `chartbook trust` says
@@ -68,7 +69,9 @@ builds.
 
 The writer reads the index and the files the index names, and nothing else: no manifest, no folder
 walk, no git. `[site] writer` in the settings chooses the React shell (the default), Sphinx or
-MkDocs, the same for every site one builds ({doc}`../reference/configuration`). One page per record:
+MkDocs, the same for every site one builds ({doc}`../reference/configuration`). The React site has no page
+files: its pages are drawn in the browser from what the writer took from the index. For Sphinx and
+MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|
@@ -76,6 +79,8 @@ MkDocs, the same for every site one builds ({doc}`../reference/configuration`). 
 | `Chart` | `cb/charts/{pipeline}.{name}.md`: the chart in an iframe, the write-up, the specs |
 | `Model` | `cb/models/{pipeline}/{name}.md`: scores, versions, what it was trained on, files |
 | `File` | `cb/files/{pipeline}/{name}.md`: the files, a preview, how to read them |
+| `Claim`, `Table` | `cb/claims/{pipeline}/{name}.md`, `cb/tables/{pipeline}/{name}.md` |
+| `Note`, `Notebook` | `cb/{name}.md`, `cb/notebooks/{pipeline}/{name}.ipynb` |
 | `Pipeline` | `index.md`: the README with the tables of contents, and what each dependency is pinned to |
 
 `{pipeline}` is the ID with `/` written `--`. Everything generated lives under `cb/`, so your own
@@ -83,7 +88,7 @@ site pages never collide with it. The build also copies the files the pages need
 into `_static/`, a notebook into `cb/notebooks/`, a dataframe's file for download when
 `enable_data_download = true`.
 
-Each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
+With Sphinx and MkDocs, each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
 pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.md` and
 `chart_entry_bottom.md`, the manifest tables (`dataframe_manifest.md`, `pipeline_manifest.md`,
 `model_manifest.md`, `file_manifest.md`), `provenance.md`, `pipeline_dependencies.md` and
@@ -92,12 +97,11 @@ a build with `--keep-build-dirs`.
 In them a value set into a table's cell (a name, a description, tags, sources, providers) goes through the `cell` filter,
 which writes a `|` as `\|` and a line break as a space, so that neither ends the cell: use it in a template of your own.
 
-## 3. Build: Sphinx
+## 3. Build: React, Sphinx, or MkDocs
 
-ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs
-_docs/_build` with the Python that is running ChartBook. The HTML is copied to `./docs` with a
-`.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless
-`--keep-build-dirs` keeps them, which is what you want when a build fails.
+By default (`writer = "react"`), ChartBook bundles the React shell into `./docs` alongside `docs/index.json` and `docs/llms.txt`—no Sphinx or MkDocs installation is needed.
+
+When `[site] writer` is set to `"sphinx"` (with `pip install "chartbook[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
 The three folders are the build's own: it replaces the site and empties the other two. It leaves
 a file named `.chartbook-built` in each, and a build that finds one of them holding files that

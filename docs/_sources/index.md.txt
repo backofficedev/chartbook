@@ -9,7 +9,7 @@ audit every result.</p>
 
 ```{code-block} bash
 :class: cb-hero-install
-pip install chartbook
+uv pip install chartbook
 ```
 
 <div class="cb-hero-bar">
@@ -64,7 +64,7 @@ pip install chartbook
   const caption = document.getElementById("cb-showcase-caption");
   const captions = [
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
-    'Every snapshot builds a searchable, static site for your team—charts, datasets, models, tables, claims, and versions, with no server.',
+    'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
     'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
   ];
@@ -96,7 +96,7 @@ pip install chartbook
 
 ## What are you trying to do?
 
-Each guide below follows one continuous, runnable demo (`fred_charts` & `yield_curve` → shared catalog → `rate_forecast` → `rates_paper`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
+Each guide below follows one continuous, runnable demo (`us-macro-indicators` & `us-treasury-curve` → local catalog → `treasury-rate-forecasts` → `us-rates-outlook`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
 
 - {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
@@ -111,7 +111,7 @@ Each guide below follows one continuous, runnable demo (`fred_charts` & `yield_c
 
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` locks both upstream snapshots it reads (`inputs`) and this pipeline's own pulled dataframe hashes (`outputs`), so clones can verify their data without a shared store. Your code and your build tool stay as they are. From that you can:
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` records the upstream snapshots it reads (`inputs`) and the hashes of its own dataframes (`outputs`), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are. From that you can:
 
 ::::{grid} 1 2 2 2
 :gutter: 3
@@ -119,7 +119,7 @@ ChartBook treats each project like a package. A project declares what it makes (
 :::{grid-item-card} {octicon}`package-dependencies;1.5em` Depend
 :link: guide/depending-on-pipelines
 :link-type: doc
-Read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
+Read another project's dataset by name with `data.load("us_treasury_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
 :::
 
 :::{grid-item-card} {octicon}`history;1.5em` Reproduce
@@ -162,7 +162,7 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 |---|---|
 | `chartbook init` | Once: starts a project from the template, in a new folder |
 | `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Moves upstream dependency locks forward in `chartbook.lock` |
+| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
 | `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
 | `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
@@ -175,8 +175,8 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 | Question | Your team, in the browser | Your agents, in the terminal |
 |---|---|---|
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
-| **What is this dataset?** | Dataset page, schema & glimpse | `chartbook get-docs yield_curve:repo_public` |
-| **How do I use it?** | Copy-paste snippet on the page | `data.load("yield_curve:repo_public")` or `chartbook path` |
+| **What is this dataset?** | Dataset page, schema & glimpse | `chartbook get-docs us_treasury_curve:repo_public` |
+| **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
 | **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
 
 ## Minimal by design—works with any stack
@@ -199,6 +199,7 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 
 :::{tab-item} Terminal
 ```console
+$ git init                                   # if the folder is not in git yet
 $ chartbook run                              # runs build script & checks outputs
 $ git add -A && git commit -m "First build"
 $ chartbook snapshot                         # saves verified snapshot to your store
@@ -268,7 +269,6 @@ guide/agents
 guide/numbers-in-a-paper
 guide/audit-a-result
 guide/keeping-costly-outputs
-guide/plotting
 ```
 
 ```{toctree}
@@ -278,7 +278,6 @@ guide/plotting
 reference/cli
 reference/configuration
 reference/claims-and-tables
-reference/plotting
 reference/sites
 reference/vocabulary
 reference/api
@@ -289,6 +288,7 @@ reference/stability
 :hidden:
 :caption: Project
 
+upgrading-to-0.8.0
 upgrading-to-0.7.0
 changelog
 roadmap

@@ -768,12 +768,28 @@
         <span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"charts"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">slug</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}</span><span class="s2">.md"</span>
         <span class="k">for</span> <span class="n">chart_id</span> <span class="ow">in</span> <span class="n">charts</span>
     <span class="p">]</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">TABLE_FILES</span>
+
+    <span class="n">untrusted</span> <span class="o">=</span> <span class="n">untrusted_source</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">chart_id</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">charts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_has_path</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
             <span class="k">continue</span>
+        <span class="n">ext</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">or</span> <span class="s2">".html"</span>
+        <span class="k">if</span> <span class="n">ext</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TABLE_FILES</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">untrusted</span> <span class="ow">and</span> <span class="n">ext</span> <span class="o">==</span> <span class="s2">".svg"</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">ext</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">".html"</span><span class="p">,</span> <span class="s2">".htm"</span><span class="p">):</span>
+            <span class="c1"># Non-HTML charts have no write_not_built placeholder; only expect copies when built</span>
+            <span class="n">base_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline_base_dir"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">build_dir</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+                <span class="c1"># Check if _static copy exists only if built; skip expectation if unbuilt</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"_static"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}{</span><span class="n">ext</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"download_chart"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}{</span><span class="n">ext</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+                    <span class="k">continue</span>
         <span class="n">expected</span> <span class="o">+=</span> <span class="p">[</span>
-            <span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"download_chart"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}</span><span class="s2">.html"</span><span class="p">,</span>
-            <span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"_static"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}</span><span class="s2">.html"</span><span class="p">,</span>
+            <span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"cb"</span> <span class="o">/</span> <span class="s2">"download_chart"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}{</span><span class="n">ext</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">build_dir</span> <span class="o">/</span> <span class="s2">"_static"</span> <span class="o">/</span> <span class="n">slug</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">chart_id</span><span class="si">}{</span><span class="n">ext</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="p">]</span>
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">notebooks</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_has_path</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
@@ -1463,6 +1479,7 @@
     <span class="n">destination</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">preserve</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">same</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Path</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">keep_time</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SyncResult</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Make *destination* mirror *source*, touching only what differs.</span>
 
@@ -1476,6 +1493,8 @@
 <span class="sd">        though *source* lacks them. A directory covers everything under it.</span>
 <span class="sd">    :param same: Decides whether two existing files are identical. Defaults</span>
 <span class="sd">        to a byte-for-byte comparison.</span>
+<span class="sd">    :param keep_time: Whether a copy is given its source's time, which</span>
+<span class="sd">        :func:`same_as_copied` reads.</span>
 <span class="sd">    """</span>
     <span class="n">source</span><span class="p">,</span> <span class="n">destination</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">destination</span><span class="p">)</span>
     <span class="n">preserve</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">preserve</span><span class="p">)</span>
@@ -1507,6 +1526,8 @@
             <span class="k">continue</span>
         <span class="n">dst_file</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">src_file</span><span class="p">,</span> <span class="n">dst_file</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">keep_time</span><span class="p">:</span>
+            <span class="n">give_time_of</span><span class="p">(</span><span class="n">src_file</span><span class="p">,</span> <span class="n">dst_file</span><span class="p">)</span>
         <span class="n">result</span><span class="o">.</span><span class="n">written</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">existed</span><span class="p">:</span>
             <span class="n">result</span><span class="o">.</span><span class="n">added</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span>
@@ -1531,17 +1552,43 @@
 
 
 
-<div class="viewcode-block" id="same_size_and_not_newer">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.same_size_and_not_newer">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">same_size_and_not_newer</span><span class="p">(</span><span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Cheap sameness test for rendered output: same size, and not newer.</span>
+<div class="viewcode-block" id="give_time_of">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.give_time_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">give_time_of</span><span class="p">(</span><span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Give a copy its source's time of change, by which :func:`same_as_copied` knows it; a disk that refuses costs a reading later."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">utime</span><span class="p">(</span><span class="n">destination_file</span><span class="p">,</span> <span class="n">ns</span><span class="o">=</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time_ns</span><span class="p">(),</span> <span class="n">source_file</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mtime_ns</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">pass</span></div>
+
+
+
+<div class="viewcode-block" id="same_bytes">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.same_bytes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">same_bytes</span><span class="p">(</span><span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a copy holds its source's bytes; one that does is given its time, so the next build need not read it."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">filecmp</span><span class="o">.</span><span class="n">cmp</span><span class="p">(</span><span class="n">source_file</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">,</span> <span class="n">shallow</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">give_time_of</span><span class="p">(</span><span class="n">source_file</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">True</span></div>
+
+
+
+<div class="viewcode-block" id="same_as_copied">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.same_as_copied">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">same_as_copied</span><span class="p">(</span><span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Sameness test for rendered output: the size and time the copy was given, else its bytes.</span>
 
 <span class="sd">    Used to copy built HTML to the output directory without reading every</span>
-<span class="sd">    file. Sphinx rewrites a page only when it re-renders it, and a copy is</span>
-<span class="sd">    always newer than its source, so an untouched page compares as the same.</span>
+<span class="sd">    file. Sphinx rewrites a page only when it re-renders it, so an untouched</span>
+<span class="sd">    page and its copy (``sync_tree(keep_time=True)``) have one time. A copy</span>
+<span class="sd">    changed since, by ``git checkout`` of an older site, say, has another,</span>
+<span class="sd">    and is read: newer is not the same.</span>
 <span class="sd">    """</span>
     <span class="n">src</span><span class="p">,</span> <span class="n">dst</span> <span class="o">=</span> <span class="n">source_file</span><span class="o">.</span><span class="n">stat</span><span class="p">(),</span> <span class="n">destination_file</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">src</span><span class="o">.</span><span class="n">st_size</span> <span class="o">==</span> <span class="n">dst</span><span class="o">.</span><span class="n">st_size</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">st_mtime_ns</span> <span class="o">&lt;=</span> <span class="n">dst</span><span class="o">.</span><span class="n">st_mtime_ns</span></div>
+    <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">st_size</span> <span class="o">!=</span> <span class="n">dst</span><span class="o">.</span><span class="n">st_size</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">src</span><span class="o">.</span><span class="n">st_mtime_ns</span> <span class="o">==</span> <span class="n">dst</span><span class="o">.</span><span class="n">st_mtime_ns</span> <span class="ow">or</span> <span class="n">same_bytes</span><span class="p">(</span><span class="n">source_file</span><span class="p">,</span> <span class="n">destination_file</span><span class="p">)</span></div>
 
 
 
@@ -1654,8 +1701,9 @@
         <span class="n">sleep</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">sleep</span>
 
     <span class="n">builds</span> <span class="o">=</span> <span class="mi">1</span>
-    <span class="n">run_build</span><span class="p">()</span>
+    <span class="c1"># Before the first build too: an edit saved while it runs is picked up at the next poll</span>
     <span class="n">seen</span> <span class="o">=</span> <span class="n">take_snapshot</span><span class="p">({})</span>
+    <span class="n">run_build</span><span class="p">()</span>
     <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Watching for changes every </span><span class="si">{</span><span class="n">interval</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">s. Press Ctrl-C to stop."</span><span class="p">)</span>
     <span class="n">polls</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">try</span><span class="p">:</span>
@@ -1727,29 +1775,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1896,29 +1943,28 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1947,7 +1993,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

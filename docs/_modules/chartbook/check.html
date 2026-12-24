@@ -401,6 +401,7 @@
     <span class="s2">"dataframe"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">),</span>
     <span class="s2">"dataframe_docs"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"docs_path"</span><span class="p">),</span>
     <span class="s2">"chart"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">),</span>
+    <span class="s2">"chart_preview"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"preview_path"</span><span class="p">),</span>
     <span class="s2">"chart_docs"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"docs_path"</span><span class="p">),</span>
     <span class="s2">"table"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"tables"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">),</span>
     <span class="s2">"table_data"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"tables"</span><span class="p">,</span> <span class="s2">"data_path"</span><span class="p">),</span>
@@ -1075,6 +1076,16 @@
     <span class="k">return</span> <span class="kc">None</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_cloned_here</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the git cache has the clone of a ``git`` dependency, with a checkout of it or not."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.gitcache</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_git_cache</span><span class="p">,</span> <span class="n">local_url</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">default_git_cache</span><span class="p">()</span><span class="o">.</span><span class="n">repo_path</span><span class="p">(</span><span class="n">local_url</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"git"</span><span class="p">],</span> <span class="n">pipeline_dir</span><span class="p">))</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
 <span class="nd">@functools</span><span class="o">.</span><span class="n">lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">256</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">_repository_top</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The top of the git repository a directory is in, a submodule's superproject's if it is one; None if in none."""</span>
@@ -1379,7 +1390,7 @@
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">toml_file</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">] not pinned yet. `chartbook lock inputs` pins the newest "</span>
                         <span class="sa">f</span><span class="s2">"snapshot of </span><span class="si">{</span><span class="n">location</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in the store, as the first read of it does, "</span>
-                        <span class="sa">f</span><span class="s2">"and so does `chartbook run` (the build). With a rev, `pin` takes the newest "</span>
+                        <span class="sa">f</span><span class="s2">"and so does `chartbook run` (the build). With a rev, it takes the newest "</span>
                         <span class="sa">f</span><span class="s2">"at or before it; with no snapshot and a [resolve] default_host set, its "</span>
                         <span class="sa">f</span><span class="s2">"repository there."</span><span class="p">,</span>
                         <span class="ne">UserWarning</span><span class="p">,</span>
@@ -1390,6 +1401,8 @@
                 <span class="n">checkout</span> <span class="o">=</span> <span class="n">_fetched_checkout</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">checkout</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">pinned</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="k">continue</span>  <span class="c1"># the lockfile could not be read, and that was said</span>
+                <span class="k">if</span> <span class="n">checkout</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mode"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"results"</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="n">pinned</span> <span class="ow">or</span> <span class="p">())</span> <span class="ow">and</span> <span class="n">_cloned_here</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="p">,</span> <span class="n">entry</span><span class="p">):</span>
+                    <span class="k">continue</span>  <span class="c1"># its results are read from the clone: no checkout of it is ever made</span>
                 <span class="k">if</span> <span class="n">checkout</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">toml_file</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">] git: not checked. "</span>
@@ -2190,7 +2203,7 @@
 <span class="w">    </span><span class="sd">"""Warn about a model trained on inputs that have since moved.</span>
 
 <span class="sd">    The model file's bytes are a version; the snapshot that first held them</span>
-<span class="sd">    recorded what each ``trained_on`` input was then. An input that is</span>
+<span class="sd">    recorded what each input in its ``depends_on`` was then. An input that is</span>
 <span class="sd">    something else now, a local dataframe rebuilt or another pipeline's</span>
 <span class="sd">    pinned elsewhere by ``chartbook lock inputs --update``, makes the model out of date.</span>
 <span class="sd">    That is a warning and not a problem: a model may be kept on purpose,</span>
@@ -2209,7 +2222,7 @@
                 <span class="n">_withdrawn</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
                 <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">display_path</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="s1">'chartbook.toml'</span><span class="p">,</span><span class="w"> </span><span class="n">base_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">: [models.</span><span class="si">{</span><span class="n">model_id</span><span class="si">}</span><span class="s2">] "</span>
-                    <span class="sa">f</span><span class="s2">"trained_on: not checked. </span><span class="si">{</span><span class="n">without_credentials</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"depends_on: not checked. </span><span class="si">{</span><span class="n">without_credentials</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                     <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">continue</span>
@@ -2221,7 +2234,7 @@
             <span class="p">)</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">display_path</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="s1">'chartbook.toml'</span><span class="p">,</span><span class="w"> </span><span class="n">base_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">: [models.</span><span class="si">{</span><span class="n">model_id</span><span class="si">}</span><span class="s2">] "</span>
-                <span class="sa">f</span><span class="s2">"trained_on: out of date: version </span><span class="si">{</span><span class="n">found</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2"> was trained on inputs that "</span>
+                <span class="sa">f</span><span class="s2">"depends_on: out of date: version </span><span class="si">{</span><span class="n">found</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2"> was trained on inputs that "</span>
                 <span class="sa">f</span><span class="s2">"have since moved (</span><span class="si">{</span><span class="n">moved</span><span class="si">}</span><span class="s2">). `chartbook run` retrains it; if that gives the same "</span>
                 <span class="sa">f</span><span class="s2">"bytes, the version keeps the inputs it was first made with."</span><span class="p">,</span>
                 <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
@@ -2351,6 +2364,13 @@
                 <span class="k">continue</span>
             <span class="n">path</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"source"</span><span class="p">):</span>
+                    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">display_path</span><span class="p">(</span><span class="n">toml_file</span><span class="p">,</span><span class="w"> </span><span class="n">base_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">: [dataframes.</span><span class="si">{</span><span class="n">df_name</span><span class="si">}</span><span class="s2">] is read from a source, so its "</span>
+                        <span class="sa">f</span><span class="s2">"series' bounds/range were not checked: they are checked on a file."</span><span class="p">,</span>
+                        <span class="ne">UserWarning</span><span class="p">,</span>
+                        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+                    <span class="p">)</span>
                 <span class="k">continue</span>
             <span class="n">resolved</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">pipeline_dir</span><span class="p">,</span> <span class="n">path</span><span class="p">)))</span>
             <span class="c1"># A glob (data/part-*.parquet) is read as one frame, as data.load reads it: its</span>
@@ -3406,7 +3426,7 @@
         <span class="o">*</span><span class="n">check_siblings</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
         <span class="o">*</span><span class="n">check_dependencies</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
         <span class="o">*</span><span class="n">check_dependency_cycles</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
-        <span class="o">*</span><span class="n">check_output_locks</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">allow_untracked</span><span class="o">=</span><span class="n">allow_untracked</span><span class="p">,</span> <span class="n">not_built</span><span class="o">=</span><span class="n">not_built</span><span class="p">),</span>
+        <span class="o">*</span><span class="n">check_output_locks</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">allow_untracked</span><span class="o">=</span><span class="n">allow_untracked</span><span class="p">),</span>
         <span class="o">*</span><span class="n">check_ids</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
         <span class="o">*</span><span class="n">check_build_tool</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
         <span class="o">*</span><span class="n">check_site_text</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span>
@@ -3428,7 +3448,6 @@
     <span class="n">base_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">allow_untracked</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">not_built</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Problem</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Validate ``chartbook.lock`` ``outputs``, git-tracked status, policy, and built files."""</span>
     <span class="k">if</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"pipeline"</span><span class="p">:</span>
@@ -3443,8 +3462,8 @@
     <span class="n">toml_file</span> <span class="o">=</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">locked</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">read_lock</span><span class="p">(</span><span class="n">lock_path</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">[]</span>  <span class="c1"># already reported by _pinned_keys</span>
+    <span class="k">except</span> <span class="n">lock</span><span class="o">.</span><span class="n">LockError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Problem</span><span class="p">(</span><span class="n">lock_path</span><span class="p">,</span> <span class="s2">"lock"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))]</span>
     <span class="n">problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Problem</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="n">locked</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">locked</span><span class="o">.</span><span class="n">outputs</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">allow_untracked</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots_mod</span>
@@ -3470,7 +3489,9 @@
                     <span class="p">)</span>
                 <span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">report</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify_outputs</span><span class="p">(</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">)</span>
+        <span class="c1"># The policy of this check was put in the manifest: `--policy`, the pipeline's own or the catalog's</span>
+        <span class="n">req_outputs</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">_effective_require_outputs</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">verify_outputs</span><span class="p">(</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span> <span class="n">require_outputs</span><span class="o">=</span><span class="n">req_outputs</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">LockError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Problem</span><span class="p">(</span><span class="n">lock_path</span><span class="p">,</span> <span class="s2">"lock.outputs"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)))</span>
         <span class="k">return</span> <span class="n">problems</span>
@@ -3478,8 +3499,7 @@
         <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="n">Problem</span><span class="p">(</span>
                 <span class="n">lock_path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">s.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"lock_output"</span><span class="p">,</span>
-                <span class="sa">f</span><span class="s2">"locked in chartbook.lock outputs but no longer declared or eligible. "</span>
-                <span class="sa">f</span><span class="s2">"Run `chartbook lock outputs` to update chartbook.lock."</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"locked in chartbook.lock outputs but no longer declared or eligible. </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">orphan_remedy</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">base_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
     <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">lock_dc</span><span class="p">,</span> <span class="n">man_dc</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">date_col_drift</span><span class="p">:</span>
@@ -3487,10 +3507,9 @@
             <span class="n">Problem</span><span class="p">(</span>
                 <span class="n">toml_file</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">s.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"date_col"</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"date_col is </span><span class="si">{</span><span class="n">man_dc</span><span class="si">!r}</span><span class="s2"> in chartbook.toml but </span><span class="si">{</span><span class="n">lock_dc</span><span class="si">!r}</span><span class="s2"> in chartbook.lock. "</span>
-                <span class="sa">f</span><span class="s2">"Run `chartbook lock outputs </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">` to update chartbook.lock."</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"Run `chartbook lock outputs --update </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">` to update chartbook.lock."</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-    <span class="n">req_outputs</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">_effective_require_outputs</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">req_outputs</span> <span class="ow">and</span> <span class="n">report</span><span class="o">.</span><span class="n">unlocked</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">unlocked</span><span class="p">:</span>
             <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
@@ -3502,9 +3521,7 @@
             <span class="p">)</span>
     <span class="k">for</span> <span class="n">check</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">checks</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">check</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"UNBUILT"</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">not_built</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">not_built</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">check</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">check</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> (output lock)"</span><span class="p">)</span>
-            <span class="k">continue</span>
+            <span class="k">continue</span>  <span class="c1"># listed with every declared file that is not built yet</span>
         <span class="k">if</span> <span class="n">check</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="s2">"UNVERIFIABLE"</span><span class="p">):</span>
             <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Problem</span><span class="p">(</span>
@@ -3609,14 +3626,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3624,6 +3639,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -3778,14 +3794,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3793,6 +3807,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>

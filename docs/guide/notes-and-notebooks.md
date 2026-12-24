@@ -6,19 +6,19 @@ You do not need a multi-pipeline catalog, snapshots, or a server to use ChartBoo
 
 ## Point `chartbook.toml` at your files
 
-Add a `[project]` header and list each notebook or note in `chartbook.toml`—here, starting from the `examples/yield_curve` demo project:
+Add a `[project]` header and list each notebook or note in `chartbook.toml`—here, starting from the `us-treasury-curve` repository:
 
 ```toml
 [project]
-name = "Yield Curve"
+name = "US Treasury Yield Curve"
 description = "Analyze yield curve, term premiums, and repo rates."
 
 [notes.yield_outlook]
 path = "./notes/yield_outlook.md"
 
-[notebooks.04_term_premium_charts]
-description = "Analysis of term premium measures from the yield curve."
-path = "./_output/04_term_premium_charts.ipynb"
+[notebooks.02_term_premium_analysis]
+description = "Analysis of term premium measures from the US Treasury yield curve."
+path = "./_output/02_term_premium_analysis.ipynb"
 
 [notebooks.scratch]
 path = "./_output/scratch.ipynb"
@@ -56,15 +56,19 @@ publish = false
 
 ## Build and open the site
 
+The site's front page is your `README.md`, so the folder needs one, beside `chartbook.toml`. Then:
+
 ```console
-$ chartbook docs build      # builds static HTML into _docs/
-$ chartbook docs open       # builds and opens the site in your browser
+$ chartbook docs build      # builds the site into docs/
+$ chartbook docs open       # opens it in your browser
 ```
 
-When you are ready to share, `_docs/` is plain static HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. To build a shareable version that excludes any `publish = false` drafts, run `chartbook publish` (see {doc}`../reference/sites`).
+The first time, ChartBook asks whether you trust the folder (type `y`).
+
+`docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {doc}`catalogs-and-data`, "Share one pipeline outside the team".
 
 ## Next
 
 - {doc}`find-your-work` — declare charts, tables, and datasets alongside your notebooks (the next step in the demo)
-- {doc}`../reference/sites` — how pipeline sites, `publish = false`, and static hosting work
+- {doc}`../reference/sites` — how a site is built, and what to look at when a page is wrong
 - {doc}`../reference/configuration` — full `[notebooks]` and `[notes]` reference

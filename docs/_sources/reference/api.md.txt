@@ -20,13 +20,11 @@ chartbook
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex
 ../apidocs/chartbook/chartbook.factcheck_xlsx
-../apidocs/chartbook/chartbook.framepolicy
 ../apidocs/chartbook/chartbook.units
 ../apidocs/chartbook/chartbook.crosslinks
 ../apidocs/chartbook/chartbook.reviews
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env
-../apidocs/chartbook/chartbook.plotting
 ../apidocs/chartbook/chartbook.cli
 ../apidocs/chartbook/chartbook.claude_skill
 ../apidocs/chartbook/chartbook.config
@@ -37,8 +35,12 @@ chartbook
 ../apidocs/chartbook/chartbook.provenance
 ../apidocs/chartbook/chartbook.recent
 ../apidocs/chartbook/chartbook.writers
+../apidocs/chartbook/chartbook.writers.react
+../apidocs/chartbook/chartbook.writers.react_nav
 ../apidocs/chartbook/chartbook.writers.sphinx
 ../apidocs/chartbook/chartbook.writers.mkdocs
+../apidocs/chartbook/chartbook.writers.stored
+../apidocs/chartbook/chartbook.writers.values
 ../apidocs/chartbook/chartbook.hashing
 ../apidocs/chartbook/chartbook.rowhash
 ../apidocs/chartbook/chartbook.standins

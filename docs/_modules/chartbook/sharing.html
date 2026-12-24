@@ -442,8 +442,12 @@
     <span class="n">held</span> <span class="o">=</span> <span class="p">[</span><span class="n">source</span> <span class="o">/</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">V3_LAYOUT</span><span class="o">.</span><span class="n">pipelines</span><span class="p">,</span> <span class="n">INCREMENTS_DIR</span><span class="p">,</span> <span class="n">V2_LAYOUT</span><span class="o">.</span><span class="n">pipelines</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">source</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()]</span>
     <span class="k">if</span> <span class="n">held</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">folder</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"+"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">V3_LAYOUT</span><span class="o">.</span><span class="n">pipelines</span> <span class="ow">and</span> <span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="n">INCREMENTS_DIR</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">_pipeline_folders</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">is_snapshot_folder</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">source</span><span class="p">]</span>
+        <span class="c1"># One pipeline's folder in a store: the snapshots that build on these are beside it, under increments/</span>
+        <span class="n">increments</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="n">INCREMENTS_DIR</span> <span class="o">/</span> <span class="n">source</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">source</span><span class="p">,</span> <span class="n">increments</span><span class="p">]</span> <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">V3_LAYOUT</span><span class="o">.</span><span class="n">pipelines</span> <span class="ow">and</span> <span class="n">increments</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">[</span><span class="n">source</span><span class="p">]</span>
     <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">is_snapshot_folder</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()))</span>
 
 
@@ -712,7 +716,8 @@
 <span class="sd">        the newest; or a list of the ones to write, each a commit (or the</span>
 <span class="sd">        start of one) or ``commit@made_at``.</span>
 <span class="sd">    :raises SharingError: If the store has no snapshot of the pipeline, or</span>
-<span class="sd">        none of those asked for; or if the folder is the store or inside</span>
+<span class="sd">        none of those asked for; if one that would be exported, or may be</span>
+<span class="sd">        the newest, cannot be read; or if the folder is the store or inside</span>
 <span class="sd">        it, holds an export of the pipeline already, or holds one laid out</span>
 <span class="sd">        as ChartBook 0.5 laid one out.</span>
 <span class="sd">    """</span>
@@ -720,8 +725,21 @@
     <span class="n">records</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">records</span><span class="p">()</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">readable</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">made_by</span> <span class="o">==</span> <span class="s2">"snapshot"</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span><span class="p">]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">records</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="n">store</span><span class="si">}</span><span class="s2"> has no snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> (its folder would be </span><span class="si">{</span><span class="n">folder</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">)."</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">unreadable_newer</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.transfer</span><span class="w"> </span><span class="kn">import</span> <span class="n">_unread_of</span>
+
     <span class="k">if</span> <span class="n">which</span> <span class="o">==</span> <span class="s2">"latest"</span><span class="p">:</span>
         <span class="n">records</span> <span class="o">=</span> <span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">made_at</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">name</span><span class="p">))]</span>
+        <span class="n">unread</span> <span class="o">=</span> <span class="n">unreadable_newer</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">records</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">unread</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">unread</span><span class="p">[:</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}{</span><span class="n">unread</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="si">}</span><span class="s2">. Nothing was exported."</span><span class="p">)</span>
+        <span class="n">newer</span> <span class="o">=</span> <span class="p">[</span><span class="n">folder</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">unrecorded</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span> <span class="k">if</span> <span class="n">folder</span><span class="o">.</span><span class="n">name</span> <span class="o">&gt;</span> <span class="n">records</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">newer</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"A newer snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> has files and no record yet, so nothing was exported: </span><span class="si">{</span><span class="n">newer</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">. If a sync is "</span>
+                <span class="sa">f</span><span class="s2">"still bringing it, or it is being made now, export again once that has finished. If making it was stopped, "</span>
+                <span class="sa">f</span><span class="s2">"remove that folder; or name the snapshot to export, with --snapshot."</span>
+            <span class="p">)</span>
     <span class="k">elif</span> <span class="n">which</span><span class="p">:</span>
         <span class="n">chosen</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">asked</span> <span class="ow">in</span> <span class="n">which</span><span class="p">:</span>
@@ -731,6 +749,13 @@
                 <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="n">store</span><span class="si">}</span><span class="s2"> has no snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">asked</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
             <span class="n">chosen</span> <span class="o">+=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">matched</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">]</span>
         <span class="n">records</span> <span class="o">=</span> <span class="n">chosen</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">unread</span> <span class="o">=</span> <span class="n">_unread_of</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">unread</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"A snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> cannot be read, so nothing was exported: </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">unread</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)</span><span class="si">}</span><span class="s2">. If a sync "</span>
+                <span class="sa">f</span><span class="s2">"is still bringing it, export again once it has finished; or name the snapshots to export, with --snapshot."</span>
+            <span class="p">)</span>
     <span class="n">to</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">to</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="c1"># Not into the store it comes from, as an import refuses the store it goes into: a second store written</span>
     <span class="c1"># under this one's folders is one that no command lists, checks or clears</span>
@@ -748,7 +773,11 @@
     <span class="n">there</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">pipelines_path</span><span class="p">()</span> <span class="o">/</span> <span class="n">folder</span><span class="o">.</span><span class="n">name</span>
     <span class="k">if</span> <span class="n">there</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">there</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
         <span class="k">raise</span> <span class="n">SharingError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2"> is there already: export into another folder."</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">copy_snapshots</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">echo</span><span class="p">)</span></div>
+    <span class="n">makes_it</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">layout</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span>
+    <span class="n">done</span> <span class="o">=</span> <span class="n">copy_snapshots</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">echo</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">makes_it</span> <span class="ow">and</span> <span class="n">target</span><span class="o">.</span><span class="n">layout</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">target</span><span class="o">.</span><span class="n">set_owner</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>  <span class="c1"># it is to be sent to someone: it says nothing of who made it</span>
+    <span class="k">return</span> <span class="n">done</span></div>
 
 
 
@@ -832,10 +861,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -848,13 +878,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1001,10 +1031,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -1017,13 +1048,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1052,7 +1083,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

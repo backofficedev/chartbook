@@ -83,6 +83,10 @@
   - ```{autodoc2-docstring} chartbook.writers.sphinx.OVERRIDABLE_TEMPLATES
     :summary:
     ```
+* - {py:obj}`PAGE_ROWS <chartbook.writers.sphinx.PAGE_ROWS>`
+  - ```{autodoc2-docstring} chartbook.writers.sphinx.PAGE_ROWS
+    :summary:
+    ```
 * - {py:obj}`REACT_SEGMENT <chartbook.writers.sphinx.REACT_SEGMENT>`
   - ```{autodoc2-docstring} chartbook.writers.sphinx.REACT_SEGMENT
     :summary:
@@ -161,6 +165,16 @@
    'frozenset(...)'
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.OVERRIDABLE_TEMPLATES
+```
+
+````
+
+````{py:data} PAGE_ROWS
+:canonical: chartbook.writers.sphinx.PAGE_ROWS
+:value: >
+   200
+
+```{autodoc2-docstring} chartbook.writers.sphinx.PAGE_ROWS
 ```
 
 ````
@@ -407,6 +421,14 @@
 :canonical: chartbook.writers.sphinx.SphinxWriter.from_the_store_assets
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.from_the_store_assets
+```
+
+````
+
+````{py:method} has_page(record: dict) -> bool
+:canonical: chartbook.writers.sphinx.SphinxWriter.has_page
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.has_page
 ```
 
 ````

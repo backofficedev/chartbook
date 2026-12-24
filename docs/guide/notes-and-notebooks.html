@@ -350,17 +350,17 @@
 <p>You do not need a multi-pipeline catalog, snapshots, or a server to use ChartBook. A single <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> file turns a folder of <code class="docutils literal notranslate"><span class="pre">.ipynb</span></code> notebooks and <code class="docutils literal notranslate"><span class="pre">.md</span></code> notes into one searchable static HTML site—with rendered code and outputs, LaTeX math, interactive charts, and light/dark mode.</p>
 <section id="point-chartbook-toml-at-your-files">
 <h2>Point <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> at your files<a class="headerlink" href="#point-chartbook-toml-at-your-files" title="Link to this heading">¶</a></h2>
-<p>Add a <code class="docutils literal notranslate"><span class="pre">[project]</span></code> header and list each notebook or note in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>—here, starting from the <code class="docutils literal notranslate"><span class="pre">examples/yield_curve</span></code> demo project:</p>
+<p>Add a <code class="docutils literal notranslate"><span class="pre">[project]</span></code> header and list each notebook or note in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>—here, starting from the <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> repository:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
-<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Yield Curve"</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"US Treasury Yield Curve"</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Analyze yield curve, term premiums, and repo rates."</span>
 
 <span class="k">[notes.yield_outlook]</span>
 <span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./notes/yield_outlook.md"</span>
 
-<span class="k">[notebooks.04_term_premium_charts]</span>
-<span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Analysis of term premium measures from the yield curve."</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/04_term_premium_charts.ipynb"</span>
+<span class="k">[notebooks.02_term_premium_analysis]</span>
+<span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Analysis of term premium measures from the US Treasury yield curve."</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/02_term_premium_analysis.ipynb"</span>
 
 <span class="k">[notebooks.scratch]</span>
 <span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/scratch.ipynb"</span>
@@ -383,17 +383,19 @@
 </section>
 <section id="build-and-open-the-site">
 <h2>Build and open the site<a class="headerlink" href="#build-and-open-the-site" title="Link to this heading">¶</a></h2>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w">      </span><span class="c1"># builds static HTML into _docs/</span>
-<span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>open<span class="w">       </span><span class="c1"># builds and opens the site in your browser</span>
+<p>The site’s front page is your <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, so the folder needs one, beside <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. Then:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w">      </span><span class="c1"># builds the site into docs/</span>
+<span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>open<span class="w">       </span><span class="c1"># opens it in your browser</span>
 </pre></div>
 </div>
-<p>When you are ready to share, <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> is plain static HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. To build a shareable version that excludes any <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> drafts, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code> (see <a class="reference internal" href="../reference/sites.html"><span class="doc">How the Build Works</span></a>).</p>
+<p>The first time, ChartBook asks whether you trust the folder (type <code class="docutils literal notranslate"><span class="pre">y</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">docs/</span></code> is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> drafts too. To share a site without the drafts, copy the rest out first and build there, as in <a class="reference internal" href="catalogs-and-data.html"><span class="doc">Share With Your Team</span></a>, “Share one pipeline outside the team”.</p>
 </section>
 <section id="next">
 <h2>Next<a class="headerlink" href="#next" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p><a class="reference internal" href="find-your-work.html"><span class="doc">Find Your Work Again</span></a> — declare charts, tables, and datasets alongside your notebooks (the next step in the demo)</p></li>
-<li><p><a class="reference internal" href="../reference/sites.html"><span class="doc">How the Build Works</span></a> — how pipeline sites, <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>, and static hosting work</p></li>
+<li><p><a class="reference internal" href="../reference/sites.html"><span class="doc">How the Build Works</span></a> — how a site is built, and what to look at when a page is wrong</p></li>
 <li><p><a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a> — full <code class="docutils literal notranslate"><span class="pre">[notebooks]</span></code> and <code class="docutils literal notranslate"><span class="pre">[notes]</span></code> reference</p></li>
 </ul>
 </section>
@@ -492,14 +494,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -507,6 +507,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -691,14 +692,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -706,6 +705,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -734,7 +734,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

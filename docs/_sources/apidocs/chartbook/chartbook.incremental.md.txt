@@ -39,6 +39,10 @@
   - ```{autodoc2-docstring} chartbook.incremental.describe_changes
     :summary:
     ```
+* - {py:obj}`give_time_of <chartbook.incremental.give_time_of>`
+  - ```{autodoc2-docstring} chartbook.incremental.give_time_of
+    :summary:
+    ```
 * - {py:obj}`global_fingerprint <chartbook.incremental.global_fingerprint>`
   - ```{autodoc2-docstring} chartbook.incremental.global_fingerprint
     :summary:
@@ -99,8 +103,12 @@
   - ```{autodoc2-docstring} chartbook.incremental.remove_own
     :summary:
     ```
-* - {py:obj}`same_size_and_not_newer <chartbook.incremental.same_size_and_not_newer>`
-  - ```{autodoc2-docstring} chartbook.incremental.same_size_and_not_newer
+* - {py:obj}`same_as_copied <chartbook.incremental.same_as_copied>`
+  - ```{autodoc2-docstring} chartbook.incremental.same_as_copied
+    :summary:
+    ```
+* - {py:obj}`same_bytes <chartbook.incremental.same_bytes>`
+  - ```{autodoc2-docstring} chartbook.incremental.same_bytes
     :summary:
     ```
 * - {py:obj}`snapshot_inputs <chartbook.incremental.snapshot_inputs>`
@@ -450,6 +458,13 @@
 ```
 ````
 
+````{py:function} give_time_of(source_file: pathlib.Path, destination_file: pathlib.Path) -> None
+:canonical: chartbook.incremental.give_time_of
+
+```{autodoc2-docstring} chartbook.incremental.give_time_of
+```
+````
+
 ````{py:function} global_fingerprint(manifest: dict, theme_dir: pathlib.Path, options: dict) -> str
 :canonical: chartbook.incremental.global_fingerprint
 
@@ -555,10 +570,17 @@
 ```
 ````
 
-````{py:function} same_size_and_not_newer(source_file: pathlib.Path, destination_file: pathlib.Path) -> bool
-:canonical: chartbook.incremental.same_size_and_not_newer
+````{py:function} same_as_copied(source_file: pathlib.Path, destination_file: pathlib.Path) -> bool
+:canonical: chartbook.incremental.same_as_copied
 
-```{autodoc2-docstring} chartbook.incremental.same_size_and_not_newer
+```{autodoc2-docstring} chartbook.incremental.same_as_copied
+```
+````
+
+````{py:function} same_bytes(source_file: pathlib.Path, destination_file: pathlib.Path) -> bool
+:canonical: chartbook.incremental.same_bytes
+
+```{autodoc2-docstring} chartbook.incremental.same_bytes
 ```
 ````
 
@@ -569,7 +591,7 @@
 ```
 ````
 
-````{py:function} sync_tree(source: pathlib.Path, destination: pathlib.Path, preserve: typing.Iterable[pathlib.Path] = (), same: typing.Optional[typing.Callable[[pathlib.Path, pathlib.Path], bool]] = None) -> chartbook.incremental.SyncResult
+````{py:function} sync_tree(source: pathlib.Path, destination: pathlib.Path, preserve: typing.Iterable[pathlib.Path] = (), same: typing.Optional[typing.Callable[[pathlib.Path, pathlib.Path], bool]] = None, keep_time: bool = False) -> chartbook.incremental.SyncResult
 :canonical: chartbook.incremental.sync_tree
 
 ```{autodoc2-docstring} chartbook.incremental.sync_tree

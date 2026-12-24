@@ -344,7 +344,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BuiltOnGoneError</span><span class="p">,</span> <span class="n">PathTooLongError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">_any_length</span><span class="p">,</span> <span class="n">snapshot_parts</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BuiltOnGoneError</span><span class="p">,</span> <span class="n">PathTooLongError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">_any_length</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">,</span> <span class="n">snapshot_parts</span>
 
 
 <div class="viewcode-block" id="NotWholeThere">
@@ -411,6 +411,18 @@
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">snapshot</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
         <span class="k">except</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">SnapshotError</span><span class="p">:</span>
             <span class="k">continue</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unread_of</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The records in a pipeline's folders of a store that cannot be read: a sync that has not finished, or a later ChartBook's."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">all_snapshot_files</span><span class="p">()</span> <span class="o">+</span> <span class="n">store</span><span class="o">.</span><span class="n">pinned_snapshot_files</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">pipeline_folder</span><span class="p">(</span><span class="n">pipeline</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">snapshot</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">SnapshotError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">path</span><span class="p">,</span> <span class="n">error</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">found</span>
 
 
@@ -544,10 +556,31 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_one_note</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Two stores' notes of the same project as one: what either names is kept, and who and when is as the one used last says."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
+
+    <span class="c1"># A note of this version says a day, and one from before says none: the newer kind is the later</span>
+    <span class="n">first</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">other</span><span class="p">,</span> <span class="n">one</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="n">root</span><span class="o">.</span><span class="n">last_used</span><span class="p">)</span>
+    <span class="n">snapshots</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">or</span> <span class="p">())</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">or</span> <span class="p">())</span>
+    <span class="c1"># A note with no snapshot list keeps the newest holder of each object: listed pins on either side are kept beside that rule</span>
+    <span class="n">keep_newest</span> <span class="o">=</span> <span class="n">first</span><span class="o">.</span><span class="n">keeps_newest</span><span class="p">()</span> <span class="ow">or</span> <span class="n">last</span><span class="o">.</span><span class="n">keeps_newest</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span>
+        <span class="n">last</span><span class="p">,</span>
+        <span class="n">hashes</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">hashes</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">hashes</span><span class="p">)),</span>
+        <span class="n">snapshots</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">keep_newest</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">snapshots</span> <span class="k">else</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">snapshots</span><span class="p">),</span>
+        <span class="n">labelled</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">labelled</span> <span class="ow">or</span> <span class="p">())</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">labelled</span> <span class="ow">or</span> <span class="p">())),</span>
+        <span class="n">commits</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">commits</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">commits</span><span class="p">)),</span>
+        <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">snapshots</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
 <div class="viewcode-block" id="move">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.transfer.html#chartbook.transfer.move">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">move</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">to</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">route</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_person</span><span class="p">,</span> <span class="n">same_person</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_pipeline_id</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.multi_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">why_unread</span>
     <span class="n">validate_pipeline_id</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
     <span class="n">target_entry</span> <span class="o">=</span> <span class="n">stores</span><span class="o">.</span><span class="n">named</span><span class="p">(</span><span class="n">to</span><span class="p">)</span>
     <span class="n">stores</span><span class="o">.</span><span class="n">for_writing</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="p">[</span><span class="n">to</span><span class="p">])</span>
@@ -597,8 +630,23 @@
     <span class="n">moments</span><span class="p">:</span> <span class="nb">set</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">sizes</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">stores</span><span class="o">.</span><span class="n">entries</span><span class="p">:</span>
+        <span class="n">unread</span> <span class="o">=</span> <span class="n">_unread_of</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">unread</span><span class="p">:</span>
+            <span class="c1"># Moved without it, it would be left there, and the files it shares with the others removed. In the</span>
+            <span class="c1"># store moved to, it may be one of those that are to be copied</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"A snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> cannot be read, so nothing was moved: </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">unread</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"If a sync is still bringing it, move again once it has finished; `chartbook store verify` says more."</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="n">target_entry</span><span class="p">:</span>
             <span class="k">continue</span>
+        <span class="n">unrecorded</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">unrecorded</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">keep</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="s2">"unrecorded"</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">unrecorded</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"A snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> has files and no record yet, so nothing was moved: </span><span class="si">{</span><span class="n">unrecorded</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"If a sync is still bringing it, or it is being made now, move again once that has finished. "</span>
+                <span class="sa">f</span><span class="s2">"If making it was stopped, remove that folder and move again."</span>
+            <span class="p">)</span>
         <span class="n">found</span> <span class="o">=</span> <span class="n">_readable_snapshots</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">)</span>
         <span class="n">chosen</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">chosen</span> <span class="ow">and</span> <span class="n">_same_place</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
@@ -606,6 +654,18 @@
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Stores </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> and </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> are one store under two names; nothing was moved"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">chosen</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">read_only</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keep</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Source store </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is read-only; use --keep"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">chosen</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keep</span><span class="p">:</span>
+            <span class="c1"># As for `store gc`: what is in a store is its owner's to take out. One of before owners has none</span>
+            <span class="n">unread</span> <span class="o">=</span> <span class="n">why_unread</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>  <span class="c1"># its store.json, which says whose it is, may not be there yet</span>
+            <span class="k">if</span> <span class="n">unread</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Whose store </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is cannot be told: </span><span class="si">{</span><span class="n">unread</span><span class="si">}</span><span class="s2">. Nothing was moved; `--keep` copies."</span><span class="p">)</span>
+            <span class="n">owner</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">owner</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">owner</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">same_person</span><span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="n">get_person</span><span class="p">()):</span>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s2">'s, and only its owner takes anything out of it: nothing was moved. "</span>
+                    <span class="sa">f</span><span class="s2">"`--keep` copies </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> and leaves it there too. If the store is yours now, "</span>
+                    <span class="sa">f</span><span class="s2">"`chartbook store own </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">` first."</span>
+                <span class="p">)</span>
         <span class="k">if</span> <span class="n">chosen</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keep</span><span class="p">:</span>
             <span class="n">_check_writable</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">)</span>  <span class="c1"># nothing is removed from a store of 0.5: found out before anything is copied</span>
         <span class="k">if</span> <span class="n">chosen</span><span class="p">:</span>
@@ -643,27 +703,14 @@
 
         <span class="n">moments</span> <span class="o">=</span> <span class="p">{(</span><span class="n">t</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">}</span>
         <span class="n">hashes</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">hashes</span><span class="p">()</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">))</span>
+        <span class="c1"># Every note there is read first: one that cannot be (half synced) stops the move, and is not written over</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="p">{</span><span class="n">note</span><span class="o">.</span><span class="n">note</span><span class="p">:</span> <span class="n">note</span> <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="n">target</span><span class="o">.</span><span class="n">roots</span><span class="p">()}</span>
         <span class="k">for</span> <span class="n">root</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">roots</span><span class="p">():</span>
             <span class="n">noted</span> <span class="o">=</span> <span class="p">{</span><span class="n">_snapshot_triple</span><span class="p">(</span><span class="n">item</span><span class="p">)[</span><span class="mi">1</span><span class="p">:]</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">or</span> <span class="p">())}</span>
             <span class="k">if</span> <span class="n">hashes</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">)</span> <span class="ow">or</span> <span class="n">moments</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">noted</span><span class="p">):</span>
-                <span class="n">raw_lockfile</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">written</span> <span class="ow">or</span> <span class="n">root</span><span class="o">.</span><span class="n">lockfile</span>
-                <span class="n">previous</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">root_of</span><span class="p">(</span><span class="n">raw_lockfile</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">)</span>
-                <span class="c1"># A note with no snapshot list keeps the newest holder of each object. Copying it as an</span>
-                <span class="c1"># empty list would drop that. Listed pins on either side are kept beside the rule.</span>
-                <span class="n">snapshots</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">or</span> <span class="p">())</span>
-                <span class="k">if</span> <span class="n">previous</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">snapshots</span> <span class="o">|=</span> <span class="nb">set</span><span class="p">(</span><span class="n">previous</span><span class="o">.</span><span class="n">snapshots</span> <span class="ow">or</span> <span class="p">())</span>
-                <span class="n">keep_newest</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">keeps_newest</span><span class="p">()</span> <span class="ow">or</span> <span class="p">(</span><span class="n">previous</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">previous</span><span class="o">.</span><span class="n">keeps_newest</span><span class="p">())</span>
-                <span class="n">target</span><span class="o">.</span><span class="n">add_root</span><span class="p">(</span>
-                    <span class="n">raw_lockfile</span><span class="p">,</span>
-                    <span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">previous</span><span class="o">.</span><span class="n">hashes</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="p">()),</span>
-                    <span class="kc">None</span> <span class="k">if</span> <span class="n">keep_newest</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">snapshots</span> <span class="k">else</span> <span class="n">snapshots</span><span class="p">,</span>
-                    <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">,</span>
-                    <span class="nb">set</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">labelled</span> <span class="ow">or</span> <span class="p">())</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">previous</span><span class="o">.</span><span class="n">labelled</span> <span class="ow">or</span> <span class="p">()</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="p">()),</span>
-                    <span class="n">host</span><span class="o">=</span><span class="n">root</span><span class="o">.</span><span class="n">host</span> <span class="ow">or</span> <span class="p">(</span><span class="n">previous</span><span class="o">.</span><span class="n">host</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
-                    <span class="n">node</span><span class="o">=</span><span class="n">root</span><span class="o">.</span><span class="n">node</span> <span class="ow">or</span> <span class="p">(</span><span class="n">previous</span><span class="o">.</span><span class="n">node</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
-                    <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">snapshots</span><span class="p">),</span>
-                <span class="p">)</span>
+                <span class="c1"># The same file's name there: a note is of one project on one computer, whichever store it is in</span>
+                <span class="n">previous</span> <span class="o">=</span> <span class="n">there</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">)</span>
+                <span class="n">target</span><span class="o">.</span><span class="n">put_root</span><span class="p">(</span><span class="n">root</span> <span class="k">if</span> <span class="n">previous</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_one_note</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">previous</span><span class="p">))</span>
         <span class="c1"># Each snapshot was verified where it is: one written just now by each file's hash as it was written,</span>
         <span class="c1"># one that was there already by reading its own files (copy_snapshot). And now every asset of them,</span>
         <span class="c1"># by its hash, as a read of this pipeline finds it in the target: nothing is removed from the source</span>
@@ -769,10 +816,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -785,13 +833,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -938,10 +986,11 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
@@ -954,13 +1003,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -989,7 +1038,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -357,11 +357,11 @@
 <td><p>Your store</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Store</strong></p></td>
-<td><p>A folder (local, Google Drive, Dropbox, or S3) holding snapshots by hash.</p></td>
+<td><p>A folder (on your computer, Google Drive, Dropbox, or a network share) that holds snapshots. It has one owner, whoever made it.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code> or a shared folder</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>Lockfile</strong></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: has two halves — <code class="docutils literal notranslate"><span class="pre">inputs</span></code> (exact upstream snapshot hashes and commits this pipeline reads) and <code class="docutils literal notranslate"><span class="pre">outputs</span></code> (canonical row-period and content hashes of this pipeline’s own dataframes, even with no <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, in two halves: <code class="docutils literal notranslate"><span class="pre">inputs</span></code> says exactly which snapshots of other pipelines this one reads, and <code class="docutils literal notranslate"><span class="pre">outputs</span></code> holds fingerprints of the dataframes it makes itself.</p></td>
 <td><p>Committed in git</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Catalog</strong></p></td>
@@ -379,7 +379,7 @@
                                   Catalog site + llms.txt
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> manages upstream dependency locks, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> manages this pipeline’s own dataframe hashes (verified directly on disk with no store required). For the full glossary and document formats, see <a class="reference internal" href="../reference/vocabulary.html"><span class="doc">Vocabulary</span></a>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> manages upstream dependency locks, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> manages the fingerprints of this pipeline’s own dataframes, which can be checked without a store. For the full glossary and document formats, see <a class="reference internal" href="../reference/vocabulary.html"><span class="doc">Vocabulary</span></a>.</p>
 </section>
 
 </main>
@@ -475,14 +475,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -490,6 +488,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -644,14 +643,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -659,6 +656,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -687,7 +685,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -7,8 +7,8 @@
 ## 1. Record a review
 
 ```console
-$ chartbook review add claim/error_growth --scope definition --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
-Added definition review backofficedev/rates_paper:review/75e0ed6b8057911d for backofficedev/rates_paper:claim/error_growth in ./reviews/error_growth.toml
+$ chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved
+Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth (sha256:0a8bb3652c1f…) in reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -20,16 +20,23 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 ```console
 $ chartbook audit
-rates_paper:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
+backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
   LaTeX checks:   OK (1 \cbcheck)
-  Reviews:        1 current  def: jeremy
+  Reviews:        1 current  def: maya
   Upstream cone:  1 table
-    ✓ backofficedev/rate_forecast:table/forecast_eval
+    ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
   Licenses:       OK (0 expired)
 ```
 
-If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold. It also reports the status of this pipeline's own `outputs` locks in `chartbook.lock` (even on pipelines with no claims or tables yet).
+If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
+The audit reports, and exits 0 whatever it finds. In CI, type `chartbook audit --check`, which exits 1 where a check or a policy fails.
+The audit prints one such entry for each claim and table. If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
+
+```console
+Output locks: OK
+  ✓ filings_extracted: exact match
+```
 
 ```{image} ../_static/screenshots/guide-claim-light.png
 :alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
@@ -49,10 +56,10 @@ Before editing an upstream table or dataset, ask what downstream claims and tabl
 
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
-Downstream impact of rates_paper:table/rmse_by_horizon:
+Downstream impact of backofficedev/us_rates_outlook:table/rmse_by_horizon:
   Assets (2):
-    - Pipeline rates_paper (via cb_link, depth 1)
-    - Chart rates_paper:chart/rmse_by_horizon (via depends_on, depth 1)
+    - Pipeline backofficedev/us_rates_outlook (via cb_link, depth 1)
+    - Chart backofficedev/us_rates_outlook:chart/rmse_by_horizon (via depends_on, depth 1)
   LaTeX \cbcheck hits (2):
     - paper/main.tex:56: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
     - paper/main.tex:57: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
@@ -64,11 +71,13 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 
 ```console
 $ chartbook lineage
-rates_paper (this folder)
-├── backofficedev/rate_forecast: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
-└── backofficedev/yield_curve: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+backofficedev/us_rates_outlook (this folder)
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at e55e6be; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at b3500e4; not walked further
 0 snapshot(s) upstream; no gaps.
 ```
+
+This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
 

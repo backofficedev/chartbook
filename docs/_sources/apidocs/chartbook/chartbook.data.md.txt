@@ -4,6 +4,7 @@
 ```
 
 ```{autodoc2-docstring} chartbook.data
+:parser: rst
 :allowtitles:
 ```
 
@@ -17,46 +18,57 @@
 
 * - {py:obj}`as_of <chartbook.data.as_of>`
   - ```{autodoc2-docstring} chartbook.data.as_of
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`connect <chartbook.data.connect>`
   - ```{autodoc2-docstring} chartbook.data.connect
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`files <chartbook.data.files>`
   - ```{autodoc2-docstring} chartbook.data.files
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_data_path <chartbook.data.get_data_path>`
   - ```{autodoc2-docstring} chartbook.data.get_data_path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_docs <chartbook.data.get_docs>`
   - ```{autodoc2-docstring} chartbook.data.get_docs
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`get_docs_path <chartbook.data.get_docs_path>`
   - ```{autodoc2-docstring} chartbook.data.get_docs_path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`load <chartbook.data.load>`
   - ```{autodoc2-docstring} chartbook.data.load
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`path <chartbook.data.path>`
   - ```{autodoc2-docstring} chartbook.data.path
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`ref <chartbook.data.ref>`
   - ```{autodoc2-docstring} chartbook.data.ref
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`scratch <chartbook.data.scratch>`
   - ```{autodoc2-docstring} chartbook.data.scratch
+    :parser: rst
     :summary:
     ```
 * - {py:obj}`sql <chartbook.data.sql>`
   - ```{autodoc2-docstring} chartbook.data.sql
+    :parser: rst
     :summary:
     ```
 ````
@@ -69,6 +81,7 @@
 
 * - {py:obj}`SCRATCH_DIR <chartbook.data.SCRATCH_DIR>`
   - ```{autodoc2-docstring} chartbook.data.SCRATCH_DIR
+    :parser: rst
     :summary:
     ```
 ````
@@ -81,6 +94,7 @@
    None
 
 ```{autodoc2-docstring} chartbook.data.SCRATCH_DIR
+:parser: rst
 ```
 
 ````
@@ -89,6 +103,7 @@
 :canonical: chartbook.data.as_of
 
 ```{autodoc2-docstring} chartbook.data.as_of
+:parser: rst
 ```
 ````
 
@@ -96,6 +111,7 @@
 :canonical: chartbook.data.connect
 
 ```{autodoc2-docstring} chartbook.data.connect
+:parser: rst
 ```
 ````
 
@@ -103,6 +119,7 @@
 :canonical: chartbook.data.files
 
 ```{autodoc2-docstring} chartbook.data.files
+:parser: rst
 ```
 ````
 
@@ -110,6 +127,7 @@
 :canonical: chartbook.data.get_data_path
 
 ```{autodoc2-docstring} chartbook.data.get_data_path
+:parser: rst
 ```
 ````
 
@@ -117,6 +135,7 @@
 :canonical: chartbook.data.get_docs
 
 ```{autodoc2-docstring} chartbook.data.get_docs
+:parser: rst
 ```
 ````
 
@@ -124,6 +143,7 @@
 :canonical: chartbook.data.get_docs_path
 
 ```{autodoc2-docstring} chartbook.data.get_docs_path
+:parser: rst
 ```
 ````
 
@@ -131,6 +151,7 @@
 :canonical: chartbook.data.load
 
 ```{autodoc2-docstring} chartbook.data.load
+:parser: rst
 ```
 ````
 
@@ -138,6 +159,7 @@
 :canonical: chartbook.data.path
 
 ```{autodoc2-docstring} chartbook.data.path
+:parser: rst
 ```
 ````
 
@@ -145,6 +167,7 @@
 :canonical: chartbook.data.ref
 
 ```{autodoc2-docstring} chartbook.data.ref
+:parser: rst
 ```
 ````
 
@@ -152,6 +175,7 @@
 :canonical: chartbook.data.scratch
 
 ```{autodoc2-docstring} chartbook.data.scratch
+:parser: rst
 ```
 ````
 
@@ -159,5 +183,6 @@
 :canonical: chartbook.data.sql
 
 ```{autodoc2-docstring} chartbook.data.sql
+:parser: rst
 ```
 ````

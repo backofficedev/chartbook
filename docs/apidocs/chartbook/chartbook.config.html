@@ -369,7 +369,7 @@ keeps their own choices for everything else::</p>
 ├── settings.toml        # the user's settings
 ├── sources.toml         # the machine's urls and credentials for [sources]
 ├── trust.toml           # the pipelines and repositories this user trusts a build of
-├── machine-id           # what names this machine in a store's notes of lockfiles
+├── machine-id           # what tells this machine's notes in a store from another's
 ├── store/               # the store, unless settings say otherwise
 ├── cache/               # what was read from a remote store
 └── git/                 # clones of git dependencies
@@ -439,7 +439,13 @@ every pipeline and catalog one user or one organization builds
 <td><p>Return the path to the global settings file.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_machine_id" title="chartbook.config.get_machine_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_machine_id</span></code></a></p></td>
-<td><p>The name this machine goes by in a store’s notes of its lockfiles.</p></td>
+<td><p>What tells this machine’s notes in a store from another’s.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_person" title="chartbook.config.get_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person</span></code></a></p></td>
+<td><p>Who this user is, as a store names them: its notes say who uses a snapshot, and its <code class="docutils literal notranslate"><span class="pre">store.json</span></code> who owns it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_person_said" title="chartbook.config.get_person_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person_said</span></code></a></p></td>
+<td><p>Who this user is, for a note, which always names someone: :func:<code class="docutils literal notranslate"><span class="pre">get_person</span></code>, or the name they log in with and their computer’s.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_site_catalog_url" title="chartbook.config.get_site_catalog_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_site_catalog_url</span></code></a></p></td>
 <td><p>Optional catalog URL from <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_SITE_CATALOG_URL</span></code> or <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">catalog_url</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>.</p></td>
@@ -495,34 +501,37 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.said_catalog_made" title="chartbook.config.said_catalog_made"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_catalog_made</span></code></a></p></td>
 <td><p>The one line that says a catalog was made for you, and over which store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.same_person" title="chartbook.config.same_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_person</span></code></a></p></td>
+<td><p>Whether two names a store holds are one person’s: in any letter case, as an email is; an empty one is no one’s.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
 <td><p>Set the default catalog path in global settings.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
 <td><p>A store URL as it may be printed: with no user name or password in it, nor in a URL among its options.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
 <td><p>The environment variables that give a <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> this one starts the same look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
 <td><p>The look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>) a build of <em>manifest</em> uses: read once, then kept with it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
 <td><p>The kind of store a URL names: <code class="docutils literal notranslate"><span class="pre">folder</span></code> for a path or <code class="docutils literal notranslate"><span class="pre">file://</span></code>, else its scheme.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.stored_version_build" title="chartbook.config.stored_version_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_version_build</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.stored_version_build" title="chartbook.config.stored_version_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_version_build</span></code></a></p></td>
 <td><p>Whether this build is of a version laid out from the store by a catalog build (:data:<code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.trust_of" title="chartbook.config.trust_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trust_of</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.trust_of" title="chartbook.config.trust_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trust_of</span></code></a></p></td>
 <td><p>How far a build of <em>folder</em> is trusted: <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;render&quot;</span></code> or None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.untrusted_source" title="chartbook.config.untrusted_source"><code class="xref py py-obj docutils literal notranslate"><span class="pre">untrusted_source</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.untrusted_source" title="chartbook.config.untrusted_source"><code class="xref py py-obj docutils literal notranslate"><span class="pre">untrusted_source</span></code></a></p></td>
 <td><p>Whether this build is of files that came from a store, not from a folder of the user’s.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.without_credentials" title="chartbook.config.without_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_credentials</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.without_credentials" title="chartbook.config.without_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_credentials</span></code></a></p></td>
 <td><p>A message with no user name or password of any URL or <code class="docutils literal notranslate"><span class="pre">//host</span></code> path in it: <code class="docutils literal notranslate"><span class="pre">scheme://user:pass&#64;</span></code> becomes <code class="docutils literal notranslate"><span class="pre">scheme://</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.write_global_settings" title="chartbook.config.write_global_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_global_settings</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.write_global_settings" title="chartbook.config.write_global_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_global_settings</span></code></a></p></td>
 <td><p>Write settings to the global settings file.</p></td>
 </tr>
 </tbody>
@@ -932,10 +941,11 @@ repository that moves changes this one line.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.get_machine_id">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_machine_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">create</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_machine_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_machine_id" title="Link to this definition">¶</a></dt>
-<dd><p>The name this machine goes by in a store’s notes of its lockfiles.</p>
+<dd><p>What tells this machine’s notes in a store from another’s.</p>
 <p>A store keeps a note of each lockfile whose pins it keeps, and a path
 names a file on one machine only: one person’s two machines can each
-have a lockfile at the same path. So a note names its machine too.</p>
+have a lockfile at the same path. So the name of a note’s file is a hash
+of both, and neither is written in it.</p>
 <p>The name is made at random the first time a note is written, and kept
 in <code class="docutils literal notranslate"><span class="pre">~/.chartbook/machine-id</span></code> beside what the operating system calls
 the machine (:func:<code class="docutils literal notranslate"><span class="pre">_os_machine_identity</span></code>, as a hash). A home folder
@@ -963,6 +973,23 @@ it, the name used where nothing can be kept is given, which only a
 machine that could not keep a name of its own wrote notes under.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.get_person">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_person</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_person"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_person" title="Link to this definition">¶</a></dt>
+<dd><p>Who this user is, as a store names them: its notes say who uses a snapshot, and its <code class="docutils literal notranslate"><span class="pre">store.json</span></code> who owns it.</p>
+<p>The one place that answers it. Today that is the email git has: the
+user’s own (<code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">config</span> <span class="pre">--global</span> <span class="pre">user.email</span></code>), so that it is the
+same in every folder, and otherwise whatever git says here. A store
+keeps the answer as plain text, and nothing in it says that it came
+from git. Empty where git has none.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.get_person_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_person_said</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_person_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_person_said" title="Link to this definition">¶</a></dt>
+<dd><p>Who this user is, for a note, which always names someone: :func:<code class="docutils literal notranslate"><span class="pre">get_person</span></code>, or the name they log in with and their computer’s.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1247,6 +1274,12 @@ outlives them.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.same_person">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">same_person</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">one</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#same_person"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.same_person" title="Link to this definition">¶</a></dt>
+<dd><p>Whether two names a store holds are one person’s: in any letter case, as an email is; an empty one is no one’s.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.set_default_catalog_path">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">set_default_catalog_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">catalog_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#set_default_catalog_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.set_default_catalog_path" title="Link to this definition">¶</a></dt>
 <dd><p>Set the default catalog path in global settings.</p>
@@ -1484,14 +1517,12 @@ is a folder.</p>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1506,13 +1537,11 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1523,8 +1552,12 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1569,6 +1602,7 @@ is a folder.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1628,6 +1662,8 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_global_docs_dir"><code class="docutils literal notranslate"><span class="pre">get_global_docs_dir()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_global_settings_path"><code class="docutils literal notranslate"><span class="pre">get_global_settings_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_machine_id"><code class="docutils literal notranslate"><span class="pre">get_machine_id()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person"><code class="docutils literal notranslate"><span class="pre">get_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person_said"><code class="docutils literal notranslate"><span class="pre">get_person_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_catalog_url"><code class="docutils literal notranslate"><span class="pre">get_site_catalog_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_look"><code class="docutils literal notranslate"><span class="pre">get_site_look()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_path"><code class="docutils literal notranslate"><span class="pre">get_store_path()</span></code></a></li>
@@ -1646,6 +1682,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.record_trust"><code class="docutils literal notranslate"><span class="pre">record_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.said_catalog_made"><code class="docutils literal notranslate"><span class="pre">said_catalog_made()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.same_person"><code class="docutils literal notranslate"><span class="pre">same_person()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.set_default_catalog_path"><code class="docutils literal notranslate"><span class="pre">set_default_catalog_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.shown_store_url"><code class="docutils literal notranslate"><span class="pre">shown_store_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
@@ -1807,6 +1844,8 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_global_docs_dir"><code class="docutils literal notranslate"><span class="pre">get_global_docs_dir()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_global_settings_path"><code class="docutils literal notranslate"><span class="pre">get_global_settings_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_machine_id"><code class="docutils literal notranslate"><span class="pre">get_machine_id()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person"><code class="docutils literal notranslate"><span class="pre">get_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person_said"><code class="docutils literal notranslate"><span class="pre">get_person_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_catalog_url"><code class="docutils literal notranslate"><span class="pre">get_site_catalog_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_look"><code class="docutils literal notranslate"><span class="pre">get_site_look()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_path"><code class="docutils literal notranslate"><span class="pre">get_store_path()</span></code></a></li>
@@ -1825,6 +1864,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.record_trust"><code class="docutils literal notranslate"><span class="pre">record_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.said_catalog_made"><code class="docutils literal notranslate"><span class="pre">said_catalog_made()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.same_person"><code class="docutils literal notranslate"><span class="pre">same_person()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.set_default_catalog_path"><code class="docutils literal notranslate"><span class="pre">set_default_catalog_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.shown_store_url"><code class="docutils literal notranslate"><span class="pre">shown_store_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
@@ -1885,14 +1925,12 @@ is a folder.</p>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
@@ -1907,13 +1945,11 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.texir.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.texir</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.export_tex.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.export_tex</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.framepolicy.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.framepolicy</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
@@ -1924,8 +1960,12 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.recent.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.recent</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.react_nav.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.react_nav</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.stored.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.stored</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.values.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.values</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
@@ -1970,6 +2010,7 @@ is a folder.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1998,7 +2039,7 @@ is a folder.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -79,6 +79,14 @@
   - ```{autodoc2-docstring} chartbook.config.get_machine_id
     :summary:
     ```
+* - {py:obj}`get_person <chartbook.config.get_person>`
+  - ```{autodoc2-docstring} chartbook.config.get_person
+    :summary:
+    ```
+* - {py:obj}`get_person_said <chartbook.config.get_person_said>`
+  - ```{autodoc2-docstring} chartbook.config.get_person_said
+    :summary:
+    ```
 * - {py:obj}`get_site_catalog_url <chartbook.config.get_site_catalog_url>`
   - ```{autodoc2-docstring} chartbook.config.get_site_catalog_url
     :summary:
@@ -149,6 +157,10 @@
     ```
 * - {py:obj}`said_catalog_made <chartbook.config.said_catalog_made>`
   - ```{autodoc2-docstring} chartbook.config.said_catalog_made
+    :summary:
+    ```
+* - {py:obj}`same_person <chartbook.config.same_person>`
+  - ```{autodoc2-docstring} chartbook.config.same_person
     :summary:
     ```
 * - {py:obj}`set_default_catalog_path <chartbook.config.set_default_catalog_path>`
@@ -553,6 +565,20 @@
 ```
 ````
 
+````{py:function} get_person() -> str
+:canonical: chartbook.config.get_person
+
+```{autodoc2-docstring} chartbook.config.get_person
+```
+````
+
+````{py:function} get_person_said() -> str
+:canonical: chartbook.config.get_person_said
+
+```{autodoc2-docstring} chartbook.config.get_person_said
+```
+````
+
 ````{py:function} get_site_catalog_url() -> str
 :canonical: chartbook.config.get_site_catalog_url
 
@@ -676,6 +702,13 @@
 :canonical: chartbook.config.said_catalog_made
 
 ```{autodoc2-docstring} chartbook.config.said_catalog_made
+```
+````
+
+````{py:function} same_person(one: str, other: str) -> bool
+:canonical: chartbook.config.same_person
+
+```{autodoc2-docstring} chartbook.config.same_person
 ```
 ````
 

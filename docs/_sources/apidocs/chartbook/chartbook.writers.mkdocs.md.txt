@@ -54,7 +54,7 @@
 ````{py:data} EXTRA
 :canonical: chartbook.writers.mkdocs.EXTRA
 :value: >
-   'chartbook[mkdocs]'
+   '"chartbook[mkdocs]"'
 
 ```{autodoc2-docstring} chartbook.writers.mkdocs.EXTRA
 ```
@@ -143,6 +143,14 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 :canonical: chartbook.writers.mkdocs.MkDocsWriter.pipeline_page
 
 ```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.pipeline_page
+```
+
+````
+
+````{py:method} resolve_cb_url(link, from_page: str, pipeline_id: str)
+:canonical: chartbook.writers.mkdocs.MkDocsWriter.resolve_cb_url
+
+```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.resolve_cb_url
 ```
 
 ````

@@ -374,10 +374,22 @@
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>restore
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts your pipeline’s <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> outputs back on disk from the matching snapshot in your store—no expensive script re-run needed. Pass <code class="docutils literal notranslate"><span class="pre">--remake</span></code> to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> only when you genuinely intend to recompute them.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts your pipeline’s missing <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> outputs back on disk from your store. It takes the newest version that passes <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose <code class="docutils literal notranslate"><span class="pre">path</span></code> you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. A table’s picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass <code class="docutils literal notranslate"><span class="pre">--remake</span></code> to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> only when you genuinely intend to recompute them.</p>
 <img alt="Versions tab showing kept snapshots in the store ready to restore by commit" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
 <img alt="Versions tab showing kept snapshots in the store ready to restore by commit" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
-<p>For integrating <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">doit</span></code> <code class="docutils literal notranslate"><span class="pre">uptodate</span></code> checks, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a>.</p>
+</section>
+<section id="tell-your-build-tool">
+<h2>3. Tell your build tool<a class="headerlink" href="#tell-your-build-tool" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts the file back, but your build tool decides whether to make it again. In <code class="docutils literal notranslate"><span class="pre">doit</span></code>, give the costly task its target and <code class="docutils literal notranslate"><span class="pre">uptodate</span></code>, and no <code class="docutils literal notranslate"><span class="pre">file_dep</span></code>. It then runs only when the file is missing:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">task_extract_filings</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"actions"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"python src/extract_filings.py"</span><span class="p">],</span>
+        <span class="s2">"targets"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"_data/filings_extracted.parquet"</span><span class="p">],</span>
+        <span class="s2">"uptodate"</span><span class="p">:</span> <span class="p">[</span><span class="kc">True</span><span class="p">],</span>
+    <span class="p">}</span>
+</pre></div>
+</div>
+<p>For everything else about <code class="docutils literal notranslate"><span class="pre">keep</span></code>, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a>.</p>
 </section>
 </section>
 
@@ -409,9 +421,9 @@
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="plotting.html"
+          href="../reference/cli.html"
           title="Next article"
-          >Make a Chart</a
+          >CLI Reference</a
         >
       
     </li>
@@ -474,14 +486,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -489,6 +499,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -513,6 +524,7 @@
 <li><a class="reference internal" href="#">Protect Costly Outputs</a><ul>
 <li><a class="reference internal" href="#mark-the-asset-keep-true">1. Mark the asset <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code></a></li>
 <li><a class="reference internal" href="#restore-on-a-fresh-clone">2. Restore on a fresh clone</a></li>
+<li><a class="reference internal" href="#tell-your-build-tool">3. Tell your build tool</a></li>
 </ul>
 </li>
 </ul>
@@ -625,6 +637,7 @@
 <li><a class="reference internal" href="#">Protect Costly Outputs</a><ul>
 <li><a class="reference internal" href="#mark-the-asset-keep-true">1. Mark the asset <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code></a></li>
 <li><a class="reference internal" href="#restore-on-a-fresh-clone">2. Restore on a fresh clone</a></li>
+<li><a class="reference internal" href="#tell-your-build-tool">3. Tell your build tool</a></li>
 </ul>
 </li>
 </ul>
@@ -671,14 +684,12 @@
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -686,6 +697,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -714,7 +726,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

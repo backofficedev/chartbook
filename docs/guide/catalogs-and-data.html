@@ -354,7 +354,13 @@
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>add<span class="w"> </span>team<span class="w"> </span><span class="s2">"~/Google Drive/chartbook-store-team"</span>
 </pre></div>
 </div>
-<p>When a teammate runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in an upstream pipeline, the snapshot lands in that shared folder. When you run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, you see it immediately.</p>
+<p>You now have two stores: your own, named <code class="docutils literal notranslate"><span class="pre">default</span></code>, and <code class="docutils literal notranslate"><span class="pre">team</span></code>. Reading looks in both. Writing goes to one, and the first time you snapshot a pipeline ChartBook asks which:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>snapshot
+<span class="go">Write snapshots of acme/rates to which stores? (default, team; comma-separated) [default]: team</span>
+</pre></div>
+</div>
+<p>It remembers the answer in your catalog. To choose without the question, name the store: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--store</span> <span class="pre">team</span></code>.</p>
+<p>Once the shared folder has synced, your teammates see the snapshot in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> moves their projects to it. Add <code class="docutils literal notranslate"><span class="pre">--read-only</span></code> to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">add</span></code> for a store you only read.</p>
 </section>
 <section id="open-the-team-catalog">
 <h2>2. Open the team catalog<a class="headerlink" href="#open-the-team-catalog" title="Link to this heading">¶</a></h2>
@@ -370,19 +376,53 @@
 <img alt="Versions tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
 <img alt="Versions tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
 </section>
-<section id="publish-a-site-outside-the-team">
-<h2>3. Publish a site outside the team<a class="headerlink" href="#publish-a-site-outside-the-team" title="Link to this heading">¶</a></h2>
-<p>To share a pipeline’s site with people who do not have access to your store, export its publishable files into a folder you can host anywhere:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>publish<span class="w"> </span>./public-site
+<section id="share-one-pipeline-outside-the-team">
+<h2>3. Share one pipeline outside the team<a class="headerlink" href="#share-one-pipeline-outside-the-team" title="Link to this heading">¶</a></h2>
+<p>For people who cannot open your store, copy what the pipeline may show into a folder of its own, and build a site there:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>publish<span class="w"> </span>--publish-dir<span class="w"> </span>~/public-site
+chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w"> </span>--project-dir<span class="w"> </span>~/public-site/acme/rates
 </pre></div>
 </div>
-<p>Any asset marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> is left out of the published site.</p>
+<p><code class="docutils literal notranslate"><span class="pre">publish</span></code> copies the declared files, the README and the manifest into <code class="docutils literal notranslate"><span class="pre">~/public-site/&lt;pipeline</span> <span class="pre">ID&gt;</span></code>, and leaves out every asset marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>. <code class="docutils literal notranslate"><span class="pre">docs</span> <span class="pre">build</span></code> then makes the site in the <code class="docutils literal notranslate"><span class="pre">docs/</span></code> folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command.</p>
+<p>To send someone the snapshots themselves, write them into a folder:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span><span class="nb">export</span><span class="w"> </span>acme/rates<span class="w"> </span>--latest<span class="w"> </span>--to<span class="w"> </span>~/for-lee
+</pre></div>
+</div>
+<p>It holds everything the snapshot does, assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> too. The last line says which folder to send. Lee takes it into a store of theirs with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">import</span> <span class="pre">FOLDER</span></code>. Without <code class="docutils literal notranslate"><span class="pre">--latest</span></code>, every snapshot goes.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Never delete snapshot folders by hand
-Old snapshots may still be pinned by another pipeline’s <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>. Use <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> to preview what is unreferenced and clean up safely (with undo support).</p>
+Another project may still use an old snapshot. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> knows which ones are in use, and it can be undone.</p>
 </div>
-<p>For routing multiple stores, <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code>, and S3 stores, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a> and <a class="reference internal" href="../reference/cli.html"><span class="doc">CLI Reference</span></a>.</p>
+</section>
+<section id="clean-up-old-snapshots">
+<span id="clean-up-stores"></span><h2>4. Clean up old snapshots<a class="headerlink" href="#clean-up-old-snapshots" title="Link to this heading">¶</a></h2>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>store<span class="w"> </span>gc
+<span class="go">Stores</span>
+<span class="go">  default   yours</span>
+<span class="go">  team      yours</span>
+<span class="go">  lab       sam@example.edu's: skipped</span>
+
+<span class="go">Kept: 35 snapshots, 20.1 GB</span>
+<span class="go">  14  used by a project</span>
+<span class="go">  21  the newest of their pipeline</span>
+
+<span class="go">Can go: 9 snapshots, 6.3 GB</span>
+<span class="go">  default   acme/rates       7 snapshots   5.9 GB</span>
+<span class="go">  team      course/hw_data   2 snapshots   405.2 MB</span>
+<span class="go">No project uses these, and each pipeline keeps a newer one.</span>
+
+<span class="go">Move these 9 snapshots to the trash for 30 days? [y/N]:</span>
+</pre></div>
+</div>
+<p>It looks at every store in your catalog, and changes only the ones you own. It also keeps every snapshot made in the last 7 days, those that a git branch, a git tag or a model label names, and every version of a <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> output (<a class="reference internal" href="keeping-costly-outputs.html"><span class="doc">Protect Costly Outputs</span></a>). What your own project uses is counted on each branch and tag of your clone; a branch that is only on GitHub is not. To put everything back, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--undo</span></code> within 30 days. <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> only shows the screen, and <code class="docutils literal notranslate"><span class="pre">--verbose</span></code> lists each snapshot and who uses it.</p>
+<ul class="simple">
+<li><p><strong>How it knows what is in use.</strong> When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.</p></li>
+<li><p><strong>Whose store it is.</strong> A store belongs to whoever made it, which for a shared folder is whoever first runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> into it. A store made before 0.8.0 has no owner: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span> <span class="pre">NAME</span></code> makes it yours (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">info</span></code> lists the names). That is a label, not a lock, and it does not change who can open the store. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span> <span class="pre">PIPELINE</span> <span class="pre">--to</span> <span class="pre">NAME</span></code> takes snapshots only out of a store that is yours or has no owner; with <code class="docutils literal notranslate"><span class="pre">--keep</span></code> it copies them, whoever owns it. When it takes snapshots out, it names the other people’s projects that read them, with <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> too: they need the new store in their catalog.</p></li>
+<li><p><strong>Someone has moved on.</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">forget</span> <span class="pre">sam&#64;example.edu</span></code> takes their notes out of your stores. The next gc can then move what only they used.</p></li>
+<li><p><strong>A store you may only read.</strong> ChartBook cannot leave a note there, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says so in one line. Ask the owner to keep the snapshots you use.</p></li>
+</ul>
+<p>For <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code>, for sending a pipeline to several stores, and for a store in a synced folder, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a>.</p>
 </section>
 <section id="next">
 <h2>Next<a class="headerlink" href="#next" title="Link to this heading">¶</a></h2>
@@ -486,14 +526,12 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -501,6 +539,7 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -525,7 +564,8 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 <li><a class="reference internal" href="#">Share With Your Team</a><ul>
 <li><a class="reference internal" href="#point-everyone-at-a-shared-store">1. Point everyone at a shared store</a></li>
 <li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
-<li><a class="reference internal" href="#publish-a-site-outside-the-team">3. Publish a site outside the team</a></li>
+<li><a class="reference internal" href="#share-one-pipeline-outside-the-team">3. Share one pipeline outside the team</a></li>
+<li><a class="reference internal" href="#clean-up-old-snapshots">4. Clean up old snapshots</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -639,7 +679,8 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 <li><a class="reference internal" href="#">Share With Your Team</a><ul>
 <li><a class="reference internal" href="#point-everyone-at-a-shared-store">1. Point everyone at a shared store</a></li>
 <li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
-<li><a class="reference internal" href="#publish-a-site-outside-the-team">3. Publish a site outside the team</a></li>
+<li><a class="reference internal" href="#share-one-pipeline-outside-the-team">3. Share one pipeline outside the team</a></li>
+<li><a class="reference internal" href="#clean-up-old-snapshots">4. Clean up old snapshots</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -687,14 +728,12 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 <li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
@@ -702,6 +741,7 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
@@ -730,7 +770,7 @@ Old snapshots may still be pinned by another pipeline’s <code class="docutils 
 
 
 
-  <script src="../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

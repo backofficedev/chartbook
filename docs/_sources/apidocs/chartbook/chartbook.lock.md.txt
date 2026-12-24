@@ -175,6 +175,10 @@
   - ```{autodoc2-docstring} chartbook.lock.make_said
     :summary:
     ```
+* - {py:obj}`mixed_said <chartbook.lock.mixed_said>`
+  - ```{autodoc2-docstring} chartbook.lock.mixed_said
+    :summary:
+    ```
 * - {py:obj}`name_it_by_its_id <chartbook.lock.name_it_by_its_id>`
   - ```{autodoc2-docstring} chartbook.lock.name_it_by_its_id
     :summary:
@@ -187,12 +191,20 @@
   - ```{autodoc2-docstring} chartbook.lock.not_in_store_said
     :summary:
     ```
+* - {py:obj}`note_other_branches <chartbook.lock.note_other_branches>`
+  - ```{autodoc2-docstring} chartbook.lock.note_other_branches
+    :summary:
+    ```
 * - {py:obj}`note_this_machine <chartbook.lock.note_this_machine>`
   - ```{autodoc2-docstring} chartbook.lock.note_this_machine
     :summary:
     ```
 * - {py:obj}`one_to_move_to <chartbook.lock.one_to_move_to>`
   - ```{autodoc2-docstring} chartbook.lock.one_to_move_to
+    :summary:
+    ```
+* - {py:obj}`orphan_remedy <chartbook.lock.orphan_remedy>`
+  - ```{autodoc2-docstring} chartbook.lock.orphan_remedy
     :summary:
     ```
 * - {py:obj}`pin <chartbook.lock.pin>`
@@ -213,10 +225,6 @@
     ```
 * - {py:obj}`pins_for_note <chartbook.lock.pins_for_note>`
   - ```{autodoc2-docstring} chartbook.lock.pins_for_note
-    :summary:
-    ```
-* - {py:obj}`pins_on_tips <chartbook.lock.pins_on_tips>`
-  - ```{autodoc2-docstring} chartbook.lock.pins_on_tips
     :summary:
     ```
 * - {py:obj}`plan_gc <chartbook.lock.plan_gc>`
@@ -438,7 +446,7 @@
 ````{py:data} DISPLAY_OF_PINNED_COMMIT
 :canonical: chartbook.lock.DISPLAY_OF_PINNED_COMMIT
 :value: >
-   'a lockfile pins its commit, and it alone of the snapshots that stay holds a display file of that com...'
+   None
 
 ```{autodoc2-docstring} chartbook.lock.DISPLAY_OF_PINNED_COMMIT
 ```
@@ -930,13 +938,13 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} elsewhere
-:canonical: chartbook.lock.GcPlan.elsewhere
-:type: list
+````{py:attribute} file_sizes
+:canonical: chartbook.lock.GcPlan.file_sizes
+:type: dict
 :value: >
    'field(...)'
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.elsewhere
+```{autodoc2-docstring} chartbook.lock.GcPlan.file_sizes
 ```
 
 ````
@@ -952,66 +960,11 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} forget
-:canonical: chartbook.lock.GcPlan.forget
-:type: list[pathlib.Path]
-:value: >
-   'field(...)'
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.forget
-```
-
-````
-
-````{py:attribute} forget_missing
-:canonical: chartbook.lock.GcPlan.forget_missing
-:type: bool
-:value: >
-   False
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.forget_missing
-```
-
-````
-
-````{py:attribute} forget_old
-:canonical: chartbook.lock.GcPlan.forget_old
-:type: list[pathlib.Path]
-:value: >
-   'field(...)'
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.forget_old
-```
-
-````
-
-````{py:attribute} forgotten_live
-:canonical: chartbook.lock.GcPlan.forgotten_live
-:type: list
-:value: >
-   'field(...)'
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.forgotten_live
-```
-
-````
-
 ````{py:property} freed_bytes
 :canonical: chartbook.lock.GcPlan.freed_bytes
 :type: int
 
 ```{autodoc2-docstring} chartbook.lock.GcPlan.freed_bytes
-```
-
-````
-
-````{py:attribute} git_unanswered
-:canonical: chartbook.lock.GcPlan.git_unanswered
-:type: list[pathlib.Path]
-:value: >
-   'field(...)'
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.git_unanswered
 ```
 
 ````
@@ -1071,6 +1024,14 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
+````{py:method} kept_by(taken: chartbook.snapshot.Snapshot) -> list
+:canonical: chartbook.lock.GcPlan.kept_by
+
+```{autodoc2-docstring} chartbook.lock.GcPlan.kept_by
+```
+
+````
+
 ````{py:attribute} kept_versions
 :canonical: chartbook.lock.GcPlan.kept_versions
 :type: list
@@ -1082,13 +1043,13 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} lockfiles
-:canonical: chartbook.lock.GcPlan.lockfiles
-:type: list[tuple[pathlib.Path, bool]]
+````{py:attribute} leaves_out
+:canonical: chartbook.lock.GcPlan.leaves_out
+:type: typing.Optional[typing.Callable]
 :value: >
-   'field(...)'
+   None
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.lockfiles
+```{autodoc2-docstring} chartbook.lock.GcPlan.leaves_out
 ```
 
 ````
@@ -1104,35 +1065,24 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} not_read
-:canonical: chartbook.lock.GcPlan.not_read
-:type: list[pathlib.Path]
+````{py:attribute} notes
+:canonical: chartbook.lock.GcPlan.notes
+:type: list
 :value: >
    'field(...)'
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.not_read
+```{autodoc2-docstring} chartbook.lock.GcPlan.notes
 ```
 
 ````
 
-````{py:attribute} noted_by
-:canonical: chartbook.lock.GcPlan.noted_by
-:type: dict
+````{py:attribute} others
+:canonical: chartbook.lock.GcPlan.others
+:type: tuple
 :value: >
-   'field(...)'
+   ()
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.noted_by
-```
-
-````
-
-````{py:attribute} on_a_tip
-:canonical: chartbook.lock.GcPlan.on_a_tip
-:type: list[pathlib.Path]
-:value: >
-   'field(...)'
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.on_a_tip
+```{autodoc2-docstring} chartbook.lock.GcPlan.others
 ```
 
 ````
@@ -1159,13 +1109,13 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} read_here
-:canonical: chartbook.lock.GcPlan.read_here
-:type: list[pathlib.Path]
+````{py:attribute} pinned_recent
+:canonical: chartbook.lock.GcPlan.pinned_recent
+:type: list
 :value: >
    'field(...)'
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.read_here
+```{autodoc2-docstring} chartbook.lock.GcPlan.pinned_recent
 ```
 
 ````
@@ -1212,17 +1162,6 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} snapshots
-:canonical: chartbook.lock.GcPlan.snapshots
-:type: int
-:value: >
-   0
-
-```{autodoc2-docstring} chartbook.lock.GcPlan.snapshots
-```
-
-````
-
 ````{py:attribute} snapshots_delete
 :canonical: chartbook.lock.GcPlan.snapshots_delete
 :type: list
@@ -1265,13 +1204,10 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
-````{py:attribute} without_notes
-:canonical: chartbook.lock.GcPlan.without_notes
-:type: tuple
-:value: >
-   ()
+````{py:method} users_of(taken: chartbook.snapshot.Snapshot) -> list
+:canonical: chartbook.lock.GcPlan.users_of
 
-```{autodoc2-docstring} chartbook.lock.GcPlan.without_notes
+```{autodoc2-docstring} chartbook.lock.GcPlan.users_of
 ```
 
 ````
@@ -1339,6 +1275,14 @@ Bases: {py:obj}`chartbook.lock.LockError`
 :canonical: chartbook.lock.Lock.assets_of
 
 ```{autodoc2-docstring} chartbook.lock.Lock.assets_of
+```
+
+````
+
+````{py:method} commits() -> set[tuple[str, str]]
+:canonical: chartbook.lock.Lock.commits
+
+```{autodoc2-docstring} chartbook.lock.Lock.commits
 ```
 
 ````
@@ -1531,6 +1475,17 @@ Bases: {py:obj}`Exception`
 ```{autodoc2-docstring} chartbook.lock.NotePins
 ```
 
+````{py:attribute} commits
+:canonical: chartbook.lock.NotePins.commits
+:type: set[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.NotePins.commits
+```
+
+````
+
 ````{py:attribute} complete
 :canonical: chartbook.lock.NotePins.complete
 :type: bool
@@ -1571,6 +1526,16 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.lock.NotePins.labelled
+```
+
+````
+
+````{py:attribute} project
+:canonical: chartbook.lock.NotePins.project
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.lock.NotePins.project
 ```
 
 ````
@@ -1732,6 +1697,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} nothing_to_lock
+:canonical: chartbook.lock.OutputLockReport.nothing_to_lock
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lock.OutputLockReport.nothing_to_lock
+```
+
+````
+
 ````{py:attribute} pending_changes
 :canonical: chartbook.lock.OutputLockReport.pending_changes
 :type: list[chartbook.lock.OutputEvent]
@@ -1809,6 +1785,22 @@ Bases: {py:obj}`Exception`
 ````
 
 `````
+
+````{py:exception} OutputNotFetched()
+:canonical: chartbook.lock.OutputNotFetched
+
+Bases: {py:obj}`chartbook.lock.LockError`
+
+```{autodoc2-docstring} chartbook.lock.OutputNotFetched
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.lock.OutputNotFetched.__init__
+```
+
+````
 
 `````{py:class} OutputVerifyReport
 :canonical: chartbook.lock.OutputVerifyReport
@@ -2327,7 +2319,7 @@ Bases: {py:obj}`Exception`
 ````{py:data} SINCE
 :canonical: chartbook.lock.SINCE
 :value: >
-   '0.8.0.dev0'
+   '0.8.0'
 
 ```{autodoc2-docstring} chartbook.lock.SINCE
 ```
@@ -2362,7 +2354,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} choose_for_rev(entry: dict, root: str, was: typing.Optional[dict], may_move: bool, snapshots: typing.Callable[[], list], host: str, git_cache: chartbook.gitcache.GitCache, project_dir: pathlib.Path, *, pinned: bool) -> tuple
+````{py:function} choose_for_rev(entry: dict, root: str, was: typing.Optional[dict], may_move: bool, snapshots: typing.Callable[[], list], host: str, git_cache: chartbook.gitcache.GitCache, project_dir: pathlib.Path, *, pinned: bool, store: typing.Optional[chartbook.store.Store] = None) -> tuple
 :canonical: chartbook.lock.choose_for_rev
 
 ```{autodoc2-docstring} chartbook.lock.choose_for_rev
@@ -2376,7 +2368,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} clone_instead(entry: dict, root: str, was: typing.Optional[dict], may_move: bool, snapshots: typing.Callable[[], list], host: str, built_here: typing.Iterable[str] = (), *, pinned: bool) -> dict
+````{py:function} clone_instead(entry: dict, root: str, was: typing.Optional[dict], may_move: bool, snapshots: typing.Callable[[], list], host: str, built_here: typing.Iterable[str] = (), *, pinned: bool, store: typing.Optional[chartbook.store.Store] = None) -> dict
 :canonical: chartbook.lock.clone_instead
 
 ```{autodoc2-docstring} chartbook.lock.clone_instead
@@ -2516,6 +2508,13 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} mixed_said(entry: dict, records: typing.Iterable[dict]) -> str
+:canonical: chartbook.lock.mixed_said
+
+```{autodoc2-docstring} chartbook.lock.mixed_said
+```
+````
+
 ````{py:function} name_it_by_its_id(key: str, pinned: typing.Optional[dict], found: typing.Callable[[], list]) -> str
 :canonical: chartbook.lock.name_it_by_its_id
 
@@ -2537,7 +2536,14 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} note_this_machine(lock_path: pathlib.Path, locked: chartbook.lock.Lock, store: chartbook.store.Store) -> tuple[bool, str]
+````{py:function} note_other_branches(project_dir: pathlib.Path, project: str, store: typing.Optional[chartbook.store.Store] = None, take_back: bool = False) -> tuple[bool, str]
+:canonical: chartbook.lock.note_other_branches
+
+```{autodoc2-docstring} chartbook.lock.note_other_branches
+```
+````
+
+````{py:function} note_this_machine(lock_path: pathlib.Path, locked: chartbook.lock.Lock, store: chartbook.store.Store, pins: typing.Optional[NotePins] = None, only_there: bool = False) -> tuple[bool, str]
 :canonical: chartbook.lock.note_this_machine
 
 ```{autodoc2-docstring} chartbook.lock.note_this_machine
@@ -2548,6 +2554,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.lock.one_to_move_to
 
 ```{autodoc2-docstring} chartbook.lock.one_to_move_to
+```
+````
+
+````{py:function} orphan_remedy(kind: str, name: str, directory: pathlib.Path) -> str
+:canonical: chartbook.lock.orphan_remedy
+
+```{autodoc2-docstring} chartbook.lock.orphan_remedy
 ```
 ````
 
@@ -2586,14 +2599,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} pins_on_tips(lock_path: pathlib.Path) -> typing.Optional[chartbook.lock.NotePins]
-:canonical: chartbook.lock.pins_on_tips
-
-```{autodoc2-docstring} chartbook.lock.pins_on_tips
-```
-````
-
-````{py:function} plan_gc(store: typing.Optional[chartbook.store.Store] = None, forget_missing: bool = False, recent_seconds: float = RECENT_SECONDS, keep_days: float = snapshot.KEEP_DAYS, keep_lineage: bool = False, aggressive: bool = False, hashed: bool = False, looks: bool = True, pipeline: typing.Optional[str] = None, without_notes: typing.Optional[typing.Iterable[str]] = None) -> chartbook.lock.GcPlan
+````{py:function} plan_gc(store: typing.Optional[chartbook.store.Store] = None, others: typing.Iterable[chartbook.store.Store] = (), recent_seconds: float = RECENT_SECONDS, keep_days: float = snapshot.KEEP_DAYS, keep_lineage: bool = False, aggressive: bool = False, hashed: bool = False, looks: bool = True, pipeline: typing.Optional[str] = None, leaves_out: typing.Optional[typing.Callable] = None) -> chartbook.lock.GcPlan
 :canonical: chartbook.lock.plan_gc
 
 ```{autodoc2-docstring} chartbook.lock.plan_gc
@@ -2754,7 +2760,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} write_note(lock_path: pathlib.Path, locked: chartbook.lock.Lock, store: chartbook.store.Store, machine: typing.Optional[str] = None) -> None
+````{py:function} write_note(lock_path: pathlib.Path, locked: chartbook.lock.Lock, store: chartbook.store.Store) -> str
 :canonical: chartbook.lock.write_note
 
 ```{autodoc2-docstring} chartbook.lock.write_note

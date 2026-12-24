@@ -1086,7 +1086,7 @@
     <span class="n">expected_dict</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">expected</span><span class="p">)</span>
 
     <span class="c1"># 1. Existence</span>
-    <span class="k">if</span> <span class="n">table</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">actual_content_hash</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">actual_content_hash</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
             <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNBUILT"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
             <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"not built yet"</span><span class="p">,</span>
@@ -1119,6 +1119,8 @@
             <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
             <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> is verified by exact bytes only, and the file bytes differ"</span><span class="p">,</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a dataframe's rows are compared by its table"</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expected</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"not_hashed"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
             <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"UNVERIFIABLE"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
@@ -1210,6 +1212,8 @@
             <span class="n">compared</span> <span class="o">=</span> <span class="n">_read</span><span class="p">(</span><span class="n">remembered</span><span class="p">,</span> <span class="n">answers</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">compared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">compared</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">hash_in</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">as_of</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">table</span><span class="o">.</span><span class="n">still</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">table</span><span class="o">.</span><span class="n">still</span><span class="p">()</span>  <span class="c1"># else the answer would be remembered for bytes it is not of</span>
                 <span class="n">_write</span><span class="p">(</span><span class="n">remembered</span><span class="p">,</span> <span class="n">answers</span><span class="p">,</span> <span class="n">compared</span><span class="p">)</span>
             <span class="n">_compared</span><span class="p">[</span><span class="n">answers</span><span class="p">]</span> <span class="o">=</span> <span class="n">compared</span>
     <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotRead</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
@@ -1382,6 +1386,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -1551,6 +1556,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
