@@ -818,6 +818,37 @@ def test_environment_manager_uv(template_dir, temp_dir):
     # Check README mentions uv
     readme = (project_dir / "README.md").read_text(encoding="utf-8")
     assert "uv sync" in readme
+    assert "uv run doit" in readme
+    assert "uv run pytest" in readme
+
+
+def test_default_environment_manager_is_uv_with_uv_run_doit(template_dir, temp_dir):
+    """Default `chartbook init` uses uv and sets `[scripts] build = "uv run doit"`."""
+    import json
+    import tomllib
+
+    cookiecutter_json = json.loads((template_dir / "cookiecutter.json").read_text(encoding="utf-8"))
+    assert cookiecutter_json["environment_manager"][0] == "uv"
+
+    project_dir = Path(generate_project(template_dir, temp_dir, None))
+    assert (project_dir / "pyproject.toml").is_file()
+    assert (project_dir / ".python-version").is_file()
+    assert not (project_dir / "requirements.txt").exists()
+
+    config = tomllib.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
+    assert config["scripts"]["build"] == "uv run doit"
+
+
+@pytest.mark.parametrize(
+    ("manager", "expected_build"),
+    [("uv", "uv run doit"), ("pip", "doit"), ("conda", "doit"), ("pixi", "pixi run doit")],
+)
+def test_build_script_matches_environment_manager(template_dir, temp_dir, manager, expected_build):
+    import tomllib
+
+    project_dir = Path(generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": manager}))
+    config = tomllib.loads((project_dir / "chartbook.toml").read_text(encoding="utf-8"))
+    assert config["scripts"]["build"] == expected_build
 
 
 def test_environment_manager_conda(template_dir, temp_dir):

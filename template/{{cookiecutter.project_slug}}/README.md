@@ -54,7 +54,7 @@ pixi install
 {% endif %}
 Finally, run the project tasks:
 ```bash
-{% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% else %}doit{% endif %}{% endif %}
+{% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
 ```
 {% if cookiecutter.include_chartbook %}`chartbook run` runs `doit` (every task in `dodo.py` but the tests), whose final task renders
 the documentation site into `docs/`. Open it with `chartbook docs open`.
@@ -78,7 +78,7 @@ The R tasks in `dodo.py` run with the others, so the commands above run the R co
 
 You can run the unit tests with the following command:
 ```
-{% if cookiecutter.environment_manager == "pixi" %}pixi run test{% else %}pytest{% endif %}
+{% if cookiecutter.environment_manager == "pixi" %}pixi run test{% elif cookiecutter.environment_manager == "uv" %}uv run pytest{% else %}pytest{% endif %}
 ```
 `doit run_pytest` runs the same tests as a task, and saves the results in `_output`.
 A plain `doit` does not run them.

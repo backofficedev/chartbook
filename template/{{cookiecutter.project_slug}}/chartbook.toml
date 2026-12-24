@@ -10,7 +10,7 @@ requires_chartbook = ">={{ cookiecutter._chartbook_version }}"
 # Named commands. `chartbook run` runs `build`. The build script owns
 # the final documentation step: `chartbook docs build -f`.
 [scripts]
-build = "doit"
+build = "{% if cookiecutter.environment_manager == 'uv' %}uv run doit{% elif cookiecutter.environment_manager == 'pixi' %}pixi run doit{% else %}doit{% endif %}"
 
 [notebooks]
 {% if cookiecutter.include_jupyter_notebooks %}
