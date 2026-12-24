@@ -151,8 +151,10 @@ Publishing is by hand, never a doit task: after the tag, from the clean checkout
 
 ```bash
 uv build
-uv publish                # PyPI; the token from UV_PUBLISH_TOKEN, or --token
+uv publish dist/chartbook-0.8.0.tar.gz dist/chartbook-0.8.0-py3-none-any.whl    # PyPI; the token from UV_PUBLISH_TOKEN, or --token
 ```
+
+Name the two files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
 
 ## Questions?
 
