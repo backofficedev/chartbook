@@ -1825,10 +1825,14 @@ def run(
                     f"a `chartbook restore` of it was cut short, or is running now ({declared}: {left} is what it "
                     f"writes before it puts a file in place), so the files there may not be all of it"
                 )
+                other = snapshots.in_another_format(step.directory, name, taken)
                 said.append(
                     f"{step.id}: {name} is kept, and {where}. The store has its version "
-                    f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC."
+                    f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+                    + (f", in another format than {MANIFEST_NAME} gives it now, so it is not put back." if other else ".")
                 )
+                if other:
+                    continue
                 if step.source == "upstream":
                     if step.directory not in upstream_folders:
                         upstream_folders.append(step.directory)

@@ -960,6 +960,12 @@ class TestMovingAPipeline:
         assert "personal has something in its trash, and no owner. To put it back: chartbook store own personal, then" in said
         assert "is empty" not in said
 
+    def test_undo_says_a_store_is_read_only_in_the_catalog(self, stores, tmp_path, monkeypatch):
+        personal, course = stores
+        _say("gc", "--yes", "--keep-days", "0")
+        configure(tmp_path, monkeypatch, {"personal": {"url": str(personal), "read_only": True}, "course": {"url": str(course)}})
+        assert "personal has something in its trash, and is read-only in your catalog." in _say("gc", "--undo")
+
     def test_gc_says_who_you_are_where_no_store_is_yours(self, stores):
         for store in stores:
             store.set_owner(SAM)

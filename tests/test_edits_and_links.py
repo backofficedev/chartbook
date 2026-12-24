@@ -1,4 +1,5 @@
 """Found before 0.8.0: edits made at once each kept only their own, one that failed cut a file short, and `run --frozen` checked its numbers against a link."""
+import os
 import subprocess
 import sys
 
@@ -92,3 +93,35 @@ def test_a_frozen_run_checks_its_numbers_against_the_pin(tmp_path, monkeypatch):
     _say("run", "--frozen", code=1)
     _say("link", "acme/up", str(up))
     assert "2.5" in _say("run", "--frozen", code=1)
+
+
+def test_links_and_dependencies_added_at_once_are_all_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    names = ("a", "b", "c")
+    for name in names:
+        _pipeline(tmp_path / name, f'[project]\nid = "acme/{name}"\nname = "N"\n\n[claims.c]\nname = "C"\nbody = "It holds."\n')
+        monkeypatch.chdir(tmp_path / name)
+        _say("snapshot", "--as-is")
+    _pipeline(tmp_path / "down", '[project]\nid = "acme/down"\nname = "Down"\n')
+    monkeypatch.chdir(tmp_path / "down")
+    _at_once(*(["add", f"acme/{name}"] for name in names))
+    assert sorted(tomlfile.read(tmp_path / "down" / "chartbook.toml")["dependencies"]) == ["acme/a", "acme/b", "acme/c"]
+    _at_once(*(["link", f"acme/{name}", str(tmp_path / name)] for name in names))
+    assert sorted(tomlfile.read(tmp_path / "down" / "chartbook.links.toml")) == ["acme/a", "acme/b", "acme/c"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="modes and links as POSIX has them")
+def test_adding_a_store_keeps_the_catalogs_mode_and_link(catalog, tmp_path):
+    (tmp_path / "two").mkdir()
+    catalog.chmod(0o664)
+    (tmp_path / "at").mkdir()
+    link = tmp_path / "at" / "catalog.toml"
+    link.symlink_to(catalog)
+    _say("store", "add", "two", str(tmp_path / "two"), "--catalog", str(link))
+    assert link.is_symlink() and "two" in tomlfile.read(catalog)["stores"]
+    assert catalog.stat().st_mode & 0o777 == 0o664
+    catalog.chmod(0o444)
+    try:
+        assert "ermission denied" in _say("store", "remove", "two", "--catalog", str(catalog), code=1)
+    finally:
+        catalog.chmod(0o644)

@@ -240,7 +240,7 @@ class TestWhatTheReviewFound:
         from types import SimpleNamespace
 
         up, down = pair
-        taken = SimpleNamespace(commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
+        taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
         monkeypatch.setattr(run, "kept_missing", lambda folder, store=None: [("x", "./x.parquet", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
@@ -254,7 +254,7 @@ class TestWhatTheReviewFound:
         up = _with_data(work / "my work" / "up", {"build": LOG})
         down = _with_data(work / "my work" / "down", {"build": LOG}, {"up": {"path": "../up"}})
         _commit(work)
-        taken = SimpleNamespace(commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
+        taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
         monkeypatch.setattr(run, "kept_missing", lambda folder, store=None: [("x", "./x.parquet", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)

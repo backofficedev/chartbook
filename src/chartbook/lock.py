@@ -1036,6 +1036,8 @@ def _write_in_its_place(path: Path, text: str) -> None:
     try:
         with open(temporary, "w", encoding="utf-8", newline="") as f:  # the text has its own line endings
             f.write(text)
+        with contextlib.suppress(OSError, AttributeError):  # AttributeError: Windows has no groups of this kind
+            os.chown(temporary, -1, target.stat().st_gid)
         shutil.copymode(target, temporary)
         replace_when_let(temporary, target)
     except BaseException:

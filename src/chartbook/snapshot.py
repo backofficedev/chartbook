@@ -6299,6 +6299,19 @@ def _read_another_way(then: Mapping, now: Mapping, format_only: bool = False) ->
     return one != other
 
 
+def in_another_format(directory: Union[str, Path], name: str, holder: Snapshot, raw: Optional[Mapping] = None) -> bool:
+    """Whether the manifest gives a dataframe another format than the file that a snapshot holds of it, which is then not put back."""
+    if "/" in name:
+        return False  # not a dataframe
+    if raw is None:
+        from chartbook.manifest import _read_manifest_file
+
+        raw = _read_manifest_file(directory)
+    entry = (raw.get("dataframes") or {}).get(name) or {}
+    record = holder.assets.get(name) or {}
+    return bool(entry) and _read_another_way(record.get("location") or {}, entry, format_only=True)
+
+
 def _passes_the_lock(locked: LockedOutput, record: Mapping, taken: Snapshot, store: Store) -> Optional[bool]:
     """Whether the version of an output that a snapshot holds passes its lock where it would be put back; None where its bytes are needed to tell, and cannot be read in the store.
 
@@ -6490,10 +6503,14 @@ def restore(
             if why != NO_SNAPSHOT_HOLDS_IT:
                 report.lost.append(name)
             continue
-        entry = (raw.get("dataframes") or {}).get(name) or {}
-        if entry and _read_another_way(holder.assets[name].get("location") or {}, entry, format_only=True):
+        if in_another_format(directory, name, holder, raw):
+            from chartbook.run import in_its_folder
+
             # Its bytes under a name of another format would be read as what they are not
-            report.left.append((name, f"{MANIFEST_NAME} gives it another format than the snapshot at {holder.commit[:7]} has: build it again with `chartbook run --remake`"))
+            report.left.append((
+                name, f"{MANIFEST_NAME} gives it another format than the snapshot at {holder.commit[:7]} has: "
+                f"build it again with `chartbook run --remake{in_its_folder(directory)}`",
+            ))
             report.lost.append(name)
             continue
         found_bad: set = set()

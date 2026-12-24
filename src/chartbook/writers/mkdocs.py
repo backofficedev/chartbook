@@ -176,7 +176,7 @@ class MkDocsWriter(SphinxWriter):
             pipeline_page_link="./index.md",
             dot_or_dotdot="cb",
             show_code_updated=True,
-            readme_text=_readme_body(readme),
+            readme_text=self.rewrite_cb(_readme_body(readme), "index.md", pipeline_id),
             today=_built_at(),
             site_pages=self._site_pages(pipeline),
             notebooks=notebooks,

@@ -4034,7 +4034,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
             click.echo(f"outputs: no locked outputs in {shown}.")
         return False
     if report.checks and not report.built_checks and not report.orphans and not report.date_col_drift and not req_unlocked and not not_locked and not fail_unbuilt:
-        click.echo(f"outputs: not built yet ({len(report.unbuilt_checks)} locked output(s)).")
+        click.echo(f"outputs: not built yet ({len(report.unbuilt_checks)} locked output(s)).{' ' + unlocked_line[0].upper() + unlocked_line[1:] if unlocked_line else ''}")
         return False
     click.echo(f"outputs ({shown}):")
     for chk in report.checks:
@@ -4590,8 +4590,18 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
     """Write a dependency into a pipeline's manifest and pin it, as `chartbook add` does; exit 1 where it cannot be.
 
     For the command, and for a run that offers to declare a pipeline its
-    build read without declaring it (:func:`_offer_to_add`).
+    build read without declaring it (:func:`_offer_to_add`). One at a time:
+    two at once would each keep only its own, and one that is taken back
+    would take the other with it.
     """
+    from chartbook.lock import _one_at_a_time
+
+    project_dir = resolve_project_dir(project_dir)
+    with _one_at_a_time(Path(project_dir) / "chartbook.toml"):
+        _add_dependency_now(project_dir, pipeline, key, commit)
+
+
+def _add_dependency_now(project_dir, pipeline, key, commit):
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
@@ -4603,7 +4613,6 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
     )
     from chartbook.store import StoreError
 
-    project_dir = resolve_project_dir(project_dir)
     manifest_file = project_dir / "chartbook.toml"
     _stop_without_a_manifest(project_dir)
     try:
@@ -4959,12 +4968,15 @@ def _say_kept_to_restore_first(project_dir, here: str) -> None:
         return
     if not kept:
         return
+    from chartbook.snapshot import in_another_format
+
     names = ", ".join(name for name, _, _ in kept)
     it = "them" if len(kept) > 1 else "it"
+    back = not all(in_another_format(project_dir, name, taken) for name, _, taken in kept)
     click.echo(
         f"  Kept, and not on disk: {names}. `chartbook run{here}` stops for {it} before the build: first "
-        f"`chartbook restore{here}`, which puts {it} back from the store, or `chartbook run --remake{here}`, "
-        f"which makes {it} again.",
+        + (f"`chartbook restore{here}`, which puts {it} back from the store, or " if back else "")
+        + f"`chartbook run --remake{here}`, which makes {it} again.",
         err=True,
     )
 
@@ -7665,6 +7677,7 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
     :param passed_over: Whether a store could not be read, and was said to be left as it is: that nothing was
         put back is then a failure, since it may be there.
     """
+    from chartbook.config import same_person
     from chartbook.missing import _quoted
     from chartbook.store import FolderStore, StoreError, TrashTakenError, _trash_when
 
@@ -7682,7 +7695,9 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
             if entry.store.trash_runs():
                 in_theirs, owner = True, entry.store.owner()
                 click.echo(f"{entry.name} has something in its trash, and " + (
-                    f"is {_printable(owner)}'s: only its owner puts it back." if owner
+                    "is read-only in your catalog. To put it back, take `read_only` out of its entry there first."
+                    if entry.read_only and (not owner or same_person(owner, person))
+                    else f"is {_printable(owner)}'s: only its owner puts it back." if owner
                     else f"no owner. To put it back: chartbook store own {_quoted(entry.name)}, then chartbook store gc --undo"
                 ))
     if in_theirs:

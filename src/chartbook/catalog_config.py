@@ -198,8 +198,8 @@ def _edit_store(name, spec, path, said):
             # each is taken out or put right in its turn, as its line says
             if spec is not None:
                 raise
-        from chartbook.replacing import replace_when_let
-        replace_when_let(staged, path)
+        from chartbook.lock import _write_in_its_place
+        _write_in_its_place(path, tomlkit.dumps(doc))  # with its mode, and past a link
     finally:
         staged.unlink(missing_ok=True)
     return path
@@ -254,15 +254,7 @@ def check_route(pipeline, names, catalog):
 
 def route(pipeline, names, catalog):
     """Set one pipeline's write destinations, preserving comments."""
-    import tempfile
-    from chartbook.lock import _one_at_a_time
-    from chartbook.replacing import replace_when_let
+    from chartbook.lock import _one_at_a_time, _write_in_its_place
     with _one_at_a_time(Path(catalog)):
         path, text = _routed(pipeline, names, catalog)
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
-            staged = Path(stream.name)
-            stream.write(text)
-        try:
-            replace_when_let(staged, path)
-        finally:
-            staged.unlink(missing_ok=True)
+        _write_in_its_place(path, text)

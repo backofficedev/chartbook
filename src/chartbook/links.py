@@ -175,13 +175,17 @@ def add(folder, pipeline, target):
             f"path), then link it."
         )
     path = folder / NAME
-    raw = tomlfile.read(path) if path.exists() else {}
-    try:
-        # With / on every system, which Windows reads as well: ../rates, not ..\rates in the TOML
-        raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()
-    except ValueError:  # on another drive (Windows), where no relative path reaches it
-        raw[pipeline] = target.as_posix()
-    path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+    from chartbook.lock import _one_at_a_time, _write_in_its_place
+
+    with _one_at_a_time(path):  # two at once would each keep only its own
+        raw = tomlfile.read(path) if path.exists() else {}
+        try:
+            # With / on every system, which Windows reads as well: ../rates, not ..\rates in the TOML
+            raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()
+        except ValueError:  # on another drive (Windows), where no relative path reaches it
+            raw[pipeline] = target.as_posix()
+        path.touch()
+        _write_in_its_place(path, tomli_w.dumps(raw))
     return path
 
 

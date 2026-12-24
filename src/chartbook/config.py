@@ -1313,7 +1313,7 @@ def _write_trust(raw: dict) -> Path:
     """Write the trust record whole or not at all: a temporary file, then put in its place."""
     import uuid
 
-    path = get_trust_path()
+    path = Path(os.path.realpath(get_trust_path()))  # where a link points, so that the link stays
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{TRUST_FILE}.{uuid.uuid4().hex}.tmp")
     try:

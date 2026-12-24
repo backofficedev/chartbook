@@ -1297,6 +1297,9 @@ class TestFoundBeforeTheRelease:
         said = self._say("restore", code=None)
         assert "chartbook.toml gives it another format than the snapshot" in said and "`chartbook run --remake`" in said
         assert not (repo / "_data" / "d.csv").exists()
+        stopped = self._say("run", code=1)  # and the stop before a build does not send you to it
+        assert "in another format than chartbook.toml gives it now" in stopped
+        assert "chartbook restore" not in stopped and "--remake" in stopped
 
     def test_lock_check_names_an_output_that_is_not_locked(self, tmp_path, monkeypatch):
         """It was all ticks, and `run --frozen` stopped."""
