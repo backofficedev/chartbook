@@ -69,7 +69,7 @@ path = "./_output/random_walks.png"
 docs = "Both series are pure noise. Any pattern you see is your brain's doing."
 ```
 
-`src/build_chart.py`, which draws with matplotlib (`uv pip install matplotlib`; ChartBook brings no plotting library of its own):
+`src/build_chart.py`, which uses pandas and matplotlib (`uv pip install pandas matplotlib`; ChartBook brings neither):
 
 ```python
 from pathlib import Path

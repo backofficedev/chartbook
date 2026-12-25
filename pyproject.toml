@@ -40,15 +40,16 @@ dependencies = [
     # 1.4's lazy frames (.pl(lazy=True)) close their connection under polars 1.33 and later
     "duckdb>=1.5",
     "python-decouple>=3.8",
-    "pandas>=2.1.4",
+    # The rows hash feeds its numbers to SHA-256 through numpy (chartbook.rowhash). pandas is not here:
+    # data.load(format="pandas") uses the pandas of the environment it runs in, and says so where there is none
+    "numpy>=1.26",
     # Templates & Markdown AST parsing (used by writers, stored sanitization, and crosslinks)
     "Jinja2>=3.1.4",
     "markdown-it-py>=3.0.0",
     # Project scaffolding: chartbook init renders with cookiecutter (2.2
-    # reads the template's __prompts__), and a project follows the template
-    # with cruft
+    # reads the template's __prompts__). A project follows the template with
+    # cruft, a tool of its own that ChartBook never imports
     "cookiecutter>=2.2",
-    "cruft",
     # Excel fact-checking workbook export (`chartbook claims check-tex --appendix ...xlsx`)
     "openpyxl>=3.1",
 ]
@@ -111,6 +112,10 @@ dev = [
     "jupytext>=1.16.0",
     "nbconvert>=7.0.0",
     "numpy",
+    # data.load(format="pandas"), and the template's and the examples' scripts
+    "pandas>=2.1.4",
+    # Reads the .cruft.json that chartbook init writes
+    "cruft",
     "openpyxl",
     # The charts and notebooks the tests draw; ChartBook itself imports neither
     "matplotlib",
@@ -211,6 +216,10 @@ extra-dependencies = [
     "jupytext",
     "nbconvert",
     "numpy",
+    # data.load(format="pandas"), and the template's and the examples' scripts
+    "pandas>=2.1.4",
+    # Reads the .cruft.json that chartbook init writes
+    "cruft",
     "openpyxl",
     # The charts and notebooks the tests draw; ChartBook itself imports neither
     "matplotlib",

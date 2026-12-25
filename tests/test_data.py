@@ -1,5 +1,6 @@
 """Tests for chartbook.data — catalog-aware data loading."""
 
+import sys
 import warnings
 from pathlib import Path
 
@@ -641,3 +642,34 @@ def test_get_data_path_has_no_one_path_for_a_glob(catalog_project_glob):
     assert "data.load('pipeline_glob:dataframe_0')" in str(e.value)
     frame = data.load(pipeline="pipeline_glob", dataframe="dataframe_0", catalog_path=catalog_project_glob).collect()
     assert frame.height > 0
+
+
+class TestNoPandas:
+    """ChartBook does not bring pandas: a read as pandas uses the project's own."""
+
+    @pytest.fixture
+    def project(self, tmp_path, monkeypatch):
+        (tmp_path / "chartbook.toml").write_text(
+            '[project]\nname = "Rates"\n\n[dataframes.rates]\nname = "Rates"\npath = "./rates.parquet"\n', encoding="utf-8", newline="\n"
+        )
+        pl.DataFrame({"k": [1, 2]}).write_parquet(tmp_path / "rates.parquet")
+        # What Python raises for a package that is not installed, whose name it gives
+        monkeypatch.setitem(sys.modules, "pandas", None)
+        return tmp_path
+
+    def test_a_read_as_pandas_says_what_to_do(self, project):
+        with pytest.raises(ModuleNotFoundError, match="add pandas to your project's requirements") as raised:
+            data.load("rates", format="pandas", project_dir=project)
+        assert raised.value.name == "pandas"
+
+    def test_every_other_read_works(self, project):
+        assert data.load("rates", project_dir=project).collect().height == 2
+        assert data.load("rates", format="polars_eager", project_dir=project).height == 2
+
+    def test_a_pandas_that_fails_to_import_says_its_own_error(self, project, monkeypatch):
+        (project / "broken" / "pandas").mkdir(parents=True)
+        (project / "broken" / "pandas" / "__init__.py").write_text("import a_package_pandas_needs\n", encoding="utf-8", newline="\n")
+        monkeypatch.delitem(sys.modules, "pandas")
+        monkeypatch.syspath_prepend(project / "broken")
+        with pytest.raises(ModuleNotFoundError, match="a_package_pandas_needs"):
+            data.load("rates", format="pandas", project_dir=project)

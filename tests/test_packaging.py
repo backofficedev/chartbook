@@ -50,8 +50,42 @@ def test_everything_is_a_base_dependency():
         requirement.split(">")[0].split("<")[0].split("=")[0].strip().lower()
         for requirement in _project()["dependencies"]
     }
-    assert {"polars", "pandas", "jinja2", "markdown-it-py", "cruft", "click"} <= names
+    assert {"polars", "numpy", "jinja2", "markdown-it-py", "cookiecutter", "click"} <= names
     assert {"sphinx", "plotly", "matplotlib", "kaleido", "pluggy", "fredapi", "pandas-datareader"}.isdisjoint(names)
+    # A read as pandas uses the project's own; cruft is a tool whoever follows the template installs
+    assert {"pandas", "cruft"}.isdisjoint(names)
+
+
+def test_every_package_the_code_imports_is_declared():
+    """numpy came only because pandas brought it: with pandas gone, a changed table had no rows hash."""
+    import ast
+    import sys
+
+    from packaging.requirements import Requirement
+
+    project = _project()
+    declared = [*project["dependencies"], *(r for extra in project["optional-dependencies"].values() for r in extra)]
+    names = {Requirement(r).name.lower().replace("-", "_") for r in declared}
+    # What a package is imported as, where that is not its name
+    names |= {"markdown_it", "decouple", "databricks"}
+    # What one that is declared needs itself: boto3; Sphinx and myst-parser (the Sphinx writer's); cookiecutter
+    names |= {"botocore", "docutils", "mdit_py_plugins", "yaml"}
+    # The project's own, and never ChartBook's: format="pandas" (chartbook.formats.need_pandas)
+    names |= {"pandas"}
+    package = PYPROJECT.parent / "src" / "chartbook"
+    undeclared = {}
+    for file in sorted(package.rglob("*.py")):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                found = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                found = [node.module]
+            else:
+                continue
+            for name in {one.split(".")[0] for one in found} - {"chartbook"} - set(sys.stdlib_module_names):
+                if name.lower() not in names:
+                    undeclared.setdefault(name, file.relative_to(package).as_posix())
+    assert undeclared == {}
 
 
 def test_the_build_backend_is_new_enough_for_the_license_files_list():

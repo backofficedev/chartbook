@@ -8088,7 +8088,8 @@ def init(use_git, use_github, public):
     the template is at is known, the new project's `.cruft.json` names the
     template on GitHub and that commit, so `cruft update` there brings in
     later changes to it; when it is not, there is no `.cruft.json`, and the
-    command prints the `cruft link` that makes one.
+    command prints the `cruft link` that makes one. cruft is a tool of its
+    own: `uv tool install cruft` or `pip install cruft`.
 
     With --git, the new project is also made a git repository with one
     commit. With --github, a GitHub repository is then created for it under
@@ -8180,7 +8181,7 @@ def init(use_git, use_github, public):
             f"template is at ({rendered.why}), so {project_dir.name} has no {scaffold.CRUFT_MARKER}, "
             f"and cruft cannot update it yet. Once you know the commit, run this in "
             f"{project_dir.name}, with the commit in place of <commit>; it gives cruft the answers "
-            f"you gave here:\n"
+            f"you gave here (cruft is a tool of its own: `uv tool install cruft` or `pip install cruft`):\n"
             f"    {rendered.link_command()}",
             err=True,
         )
