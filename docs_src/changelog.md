@@ -5,6 +5,12 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **ChartBook's own default logo is 600 pixels wide, not 2,528,** and its other bundled pictures are smaller too: about 1 MB installed, from 11 MB. A site with no `[project] logo` of its own copies a 0.2 MB picture where it copied one of 4.6 MB. `wordmark_and_logo.png`, a second copy of the same picture, is no longer in the package.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)
