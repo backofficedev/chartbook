@@ -88,6 +88,26 @@ def test_every_package_the_code_imports_is_declared():
     assert undeclared == {}
 
 
+def test_the_quickstarts_install_line_names_what_its_script_imports():
+    """The page is followed in a fresh environment, which has ChartBook, what it brings, and this line."""
+    import ast
+    import re
+    import sys
+
+    from packaging.requirements import Requirement
+
+    docs = PYPROJECT.parent / "docs_src"
+    script = docs / "_examples" / "quickstart" / "src" / "build_chart.py"
+    tree = ast.parse(script.read_text(encoding="utf-8"))
+    imported = {alias.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module.split(".")[0] for node in tree.body if isinstance(node, ast.ImportFrom)}
+    needed = imported - set(sys.stdlib_module_names) - {Requirement(r).name for r in _project()["dependencies"]}
+    lines = re.findall(r"^(?:uv )?pip install (.*)$", (docs / "getting-started.md").read_text(encoding="utf-8"), re.M)
+    assert len(lines) == 3
+    for line in lines:
+        assert needed <= set(line.split()), line
+
+
 def test_the_build_backend_is_new_enough_for_the_license_files_list():
     """Found by a reviewer: `license-files = [...]` (PEP 639) is read from hatchling 1.27 on,
     and the build requirement named no version."""

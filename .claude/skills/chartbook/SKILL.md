@@ -214,7 +214,7 @@ lf = data.load(pipeline="ftsfr/crsp_treasury", dataframe="my_data")
 # Load as Polars eager DataFrame
 df = data.load(pipeline="crsp_treasury", dataframe="my_data", format="polars_eager")
 
-# Load as pandas DataFrame
+# Load as pandas DataFrame (list pandas in the project's own requirements)
 df = data.load(pipeline="crsp_treasury", dataframe="my_data", format="pandas")
 
 # Load with explicit catalog path

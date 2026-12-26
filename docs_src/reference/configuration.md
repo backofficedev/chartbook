@@ -718,7 +718,7 @@ from chartbook import data
 rates = data.load("fed_yield_curve:treasury_rates", format="pandas")   # as pinned
 ```
 
-`format="pandas"` uses your project's own pandas, at the version it chose. ChartBook does not install one: list pandas in your project's requirements.
+`format="pandas"` uses your project's own pandas, at the version it chose. ChartBook does not install one: list pandas in your project's requirements (2.1.4 or later).
 
 The model's record in `index.json` then says which bytes that was, under `pinned_inputs`:
 
