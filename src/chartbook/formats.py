@@ -1377,6 +1377,28 @@ def scan_location(location, where: Optional[str] = None):
     )
 
 
+def need_pandas() -> None:
+    """Say plainly that pandas is not installed, for a read asked for as pandas.
+
+    ChartBook does not bring pandas with it: a read as pandas uses the
+    pandas of the environment it runs in, at the version that project chose.
+    One that is there and fails to import raises its own error.
+
+    :raises ModuleNotFoundError: If this environment has no pandas.
+    """
+    try:
+        import pandas  # noqa: F401
+    except ModuleNotFoundError as error:
+        if error.name != "pandas":
+            raise
+        raise ModuleNotFoundError(
+            'format="pandas" needs pandas, which this Python environment does not have. ChartBook uses your '
+            "project's own pandas and does not install one: add pandas to your project's requirements, or "
+            'leave format out to get polars.',
+            name="pandas",
+        ) from None
+
+
 def _pandas_of(frame, where: Optional[str] = None):
     """A scan collected as pandas.
 

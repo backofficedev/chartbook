@@ -5,6 +5,16 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **ChartBook no longer brings `pandas` or `cruft` with it (breaking).** `data.load(..., format="pandas")` uses your project's own pandas, at the version your project chose, and says so plainly where there is none. A project that imports pandas and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's `pyproject.toml` or `requirements.txt`. ChartBook never imported cruft; to follow the template with `cruft update`, install it as a tool (`uv tool install cruft` or `pip install cruft`).
+
+### Fixed
+
+- **`numpy` is a declared dependency.** The rows hash needs it, and it came only because pandas brought it. Without it a snapshot was made and its changed tables had no rows hash, so a rebuild with the same rows did not meet a pin.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)

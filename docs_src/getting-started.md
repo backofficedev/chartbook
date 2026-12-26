@@ -28,7 +28,7 @@ cd my-pipeline
 git init
 uv venv
 source .venv/bin/activate
-uv pip install chartbook matplotlib
+uv pip install chartbook pandas matplotlib
 ```
 :::
 
@@ -40,7 +40,7 @@ cd my-pipeline
 git init
 uv venv
 .venv\Scripts\Activate.ps1
-uv pip install chartbook matplotlib
+uv pip install chartbook pandas matplotlib
 ```
 :::
 
@@ -52,13 +52,13 @@ cd my-pipeline
 git init
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
-pip install chartbook matplotlib
+pip install chartbook pandas matplotlib
 ```
 :::
 
 ::::
 
-Keep this environment active for the steps below. matplotlib draws this page's chart: ChartBook brings no plotting library, so install the one your scripts use.
+Keep this environment active for the steps below. pandas and matplotlib are for this page's build script: ChartBook brings neither, so install what your own scripts use.
 
 ## 2. Declare what your pipeline builds
 

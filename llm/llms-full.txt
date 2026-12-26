@@ -898,7 +898,7 @@ lf = data.load(pipeline="acme/markets", dataframe="market_data")
 # Load as Polars eager DataFrame
 df = data.load(pipeline="markets", dataframe="market_data", format="polars_eager")
 
-# Load as pandas DataFrame
+# Load as pandas DataFrame (list pandas in the project's own requirements)
 df = data.load(pipeline="markets", dataframe="market_data", format="pandas")
 
 # Explicit catalog path (no global config needed)
