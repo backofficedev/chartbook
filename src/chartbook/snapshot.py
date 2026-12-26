@@ -1078,11 +1078,37 @@ def not_whole(store: Store, record: dict, pipeline: Optional[str] = None) -> Opt
             why = not_whole(store, companion, pipeline)
             if why:
                 return f"its {which} file {why}" if not why.startswith("its ") else why
+    return _own_not_whole(store, record, pipeline)
+
+
+def _own_not_whole(store: Store, record: dict, pipeline: Optional[str], hashed: bool = False) -> Optional[str]:
+    """:func:`not_whole` of a record's own object, and not of its display file or preview, which are objects of their own.
+
+    :param hashed: Hash an object that neither the store nor the record lists the files of.
+    """
     files = files_read(record)
     every = isinstance(record.get("files"), list) and (files is not None or "file_count" in record)
+    every = every or (hashed and files is None)
     if pipeline is None:
         return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every)
     return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every, pipeline=pipeline)
+
+
+def files_where_whole(
+    store: Store, record: dict, pipeline: Optional[str], name: Optional[str] = None,
+    snapshot: Optional[tuple[Optional[str], Optional[str]]] = None,
+):
+    """A record's files (:meth:`chartbook.store.Store.files`), of several stores from one that has them whole.
+
+    Of several, :func:`not_whole` says that some store has the object whole.
+    The one that is read is asked for itself.
+    """
+    if not hasattr(store, "in_order"):
+        return store.files(record["content_hash"], pipeline, name=name, snapshot=snapshot)
+    return store.files(
+        record["content_hash"], pipeline, name=name, snapshot=snapshot,
+        wrong=lambda one, hashed: _own_not_whole(one, record, pipeline, hashed),
+    )
 
 
 def companion_record(record: dict, which: str, part: dict) -> Optional[dict]:
@@ -6213,7 +6239,7 @@ def materialize(
             continue
         relative = f"_chartbook/tables/{materialized_name(record)}"
         if data:
-            written = store.files(record["content_hash"], taken.pipeline, name=materialized_name(record), snapshot=(taken.commit, taken.made_at)).one.location
+            written = files_where_whole(store, record, taken.pipeline, materialized_name(record), (taken.commit, taken.made_at)).one.location
             if not _copy_regular_file(written, folder / relative):
                 continue
         # The manifest names the database; here the table is a parquet file (laid out, or shown from the index)
@@ -6330,9 +6356,7 @@ def _place_asset(
         )
     single = not is_glob_pattern(plain) and not record.get("files")
     try:
-        kept = store.files(
-            record["content_hash"], of.pipeline, name=Path(plain).name if single else None, snapshot=(of.commit, of.made_at),
-        )
+        kept = files_where_whole(store, record, of.pipeline, Path(plain).name if single else None, (of.commit, of.made_at))
     except StoreError as error:
         # A file of it is a link, or not synced yet: the rest of the version is laid out
         return f"the store does not give it: {str(error).rstrip('.')}"
@@ -7013,7 +7037,7 @@ def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at
     if wanted is None or plain is None:
         return f"its data file {at} is not a plain path inside the pipeline's folder"
     try:
-        kept = store.files(record["content_hash"], of.pipeline, snapshot=(of.commit, of.made_at))
+        kept = files_where_whole(store, record, of.pipeline, None, (of.commit, of.made_at))
     except StoreError as error:
         return f"the store does not give it: {str(error).rstrip('.')}"
     file = next((file for file in kept.files if file.relative == wanted), None)

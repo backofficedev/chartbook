@@ -608,11 +608,45 @@ class Stores:
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
 
-    def files(self, content_hash, pipeline=None, name=None, snapshot=None):
-        failures = []
-        for store in self._holding(content_hash, pipeline):
+    def _in_turn(self, content_hash, pipeline):
+        """Each store that has an asset, as a read takes them, with whether it is one of several that have the bytes and no record of them.
+
+        A store whose own snapshot lists the asset comes first: it is judged
+        by each file's size and hash. Of bytes with no record there is less
+        to go by, for a glob their total size alone, which does not say
+        which of two stores has the good ones: those are hashed.
+        """
+        unlisted = []
+        for entry in self._available():
             try:
-                return store.files(content_hash, pipeline, name, snapshot=snapshot)
+                if not entry.store.has(content_hash, pipeline):
+                    continue
+                listed = any(entry.store.listing(content_hash, single, pipeline=pipeline) is not None for single in (False, True))
+            except (StoreUnreachableError, OSError) as error:
+                self._unreachable(entry, error)
+                continue
+            if listed:
+                yield entry, False
+            else:
+                unlisted.append(entry)
+        for entry in unlisted:
+            yield entry, len(unlisted) > 1
+
+    def files(self, content_hash, pipeline=None, name=None, snapshot=None, wrong=None):
+        """An asset's files, from the first store that has it whole.
+
+        :param wrong: Asked of each store before it is read, and whether it is
+            one of several with no record of the bytes: why the asset is not
+            whole there, or None (:func:`chartbook.snapshot.files_where_whole`).
+            One store having it whole says nothing of another's copy.
+        """
+        failures = []
+        for entry, one_of_several in self._in_turn(content_hash, pipeline):
+            try:
+                why = wrong(entry.store, one_of_several) if wrong is not None else None
+                if why is None:
+                    return entry.store.files(content_hash, pipeline, name, snapshot=snapshot)
+                failures.append(StoreError(why))
             except (StoreError, OSError) as error:
                 failures.append(error)
         if failures:
@@ -622,11 +656,11 @@ class Stores:
     def incomplete(self, content_hash, size_bytes, files=None, every=False, pipeline=None):
         # In the stores that have it for that pipeline, as a read of it looks for it
         problems = []
-        for entry in self._available():
+        for entry, one_of_several in self._in_turn(content_hash, pipeline):
             try:
-                if not entry.store.has(content_hash, pipeline):
-                    continue
-                problem = entry.store.incomplete(content_hash, size_bytes, files, every, pipeline=pipeline)
+                problem = entry.store.incomplete(
+                    content_hash, size_bytes, files, every or (not files and one_of_several), pipeline=pipeline
+                )
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
                 continue

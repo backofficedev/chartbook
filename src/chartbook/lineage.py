@@ -39,7 +39,7 @@ from typing import Iterable, Optional, Union
 
 from chartbook import lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
-from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store
+from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store, what_is_wrong
 
 #: How many snapshots up the walk goes before it stops and says so:
 #: deeper than any real graph, and a bound on one a store was made to loop
@@ -602,15 +602,14 @@ class _Walker:
         content_hash = record["content_hash"]
         taken = node.taken
         try:
-            kept = self.store.files(
-                content_hash, node.pipeline or None, name=read_name(record), snapshot=(taken.commit, taken.made_at)
+            kept = snapshot.files_where_whole(
+                self.store, record, node.pipeline or None, read_name(record), (taken.commit, taken.made_at)
             )
         except (StoreError, OSError, ValueError, KeyError, TypeError) as error:
             return str(error)
         if not kept.files or any(not file.content_hash for file in kept.files):
             # An object no pipeline owns lists no hashes of its files: it is hashed whole
-            problems = self.store.verify([content_hash], node.pipeline) if node.pipeline else self.store.verify([content_hash])
-            return problems[0].message if problems else None
+            return what_is_wrong(content_hash, kept.home)
         entries = []
         for file in kept.files:
             key = str(file.location)

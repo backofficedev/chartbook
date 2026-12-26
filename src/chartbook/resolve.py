@@ -1625,7 +1625,7 @@ def _held(
         pipeline's that does (:meth:`chartbook.store.Store.files`).
     """
     from chartbook import hashing
-    from chartbook.snapshot import not_whole
+    from chartbook.snapshot import files_where_whole, not_whole
     from chartbook.utils import is_glob_pattern
 
     # The names and sizes the record gives, against the files': a store in a
@@ -1637,7 +1637,7 @@ def _held(
         raise AssetNotPinnedError(record.get("id", record["content_hash"]), "not_synced", f"{record.get('id')!r}: {unsynced}.")
     from chartbook.formats import kept as kept_reading
 
-    kept = store.files(record["content_hash"], pipeline, name=read_name(record), snapshot=snapshot)
+    kept = files_where_whole(store, record, pipeline, read_name(record), snapshot)
     content_hash = record["content_hash"]
     # How its owner said to read it: the format and options its entry gave, or its declared path's ending
     said = kept_reading(record["location"])
@@ -2211,13 +2211,14 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
         part = held.get(which)
         if held.get("content_hash") != record["content_hash"] or not isinstance(part, dict):
             continue
-        from chartbook.snapshot import safe_relative
+        from chartbook.snapshot import companion_record, files_where_whole, safe_relative
 
         plain = safe_relative(part.get("path"))
-        if plain is None or not isinstance(part.get("content_hash"), str):
+        companion = companion_record(held, which, part)
+        if plain is None or companion is None:
             continue
         try:
-            kept = store.files(part["content_hash"], taken.pipeline, name=Path(plain).name, snapshot=(taken.commit, taken.made_at))
+            kept = files_where_whole(store, companion, taken.pipeline, Path(plain).name, (taken.commit, taken.made_at))
         except (StoreError, ValueError):
             continue
         if kept.files:

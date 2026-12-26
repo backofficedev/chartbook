@@ -9,8 +9,10 @@ what a read, and the check for a sync not finished, go by.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import jsonschema
@@ -387,6 +389,62 @@ class TestAFolderNoSnapshotNames:
         change(folder)
         self._refused(large, store)
 
+    @staticmethod
+    def _add(folder: Path, name: str, data: bytes) -> None:
+        (folder / name).parent.mkdir(exist_ok=True)
+        (folder / name).write_bytes(data)
+
+    @pytest.mark.parametrize("name, data", [
+        (".stfolder", b""), ("y=1/.syncthing.p.parquet.tmp", b"half"), (".stversions/p.parquet", b"old"),
+    ])
+    def test_what_a_sync_leaves_in_it_is_no_change(self, large, store, name, data):
+        """By the hash alone, as by a list: a file whose name starts with "." that was not pinned is no reason to refuse."""
+        folder = self._let_go(large, store)
+        self._add(folder, name, data)
+        assert _load(large).height == 502 and _load(large)["x"].sum() == sum(range(500)) + 1003
+        # And hides nothing
+        store_module._found_whole.clear()
+        _rename_a_partition(folder)
+        self._refused(large, store)
+
+    def test_a_dot_file_that_was_pinned_is_part_of_it(self, rates, downstream, store):
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", [1])
+        (rates / "_data" / "hive" / ".zmeta").write_bytes(b"ab")
+        pin_from_snapshots(downstream, store)
+        folder = self._let_go(downstream, store)
+        assert _load(downstream).height == 2
+        for change in (lambda: (folder / ".zmeta").write_bytes(b"ba"), (folder / ".zmeta").unlink):
+            store_module._found_whole.clear()
+            change()
+            self._refused(downstream, store)
+
+    @pytest.mark.parametrize("pinned_as, now", [("NFC", "NFD"), ("NFD", "NFC")])
+    def test_a_name_in_the_other_unicode_form_is_no_change(self, work, pinned_as, now):
+        """A sync between systems may write an accented name in the other form."""
+        folder = work / "folder"
+        folder.mkdir()
+        (folder / unicodedata.normalize(now, "caf\u00e9.txt")).write_bytes(b"one")
+        (folder / "other.txt").write_bytes(b"two")
+        hashes = {name: hashing.hash_file(path).content_hash for path in folder.iterdir() for name in [path.name]}
+        listing = [hashing.FileEntry(unicodedata.normalize(pinned_as, name), 3, value) for name, value in hashes.items()]
+        content_hash = hashing.hash_listing(listing).content_hash
+        assert store_module._not_the_folder(folder, 6, content_hash) is None
+        (folder / "other.txt").rename(folder / "another.txt")
+        assert store_module._not_the_folder(folder, 6, content_hash) == (store_module.NOT_AS_PINNED, False)
+
+    def test_what_is_said_of_a_changed_folder(self, large, store):
+        """Not to wait for a sync, which mends nothing here; of one short of bytes, that."""
+        folder = self._let_go(large, store)
+        _rename_a_partition(folder)
+        with pytest.raises(AssetNotPinnedError) as error:
+            _load(large)
+        assert "does not hold the files that were pinned" in str(error.value) and "synced" not in str(error.value)
+        said = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(large)]).output
+        assert "not as pinned: rates:hive: " in said and "not fully synced" not in said
+        _remove_a_file(folder.joinpath("y=9").rename(folder / "y=2").parent)
+        with pytest.raises(AssetNotPinnedError, match="not fully synced yet"):
+            _load(large)
+
     def test_its_list_stays_in_the_lockfile(self, large, store):
         """Nothing else says what its files are, so a lockfile written again keeps the list."""
         _as_0_8_0_wrote_it(large, store)
@@ -459,6 +517,79 @@ class TestAFolderNoSnapshotNames:
         store_module._found_whole.clear()
         _rename_a_partition(folder)
         self._refused(large, store)
+
+
+def _load(project: Path) -> pl.DataFrame:
+    return data.load("rates:hive", project_dir=project, format="polars").lazy().collect()
+
+
+class TestSeveralStores:
+    """A read is of a store that has the asset whole, wherever another store with a damaged copy is in the catalog."""
+
+    @pytest.fixture
+    def two(self, rates, downstream, store, work, tmp_path, monkeypatch):
+        """The project pinned, and a function that puts a damaged store and a good one in a catalog."""
+        from tests.test_several_stores import configure
+
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", list(range(500)))
+        _parquet(rates / "_data" / "hive" / "y=2" / "p.parquet", [501, 502])
+        pin_from_snapshots(downstream, store)
+        shutil.copytree(store.root, work / "good")
+        good = FolderStore(work / "good")
+
+        def set_up(damaged_first: bool, listed: bool, good_unowned: bool, damaged: tuple):
+            if listed:
+                _as_0_8_0_wrote_it(downstream, store)
+            for one in (store, good) if good_unowned else (store,):
+                (taken,) = snapshot.readable_snapshots(one)[0]
+                clear_keeping_its_bytes(one, taken)
+            for name in damaged:
+                folder = store.unowned_path(_record(downstream, name)["content_hash"])
+                for path in [folder, *folder.rglob("*")]:
+                    os.chmod(path, 0o700 if path.is_dir() else 0o600)
+                if name == "single":
+                    (folder / "single.parquet").write_bytes(b"short")
+                else:
+                    _rename_a_partition(folder)
+            entries = [("bad", store), ("good", good)] if damaged_first else [("good", good), ("bad", store)]
+            configure(tmp_path, monkeypatch, {name: {"url": str(one.root)} for name, one in entries})
+            store_module._found_whole.clear()
+            return downstream, good
+
+        return set_up
+
+    @pytest.mark.parametrize("damaged_first", [True, False])
+    @pytest.mark.parametrize("listed", [True, False])
+    @pytest.mark.parametrize("good_unowned", [True, False])
+    def test_every_reader_reads_the_whole_one(self, two, damaged_first, listed, good_unowned):
+        project, good = two(damaged_first, listed, good_unowned, ("hive", "single"))
+        assert _record(project, "by_glob")["content_hash"] == _record(project, "hive")["content_hash"]  # one object
+        for name in ("hive", "by_glob"):
+            table = data.load(f"rates:{name}", project_dir=project, format="polars").lazy().collect()
+            assert table.height == 502 and {int(y) for y in table["y"].unique()} == {1, 2}
+            files = data.files(f"rates:{name}", project_dir=project)
+            assert len(files) == 2 and all(good.root in file.parents for file in files)
+        rows = data.sql("select y, count(*) as n from {rates:hive} group by y", project_dir=project)
+        rows = rows.lazy().collect() if hasattr(rows, "lazy") else rows.pl()
+        assert {int(y): n for y, n in rows.iter_rows()} == {1: 500, 2: 2}
+        assert data.load("rates:single", project_dir=project, format="polars").lazy().collect()["x"].to_list() == [5]
+        assert good.root in Path(data.path("rates:single", project_dir=project)).parents
+        said = CliRunner().invoke(main, ["path", "rates:dataframe/single", "--project-dir", str(project)])
+        assert said.exit_code == 0 and str(good.root) in said.output, said.output
+        assert not lock.verify(project).problems
+
+    @pytest.mark.parametrize("listed", [True, False])
+    def test_with_no_whole_one_it_is_refused(self, two, listed):
+        project, good = two(True, listed, True, ("hive",))
+        folder = good.unowned_path(_record(project, "hive")["content_hash"])
+        for path in [folder, *folder.rglob("*")]:
+            os.chmod(path, 0o700 if path.is_dir() else 0o600)
+        _swap_two_files(folder)
+        with pytest.raises(AssetNotPinnedError):
+            _load(project)
+        with pytest.raises(AssetNotPinnedError):
+            data.files("rates:by_glob", project_dir=project)
+        assert {"rates:hive", "rates:by_glob"} <= {problem.asset for problem in lock.verify(project).problems}
 
 
 class TestAGitDependency:

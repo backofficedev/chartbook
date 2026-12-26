@@ -3622,6 +3622,7 @@ def _echo_pin_report(report, listed=()):
     from chartbook.check import display_path
     from chartbook.links import read as read_links
     from chartbook.refs import KIND_TABLES
+    from chartbook.store import NOT_AS_PINNED
     try:
         linked = read_links(report.lockfile.parent, active=False)
     except (ValueError, OSError) as error:
@@ -3664,7 +3665,7 @@ def _echo_pin_report(report, listed=()):
             "let_go": "let go",
             "dropped": "no longer declared",
             "lost": "lost",
-            "unsynced": "not fully synced",
+            "unsynced": "not as pinned" if any(NOT_AS_PINNED in e.detail for e in assets if e.status == "unsynced") else "not fully synced",
             "stood_in": "met by your own build",
             "differs": "not met by your own build",
         }
@@ -3743,7 +3744,7 @@ def _echo_pin_report(report, listed=()):
                     names = ", ".join(e.asset.split(":", 1)[-1] for e in same)
                     click.echo(f"  lost, each of {names}: {event.detail}")
             elif event.status == "unsynced":
-                click.echo(f"  not fully synced: {event.asset}: {event.detail}")
+                click.echo(f"  {'not as pinned' if NOT_AS_PINNED in event.detail else 'not fully synced'}: {event.asset}: {event.detail}")
             elif event.status == "differs":
                 click.echo(f"  differs: {event.asset}: {event.detail}")
         stood = getattr(report, "stood_in", {}).get(dependency)

@@ -1655,6 +1655,53 @@ def _hash_once(file: Path) -> Optional[str]:
         return None
 
 
+#: How :meth:`Store.incomplete` says that a folder pinned by its hash alone holds other files than were pinned, which no sync mends.
+NOT_AS_PINNED = "does not hold the files that were pinned"
+
+
+def _not_the_folder(path: Path, size_bytes: int, content_hash: str) -> Optional[tuple[str, bool]]:
+    """What :func:`unsynced_part` says of an object, for one that only its hash describes; None if it holds the files pinned.
+
+    Its files are hashed, and the hash of their listing is *content_hash*
+    or it is not the folder. Two things that a sync does to a folder are no
+    change to it: a file added whose name, or whose folder's, starts with
+    "." (Syncthing's ``.stfolder`` and ``.syncthing.*.tmp``), and names
+    written in the other of Unicode's forms. So the listing is hashed
+    without such files too, and with every name in each form. Whichever
+    gives *content_hash* has each file that was pinned, with its bytes: a
+    dot file that was pinned and is gone or changed gives another hash.
+    """
+    try:
+        sizes = [(file, file.relative_to(path).as_posix(), file.stat().st_size) for file in hashing.directory_files(path)]
+    except OSError as error:
+        return f"cannot be read ({error})", False
+    if not sizes:
+        return "has none of its files yet", True
+    plain = [one for one in sizes if not any(part.startswith(".") for part in one[1].split("/"))]
+    whole = [files for files in (sizes, plain) if sum(size for _, _, size in files) == size_bytes]
+    if not whole:
+        total = sum(size for _, _, size in sizes)
+        if total < size_bytes:
+            return f"has {total:,} bytes where its record says {size_bytes:,}", True
+        return NOT_AS_PINNED, False
+    cache = hashing.HashCache()  # fresh, so every byte is read
+    try:
+        hashes = {file: hashing.hash_file(file, cache).content_hash for file, _, _ in whole[0]}
+    except OSError as error:
+        return f"cannot be read ({error})", False
+    if set(hashes.values()) == {content_hash}:
+        return None  # one file, asked of with no name (a table's display file)
+    for files in whole:
+        for form in (None, "NFC", "NFD"):
+            listing = [
+                hashing.FileEntry(unicodedata.normalize(form, relative) if form else relative, size, hashes[file])
+                for file, relative, size in files
+            ]
+            if hashing.hash_listing(listing).content_hash == content_hash:
+                return None
+    return NOT_AS_PINNED, False
+
+
 def unsynced_part(
     path: Path, size_bytes: int, files: Optional[dict] = None, every: bool = False, content_hash: str = ""
 ) -> Optional[tuple[str, bool]]:
@@ -1866,7 +1913,8 @@ class Store(abc.ABC):
         *every* with no *files*, a folder that a lockfile pins by its hash
         alone: where no record here lists its files either, a folder store
         hashes it, once a process. (A bucket checks such an object's hash
-        when it downloads it.)
+        when it downloads it.) Several stores read as one ask so of a glob
+        too, where more than one has its bytes and none lists them.
 
         :param pipeline: The pipeline the asset is of. Where each snapshot
             holds its own copy of every file, the asset is whole if one of
@@ -4758,20 +4806,22 @@ class FolderStore(Store):
         path = self.unowned_path(content_hash)
         if not path.is_dir() or path.is_symlink():
             return None  # not there at all, which `has` says; or a link, which `get` refuses
-        wrong = unsynced_part(path, size_bytes, files, every, content_hash)
-        if wrong is None and every and not files:
-            # A folder pinned by its hash alone, and no record here that lists its files: sizes that add up say
-            # nothing of a file renamed, or of two swapped, so it is hashed, once a process
-            changed = what_is_wrong(content_hash, path)
-            if changed is not None:
-                return (
-                    f"its object in the store at {self} is not the folder that was pinned: {changed}; "
-                    f"`chartbook store verify` checks the rest"
-                )
+        # A folder pinned by its hash alone, and no record here that lists its files: sizes that add up say
+        # nothing of a file renamed, or of two swapped, so it is hashed, once a process
+        wrong = (
+            _not_the_folder(path, size_bytes, content_hash) if every and not files
+            else unsynced_part(path, size_bytes, files, every, content_hash)
+        )
         if wrong is None:
             _found_whole.add(seen)
             return None
         what, waiting = wrong
+        if what == NOT_AS_PINNED:
+            return (
+                f"its folder {self._shown(path)} {what}: one was added, removed, renamed or changed since. Put them "
+                f"back as they were, or have the pipeline's owner make a snapshot (`chartbook snapshot` there) and "
+                f"pin that one (`chartbook lock inputs --update` here)"
+            )
         if not waiting:
             return f"its object in the store at {self} {what}; `chartbook store verify` checks the rest"
         return (
