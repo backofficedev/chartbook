@@ -2179,9 +2179,8 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
 
     The lockfile names it beside the table's data, and what it names is
     what is read, or nothing is: another snapshot's file, or another build's,
-    is never given in its place. Its name and size are compared, and its
-    bytes are not hashed, as for any read
-    (``chartbook lineage --rehash`` hashes them).
+    is never given in its place. The file is hashed: it is one small file,
+    about to be read whole, and nothing after this would tell.
 
     A lockfile of ChartBook 0.8.0 or earlier names neither file, until
     ``chartbook lock inputs`` next writes it. There, it is read from the
@@ -2193,11 +2192,12 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
     git ignores is in none.
 
     :raises AssetNotPinnedError: Where the lockfile names it and the store
-        does not have it, or has it in part.
+        does not have it, or has it in part, or with other bytes.
     """
     from chartbook import lock as locks
     from chartbook.manifest import validate_dependencies
     from chartbook.multi_store import with_dependencies
+    from chartbook.snapshot import safe_relative
     from chartbook.store import StoreError, record_companions
 
     manifest_dir = find_manifest_dir(*start_dirs)
@@ -2218,19 +2218,10 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
         if which not in named:
             return None  # its pin has the other one, and not this
         return _companion_named(record, which, named[which], dependency, dependencies.get(dependency.id) or {}, entry, locked, manifest_dir, store)
-    location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-    tried = list(locks.read_from(entry, _snapshots_in(store), _folder_of(dependency)))
-    pipeline, commit = locks.pinned_pipeline(entry), location.get("commit")
-    if pipeline and isinstance(commit, str) and commit:
-        made_by_pins = [taken for taken in _read_snapshots(store.pinned_snapshot_files()) if taken.pipeline == pipeline and taken.commit == commit]
-        tried += sorted(made_by_pins, key=lambda taken: taken.made_at, reverse=True)
-    for taken in tried:
-        held = taken.assets.get(f"table/{asset.name}") or {}
+    for taken, held in locks.drawn_at_the_pin(entry, record, _snapshots_in(store), store, _folder_of(dependency)):
         part = held.get(which)
-        if held.get("content_hash") != record["content_hash"] or not isinstance(part, dict):
+        if not isinstance(part, dict):
             continue
-        from chartbook.snapshot import safe_relative
-
         plain = safe_relative(part.get("path"))
         if plain is None or not isinstance(part.get("content_hash"), str):
             continue
@@ -2248,8 +2239,9 @@ def _companion_named(
 ) -> Path:
     """The display file or preview a lockfile's record names by its hash, where the store has it; nothing else is given in its place.
 
-    :raises AssetNotPinnedError: Where the store does not have it, or has it in part, or the record is not one ChartBook wrote.
+    :raises AssetNotPinnedError: Where the store does not have it, or has it in part or with other bytes, or the record is not one ChartBook wrote.
     """
+    from chartbook import hashing
     from chartbook import lock as locks
     from chartbook.missing import _quoted
     from chartbook.snapshot import companion_record, not_whole, safe_relative
@@ -2265,6 +2257,17 @@ def _companion_named(
             f"pipeline's folder. The record is not one ChartBook wrote, and is not read: restore chartbook.lock from git, or run "
             f"`chartbook lock inputs --update {_quoted(dependency.id)}` in {manifest_dir}.",
         )
+
+    def gone(reason: str) -> AssetNotPinnedError:
+        """The read stops, with what gives the file, as ``chartbook lock inputs --check`` says it."""
+        alone = {**record, **{other: None for other in locks.COMPANIONS if other != which}}
+        found = locks.companions_gone(manifest_dir, entry, {asset_id: alone}, store, lambda: _snapshots_in(store), declared)
+        said = locks.companion_gone_said(found[0], store) if found else (
+            f"the store at {store} does not have its {which} file {plain} (pinned at {content_hash[:19]}…), nor the table's "
+            f"data. `chartbook lock inputs --check` says what to do"
+        )
+        return AssetNotPinnedError(asset_id, reason, f"{asset_id!r}: {said}. (In {manifest_dir}.)")
+
     if not store.has(content_hash, pipeline) and locks.results_pinned_at_a_commit(entry):
         # Read from git at the commit pinned, as its table is: put in the store, or for a check in a scratch one
         assets = locked.assets_of(dependency.id)
@@ -2275,24 +2278,23 @@ def _companion_named(
         else:
             locks.fill_results_from_path(manifest_dir, dependency.id, _folder_of(dependency), entry, assets, store)
     if not store.has(content_hash, pipeline):
-        gone = locks.companions_gone(
-            manifest_dir, entry, {asset_id: {**record, **{other: None for other in locks.COMPANIONS if other != which}}},
-            store, lambda: _snapshots_in(store), _folder_of(dependency),
-        )
-        said = locks.companion_gone_said(dependency.id, entry, gone[0], store) if gone else (
-            f"its {which} file {plain} is pinned at {content_hash[:19]}…, and the store at {store} does not have it. "
-            f"`chartbook lock inputs` puts it back if it can, and says what to do if it cannot"
-        )
-        raise AssetNotPinnedError(asset_id, "not_in_store", f"{asset_id!r}: {said}. (In {manifest_dir}.)")
-    unsynced = not_whole(store, companion_record(record, which, part), pipeline)
-    if unsynced:
-        raise AssetNotPinnedError(asset_id, "not_synced", f"{asset_id!r}: its {which} file {unsynced}.")
+        raise gone("not_in_store")
+    if not_whole(store, companion_record(record, which, part), pipeline):
+        raise gone("not_synced")
     try:
         kept = store.files(content_hash, pipeline, name=Path(plain).name, snapshot=_moment_of(entry))
     except (StoreError, ValueError) as error:
         raise AssetNotPinnedError(asset_id, "not_in_store", f"{asset_id!r}: its {which} file cannot be read from the store: {error}") from None
+    file = Path(kept.one.location)
+    if hashing.hash_file(file).content_hash != content_hash:
+        raise AssetNotPinnedError(
+            asset_id, "not_in_store",
+            f"{asset_id!r}: its {which} file {plain} is pinned at {content_hash[:19]}…, and the copy the store has was changed: "
+            f"{file} has other bytes. Remove that file, and `chartbook lock inputs --check` then says what gives the pinned "
+            f"one again. (In {manifest_dir}.)",
+        )
     _note_the_read(manifest_dir / "chartbook.lock", locked, store)
-    return Path(kept.one.location)
+    return file
 
 
 def resolve(

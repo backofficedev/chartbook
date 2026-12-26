@@ -519,6 +519,9 @@ class SnapshotReport:
             stores: each other store that keeps it the other way (complete
             there and an increment here, or the reverse), by its name,
             with how it keeps it. Each store decides for itself.
+        without_displays: The display files its lockfile names that the
+            store could not give, each a :class:`chartbook.lock.FrozenProblem`:
+            said, and no reason to make no snapshot.
     """
 
     snapshot: Snapshot
@@ -533,6 +536,7 @@ class SnapshotReport:
     not_hashed: list[tuple[str, str]] = field(default_factory=list)
     not_hashed_now: list[tuple[str, str]] = field(default_factory=list)
     rows_said: list[tuple[str, str]] = field(default_factory=list)
+    without_displays: list = field(default_factory=list)
     rows_beside: Optional[Snapshot] = None
     index_columns: list[str] = field(default_factory=list)
     index_column_names: dict = field(default_factory=dict)
@@ -3307,7 +3311,7 @@ def _write(snapshot: Snapshot, store: Store) -> Path:
     )
 
 
-def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> list[str]:
+def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None, displays: Optional[list] = None) -> list[str]:
     """What stands between a pipeline's pins and its full lineage, one line each with what to run; empty if nothing.
 
     A snapshot records what its pipeline was pinned to (``inputs``: each
@@ -3338,13 +3342,19 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
     a lockfile whose rows were changed by hand, or merged from two, would
     pass here and fail for everyone who builds the other pipeline.
 
+    Nor is a pinned table's display file that the store cannot give, while
+    it has the table's data: only a read of that file needs it.
+
+    :param displays: A list to add those display files to, each a
+        :class:`chartbook.lock.FrozenProblem`: what is said, and stops no
+        snapshot (:attr:`chartbook.lock.FrozenReport.without_displays`).
     :raises LockError: If the lockfile is there and cannot be read.
     :raises ValueError: If the manifest's ``[dependencies]`` is malformed.
     """
-    return _lineage_of_pins(directory, store)[0]
+    return _lineage_of_pins(directory, store, displays)[0]
 
 
-def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None) -> tuple[list[str], dict]:
+def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None, displays: Optional[list] = None) -> tuple[list[str], dict]:
     """The gaps in a pipeline's lineage (:func:`lineage_gaps`); and, for each dependency whose pinned snapshot the store does not have, the snapshot of yours that stands in for it, by the dependency's key."""
     from chartbook import rowhash, standins
     from chartbook.lock import LOCK_FILE, _read_pipeline, names_a_snapshot, pinned_pipeline, read_lock, verify
@@ -3354,7 +3364,9 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
     checked = verify(directory, store)
     locked = read_lock(directory / LOCK_FILE)
     gaps, said, stood_in = [], set(), {}
-    for problem in checked.problems:
+    if displays is not None:
+        displays += checked.without_displays
+    for problem in checked.stops:
         if problem.kind in ("not_built", "nothing_pinned"):
             continue
         once = checked.not_in_store.get(problem.dependency) if problem.kind == "not_in_store" else None
@@ -3456,7 +3468,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
                     f"`chartbook lock inputs --update {key}` pins it again."
                 )
             for which, part in record_companions(record):
-                # One the store does not have is said above, by the check
+                # One the store does not have stops nothing, and the check says it
                 drawn = theirs.get(which) if isinstance(theirs.get(which), dict) else {}
                 if drawn.get("content_hash") != part["content_hash"] and store.has(part["content_hash"], pinned_pipeline(entry)):
                     gaps.append(
@@ -3477,9 +3489,10 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
     return gaps, stood_in
 
 
-def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[Store] = None) -> dict:
+def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[Store] = None, displays: Optional[list] = None) -> dict:
     """Refuse a snapshot whose pins do not give its full lineage (:func:`lineage_gaps`).
 
+    :param displays: As :func:`lineage_gaps` takes it.
     :returns: For each dependency whose pinned snapshot the store does not
         have, the snapshot of yours that stands in for it, by the
         dependency's key: what the snapshot records it was made from.
@@ -3488,7 +3501,7 @@ def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[
     from chartbook.lock import LockError
 
     try:
-        gaps, stood_in = _lineage_of_pins(directory, store)
+        gaps, stood_in = _lineage_of_pins(directory, store, displays)
     except (LockError, ValueError) as error:
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
     if gaps:
@@ -4198,7 +4211,7 @@ def make(
         # remains recoverable: repeating the command skips existing snapshots.
         # The lineage is checked in every store, where the pins were read
         # from: a snapshot pinned from a read-only store is written to another
-        stood_in = _check_lineage(directory, pipeline, stores, deep)
+        stood_in = _check_lineage(directory, pipeline, stores, deep, displays := [])
         _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
@@ -4226,12 +4239,15 @@ def make(
                     raise NotInEveryStore(f"Snapshot written to {targets[0]}, but copy to {target} failed: {error}. Rerun the snapshot to finish the remaining copies.") from error
         report.stores = [e.name for e in stores.entries if e.store in targets]
         report.several = len(stores.entries) > 1  # with one store there is nothing to tell apart
+        report.without_displays = displays
         return report
 
     store = store if store is not None else default_store()
-    stood_in = _check_lineage(directory, pipeline, store, deep)
+    stood_in = _check_lineage(directory, pipeline, store, deep, displays := [])
     _warn_if_derived_id_changed(directory, pipeline, code, store)
-    return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged)
+    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged)
+    report.without_displays = displays
+    return report
 
 
 def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, store: Store) -> None:
@@ -4334,7 +4350,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         )
 
 
-def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> dict:
+def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool, displays: Optional[list] = None) -> dict:
     """Refuse a snapshot whose lineage, read in ``store`` (one, or all of a catalog's), has a gap or a cycle.
 
     :returns: The snapshots of yours that stood in for ones its pins name
@@ -4342,12 +4358,12 @@ def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> 
         (:func:`require_lineage`).
     :raises SnapshotError: Saying what is wrong and what to run.
     """
-    stood_in = require_lineage(directory, pipeline, store)
+    stood_in = require_lineage(directory, pipeline, store, displays)
     require_acyclic(directory, pipeline, store)
     if deep:
         from chartbook.lineage import walk
 
-        upstream = [(node, gap) for node, gap in walk(directory, store).gaps() if node.kind != "working"]
+        upstream = [(node, gap) for node, gap in walk(directory, store).gaps() if node.kind != "working" and gap not in node.of_displays]
         if upstream:
             shown = "\n".join(f"  {node.label}: {gap}" for node, gap in upstream[:10])
             more = f"\n  and {len(upstream) - 10} more" if len(upstream) > 10 else ""
