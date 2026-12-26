@@ -905,6 +905,11 @@ class TestThemingFromTheManifest:
         _set_project(project, 'logo = "./docs_src/logo.png"')
         assert _build(project, monkeypatch)["brand"] is None
         assert not (project / "docs" / "_static" / "brand").exists()
+        # nor is the larger one ChartBook shipped through 0.8.0, which docs_src/_static still holds
+        former = Path(__file__).parents[1] / "docs_src" / "_static" / "logo.png"
+        (project / "docs_src" / "logo.png").write_bytes(former.read_bytes())
+        assert _build(project, monkeypatch)["brand"] is None
+        assert not (project / "docs" / "_static" / "brand").exists()
 
     def test_a_logo_that_is_not_a_picture_is_not_copied(self, pipeline_project, shell, monkeypatch):
         project = pipeline_project.resolve()

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`chartbook lock inputs --update` says which files of a folder changed**, where the store has both snapshots: `1 file changed (y=1/p.parquet), 1 new file (y=2/p.parquet)`. The diff of `chartbook.lock` in git no longer shows it.
 - **ChartBook no longer brings `pandas` or `cruft` with it (breaking).** `data.load(..., format="pandas")` uses your project's own pandas, at the version your project chose, and says so plainly where there is none. A project that imports pandas and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's `pyproject.toml` or `requirements.txt`. ChartBook never imported cruft; to follow the template with `cruft update`, install it as a tool (`uv tool install cruft` or `pip install cruft`).
 - **For a store plugin:** `Store.listing` takes one more argument, `pipeline=None`: only that pipeline's own snapshots are asked. A store whose `listing` does not take it raises `TypeError` at a pin, and at a read where the catalog has several stores.
+- **ChartBook's own default logo is 600 pixels wide, not 2,528,** and its other bundled pictures are smaller too: about 1 MB installed, from 11 MB. A site with no `[project] logo` of its own copies a 0.2 MB picture where it copied one of 4.6 MB. `wordmark_and_logo.png`, a second copy of the same picture, is no longer in the package.
 
 ### Fixed
 
