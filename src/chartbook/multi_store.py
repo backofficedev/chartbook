@@ -614,14 +614,20 @@ class Stores:
         A store whose own snapshot lists the asset comes first: it is judged
         by each file's size and hash. Of bytes with no record there is less
         to go by, for a glob their total size alone, which does not say
-        which of two stores has the good ones: those are hashed.
+        which of two stores has the good ones: a folder and a glob are then
+        hashed. A store that cannot be reached and has the asset in its
+        cache counts as one with no record.
         """
         unlisted = []
         for entry in self._available():
             try:
                 if not entry.store.has(content_hash, pipeline):
                     continue
-                listed = any(entry.store.listing(content_hash, single, pipeline=pipeline) is not None for single in (False, True))
+                try:
+                    listed = any(entry.store.listing(content_hash, single, pipeline=pipeline) is not None for single in (False, True))
+                except StoreUnreachableError:
+                    # Offline, and read before: the store has it in its cache, and only its records are out of reach
+                    listed = False
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
                 continue

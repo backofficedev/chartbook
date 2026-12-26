@@ -24,6 +24,7 @@ from chartbook import config, data, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.errors import AssetNotPinnedError
+from chartbook.multi_store import NamedStore, Stores
 from chartbook.store import (
     PENDING_FOLDER_SECONDS,
     PENDING_SECONDS,
@@ -559,6 +560,25 @@ class TestOffline:
             store.has(unread.content_hash)  # nor to say it is there
         with pytest.raises(StoreUnreachableError):
             store.incomplete(unread.content_hash, 1, {"a.txt": 1})
+
+    @pytest.mark.parametrize("others", [0, 1], ids=["one store", "two stores"])
+    def test_so_it_is_where_a_catalog_names_the_store(self, work, client, monkeypatch, others):
+        """Its records are out of reach, and that says nothing against the files it has in its cache."""
+        folder = _pipeline(work, {"_data/rates.parquet": b"rates-1", "_data/parts/a.txt": b"a", "_data/parts/b.txt": b"b"})
+        _, put = _snapshot(S3Store(URL, cache=work / "owner", client=client), folder, {"rates": "_data/rates.parquet", "parts": "_data/parts"})
+
+        def stores():
+            bucket = NamedStore("bucket", URL, S3Store(URL, cache=work / "cache", client=client))
+            return Stores([bucket, *(NamedStore(f"disk{i}", str(work / f"disk{i}"), FolderStore(work / f"disk{i}"), create=True) for i in range(others))])
+
+        online = stores()
+        held = {(name, pipeline): online.files(put[name].content_hash, pipeline) for name in put for pipeline in (None, "acme/rates")}
+        store_module._found_whole.clear()
+        offline = stores()  # a new process, as it were
+        _offline(client, monkeypatch)
+        for (name, pipeline), files in held.items():
+            assert offline.files(put[name].content_hash, pipeline) == files
+            assert offline.incomplete(put[name].content_hash, put[name].size_bytes, pipeline=pipeline) is None
 
 
 class TestHalfASnapshot:
