@@ -1324,6 +1324,28 @@ def companions_now_said(now: list) -> str:
     )
 
 
+def folders_shortened_now(after: Lock, before: Lock) -> list[str]:
+    """The folders pinned to the same files as before whose record listed each of them and has one hash now (:func:`locked_form`), by asset ID.
+
+    A lockfile of ChartBook 0.8.0 lists them. git shows the list as lines
+    deleted, thousands for a large folder, and no pin has moved.
+    """
+    return sorted(
+        asset_id for asset_id, record in after.assets.items()
+        if "file_count" in record and (had := before.assets.get(asset_id)) and had.get("files")
+        and had.get("content_hash") == record.get("content_hash")
+    )
+
+
+def folders_now_said(now: list) -> str:
+    """What to say, when a lockfile is written, of the folders whose files it no longer lists (:func:`folders_shortened_now`)."""
+    one = len(now) == 1
+    return (
+        f"{len(now)} folder{' has' if one else 's have'} one hash in the lockfile now, in place of a list of {'its' if one else 'their'} files. "
+        f"The store keeps the list, and no pin moved. git shows the list as deleted lines: commit the lockfile."
+    )
+
+
 def rows_not_hashed_now(after: Lock, before: Lock) -> list[tuple[str, str]]:
     """The dataframes pinned to the same file as before whose record now says why its rows are not hashed, and said nothing of them: ``(asset ID, why)``.
 
@@ -1639,6 +1661,9 @@ class PinReport:
         companions_now: And the tables whose pin is of the same data and now
             names a display file or preview it did not
             (:func:`companions_recorded_now`), by asset ID.
+        folders_now: And the folders whose pin is of the same files, which
+            the lockfile listed and no longer does
+            (:func:`folders_shortened_now`), by asset ID.
         not_in_store: Where something could not be pinned for want of a
             pipeline to build: what this pipeline reads that is not in the
             store, in the order to build it
@@ -1674,6 +1699,7 @@ class PinReport:
     rows_now: list = field(default_factory=list)
     not_hashed_now: list = field(default_factory=list)
     companions_now: list = field(default_factory=list)
+    folders_now: list = field(default_factory=list)
     not_in_store: Optional[object] = None
     linked: dict = field(default_factory=dict)
 
@@ -2753,6 +2779,7 @@ def _sync_body(
                 report.rows_now = rows_pinned_now(after, before)
                 report.not_hashed_now = rows_not_hashed_now(after, before)
                 report.companions_now = companions_recorded_now(after, before)
+                report.folders_now = folders_shortened_now(after, before)
     elif lock_path.exists():
         from chartbook.replacing import unlink_when_let
 

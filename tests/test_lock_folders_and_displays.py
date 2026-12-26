@@ -105,8 +105,10 @@ class TestFromALockfileOf080:
         _as_0_8_0_wrote_it(reader, _again(store))
         said = _ran(monkeypatch, reader, command)
         assert "1 table has its display file or preview recorded in the lockfile now" in said
+        folder = "1 folder has one hash in the lockfile now, in place of a list of its files."
+        assert folder in said
         assert (reader / lock.LOCK_FILE).read_bytes() == new
-        _ran(monkeypatch, reader, command)
+        assert folder not in _ran(monkeypatch, reader, command)
         assert (reader / lock.LOCK_FILE).read_bytes() == new
         for check in ("chartbook lock inputs --check", "chartbook run --check", "chartbook lineage --rehash"):
             _ran(monkeypatch, reader, check)

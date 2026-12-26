@@ -31,8 +31,9 @@ from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtur
 )
 
 AS_IS = "to take what is on disk as it is: `chartbook snapshot --as-is{}`."
-AGAIN = "  Build again: `chartbook run{}`, which rebuilds what your build finds out of date. Or, " + AS_IS
-BUILD_IT = "  Build it: `chartbook run{}` (a build with nothing left to do takes a moment). Or, " + AS_IS
+BY_HAND = "if you built its files from this commit another way: `chartbook snapshot --as-is{}`."
+AGAIN = "  Build again: `chartbook run{}`, which rebuilds what your build finds out of date."
+BUILD_IT = "  Build it: `chartbook run{}` (a build with nothing left to do takes a moment). Or, " + BY_HAND
 
 
 def _note(directory: Path) -> dict:
@@ -110,7 +111,7 @@ class TestWhatDiffers:
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: chartbook.toml, load.py (new).",
-            AGAIN.format("", ""),
+            AGAIN.format(""),
         ]
         # Built again, as it says, it is made: the build that has nothing to do leaves a new note
         assert _run().exit_code == 0 and _snapshot().exit_code == 0
@@ -122,7 +123,7 @@ class TestWhatDiffers:
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
             "Error: acme/demo: these differ from what its build left: out.csv.",
-            AGAIN.format("", ""),
+            AGAIN.format(""),
         ]
 
     def test_both_are_said_what_it_was_built_from_first(self, demo, store):
@@ -133,7 +134,7 @@ class TestWhatDiffers:
         assert _snapshot().output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: .gitignore.",
             "  And these differ from what its build left: out.csv.",
-            AGAIN.format("", ""),
+            AGAIN.format(""),
         ]
 
     def test_a_file_that_is_gone_and_one_that_is_new_are_said_so(self, work, store, monkeypatch):
@@ -270,7 +271,7 @@ class TestNoBuildToHoldItAgainst:
         began = f"{note['began_at'][:10]} {note['began_at'][11:16]} UTC"
         assert said == [
             f"Error: acme/demo: its last build here failed, was stopped, or is still running (it began {began}).",
-            "  Build again: `chartbook run`. Or, " + AS_IS.format(""),
+            "  Build again: `chartbook run`.",
         ]
 
     def test_a_build_that_ended_without_writing_what_it_declares_is_one_that_failed(self, work, store, monkeypatch):
@@ -331,7 +332,7 @@ class TestWhatTheReviewOfTheCodeFound:
         assert result.exit_code == 1 and _snapshots(store) == []
         said = result.output.splitlines()
         assert said[0].startswith("Error: acme/demo: whether a run built its files cannot be told: ") and "my build" in said[0]
-        assert said[1] == "  Put that right, and `chartbook run`. Or, " + AS_IS.format("")
+        assert said[1] == "  Put that right, and `chartbook run`. Or, " + BY_HAND.format("")
         assert _snapshot("--as-is").exit_code == 0
 
     def test_a_note_whose_folder_is_only_away_is_kept_and_so_is_another_machines(self, demo, store, work, monkeypatch):
@@ -489,18 +490,18 @@ class TestTakingTheFilesAsTheyAre:
         # A store the machine has, by its name: one it has not is said first, before the folder is held against its build
         said = _snapshot("--project-dir", str(demo), "--deep", "--complete", "--store", "default").output.splitlines()
         assert said[1] == (
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, to take what is on disk "
-            f"as it is: `chartbook snapshot --as-is --deep --store default --complete{here}`."
+            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, if you built its files "
+            f"from this commit another way: `chartbook snapshot --as-is --deep --store default --complete{here}`."
         )
 
-    def test_the_folder_is_in_both_commands_of_a_refusal(self, demo, store, work, monkeypatch):
+    def test_the_folder_is_in_the_command_of_a_refusal(self, demo, store, work, monkeypatch):
         from chartbook import missing
 
         assert _run().exit_code == 0
         _change(demo / "out.csv", "a,b\n1,2\n3,4\n")
         monkeypatch.chdir(work)
         here = f" --project-dir {missing._quoted(demo)}"
-        assert _snapshot("--project-dir", str(demo)).output.splitlines()[1] == AGAIN.format(here, here)
+        assert _snapshot("--project-dir", str(demo)).output.splitlines()[1] == AGAIN.format(here)
 
     def test_the_option_is_in_the_help(self):
         from click.testing import CliRunner
