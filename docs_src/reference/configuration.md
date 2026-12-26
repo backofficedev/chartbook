@@ -585,7 +585,7 @@ depends_on = ["dataframe/crsp_monthly"]
 | `units`, `bounds` | A CSV's unit and bound for each column, e.g. `units = { alpha = "pct/mo", r2 = "decimal" }`. In a `.toml`, each value carries its own (`{ value = 0.42, unit = "pct" }`) |
 | `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `keep`, `lock`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`) |
 
-Data files (`.csv`/`.toml` `path` or `data_path`) must be tracked by git (`--allow-untracked` while drafting). Address cells via `table/table6#S1B1/alpha` (with `key_cols`, join key values with `/`) or `table/returns#ols/beta`. Tables with data are pinned by downstream dependencies and `mode = "results"`; display-only tables follow `lock = true`.
+Data files (`.csv`/`.toml` `path` or `data_path`) must be tracked by git (`--allow-untracked` while drafting). Address cells via `table/table6#S1B1/alpha` (with `key_cols`, join key values with `/`) or `table/returns#ols/beta`. Tables with data are pinned by downstream dependencies and `mode = "results"`, with the hashes of their display file and preview; display-only tables follow `lock = true`.
 
 ```python
 from chartbook import tables

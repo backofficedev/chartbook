@@ -176,6 +176,7 @@ def find(entry: Mapping, records: Mapping, store, snapshots: list, folder=None) 
 def compare(taken, records: Mapping, store, *, pinned_pipeline: Optional[str] = "") -> Found:
     """One snapshot of yours against a dependency's pins: how it meets each, or why it does not."""
     from chartbook import lock, snapshot
+    from chartbook.store import without_companions
 
     if pinned_pipeline == "":
         pinned_pipeline = taken.pipeline
@@ -192,7 +193,7 @@ def compare(taken, records: Mapping, store, *, pinned_pipeline: Optional[str] = 
         if store.has(pinned, pinned_pipeline):
             # The cheapest check, wherever the bytes came from. In part, they are on their
             # way: waiting gives the pinned file, and no build is read in its place
-            in_part = snapshot.not_whole(store, record, pinned_pipeline)
+            in_part = snapshot.not_whole(store, without_companions(record), pinned_pipeline)
             if in_part:
                 found.unmet.append(Unmet(asset_id, f"the store has the pinned file in part: {in_part}", lost=True))
             else:

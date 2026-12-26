@@ -430,26 +430,31 @@ def test_a19_a_csv_not_in_utf8_is_said_with_how_to_save_it(tmp_path):
         index.build_index(load_manifest(folder))
 
 
-# The pins agent's change: `pin --check` prints a lost table display as a warning, and exits 0 -----
+# A lost table display: `lock inputs --check` fails where the lockfile names it, and warns where it does not -----
 
 
-def test_pin_check_warns_of_a_pinned_display_no_snapshot_holds_and_passes(work, shown, store, monkeypatch):
+@pytest.mark.parametrize("before", [False, True], ids=["named", "a lockfile of 0.8.0"])
+def test_pin_check_says_a_pinned_display_no_snapshot_holds(work, shown, store, monkeypatch, before):
     from chartbook import lock, snapshot as snapshot_mod
     from chartbook.store import FolderStore
-    from tests.test_tables import MADE_AT, _drop_pin_snapshots, _reader
+    from tests.test_tables import MADE_AT, _drop_pin_snapshots, _lose_the_display, _reader, _without_displays
 
     snapshot_mod.make(shown, store=store, made_at=MADE_AT[0], ask=False)
     reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
     lock.pin(reader, store)
+    if before:
+        _without_displays(reader)
     _drop_pin_snapshots(FolderStore(store.root))
     _DisplayTests()._later(shown, store)
     monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", lambda *args: None)
     lock.run_gc(lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0), FolderStore(store.root))
+    if not before:
+        _lose_the_display(store)
     monkeypatch.undo()
     monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
     result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(reader)])
-    assert result.exit_code == 0, result.output
-    assert "warning: " in result.output and "display file ./paper/t.tex" in result.output
+    assert result.exit_code == (0 if before else 1), result.output
+    assert ("warning: " in result.output) == before and "display file ./paper/t.tex" in result.output
 
 
 # Round 5: regressions the round 4 fixes made -----------------------------------------------------

@@ -4,6 +4,8 @@ Spec: ``docs_src/design/tables-and-unified-grammar-0.7.0.md`` §3.
 """
 
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -13,7 +15,7 @@ import pytest
 from chartbook import claims, config, hashing, index, lock, snapshot, tables, tomlfile
 from chartbook.errors import AssetNotPinnedError
 from chartbook.manifest import load_manifest
-from chartbook.store import FolderStore
+from chartbook.store import COMPANIONS, FolderStore
 from tests.fixtures import _git
 
 MADE_AT = ("2026-12-01T09:15:00.000000Z", "2026-12-02T09:15:00.000000Z")
@@ -345,7 +347,7 @@ class TestTheCheck:
 
 
 class TestTheCompanions:
-    """A Tier 3 table's display file is kept beside its bundle (snapshot/v3), outside its hash, and never in a lockfile."""
+    """A Tier 3 table's display file is kept beside its bundle (snapshot/v3), outside its hash; a lockfile names it, and not where the store keeps it (tests/test_pinned_displays.py)."""
 
     def test_the_display_is_a_companion(self, paper, store):
         taken = snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False).snapshot
@@ -407,8 +409,8 @@ class TestTheCompanions:
         with pytest.raises(snapshot.SnapshotError, match="display file"):
             snapshot.read(taken.path)
 
-    def test_a_lockfile_never_copies_it(self, work, paper, store):
-        snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False)
+    def test_a_lockfile_names_it_and_not_where_it_is_kept(self, work, paper, store):
+        taken = snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False).snapshot
         reader = work / "reader"
         reader.mkdir()
         (reader / "chartbook.toml").write_text(
@@ -417,7 +419,10 @@ class TestTheCompanions:
         (reader / "README.md").write_text("# reader\n", encoding="utf-8", newline="\n")
         _commit(reader)
         lock.pin(reader)
-        assert '"display"' not in (reader / "chartbook.lock").read_text(encoding="utf-8")
+        assert '"stored"' not in (reader / "chartbook.lock").read_text(encoding="utf-8")
+        pinned = lock.read_lock(reader).assets
+        assert pinned["acme/paper:table/t2"]["display"] == taken.assets["table/t2"]["display"]
+        assert "display" not in pinned["acme/paper:table/returns"]
 
 
 def _reader(work: Path, dependency: str, of: str = "acme/paper", name: str = "reader") -> Path:
@@ -652,14 +657,14 @@ class TestResultsModeReadsOnlyWhatItPins:
 
 
 class TestTheDisplayOfAPin:
-    """A pin from git keeps a git-tracked display file in the snapshot it makes (made_by = "pin"), never in the lockfile (spec §3.2)."""
+    """A pin from git keeps a git-tracked display file in the snapshot it makes (made_by = "pin"), and names it in the lockfile (spec §3.2)."""
 
     @pytest.mark.parametrize("dependency", ['{ git = "../shown", mode = "results" }', '{ git = "../shown" }'])
     def test_tables_path_gives_the_tracked_display(self, work, shown, store, dependency):
         reader = _reader(work, dependency, of="acme/shown")
         lock.pin(reader, store)
         assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
-        assert '"display"' not in (reader / "chartbook.lock").read_text(encoding="utf-8")
+        assert lock.read_lock(reader).assets["acme/shown:table/t"]["display"]["path"] == "./paper/t.tex"
         held = [snapshot.read(path) for path in store.pinned_snapshot_files()]
         assert [taken.assets["table/t"]["display"]["path"] for taken in held] == ["./paper/t.tex"]
 
@@ -879,6 +884,25 @@ def _drop_pin_snapshots(store: FolderStore) -> None:
         _remove_tree(Path(path).parent.parent)  # a snapshot's files are read-only, which Windows keeps
 
 
+def _without_displays(reader: Path) -> str:
+    """Rewrite a lockfile as ChartBook 0.8.0 wrote it: its records name no display file or preview."""
+    path = reader / "chartbook.lock"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    for record in document["inputs"]["records"]:
+        for which in COMPANIONS:
+            record.pop(which, None)
+    text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return text
+
+
+def _lose_the_display(store: FolderStore) -> None:
+    """Take every stored copy of ``shown``'s display file out by hand: `store gc` keeps one a lockfile names."""
+    for path in sorted((store.root / "snapshots").rglob("t.tex")):
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+        path.unlink()
+
+
 class TestTheDisplayOfAPinnedCommit:
     """gc keeps a snapshot holding the display of each commit a git dependency is pinned at, a pin's before its owner's, a pin puts a lost one back, and pin --check says it."""
 
@@ -918,10 +942,13 @@ class TestTheDisplayOfAPinnedCommit:
         lock.run_gc(plan, FolderStore(store.root))
         assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
 
-    def test_a_display_lost_is_said_and_put_back_by_a_pin(self, work, shown, store, monkeypatch):
+    @pytest.mark.parametrize("before", [False, True], ids=["named", "a lockfile of 0.8.0"])
+    def test_a_display_lost_is_said_and_put_back_by_a_pin(self, work, shown, store, monkeypatch, before):
         snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
         lock.pin(reader, store)
+        if before:
+            _without_displays(reader)
         _drop_pin_snapshots(FolderStore(store.root))
         self._later(shown, store)
         # As a gc before this one did: the owner's snapshot of the pinned commit is gone
@@ -930,23 +957,30 @@ class TestTheDisplayOfAPinnedCommit:
         plan = lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0)
         lock.run_gc(plan, FolderStore(store.root))
         monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", keeping)
-        with pytest.raises(AssetNotPinnedError):
-            tables.path("acme/shown:table/t", project_dir=reader)
+        if not before:
+            # The store's note of a lockfile that names it is enough for gc to keep it
+            assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+            _lose_the_display(FolderStore(store.root))
+        else:
+            with pytest.raises(AssetNotPinnedError):
+                tables.path("acme/shown:table/t", project_dir=reader)
         checked = lock.verify(reader, FolderStore(store.root))
-        # A warning, not a problem: a build that reads the data needs no display (`run --frozen` goes on)
-        assert checked.problems == []
-        said = [warned.message for warned in checked.warnings]
+        # A problem where the lockfile names it. A warning where it does not, as it was: nothing says which file it is
+        assert checked.warnings == [] if not before else checked.problems == []
+        said = [found.message for found in (checked.warnings if before else checked.problems)]
+        assert len(said) == 1
         assert said and "display file ./paper/t.tex" in said[0] and "`chartbook lock inputs`" in said[0]
         assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
         report = lock.pin(reader, FolderStore(store.root))
-        assert _events(report, "kept") == {"acme/shown:table/t"}
+        assert _events(report, "kept" if before else "restored") == {"acme/shown:table/t"}
         assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
         checked = lock.verify(reader, FolderStore(store.root))
         assert checked.problems == [] and checked.warnings == []
 
 
     @pytest.mark.skipif(sys.platform == "win32", reason="the build script is a POSIX shell line")
-    def test_run_frozen_goes_on_with_a_warning_and_fetches_what_it_reads(self, work, shown, store, monkeypatch):
+    @pytest.mark.parametrize("before", [False, True], ids=["named", "a lockfile of 0.8.0"])
+    def test_run_frozen_gets_it_from_git_or_goes_on_with_a_warning(self, work, shown, store, monkeypatch, before):
         from chartbook import run
 
         snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
@@ -959,15 +993,21 @@ class TestTheDisplayOfAPinnedCommit:
         (reader / ".gitignore").write_text("/_output/\n", encoding="utf-8", newline="\n")
         _commit(reader, "Build")
         lock.pin(reader, store)
+        if before:
+            _without_displays(reader)
         _drop_pin_snapshots(FolderStore(store.root))
         self._later(shown, store)
         monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", lambda *args: None)
         lock.run_gc(lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0), FolderStore(store.root))
+        if not before:
+            _lose_the_display(FolderStore(store.root))
         said: list = []
         report = run.run(reader, echo=said.append, frozen=True, store=FolderStore(store.root))
         assert report.failed is None, report.reason
         assert (reader / "_output" / "x.txt").exists()
-        assert any("warning:" in line and "display file ./paper/t.tex" in line for line in said)
+        assert any("warning:" in line and "display file ./paper/t.tex" in line for line in said) == before
+        if not before:
+            assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
 
 
 class TestThePathOfAPinnedTable:

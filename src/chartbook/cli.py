@@ -3656,6 +3656,7 @@ def _echo_pin_report(report, listed=()):
             "restored": "put back in the store",
             "moved": "moved",
             "rehashed": "hashed anew at the same commit (this ChartBook hashes it differently; its files did not change)",
+            "redrawn": "drawn again upstream, with the same data",
             "kept": "already pinned",
             "stale": "changed upstream since it was pinned",
             "not_built": "not built",
@@ -3722,6 +3723,8 @@ def _echo_pin_report(report, listed=()):
                     click.echo(f"    {report.rows_said[event.asset]}")
                 if event.asset in getattr(report, "files_said", {}):
                     click.echo(f"    {report.files_said[event.asset]}")
+            elif event.status == "redrawn":
+                click.echo(f"  {event.asset}\n    {event.detail}")
             elif event.status == "not_built":
                 click.echo(f"  not built: {event.asset} ({event.detail})")
             elif event.status == "stale":
@@ -3788,6 +3791,8 @@ def _echo_pin_report(report, listed=()):
         if dependency in report.git and counts.get("not_built"):
             click.echo("  A git dependency has only what its repository commits.")
 
+    for line in lock.displays_said((event.asset, event.detail) for event in report.displays_to_say if event.dependency not in listed):
+        click.echo(line, err=True)
     if not report.events:
         click.echo("No dependencies to pin.")
     shown = display_path(report.lockfile, relative_to=Path.cwd())
@@ -3798,6 +3803,8 @@ def _echo_pin_report(report, listed=()):
         click.echo(lock.without_rows_said(report.without_rows))
     if getattr(report, "rows_now", None):
         click.echo(lock.rows_now_said(report.rows_now))
+    if getattr(report, "companions_now", None):
+        click.echo(lock.companions_now_said(report.companions_now))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
@@ -3921,6 +3928,8 @@ def _met_by_rows(stood) -> list:
 
 def _echo_frozen_report(step, report):
     """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
+    from chartbook import lock
+
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         written = "Nothing written but the store's note of what this project's other branches and tags pin." if report.noted else "Nothing written."
@@ -3932,8 +3941,6 @@ def _echo_frozen_report(step, report):
         click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
     written = "Nothing written but the store's note that this project uses these pins." if report.noted else "Nothing written."
     if report.earlier:
-        from chartbook import lock
-
         # Checked as this version would have written it; `chartbook lock inputs --check` writes nothing
         gone = lock.left_out_said(report.left_out)
         one = sum(report.left_out.values()) == 1
@@ -3960,14 +3967,19 @@ def _echo_frozen_report(step, report):
         click.echo(f"{who}{key}: read from your own build of {standins.build_said(stood.snapshot)}")
         for line in _met_by_rows(stood):
             click.echo(f"  {line}")
-    # A pinned table's display no snapshot holds: said, and stops nothing (lock.FrozenReport.warnings)
-    for warned in getattr(report, "warnings", []):
-        click.echo(f"{who}warning: {warned.asset or warned.dependency} {warned.message}", err=True)
-    if not report.problems:
+    # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
+    # fails for one that a command would give (lock.FrozenReport.stops)
+    warned = report.warnings if step is None else report.without_displays
+    for line in lock.displays_said(((one.asset or one.dependency, one.message) for one in warned), step.id if step is not None else ""):
+        click.echo(line, err=True)
+    problems = report.problems if step is None else report.stops
+    if not problems:
         by_build = getattr(report, "by_your_build", 0)
+        # With a display file missing, it is the data that is all there
+        data = "the data of " if report.without_displays else ""
         where = (
-            f": {report.pins - by_build} in the store, {by_build} met by your own build" if by_build
-            else ", all in the store"
+            f": {data}{report.pins - by_build} in the store, {by_build} met by your own build" if by_build
+            else f", {data}all in the store"
         )
         by_entry = getattr(report, "by_entry", 0)
         alone = (
@@ -3980,7 +3992,7 @@ def _echo_frozen_report(step, report):
         )
         return
     said = set()
-    for problem in report.problems:
+    for problem in problems:
         once = getattr(report, "not_in_store", {}).get(problem.dependency) if problem.kind == "not_in_store" else None
         if once:
             # Pins the store does not have: said once for their dependency, with each way on
@@ -3990,9 +4002,12 @@ def _echo_frozen_report(step, report):
             continue
         where = problem.asset or problem.dependency
         click.echo(f"{who}{where + ': ' if where else ''}{problem.message}", err=True)
+    only_displays = not report.stops
     click.echo(
-        f"{who}{len(report.problems)} problem(s): the pipeline cannot be built from its "
-        f"lockfile alone. {written}",
+        f"{who}{len(problems)} problem(s): "
+        + ("a display file is missing from the store. The pipeline still builds: only a read of that file (tables.path) stops"
+           if only_displays else "the pipeline cannot be built from its lockfile alone")
+        + f". {written}",
         err=True,
     )
 
@@ -4156,7 +4171,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
             _echo_frozen_report(None, in_report)
             if in_report.problems:
                 inputs_failed = True
-        if not inputs_failed and in_report.dependencies:
+        if not in_report.stops and in_report.dependencies:
             from chartbook import lineage
             from chartbook.snapshot import SnapshotError, pipeline_in
 
@@ -4485,7 +4500,7 @@ def _run_check(project_dir):
     from chartbook.snapshot import pipeline_in
 
     loop = None
-    if not report.problems:
+    if not report.stops:
         try:
             folder = resolve_project_dir(project_dir)
             loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
@@ -4493,7 +4508,7 @@ def _run_check(project_dir):
             loop = None
     if loop is None:
         _echo_frozen_report(None, report)
-    if report.problems:
+    if report.problems and loop is None:
         raise SystemExit(1)
     if loop is not None:
         click.echo(
@@ -4844,6 +4859,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         chartbook snapshot --project-dir ../fed_yield_curve
         chartbook snapshot --complete
     """
+    from chartbook import lock
     from chartbook import snapshot as snapshots
     from chartbook.store import ReadOnlyStoreError, StoreError
 
@@ -4904,6 +4920,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         raise SystemExit(1)
 
     _echo_snapshot(report)
+    for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
+        click.echo(line, err=True)
     _say_another_repository_claims(report)
     _say_where_a_snapshot_shows()
     try:
@@ -5126,7 +5144,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
 @click.option(
     "--rehash",
     is_flag=True,
-    help="Also hash every asset of every snapshot again, which reads all of their bytes",
+    help="Also hash every asset of every snapshot again, with its display file and preview, which reads all of their bytes",
 )
 @click.option("--json", "as_json", is_flag=True, help="Print the lineage as JSON")
 def lineage_command(project_dir, check, rehash, as_json):
@@ -5608,7 +5626,8 @@ def _run_script(
         # What is on the list of what is not in the store is said there, once the run has stopped
         listing = getattr(pins, "not_in_store", None)
         listed = listing.keys if listing is not None else set()
-        if pins.written or any(event.status not in quiet and event.dependency not in listed for event in pins.events):
+        news = [event for event in pins.events if event.status != "display_away" or event in pins.displays_to_say]
+        if pins.written or any(event.status not in quiet and event.dependency not in listed for event in news):
             click.echo(f"{step.id}: pinning what it depends on")
             _echo_pin_report(pins, listed=listed)
         elif getattr(pins, "floor", None) is not None:

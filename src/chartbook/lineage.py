@@ -39,7 +39,9 @@ from typing import Iterable, Optional, Union
 
 from chartbook import lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
-from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store, what_is_wrong
+from chartbook.store import (
+    Store, StoreError, StoreNotAvailableError, default_store, record_companions, what_is_wrong,
+)
 
 #: How many snapshots up the walk goes before it stops and says so:
 #: deeper than any real graph, and a bound on one a store was made to loop
@@ -99,6 +101,8 @@ class Node:
     tags: list = field(default_factory=list)
     hashes: set = field(default_factory=set, repr=False)
     stands_in: bool = False
+    #: Those of its gaps that are a table's display file or preview the store does not have: what no read of its data meets
+    of_displays: list[str] = field(default_factory=list, repr=False)
     #: The snapshot found, as the walk read it: what a read of its assets is handed is checked from it
     taken: object = field(default=None, repr=False, compare=False)
 
@@ -164,8 +168,9 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
 
     :param project_dir: The pipeline's folder.
     :param store: The store; this user's by default.
-    :param rehash: Also hash every asset of every snapshot again, and every
-        model version a label pinned, which reads all their bytes.
+    :param rehash: Also hash every asset of every snapshot again, with its
+        display file and preview, and every model version a label pinned,
+        which reads all their bytes.
     :raises chartbook.snapshot.SnapshotError: If the folder holds no pipeline.
     """
     from chartbook.multi_store import with_dependencies
@@ -175,9 +180,10 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
     pipeline = snapshot.pipeline_in(directory)
     root = Node(label=pipeline, pipeline=pipeline, kind="working")
     locked = None
+    displays: list = []
     with store.reading():
         try:
-            root.gaps = snapshot.lineage_gaps(directory, store)
+            root.gaps = snapshot.lineage_gaps(directory, store, displays)
             locked = lock.read_lock(directory / lock.LOCK_FILE)
         except StoreNotAvailableError:
             raise  # a store this version does not open stops every command with its one line, this one too
@@ -185,6 +191,10 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
             root.gaps = [f"its lockfile cannot be checked: {error}"]
         found, unreadable = snapshot.readable_snapshots(store)
         walker = _Walker(store, found, unreadable)
+        for problem in displays:
+            if not problem.is_a_warning:
+                root.gaps.append(f"{problem.asset}: {problem.message}")
+                walker.said_gone.update(problem.companions)
         try:
             # The folder of each dependency named by its path, which says whose snapshots its pins came from
             folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
@@ -213,6 +223,10 @@ class _Walker:
         self.store = store
         self.found = found
         self.unreadable = unreadable
+        #: What the lockfile names of its git and results pins (each asset, and each table's display file and preview), as ``(node, its record)``: no snapshot is walked for them
+        self.of_git: list[tuple[Node, dict]] = []
+        #: The display files and previews said to be gone at the top, by the check of the pins: not said again below
+        self.said_gone: set[str] = set()
         self.visited: dict[str, Node] = {}
         self.extra: dict[str, set] = {}
 
@@ -275,6 +289,13 @@ class _Walker:
             asset_id: record for asset_id, record in records.items()
             if isinstance(record, dict) and _text(record.get("content_hash"))
         }
+        if location.get("kind") == "git" or (entry.get("mode") == "results" and not node.made_at):
+            for record in hashed.values():
+                self.of_git.append((node, record))
+                self.of_git += [
+                    (node, companion) for which, part in record_companions(record)
+                    if (companion := snapshot.companion_record(record, which, part)) is not None
+                ]
         if location.get("kind") == "git":
             node.kind = "git"
             if entry.get("mode") == "results":
@@ -394,7 +415,7 @@ class _Walker:
         recorded = (taken.built_with or {}).get("lineage") if isinstance(taken.built_with, dict) else None
         node.checked = recorded if recorded in ("pins", "deep") else ""
         node.tags = list(taken.tags or [])
-        node.hashes = {h for h in taken.content().values() if isinstance(h, str) and h} | set(labels)
+        node.hashes = {h for h in taken.content().values() if isinstance(h, str) and h} | set(taken.companion_content().values()) | set(labels)
         if depth > DEEPEST:
             node.gaps.append(f"the walk stops here, {DEEPEST} snapshots up: the store may have been made to loop")
             return node
@@ -539,7 +560,7 @@ class _Walker:
         return self._listed
 
     def check_objects(self, lineage: Lineage, rehash: bool) -> None:
-        """Each walked snapshot's assets, and each label version pinned: in the store, and with ``rehash``, still what their names say.
+        """Each walked snapshot's assets, with their display files and previews, and each label version pinned: in the store, and with ``rehash``, still what their names say.
 
         Asked of each snapshot's own pipeline: an asset of a pipeline is
         read from that pipeline's own snapshots, never from another's copy
@@ -559,7 +580,13 @@ class _Walker:
                 present.setdefault(pipeline, []).append(content_hash)
                 continue
             for node in nodes:
-                node.gaps.append(f"holds {content_hash[:19]}…, which the store does not have")
+                drawn = node.taken is not None and content_hash not in node.taken.asset_hashes() and content_hash in node.taken.companion_content().values()
+                if drawn and content_hash in self.said_gone:
+                    continue
+                gap = f"holds {content_hash[:19]}…, which the store does not have"
+                node.gaps.append(gap)
+                if drawn:
+                    node.of_displays.append(gap)
         if not rehash:
             return
         # Each snapshot's assets as a read of them is handed them: that
@@ -581,6 +608,28 @@ class _Walker:
                 checked.setdefault(node.pipeline or "", set()).add(content_hash)
                 if message is not None:
                     node.gaps.append(f"holds {content_hash[:19]}… as {name}, which is not what its name says: {message}")
+            for name, record in sorted(taken.assets.items()):
+                for which, part in record_companions(record):
+                    companion = snapshot.companion_record(record, which, part)
+                    if companion is None or part["content_hash"] not in present.get(node.pipeline or "", ()):
+                        continue
+                    message = self._handed_is_wrong(node, companion, read)
+                    checked.setdefault(node.pipeline or "", set()).add(part["content_hash"])
+                    if message is not None:
+                        node.gaps.append(
+                            f"holds {part['content_hash'][:19]}… as the {which} file of {name}, which is not what its name says: {message}"
+                        )
+        of_pins = set()
+        for node, record in self.of_git:
+            # As its pin names it: one the store does not have is said at the top, by the check of the pins
+            if not self.store.has(record["content_hash"], node.pipeline or None):
+                continue
+            of_pins.add((node.pipeline, record["content_hash"]))
+            message = self._handed_is_wrong(node, record, read)
+            if message is not None:
+                asset, _, which = str(record.get("id")).partition("#")
+                what = f"the {which} file of {asset}" if which else asset
+                node.gaps.append(f"{what}, pinned at {record['content_hash'][:19]}…, is not what its name says: {message}")
         # What no snapshot's own asset names, a model version a label pinned: as the store hands it by its hash
         for pipeline, hashes in sorted(present.items()):
             rest = [content_hash for content_hash in hashes if content_hash not in checked.get(pipeline, ())]
@@ -589,7 +638,7 @@ class _Walker:
             for problem in (self.store.verify(rest, pipeline) if pipeline else self.store.verify(rest)):
                 for node in owners.get((pipeline, problem.content_hash), []):
                     node.gaps.append(f"holds {problem.content_hash[:19]}…, which is not what its name says: {problem.message}")
-        lineage.rehashed = sum(len(hashes) for hashes in present.values())
+        lineage.rehashed = sum(len(hashes) for hashes in present.values()) + len(of_pins)
 
     def _handed_is_wrong(self, node: Node, record: dict, read: dict) -> Optional[str]:
         """What is wrong with the copy of one asset of a walked snapshot that a read of it is handed, reading every byte; None if nothing is.
@@ -600,10 +649,10 @@ class _Walker:
         from chartbook.resolve import read_name
 
         content_hash = record["content_hash"]
-        taken = node.taken
+        taken = node.taken if node.taken is not None else node  # a git pin's node names its commit alone
         try:
             kept = snapshot.files_where_whole(
-                self.store, record, node.pipeline or None, read_name(record), (taken.commit, taken.made_at)
+                self.store, record, node.pipeline or None, read_name(record), (taken.commit or None, taken.made_at or None)
             )
         except (StoreError, OSError, ValueError, KeyError, TypeError) as error:
             return str(error)
