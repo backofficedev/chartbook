@@ -60,6 +60,8 @@ SEARCH_TEXT_CHARS = 20_000
 LINKED_FILES_DIR = "_files"
 #: Where the site's logo and favicon are copied, under the site's root.
 BRAND_DIR = "_static/brand"
+#: The SHA-256 of the 4.6 MB logo ChartBook shipped through 0.8.0. A project may hold a copy of it.
+FORMER_LOGO_SHA256 = "feabcdb9eef3175b215d7271e967541a9e6f1e2d8bfba0daa9a304457a83912b"
 #: What a logo or favicon may be: a picture. The shell shows each with ``<img>`` or ``<link rel="icon">``,
 #: where an SVG runs no script.
 BRAND_PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico"})
@@ -1900,8 +1902,11 @@ class ReactWriter(SphinxWriter):
         try:
             if not source.is_file() or source.stat().st_size > self.size_threshold * 1024 * 1024:
                 return None
-            if default.is_file() and source.read_bytes() == default.read_bytes():
+            content = source.read_bytes()
+            if default.is_file() and content == default.read_bytes():
                 return None  # ChartBook's own: the shell draws its own
+            if hashlib.sha256(content).hexdigest() == FORMER_LOGO_SHA256:
+                return None  # a copy of the larger logo ChartBook shipped through 0.8.0
             copy = html_dir / BRAND_DIR / f"{key}{suffix}"
             self._copy(source, copy)
         except OSError:
