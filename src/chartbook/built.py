@@ -238,11 +238,13 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _lock_inputs_digest(path: Path, companions: bool = True) -> Optional[str]:
+def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False) -> Optional[str]:
     """Canonical SHA-256 of ``chartbook.lock``'s ``inputs`` section only; None when ``inputs`` is empty.
 
     With *companions* off, as if its records named no display file or
-    preview: what a lockfile of ChartBook 0.8.0 or earlier gives.
+    preview: what a lockfile of ChartBook 0.8.0 or earlier gives. With
+    *lists*, as if each folder's files were listed, as one of those lists
+    them: the store's snapshot has the list.
 
     Omitting ``chartbook.lock`` when ``inputs`` is empty prevents standalone
     first ``chartbook run`` (creating ``outputs``) or ``lock outputs --clear``
@@ -275,6 +277,14 @@ def _lock_inputs_digest(path: Path, companions: bool = True) -> Optional[str]:
             return None
         if not companions:
             recs = [without_companions(record) if isinstance(record, dict) else record for record in recs]
+        if lists:
+            from chartbook.lock import as_0_8_0_listed_it
+            from chartbook.multi_store import with_dependencies
+
+            store = with_dependencies(path.parent)
+            entries = {entry.get("id"): entry for entry in deps if isinstance(entry, dict)}
+            with store.reading():
+                recs = [as_0_8_0_listed_it(store, record, entries.get(record.get("pipeline"))) if isinstance(record, dict) else record for record in recs]
         canonical = json.dumps(
             {"dependencies": deps, "records": recs},
             sort_keys=True,
@@ -405,11 +415,23 @@ def _is_another(path: Path, before: dict, since: Optional[int], is_root_lock: bo
 
     A lockfile whose pins are the same and now name their display files,
     which one of ChartBook 0.8.0 or earlier did not, is the one the build
-    read: nothing it read has changed.
+    read: nothing it read has changed. So is one that has a folder's hash
+    and no longer the list of its files. The note has the earlier lockfile's
+    digest alone, so the one that is here is put in the earlier form and
+    must give that very digest.
     """
     if _as_it_is(path, before, since, is_root_lock=is_root_lock)["hash"] == before.get("hash"):
         return False
-    return not is_root_lock or not before.get("hash") or _lock_inputs_digest(path, companions=False) != before["hash"]
+    if not is_root_lock or not before.get("hash"):
+        return True
+    if _lock_inputs_digest(path, companions=False) == before["hash"]:
+        return False
+    from chartbook.store import StoreError
+
+    try:
+        return _lock_inputs_digest(path, companions=False, lists=True) != before["hash"]
+    except (OSError, ValueError, StoreError):
+        return True  # no store to ask for the lists
 
 
 def _as_it_is(

@@ -31,10 +31,12 @@ with the same field names (``docs_src/design/index-schema.md``). It holds
 this pipeline's ``Pipeline`` record, cut down to its ``dependencies``, and
 one record for each asset of each dependency that code reads, cut down to
 its ``id``, its declared ``path`` and its ``content_hash``: its
-``inputs``. Its ``outputs`` are the hashes of this pipeline's own
-dataframes (``chartbook lock outputs``). There is no
-timestamp, no ChartBook version and no absolute path in it, so pinning
-twice with nothing changed writes the same bytes.
+``inputs``. One that is a folder has one hash, as a glob has, and no list
+of its files, where a snapshot in the store lists them
+(:func:`locked_form`). Its ``outputs`` are the hashes of this pipeline's
+own dataframes (``chartbook lock outputs``). There is no timestamp, no
+ChartBook version and no absolute path in it, so pinning twice with
+nothing changed writes the same bytes.
 
 **What is in it, by kind** (:func:`in_lockfile`;
 ``docs_src/design/pins-and-rebuilds.md``). A dataframe and a model always.
@@ -211,6 +213,75 @@ def _structured_table(record: dict) -> bool:
         isinstance(ref, dict) and ref.get("kind") == "table"
         and isinstance(location, dict) and location.get("kind") == "table_bundle"
     )
+
+
+def locked_form(record: dict) -> dict:
+    """An asset's record as a lockfile holds it: of a folder, how many files it has, and not each of them.
+
+    ``content_hash`` names a folder exactly, being the hash of the listing
+    of its files' hashes (:mod:`chartbook.hashing`), and the lockfile is
+    committed to git, where a list of 100,000 files is tens of megabytes.
+    So ``files`` is empty here, with ``file_count`` beside it. An empty
+    ``files`` still says that the asset is a folder, as a full one does in
+    a snapshot's record: a folder may hold one file, and a glob or a single
+    file has no ``files`` at all. ChartBook 0.8.0 reads it so too. The
+    snapshot in the store keeps each file's path, size and hash, and that
+    is what a read and the check for a sync not finished go by.
+
+    A claim and a structured table keep their two or three files. So does a
+    folder that no snapshot in the store names, whose files nothing else
+    lists: a record is given this form by a pin, which asks the store
+    (:func:`_as_the_store_lists_it`), and never by reading a lockfile. One
+    that 0.8.0 wrote, with a folder's files listed, is read as it is, and
+    has this form once a pin writes it again.
+    """
+    files = record.get("files")
+    location = record.get("location")
+    if (
+        not isinstance(files, list) or not files or record.get("kind") == "Claim"
+        or (isinstance(location, dict) and location.get("kind") in ("claim", "table_bundle"))
+    ):
+        return record
+    found: dict = {}
+    for name, value in record.items():
+        if name == "files":
+            found["file_count"] = len(files)
+            found["files"] = []
+        elif name != "file_count":
+            found[name] = value
+    return found
+
+
+def _as_the_store_lists_it(store: Store, record: dict, entry: Optional[dict]) -> dict:
+    """A record as the lockfile is to hold it: a folder's list of files goes only where the store has the list (:func:`locked_form`).
+
+    That is where a snapshot of the pipeline it is pinned from (*entry*, its
+    dependency's) names the folder. Bytes that no snapshot names, as in a
+    store moved from an earlier layout, are checked against the lockfile's
+    own list, which stays; so it does where the store cannot be asked.
+    """
+    short = locked_form(record)
+    if short is record:
+        return record
+    try:
+        listed = store.listing(record["content_hash"], False, pipeline=pinned_pipeline(entry))
+    except (KeyError, OSError, StoreError):
+        return record
+    return record if listed is None else short
+
+
+def as_0_8_0_listed_it(store: Store, record: dict, entry: Optional[dict]) -> dict:
+    """The record :func:`locked_form` was given, with the folder's list of files as the store's snapshot has it; as it is where the store has none."""
+    if "file_count" not in record or record.get("files") != []:
+        return record
+    try:
+        listed = store.listing(record["content_hash"], False, pipeline=pinned_pipeline(entry))
+    except (KeyError, OSError, StoreError, ValueError):
+        return record
+    if listed is None:
+        return record
+    files = [{"path": file.path, "size_bytes": file.size_bytes, "content_hash": file.content_hash} for file in listed]
+    return {**{name: value for name, value in record.items() if name != "file_count"}, "files": files}
 
 
 def in_results_mode(record: dict) -> bool:
@@ -561,6 +632,9 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
     size = record.get("size_bytes")
     if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
         return f"its record of {name!r} has a size_bytes that is not a whole number"
+    count = record.get("file_count")
+    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
+        return f"its record of {name!r} has a file_count that is not a whole number above zero"
     if "rows" in record:
         rows_val = record["rows"]
         if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
@@ -604,6 +678,8 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
                 return f"its output record of {name!r} has no {req_field} that is text"
         if "files" in record:
             return f"its output record of {name!r} must not include a files array"
+        if "file_count" in record:
+            return f"its output record of {name!r} must not include a file_count"
         ref = record.get("ref")
         if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
             return f"its output record of {name!r} has no ref.kind and ref.name"
@@ -1196,7 +1272,7 @@ def pinned_before_rows(after: Lock, before: Lock, snapshots: dict) -> list[str]:
             continue
         if not record.get("content_hash") or "rows" in record or "not_hashed" in record:
             continue
-        if before.read_as != EVERY_ASSET_SCHEMA and before.assets.get(asset_id) == record:
+        if before.read_as != EVERY_ASSET_SCHEMA and locked_form(before.assets.get(asset_id) or {}) == locked_form(record):
             continue
         taken = snapshots.get(record.get("pipeline"))
         if taken is not None:
@@ -1342,6 +1418,38 @@ def pinned_hash(records: Iterable[dict]) -> Optional[str]:
         return None
     listing = "".join(f"{digest}  {asset_id}\n" for asset_id, digest in lines)
     return hashing.format_hash(hashlib.sha256(listing.encode("utf-8")).hexdigest())
+
+
+#: How many of a folder's files a line names, of those that changed, that are new and that are gone
+_FILES_NAMED = 3
+
+
+def files_changed_said(before: dict, after: dict) -> Optional[str]:
+    """Which files of a folder differ between two snapshots of it, in a few words: ``1 file changed (y=1/p.parquet), 1 new file (y=2/p.parquet)``; None where nothing can be told.
+
+    A lockfile does not say (:func:`locked_form`): the two snapshots'
+    records do, which list each file with its hash.
+
+    :param before: The folder's record in the earlier snapshot.
+    :param after: Its record in the later one.
+    """
+    listed = []
+    for record in (before, after):
+        files, location = record.get("files"), record.get("location")
+        if not isinstance(files, list) or not files or (location or {}).get("kind") in ("claim", "table_bundle"):
+            return None
+        listed.append({file["path"]: file.get("content_hash") for file in files if isinstance(file, dict) and isinstance(file.get("path"), str)})
+    was, now = listed
+    changed = sorted(path for path in was.keys() & now.keys() if was[path] != now[path])
+    parts = []
+    for paths, one, several in (
+        (changed, "file changed", "files changed"), (sorted(now.keys() - was.keys()), "new file", "new files"),
+        (sorted(was.keys() - now.keys()), "file gone", "files gone"),
+    ):
+        if paths:
+            more = ", …" if len(paths) > _FILES_NAMED else ""
+            parts.append(f"{len(paths):,} {one if len(paths) == 1 else several} ({', '.join(paths[:_FILES_NAMED])}{more})")
+    return ", ".join(parts) or None
 
 
 def mixed_said(entry: dict, records: Iterable[dict]) -> str:
@@ -1512,6 +1620,9 @@ class PinReport:
         rows_said: For each dataframe whose pin moved, what its rows are
             beside the pin it had, by asset ID: new rows, or earlier rows
             changed (:func:`chartbook.standins.since`).
+        files_said: For each folder whose pin moved, how its files differ
+            from those of the snapshot it was pinned to, by asset ID, where
+            the store has both (:func:`files_changed_said`).
         floor: What was done about a manifest whose ``requires_chartbook``
             admitted a ChartBook that cannot read this lockfile
             (:func:`see_to_the_floor`); None where there was nothing to do.
@@ -1557,6 +1668,7 @@ class PinReport:
     stood_in: dict = field(default_factory=dict)
     kept_earlier: int = 0
     rows_said: dict = field(default_factory=dict)
+    files_said: dict = field(default_factory=dict)
     floor: Optional["Floor"] = None
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
@@ -2607,6 +2719,11 @@ def _sync_body(
             listed["pinned_hash"] = overall
         after.dependencies.append(listed)
         after.assets.update(records)
+    entries = {entry["id"]: entry for entry in after.dependencies}
+    after.assets = {
+        asset_id: _as_the_store_lists_it(store, record, entries.get(record.get("pipeline")))
+        for asset_id, record in after.assets.items()
+    }
 
     if before_writing is not None:
         refused = before_writing(after)
@@ -5706,6 +5823,14 @@ def _sync_from_snapshots(
             gone = snapshot.renamed(earlier.assets[name], key)
             if not in_lockfile(gone) and gone.get("content_hash") and gone["id"] not in had:
                 report.events.append(PinEvent("dropped", key, gone["id"], old=gone["content_hash"]))
+        # Which files of a folder changed, which the lockfile's one hash does not say
+        for name in sorted(set(earlier.assets) & set(newest.assets)) if earlier is not None else ():
+            asset_id = snapshot.renamed(newest.assets[name], key)["id"]
+            pinned_at = (had.get(asset_id) or {}).get("content_hash")
+            if asset_id in records and pinned_at and pinned_at == earlier.assets[name].get("content_hash"):
+                told = files_changed_said(earlier.assets[name], newest.assets[name])
+                if told:
+                    report.files_said[asset_id] = told
 
     # The labels the owner's manifest gave when the snapshot was made, each
     # pinned to the version it names (skipped in mode = "results")
@@ -7053,7 +7178,7 @@ def _companions_from_git(
         if (key, asset_id) not in store.companions and asset_id not in put_back:
             bundle = aside / "bundle"
             try:
-                for file in store.files(record["content_hash"], of).files:
+                for file in snapshot.files_where_whole(store, record, of).files:
                     (bundle / file.relative).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(file.location, bundle / file.relative)
             except (StoreError, OSError, ValueError):
@@ -7525,7 +7650,8 @@ class _PutLater:
         if not stored:
             return
         changed = set()
-        for record in after.assets.values():
+        entries = {entry["id"]: entry for entry in after.dependencies}
+        for asset_id, record in list(after.assets.items()):
             put = stored.get(record.get("content_hash"))
             if put is None:
                 continue
@@ -7535,6 +7661,7 @@ class _PutLater:
                     {"path": entry.path, "size_bytes": entry.size_bytes, "content_hash": entry.content_hash}
                     for entry in put.entries
                 ]
+                after.assets[asset_id] = _as_the_store_lists_it(self._store, record, entries.get(record.get("pipeline")))
             changed.add(record.get("pipeline"))
         for entry in after.dependencies:
             if entry.get("id") in changed:
@@ -7665,6 +7792,7 @@ class _PutLater:
                 kept = snapshot.renamed(record, pipeline)
                 kept.update(content_hash=put.content_hash, size_bytes=put.size_bytes, stored=put.stored)
                 kept.pop("files", None)
+                kept.pop("file_count", None)  # the snapshot lists each file of a folder, whatever the lockfile holds
                 for which in COMPANIONS:
                     kept.pop(which, None)  # a snapshot names those put with it, and where: below
                 if put.entries and "files" in record:

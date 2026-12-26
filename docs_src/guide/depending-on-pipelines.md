@@ -73,6 +73,8 @@ chartbook snapshot
 
 The diff of `chartbook.lock` in git shows the upstream commit and the hashes that changed. For a table, that includes the hash of its display file (a `.tex`, say): one drawn again over the same data is an update too.
 
+A dataset that is a folder has one hash there, and the number of its files. Where the store has both snapshots, `chartbook lock inputs --update` says how many of them changed and names the first few. For all of them, compare `files` in the two snapshots' records, `_chartbook/snapshot.json` in each snapshot's folder of the store.
+
 Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
 
 ```{image} ../_static/screenshots/tutorial-model-light.png

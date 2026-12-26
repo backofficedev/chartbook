@@ -635,7 +635,8 @@ that pipeline under (`rates:x` becomes `ftsfr/rates:x` when the table has `"ftsf
 as the manifest states it when nothing knows the pipeline. So in a
 catalog's index an input is the `id` of another record in the same file whenever it can be. A model's `location` has
 `"kind": "file"` whether its `path` is a file or a directory; `files` is what tells the two
-apart.
+apart. *(2026-12-25: in a lockfile a directory's `files` is empty, and `file_count` says how many
+there are. A directory that no snapshot in the store names keeps its list.)*
 
 ### File
 

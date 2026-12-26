@@ -66,7 +66,7 @@
         },
         "records": {
           "type": "array",
-          "description": "One record per locked asset of each dependency, sorted by ID.",
+          "description": "One record per locked asset of each dependency, sorted by ID: the hash of its data, with `file_count` for a folder, and `display` and `preview` for a structured table.",
           "items": {
             "$ref": "#/$defs/asset_record"
           }
@@ -91,8 +91,17 @@
               },
               {
                 "not": {
-                  "required": [
-                    "files"
+                  "anyOf": [
+                    {
+                      "required": [
+                        "files"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "file_count"
+                      ]
+                    }
                   ]
                 }
               }
@@ -225,6 +234,15 @@
         "size_bytes": {
           "type": "integer",
           "minimum": 0
+        },
+        "file_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "For an asset that is a folder: how many files it has."
+        },
+        "files": {
+          "type": "array",
+          "description": "There for an asset that is a folder, and empty: `content_hash` is of the listing of its files, and the snapshot in the store lists them. A folder that no snapshot in the store names keeps its list here. A claim and a structured table list the two or three files of their data; a table's display file and preview are not among them (`display`, `preview`). ChartBook 0.8.0 listed every file of a folder."
         }
       },
       "dependentRequired": {
