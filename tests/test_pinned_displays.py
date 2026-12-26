@@ -853,6 +853,8 @@ class TestWhatIsGivenWorks:
         said = _checked(monkeypatch, reader)
         assert said.exit_code == 1 and "--as-is" not in said.output
 
+        # Where git writes \r\n (Windows' core.autocrlf), the source that comes back would have other bytes, and so would its build
+        _git_out(mix, "config", "core.autocrlf", "false")
         _git_out(mix, "checkout", "--quiet", first)
 
         def true_ones() -> int:
