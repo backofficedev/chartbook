@@ -1044,11 +1044,12 @@ def linked_said(refusal: NotHeld, here: str = "") -> tuple[str, str]:
 def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = "") -> list[str]:
     """A refusal as a command prints it: what is wrong, and what to do.
 
-    ``--as-is`` is offered where nothing says that the files are not this
-    commit's: no run left a note here, or the pipeline has no build. Where
-    the note does say so (a source or a file differs, or the build did not
-    end), it would label them with a commit that did not make them, so the
-    one thing to do is to build again.
+    ``--as-is`` is offered with what must be true for it: the files were
+    built from this commit another way, where no note here says how they
+    were, or what changed in the source does not bear on them. It is not
+    offered where a built file differs from what the build left, or the
+    build did not end: it could label them with a commit that did not make
+    them, so the one thing to do is to build again.
 
     :param here: `` --project-dir FOLDER`` for a pipeline that is not in
         the folder the command was typed in, quoted for the shell; else
@@ -1096,4 +1097,5 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
             f"  And these differ from what its build left: {_named(refusal.outputs)}." if lines
             else f"{pipeline}: these differ from what its build left: {_named(refusal.outputs)}."
         )
-    return [*lines, f"  {again}, which rebuilds what your build finds out of date."]
+    no_matter = "" if refusal.outputs else f" Or, if that change does not bear on what was built (a README, say): {typed}"
+    return [*lines, f"  {again}, which rebuilds what your build finds out of date.{no_matter}"]

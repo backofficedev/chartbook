@@ -2264,7 +2264,7 @@ def run(
                 except (OSError, ValueError):
                     left = None
                 if left is None or not noted.kept:
-                    not_kept = f"`chartbook snapshot` will ask for it to be built again, or for `{built.AS_IS}`"
+                    not_kept = f"`chartbook snapshot` will refuse it: build again, or type `chartbook snapshot {built.AS_IS}`"
 
             if building and step.source == "asked" and not snapshot and not step.snapshot_first:
                 # Built, and no snapshot asked for: none is made, and the run's last line names the

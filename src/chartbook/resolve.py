@@ -3102,6 +3102,8 @@ def _pinned_now(report, key: str) -> None:
         # (A read moves no pin, so none of them gains its rows here: that is `chartbook lock inputs --update`'s to say)
         if getattr(report, "without_rows", None):
             sys.stderr.write(lock.without_rows_said(report.without_rows) + "\n")
+        if getattr(report, "folders_now", None):
+            sys.stderr.write(lock.folders_now_said(report.folders_now) + "\n")
     if getattr(report, "floor", None) is not None:
         # And the ChartBook the manifest asks for, where it admits one that cannot read this lockfile:
         # a read writes no manifest, and says which command does

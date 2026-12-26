@@ -345,6 +345,9 @@ reviewed before anything was built, and what the review changed is marked.*
 A run that succeeds leaves a note. `chartbook snapshot` holds what is committed, and what is on
 disk, against it. The two halves stop two different slips.
 
+*(Since 2026-12-26 a refusal does not offer `--as-is` where a built file differs or the build did
+not end, and elsewhere says what must be true for it. The refusals below are as first built.)*
+
 **1. The usual way. Nothing more is typed, and nothing more is said.**
 
 ```text

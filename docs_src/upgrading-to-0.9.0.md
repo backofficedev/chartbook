@@ -15,7 +15,7 @@ uv add pandas            # or add it to requirements.txt
 ```bash
 uv sync --upgrade-package chartbook      # or: pip install -U chartbook
 chartbook run
-git add chartbook.lock pyproject.toml uv.lock
+git add chartbook.lock                   # and pyproject.toml and uv.lock, or requirements.txt
 git commit -m "Move to ChartBook 0.9"
 ```
 
@@ -35,6 +35,6 @@ uv tool install cruft    # or: pip install cruft
 
 ## If a check now fails
 
-`chartbook lock --check` and `chartbook lineage --check` exit 1 when the store has lost the display file of a table you pinned, such as its `.tex`. The message says how to get it back. `chartbook run` prints a warning and goes on, since the table's data is there.
+`chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. Run `chartbook lock --check` to see what to do. `chartbook run` prints a warning and goes on, since the table's data is there.
 
 The {doc}`changelog` has the rest.

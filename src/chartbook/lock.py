@@ -1341,8 +1341,9 @@ def folders_now_said(now: list) -> str:
     """What to say, when a lockfile is written, of the folders whose files it no longer lists (:func:`folders_shortened_now`)."""
     one = len(now) == 1
     return (
-        f"{len(now)} folder{' has' if one else 's have'} one hash in the lockfile now, in place of a list of {'its' if one else 'their'} files. "
-        f"The store keeps the list, and no pin moved. git shows the list as deleted lines: commit the lockfile."
+        f"{len(now)} folder{' has one hash' if one else 's have one hash each'} in the lockfile now, in place of a list of "
+        f"{'its files. The store keeps the list, and the pin is' if one else 'their files. The store keeps the lists, and their pins are'} the same. "
+        f"git shows a list as deleted lines: commit the lockfile."
     )
 
 

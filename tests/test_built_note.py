@@ -33,6 +33,7 @@ from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtur
 AS_IS = "to take what is on disk as it is: `chartbook snapshot --as-is{}`."
 BY_HAND = "if you built its files from this commit another way: `chartbook snapshot --as-is{}`."
 AGAIN = "  Build again: `chartbook run{}`, which rebuilds what your build finds out of date."
+NO_MATTER = " Or, if that change does not bear on what was built (a README, say): `chartbook snapshot --as-is`."
 BUILD_IT = "  Build it: `chartbook run{}` (a build with nothing left to do takes a moment). Or, " + BY_HAND
 
 
@@ -111,7 +112,7 @@ class TestWhatDiffers:
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: chartbook.toml, load.py (new).",
-            AGAIN.format(""),
+            AGAIN.format("") + NO_MATTER,
         ]
         # Built again, as it says, it is made: the build that has nothing to do leaves a new note
         assert _run().exit_code == 0 and _snapshot().exit_code == 0
