@@ -26,7 +26,9 @@ from chartbook.errors import AssetNotPinnedError, NoSinglePathError
 from chartbook.gitcache import GitCache
 from chartbook.lock import LOCK_FILE, LockError
 from chartbook.store import FolderStore, StoreError
-from tests.fixtures import clear_keeping_its_bytes, pin_from_snapshots, update_from_snapshots
+from tests.fixtures import (
+    clear_keeping_its_bytes, commit_pipeline, pin_from_snapshots, snapshot_dependencies, update_from_snapshots,
+)
 
 MANY = 400
 
@@ -264,8 +266,6 @@ class TestAFileChanges:
         for number in range(5):
             (rates / "_data" / "many" / f"{number:04}.txt").write_bytes(b"changed")
         (rates / "_data" / "many" / "new.txt").write_bytes(b"new")
-        from tests.fixtures import snapshot_dependencies
-
         snapshot_dependencies(pinned, store)
         said = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(pinned)]).output
         assert "5 files changed (0000.txt, 0001.txt, 0002.txt, …), 1 new file (new.txt)" in said
@@ -291,11 +291,174 @@ class TestALockfileOf080:
         assert report.written and {e.status for e in report.events if e.asset} == {"kept"}
         assert (pinned / LOCK_FILE).read_bytes() == new
 
-    def test_locking_outputs_writes_the_inputs_in_the_new_form(self, pinned, store):
+    def test_a_run_writes_it_in_the_new_form_once(self, pinned, store):
+        """Of a clean checkout too, which then has a lockfile to commit; `--check` writes nothing."""
+        new = (pinned / LOCK_FILE).read_bytes()
+        manifest = {"project": {"id": "downstream"}, "scripts": {"build": f'"{sys.executable}" -c "pass"'}}
+        _write_manifest(pinned, {**manifest, "dependencies": {"rates": {"path": "../rates"}}})
         _as_0_8_0_wrote_it(pinned, store)
+        old = (pinned / LOCK_FILE).read_bytes()
+
+        def ran(*arguments: str):
+            done = CliRunner().invoke(main, [*arguments, "--project-dir", str(pinned)])
+            assert done.exit_code == 0, done.output
+
+        ran("lock", "inputs", "--check")
+        assert (pinned / LOCK_FILE).read_bytes() == old
+        for _ in range(2):
+            ran("run")
+            assert (pinned / LOCK_FILE).read_bytes() == new
+
+    def test_reading_and_writing_it_alone_changes_nothing(self, pinned, store):
+        """As `chartbook lock outputs` does with the inputs: only a pin, which asks the store, drops a list."""
+        _as_0_8_0_wrote_it(pinned, store)
+        old = _document(pinned)
         locked = lock.read_lock(pinned)
         lock.write_lock(locked, pinned / LOCK_FILE)
-        assert _record(pinned, "one")["files"] == [] and _record(pinned, "one")["file_count"] == 1
+        assert _document(pinned) == old
+
+
+def _rename_a_partition(folder: Path) -> None:
+    (folder / "y=2").rename(folder / "y=9")
+
+
+def _swap_two_files(folder: Path) -> None:
+    first, second = folder / "y=1" / "p.parquet", folder / "y=2" / "p.parquet"
+    one, two = first.read_bytes(), second.read_bytes()
+    first.write_bytes(two)
+    second.write_bytes(one)
+
+
+def _rename_an_extension(folder: Path) -> None:
+    (folder / "y=1" / "p.parquet").rename(folder / "y=1" / "p.csv")
+
+
+def _add_a_file(folder: Path) -> None:
+    (folder / "y=2" / "p (1).parquet").write_bytes((folder / "y=2" / "p.parquet").read_bytes())
+
+
+def _remove_a_file(folder: Path) -> None:
+    (folder / "y=2" / "p.parquet").unlink()
+
+
+CHANGES = [_rename_a_partition, _swap_two_files, _rename_an_extension, _add_a_file, _remove_a_file]
+
+
+class TestAFolderNoSnapshotNames:
+    """Bytes in the store that no snapshot's record names (a store moved from an earlier layout): the lockfile alone says what they are."""
+
+    @pytest.fixture
+    def large(self, rates, downstream, store):
+        """A folder of two files of different sizes, 500 rows and 2, pinned."""
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", list(range(500)))
+        _parquet(rates / "_data" / "hive" / "y=2" / "p.parquet", [501, 502])
+        pin_from_snapshots(downstream, store)
+        return downstream
+
+    @staticmethod
+    def _let_go(project: Path, store) -> Path:
+        """Remove the snapshot's record, keep the bytes, and give the folder's own place in the store."""
+        (taken,) = snapshot.readable_snapshots(store)[0]
+        clear_keeping_its_bytes(store, taken)
+        content_hash = _record(project, "hive")["content_hash"]
+        folder = store.unowned_path(content_hash)
+        assert store.listing(content_hash, False) is None and folder.is_dir()
+        for path in [folder, *folder.rglob("*")]:
+            os.chmod(path, 0o700 if path.is_dir() else 0o600)
+        store_module._found_whole.clear()
+        return folder
+
+    @staticmethod
+    def _refused(project: Path, store) -> None:
+        with pytest.raises(AssetNotPinnedError) as error:
+            data.load("rates:hive", project_dir=project, format="polars")
+        assert error.value.reason == "not_synced"
+        assert "rates:hive" in {problem.asset for problem in lock.verify(project, store).problems}
+
+    @pytest.mark.parametrize("change", CHANGES)
+    @pytest.mark.parametrize("listed", [True, False], ids=["the lockfile lists its files", "the lockfile has its hash alone"])
+    def test_a_change_to_it_is_refused(self, large, store, change, listed):
+        if listed:
+            _as_0_8_0_wrote_it(large, store)
+        folder = self._let_go(large, store)
+        assert data.load("rates:hive", project_dir=large, format="polars").lazy().collect().height == 502
+        assert "rates:hive" not in {problem.asset for problem in lock.verify(large, store).problems}
+        store_module._found_whole.clear()
+        change(folder)
+        self._refused(large, store)
+
+    def test_its_list_stays_in_the_lockfile(self, large, store):
+        """Nothing else says what its files are, so a lockfile written again keeps the list."""
+        _as_0_8_0_wrote_it(large, store)
+        old = (large / LOCK_FILE).read_bytes()
+        self._let_go(large, store)
+        lock.pin(large, store)
+        assert (large / LOCK_FILE).read_bytes() == old
+        # And goes once a snapshot of the pipeline names the folder again
+        pin_from_snapshots(large, store)
+        assert _record(large, "hive")["files"] == [] and _record(large, "hive")["file_count"] == 2
+
+    def test_another_pipelines_snapshot_of_the_same_bytes_does_not_say(self, large, rates, store, work):
+        """A read never takes another pipeline's copy, so its record is no reason to drop the list."""
+        _as_0_8_0_wrote_it(large, store)
+        self._let_go(large, store)
+        other = work / "other"
+        _write_manifest(other, {"project": {"id": "other"}, "dataframes": {"same": {"path": "./_data/hive", "docs": "d"}}})
+        for year in (1, 2):
+            target = other / "_data" / "hive" / f"y={year}" / "p.parquet"
+            target.parent.mkdir(parents=True)
+            target.write_bytes((rates / "_data" / "hive" / f"y={year}" / "p.parquet").read_bytes())
+        commit_pipeline(other)
+        snapshot.make(other, store=store)
+        assert store.listing(_record(large, "hive")["content_hash"], False) is not None
+        lock.pin(large, store)
+        assert len(_record(large, "hive")["files"]) == 2
+
+    def test_gc_keeps_the_snapshot_that_lists_a_pinned_folder(self, large, rates, store, monkeypatch):
+        """Not its bytes alone: the lockfile has no list, and the snapshot's record is what a read goes by."""
+        content_hash = _record(large, "hive")["content_hash"]
+        (pinned_to,) = snapshot.readable_snapshots(store)[0]
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", [1])
+        snapshot.make(rates, store=store, complete=True)  # an increment would keep the one it builds on
+        monkeypatch.setattr(FolderStore, "age_of", lambda self, h, now=None: lock.RECENT_SECONDS * 2)
+        lock.run_gc(lock.plan_gc(store, keep_days=0), store)
+        assert pinned_to.path.is_file() and len(store.listing(content_hash, False)) == 2
+        assert not store.unowned_path(content_hash).exists()
+        assert "rates:hive" not in {problem.asset for problem in lock.verify(large, store).problems}
+
+    def test_gc_of_a_folder_no_note_names_leaves_no_bytes_behind(self, large, rates, store, monkeypatch):
+        """A lockfile the store has no note of (a clone on another machine): the folder is gone whole, and said to be."""
+        content_hash = _record(large, "hive")["content_hash"]
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", [1])
+        snapshot.make(rates, store=store, complete=True)  # an increment would keep the one it builds on
+        for root in store.roots():
+            store.remove_note(root.note)
+        monkeypatch.setattr(FolderStore, "age_of", lambda self, h, now=None: lock.RECENT_SECONDS * 2)
+        lock.run_gc(lock.plan_gc(store, keep_days=0), store)
+        assert not store.has(content_hash) and not store.unowned_path(content_hash).exists()
+        with pytest.raises(AssetNotPinnedError):
+            data.load("rates:hive", project_dir=large, format="polars")
+
+    def test_gc_of_the_snapshot_beside_a_folder_no_snapshot_names(self, large, rates, store, monkeypatch):
+        """The store had the same bytes both ways, and the lockfile was shortened by the snapshot: what is left is still checked."""
+        (taken,) = snapshot.readable_snapshots(store)[0]
+        content_hash = _record(large, "hive")["content_hash"]
+        with_bytes = taken.path.read_bytes()
+        folder = self._let_go(large, store)
+        taken.path.write_bytes(with_bytes)
+        assert _record(large, "hive")["files"] == [] and store.listing(content_hash, False) is not None
+        _parquet(rates / "_data" / "hive" / "y=1" / "p.parquet", [1])
+        snapshot.make(rates, store=store, complete=True)  # an increment would keep the one it builds on
+        for root in store.roots():
+            store.remove_note(root.note)
+        # The object was put a moment ago, and is spared; the snapshot goes
+        lock.run_gc(lock.plan_gc(store, keep_days=0), store)
+        assert not taken.path.exists() and store.listing(content_hash, False) is None and folder.is_dir()
+        store_module._found_whole.clear()
+        assert data.load("rates:hive", project_dir=large, format="polars").lazy().collect().height == 502
+        store_module._found_whole.clear()
+        _rename_a_partition(folder)
+        self._refused(large, store)
 
 
 class TestAGitDependency:
@@ -338,6 +501,21 @@ class TestAGitDependency:
         _commit(upstream, "Second")
         lock.update(project, store=store, git_cache=cache)
         assert _record(project, "one")["files"] == [] and _record(project, "one")["file_count"] == 2
+
+
+    def test_a_pin_the_store_took_with_no_snapshot_keeps_the_list(self, work, upstream, store, monkeypatch):
+        """Where the snapshot a pin makes cannot be begun, the bytes are put with no record of them."""
+
+        def refuses(self, *arguments, **options):
+            raise StoreError("no")
+
+        monkeypatch.setattr(FolderStore, "begin", refuses)
+        project, cache = work / "project", GitCache(work / "clones")
+        _write_manifest(project, {"project": {"id": "project"}, "dependencies": {"up": {"git": upstream.as_uri(), "rev": "main"}}})
+        lock.pin(project, store, git_cache=cache)
+        record = _record(project, "hive")
+        assert [file["path"] for file in record["files"]] == ["y=1/p.parquet", "y=2/p.parquet"] and "file_count" not in record
+        assert len(data.files("up:hive", project_dir=project)) == 2
 
 
 class TestAPathThatLeadsOut:
@@ -395,6 +573,14 @@ class TestOutputLocks:
         assert first.exit_code == 0, first.output
         (record,) = _document(project)["outputs"]["records"]
         assert "files" not in record and "file_count" not in record
+        kept, document = (project / LOCK_FILE).read_bytes(), _document(project)
+        document["outputs"]["records"][0]["file_count"] = 2
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(document, json.loads(lock.schema_path().read_text(encoding="utf-8")))
+        _write_document(project, document)
+        with pytest.raises(LockError, match="must not include a file_count"):
+            lock.read_lock(project)
+        (project / LOCK_FILE).write_bytes(kept)
         _commit(project, "The lockfile")
         for command in (("run", "--check"), ("lock", "outputs", "--check"), ("lock", "outputs")):
             done = ran(*command)

@@ -644,12 +644,12 @@ class Stores:
     def origins(self, commit, name):
         return self._collect("origins", commit, name)
 
-    def listing(self, content_hash, single):
+    def listing(self, content_hash, single, pipeline=None):
         for entry in self._available():
             try:
-                if not entry.store.has(content_hash):
+                if not entry.store.has(content_hash, pipeline):
                     continue
-                listing = entry.store.listing(content_hash, single)
+                listing = entry.store.listing(content_hash, single, pipeline=pipeline)
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
                 continue

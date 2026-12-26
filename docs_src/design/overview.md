@@ -583,7 +583,7 @@ made from another pipeline's dataframe. Pages do not show what is pinned.
    not listed, so a partitioned dataset does not swell the lockfile; a dataframe declared as a
    bare directory does. *(Changed by the maintainer 2026-12-25: a directory has one hash in the
    lockfile, with `file_count` and an empty `files`, which tells it from a file. The snapshot in
-   the store lists the files.)*
+   the store lists the files; where no snapshot names the directory, the lockfile still does.)*
 3. **Four ways of not being pinned, each with its own message**: no lockfile entry for the
    dependency, no such asset when it was pinned (with a "did you mean"), not built when it was
    pinned, and pinned with the bytes not in the store. Each says to run `chartbook pin`, and

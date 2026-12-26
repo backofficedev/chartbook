@@ -1065,7 +1065,9 @@ def not_whole(store: Store, record: dict, pipeline: Optional[str] = None) -> Opt
 
     By the names and sizes of the files a reader opens (:func:`files_read`),
     and, for a directory, that it holds no file its record does not list.
-    Nothing is read (:meth:`chartbook.store.Store.incomplete`). With *pipeline*, the
+    Nothing is read (:meth:`chartbook.store.Store.incomplete`), except of a
+    folder that a lockfile pins by its hash alone and no snapshot in the
+    store names, which only its bytes can tell. With *pipeline*, the
     pipeline it is of, whole means that one of that pipeline's own snapshots holds it whole.
     """
     if not record.get("content_hash"):
@@ -1077,7 +1079,7 @@ def not_whole(store: Store, record: dict, pipeline: Optional[str] = None) -> Opt
             if why:
                 return f"its {which} file {why}" if not why.startswith("its ") else why
     files = files_read(record)
-    every = files is not None and isinstance(record.get("files"), list)
+    every = isinstance(record.get("files"), list) and (files is not None or "file_count" in record)
     if pipeline is None:
         return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every)
     return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every, pipeline=pipeline)

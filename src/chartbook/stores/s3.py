@@ -1658,8 +1658,11 @@ class S3Store(Store):
                 found.setdefault(self._where(file.location), file.size_bytes)
         return sorted(found.items())
 
-    def listing(self, content_hash: str, single: bool):
-        held = [asset for asset in self._held(self._seen(), content_hash) if asset.single == single]
+    def listing(self, content_hash: str, single: bool, pipeline: Optional[str] = None):
+        held = [
+            asset for asset in self._held(self._seen(), content_hash)
+            if asset.single == single and (pipeline is None or asset.record.pipeline == pipeline)
+        ]
         return kept_listing(held[0]) if held else None
 
     def size_of(self, content_hash: str) -> int:

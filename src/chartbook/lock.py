@@ -32,10 +32,11 @@ this pipeline's ``Pipeline`` record, cut down to its ``dependencies``, and
 one record for each asset of each dependency that code reads, cut down to
 its ``id``, its declared ``path`` and its ``content_hash``: its
 ``inputs``. One that is a folder has one hash, as a glob has, and no list
-of its files (:func:`locked_form`). Its ``outputs`` are the hashes of this pipeline's own
-dataframes (``chartbook lock outputs``). There is no
-timestamp, no ChartBook version and no absolute path in it, so pinning
-twice with nothing changed writes the same bytes.
+of its files, where a snapshot in the store lists them
+(:func:`locked_form`). Its ``outputs`` are the hashes of this pipeline's
+own dataframes (``chartbook lock outputs``). There is no timestamp, no
+ChartBook version and no absolute path in it, so pinning twice with
+nothing changed writes the same bytes.
 
 **What is in it, by kind** (:func:`in_lockfile`;
 ``docs_src/design/pins-and-rebuilds.md``). A dataframe and a model always.
@@ -226,9 +227,12 @@ def locked_form(record: dict) -> dict:
     snapshot in the store keeps each file's path, size and hash, and that
     is what a read and the check for a sync not finished go by.
 
-    A claim and a structured table keep their two or three files. A record
-    that lists a folder's files, as 0.8.0 wrote it, is given this form when
-    it is read, and the lockfile has it once it is written again.
+    A claim and a structured table keep their two or three files. So does a
+    folder that no snapshot in the store names, whose files nothing else
+    lists: a record is given this form by a pin, which asks the store
+    (:func:`_as_the_store_lists_it`), and never by reading a lockfile. One
+    that 0.8.0 wrote, with a folder's files listed, is read as it is, and
+    has this form once a pin writes it again.
     """
     files = record.get("files")
     location = record.get("location")
@@ -245,6 +249,24 @@ def locked_form(record: dict) -> dict:
         elif name != "file_count":
             found[name] = value
     return found
+
+
+def _as_the_store_lists_it(store: Store, record: dict, entry: Optional[dict]) -> dict:
+    """A record as the lockfile is to hold it: a folder's list of files goes only where the store has the list (:func:`locked_form`).
+
+    That is where a snapshot of the pipeline it is pinned from (*entry*, its
+    dependency's) names the folder. Bytes that no snapshot names, as in a
+    store moved from an earlier layout, are checked against the lockfile's
+    own list, which stays; so it does where the store cannot be asked.
+    """
+    short = locked_form(record)
+    if short is record:
+        return record
+    try:
+        listed = store.listing(record["content_hash"], False, pipeline=pinned_pipeline(entry))
+    except (KeyError, OSError, StoreError):
+        return record
+    return record if listed is None else short
 
 
 def in_results_mode(record: dict) -> bool:
@@ -633,6 +655,8 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
                 return f"its output record of {name!r} has no {req_field} that is text"
         if "files" in record:
             return f"its output record of {name!r} must not include a files array"
+        if "file_count" in record:
+            return f"its output record of {name!r} must not include a file_count"
         ref = record.get("ref")
         if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
             return f"its output record of {name!r} has no ref.kind and ref.name"
@@ -770,7 +794,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
                             f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
-                lock.assets[record["id"]] = locked_form(record)
+                lock.assets[record["id"]] = record
             outputs = document.get("outputs") or {}
             for record in outputs.get("records", []):
                 for field_name in ("ref", "location"):
@@ -814,7 +838,6 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
                             f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
-                record = locked_form(record)
                 ref = record.get("ref")
                 kind = ref.get("kind") if isinstance(ref, dict) else None
                 if earlier and kind in KIND_TABLES and not in_lockfile(record) and record.get("pipeline") in from_snapshots:
@@ -1227,7 +1250,7 @@ def pinned_before_rows(after: Lock, before: Lock, snapshots: dict) -> list[str]:
             continue
         if not record.get("content_hash") or "rows" in record or "not_hashed" in record:
             continue
-        if before.read_as != EVERY_ASSET_SCHEMA and before.assets.get(asset_id) == record:
+        if before.read_as != EVERY_ASSET_SCHEMA and locked_form(before.assets.get(asset_id) or {}) == locked_form(record):
             continue
         taken = snapshots.get(record.get("pipeline"))
         if taken is not None:
@@ -2618,7 +2641,11 @@ def _sync_body(
             listed["pinned_hash"] = overall
         after.dependencies.append(listed)
         after.assets.update(records)
-    after.assets = {asset_id: locked_form(record) for asset_id, record in after.assets.items()}
+    entries = {entry["id"]: entry for entry in after.dependencies}
+    after.assets = {
+        asset_id: _as_the_store_lists_it(store, record, entries.get(record.get("pipeline")))
+        for asset_id, record in after.assets.items()
+    }
 
     if before_writing is not None:
         refused = before_writing(after)
@@ -6936,6 +6963,7 @@ class _PutLater:
         if not stored:
             return
         changed = set()
+        entries = {entry["id"]: entry for entry in after.dependencies}
         for asset_id, record in list(after.assets.items()):
             put = stored.get(record.get("content_hash"))
             if put is None:
@@ -6946,7 +6974,7 @@ class _PutLater:
                     {"path": entry.path, "size_bytes": entry.size_bytes, "content_hash": entry.content_hash}
                     for entry in put.entries
                 ]
-                after.assets[asset_id] = locked_form(record)
+                after.assets[asset_id] = _as_the_store_lists_it(self._store, record, entries.get(record.get("pipeline")))
             changed.add(record.get("pipeline"))
         for entry in after.dependencies:
             if entry.get("id") in changed:

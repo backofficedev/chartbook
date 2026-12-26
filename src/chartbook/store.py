@@ -1862,7 +1862,11 @@ class Store(abc.ABC):
         can have an object before all of them have arrived, or with a copy
         of one of them that the service made. Asked of every pin and every
         read, so it reads nothing; :meth:`verify` reads every byte. A store
-        that cannot tell without reading says None.
+        that cannot tell without reading says None. The one exception is
+        *every* with no *files*, a folder that a lockfile pins by its hash
+        alone: where no record here lists its files either, a folder store
+        hashes it, once a process. (A bucket checks such an object's hash
+        when it downloads it.)
 
         :param pipeline: The pipeline the asset is of. Where each snapshot
             holds its own copy of every file, the asset is whole if one of
@@ -2099,7 +2103,9 @@ class Store(abc.ABC):
         :raises EarlierLayoutError: For a folder store laid out as ChartBook 0.5 laid one out.
         """
 
-    def listing(self, content_hash: str, single: bool) -> Optional[tuple[hashing.FileEntry, ...]]:
+    def listing(
+        self, content_hash: str, single: bool, pipeline: Optional[str] = None
+    ) -> Optional[tuple[hashing.FileEntry, ...]]:
         """Each file of an asset, by its path in the asset, with its size and hash, as a snapshot's record gives them.
 
         Nothing is read but the records, whose files' hashes make the
@@ -2110,6 +2116,8 @@ class Store(abc.ABC):
             and the hash of a listing of several are written alike, and a
             file can hold the very listing of others (a ``SHA256SUMS`` beside
             them), so only a hold of the shape asked for is taken.
+        :param pipeline: Only of that pipeline's own snapshots, which alone
+            a read of its asset is handed.
         """
         return None
 
@@ -4751,6 +4759,15 @@ class FolderStore(Store):
         if not path.is_dir() or path.is_symlink():
             return None  # not there at all, which `has` says; or a link, which `get` refuses
         wrong = unsynced_part(path, size_bytes, files, every, content_hash)
+        if wrong is None and every and not files:
+            # A folder pinned by its hash alone, and no record here that lists its files: sizes that add up say
+            # nothing of a file renamed, or of two swapped, so it is hashed, once a process
+            changed = what_is_wrong(content_hash, path)
+            if changed is not None:
+                return (
+                    f"its object in the store at {self} is not the folder that was pinned: {changed}; "
+                    f"`chartbook store verify` checks the rest"
+                )
         if wrong is None:
             _found_whole.add(seen)
             return None
@@ -4972,8 +4989,10 @@ class FolderStore(Store):
                     found[record.pipeline] = (record.path, holes[0], len(holes))
         return found
 
-    def listing(self, content_hash: str, single: bool) -> Optional[tuple[hashing.FileEntry, ...]]:
-        held = [asset for asset in self._held(content_hash) if asset.single == single]
+    def listing(
+        self, content_hash: str, single: bool, pipeline: Optional[str] = None
+    ) -> Optional[tuple[hashing.FileEntry, ...]]:
+        held = [asset for asset in self._held(content_hash, pipeline) if asset.single == single]
         return kept_listing(held[0]) if held else None
 
     def tidy(self, dry_run: bool = False, keep: Iterable[str] = ()) -> list[tuple[str, int]]:
