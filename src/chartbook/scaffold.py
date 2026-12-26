@@ -14,7 +14,8 @@ It is rendered with cookiecutter, and ``.cruft.json`` is written as cruft
 writes it, naming the repository on GitHub, its ``template`` folder and the
 commit the template is at (:func:`template_commit`), so ``cruft update`` and
 ``cruft check`` follow the template from there; with no commit known there
-is no ``.cruft.json``, and ``chartbook init`` says how to make one. cruft
+is no ``.cruft.json``, and ``chartbook init`` says how to make one. cruft is
+no dependency of ChartBook: whoever updates a project installs it. cruft
 itself would clone the template, which a wheel's folder is not. A source
 checkout renders only the files git tracks in ``template/``, as a wheel
 built from it ships.

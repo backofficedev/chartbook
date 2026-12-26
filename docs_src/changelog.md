@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`chartbook.lock` holds one fingerprint for an asset that is a folder**, as it did for a glob, and no list of its files. A folder of 3,000 small files took 568 KB of the lockfile and takes 1 KB. Its record has `file_count`, and an empty `files`, which says that it is a folder. The store's snapshots keep every file's path, size and hash, as before. A lockfile that lists the files is still read. `chartbook lock inputs` and `chartbook run` write it in the new form, once, so after either one a clean checkout shows `chartbook.lock` as changed: commit it. The version of the format is the same, and ChartBook 0.8.0 reads the new form, but its `chartbook lock inputs --update` writes the lists back, also when no pin moved. A folder that the store holds with no snapshot naming it, as a store moved from an earlier version can, keeps its list in the lockfile, since nothing else says what its files are. If the lockfile has only the hash of such a folder, ChartBook hashes the folder before it reads it.
 - **`chartbook lock inputs --update` says which files of a folder changed**, where the store has both snapshots: `1 file changed (y=1/p.parquet), 1 new file (y=2/p.parquet)`. The diff of `chartbook.lock` in git no longer shows it.
+- **ChartBook no longer brings `pandas` or `cruft` with it (breaking).** `data.load(..., format="pandas")` uses your project's own pandas, at the version your project chose, and says so plainly where there is none. A project that imports pandas and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's `pyproject.toml` or `requirements.txt`. ChartBook never imported cruft; to follow the template with `cruft update`, install it as a tool (`uv tool install cruft` or `pip install cruft`).
+
+### Fixed
+
+- **`numpy` is a declared dependency.** The rows hash needs it, and it came only because pandas brought it. Without it a snapshot was made and its changed tables had no rows hash, so a rebuild with the same rows did not meet a pin.
 
 ## [0.8.0] - 2026-12-24
 
