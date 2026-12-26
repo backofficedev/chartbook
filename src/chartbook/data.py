@@ -457,6 +457,8 @@ def load(
     :type project_dir: Optional[Union[str, Path]]
     :returns: The loaded dataframe in the requested format.
     :rtype: pandas.DataFrame or polars.DataFrame or polars.LazyFrame
+    :raises ModuleNotFoundError: If *format* is ``"pandas"`` and the
+        environment has no pandas, which ChartBook does not install.
     :raises AssetNotDeclaredError: If the manifest declares no such dataframe.
     :raises DependencyNotDeclaredError: If a reference names a pipeline that
         ``[dependencies]`` does not declare, in a batch run, or when it has
@@ -548,6 +550,10 @@ def load(
         dataframe = str(asset)
     if format not in ("polars", "polars_eager", "pandas", "polars-lazyframe"):
         raise ValueError(_invalid_format(format))
+    if format == "pandas":
+        from chartbook.formats import need_pandas
+
+        need_pandas()
     if format == "polars-lazyframe":
         import warnings
 
