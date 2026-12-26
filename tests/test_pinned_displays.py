@@ -831,6 +831,7 @@ class TestWhatIsGivenWorks:
     @pytest.mark.parametrize("dependency", [DEPENDENCIES["snapshot"], "{}"], ids=["by its path", "by its ID"])
     def test_a_snapshot_again_after_a_later_build(self, work, mix, store, dependency, monkeypatch):  # noqa: F811
         """Its folder has moved on, and what git ignores there is of the later build: no snapshot says that is the earlier commit's."""
+        _git_out(mix, "config", "core.autocrlf", "false")  # Git for Windows gives a file other line ends when it is checked out
         _with_a_build(
             mix, "import pathlib, shutil\npathlib.Path('ignored').mkdir(exist_ok=True)\nshutil.copyfile('source.csv', 'ignored/d.csv')\n",
             also='\n[files.d]\npath = "./ignored/d.csv"\n',
@@ -853,8 +854,6 @@ class TestWhatIsGivenWorks:
         said = _checked(monkeypatch, reader)
         assert said.exit_code == 1 and "--as-is" not in said.output
 
-        # Where git writes \r\n (Windows' core.autocrlf), the source that comes back would have other bytes, and so would its build
-        _git_out(mix, "config", "core.autocrlf", "false")
         _git_out(mix, "checkout", "--quiet", first)
 
         def true_ones() -> int:
