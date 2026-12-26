@@ -2594,7 +2594,8 @@ SNAPSHOT_SCHEMAS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", "chartbook
 
 #: The parts a ``chartbook/snapshot/v3`` record keeps beside its asset's own object: a structured
 #: ``[tables.*]``'s display file and its preview, each ``{"path", "content_hash", "size_bytes", "stored"}``.
-#: Of a snapshot only: a lockfile never copies them.
+#: A lockfile's record of a pinned structured table names them too, without ``stored``: beside its
+#: ``content_hash``, never in it.
 COMPANIONS = ("display", "preview")
 
 
@@ -2603,6 +2604,11 @@ def record_companions(record: dict) -> list[tuple[str, dict]]:
     if not isinstance(record, dict):
         return []
     return [(name, record[name]) for name in COMPANIONS if isinstance(record.get(name), dict)]
+
+
+def without_companions(record: dict) -> dict:
+    """A record of its asset's own object alone: what a read of the asset's data opens, whatever has become of its display file and preview."""
+    return {name: value for name, value in record.items() if name not in COMPANIONS}
 
 
 def snapshot_parts(document: dict) -> list[dict]:

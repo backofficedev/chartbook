@@ -1437,7 +1437,7 @@ def _audit(
         if manifest.get("dependencies"):
             try:
                 lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
-                for prob in lreport.problems:
+                for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
                     lock_errors_global.append(f"{where}: {prob.message}" if where else prob.message)
             except Exception as err:  # noqa: BLE001

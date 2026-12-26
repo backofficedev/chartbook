@@ -50,7 +50,7 @@ from typing import Callable, Iterable, Optional, Union
 
 from chartbook import lock, snapshot
 from chartbook.gitcache import GitCache, GitError, default_git_cache
-from chartbook.store import Store, StoreError, StoreNotAvailableError
+from chartbook.store import Store, StoreError, StoreNotAvailableError, without_companions
 
 #: How far up the walk goes before it stops reading (as the walk for cycles: :data:`chartbook.lineage.DEEPEST`).
 DEEPEST = 64
@@ -477,7 +477,8 @@ class _Walk:
         # snapshots, and never by another pipeline's copy of the same bytes
         of = lock.pinned_pipeline(was)  # as the entry names it; with no name, the whole store is asked, as a read asks it
         return not pins or any(
-            not self.store.has(record["content_hash"], of) or snapshot.not_whole(self.store, record, of) for record in pins
+            not self.store.has(record["content_hash"], of) or snapshot.not_whole(self.store, without_companions(record), of)
+            for record in pins
         )
 
     def place_of(self, wanted: Wanted) -> tuple[Optional[_Place], str]:

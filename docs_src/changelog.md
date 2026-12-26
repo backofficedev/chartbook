@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`numpy` is a declared dependency.** The rows hash needs it, and it came only because pandas brought it. Without it a snapshot was made and its changed tables had no rows hash, so a rebuild with the same rows did not meet a pin.
+- **`chartbook.lock` names a pinned table's display file and preview**, by path, hash and size, beside the hash of the table's data ([#359](https://github.com/backofficedev/chartbook/issues/359)). It named the data alone, so a `.tex` that was replaced in the store, with the snapshot's record changed to match, was read as the pinned one, and every check passed.
+  - `tables.path()` and `chartbook path` give the file the lockfile names, after hashing it. Where the store does not have it, or has it with other bytes, they stop, say what to do, and give no other.
+  - Nothing else stops for one that is gone. `chartbook run` (with `--frozen` and `--upstream` too), `chartbook snapshot` and `chartbook lock inputs` read the table's data as before and print a warning. An update that leaves a file you could read for one that is missing says how to go back.
+  - `chartbook lock inputs` and `chartbook run` put one back where git holds those bytes at the pinned commit. `chartbook lock inputs --check` exits 1 when the pinned file can still be recovered, or the pin itself is broken. It warns when only a new drawing exists or could be made.
+  - `chartbook lineage --rehash` reads the display files and previews too.
+  - `chartbook lock inputs` says when only a table's display file or preview has changed upstream, and `--update` moves to it.
+  - The table's `content_hash`, the dependency's `pinned_hash` and the format (`chartbook/lock/v4`) are as they were. A lockfile from 0.8.0 reads as it did, and names these files once `chartbook lock inputs` or `chartbook run` next pins. 0.8.0 reads a lockfile that names them, and its `chartbook lock inputs --update` writes them out of it. If the store has lost such a file, 0.8.0 does not read that table's data either: it says the table is not fully synced yet.
+- **`chartbook lineage --rehash` reads the data of a dependency pinned from git**, and of one with `mode = "results"`. It passed over their bytes, so a file changed in the store with its size and time as they were was not a gap.
 
 ## [0.8.0] - 2026-12-24
 

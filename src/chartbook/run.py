@@ -1993,10 +1993,10 @@ def run(
                 if on_verify is not None:
                     on_verify(step, checked)
                 else:
-                    # A display no snapshot holds stops nothing: only a read of that file needs it
-                    for warned in checked.warnings:
-                        echo(f"{step.id}: warning: {warned.asset or warned.dependency} {warned.message}")
-                if checked.problems:
+                    # A display file the store cannot give stops nothing: only a read of that file needs it
+                    for line in lock.displays_said(((one.asset, one.message) for one in checked.without_displays), step.id):
+                        echo(line)
+                if checked.stops:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
                         "its lockfile is not complete, or a pin is not in the store, "

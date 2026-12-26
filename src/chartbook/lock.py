@@ -72,6 +72,7 @@ import errno
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -110,7 +111,7 @@ from chartbook.resolve import MANIFEST_NAME, _same_directory, declared_files, lo
 from chartbook.snapshot import asset_record as _asset_record
 from chartbook.store import LINKS as STORE_LINKS
 from chartbook.store import (
-    COMPANIONS, record_companions,
+    COMPANIONS, record_companions, without_companions,
     ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
 )
 
@@ -362,11 +363,10 @@ class Lock:
         return bool(self.outputs)
 
     def hashes(self) -> set[str]:
-        """The content hash of every pinned asset, and of what a file of an earlier version still names: what the store must keep."""
-        return {
-            record["content_hash"]
-            for record in (*self.assets.values(), *self.earlier.values())
-            if record.get("content_hash")
+        """The content hash of every pinned asset, of the display file and preview a pinned table's record names, and of what a file of an earlier version still names: what the store must keep."""
+        records = [record for record in (*self.assets.values(), *self.earlier.values()) if record.get("content_hash")]
+        return {record["content_hash"] for record in records} | {
+            part["content_hash"] for record in records for _, part in record_companions(record) if part.get("content_hash")
         }
 
     def snapshots(self) -> set[tuple[str, str, str]]:
@@ -567,6 +567,15 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
             return f"its record of {name!r} has a rows field that is not a table of text hashes"
         if "all" in rows_val and len(rows_val) > 1:
             return f"its record of {name!r} cannot mix 'all' with period keys in rows"
+    for which in COMPANIONS:
+        if which not in record:
+            continue
+        part = record[which]
+        if not isinstance(part, dict) or not all(text(part.get(field_name)) and part[field_name] for field_name in ("path", "content_hash")):
+            return f"its record of {name!r} has a {which} that is not an object with a path and a content_hash"
+        size = part.get("size_bytes")
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+            return f"its record of {name!r} has a {which} whose size_bytes is not a whole number"
     if "row_count" in record:
         rc = record["row_count"]
         if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
@@ -1030,7 +1039,6 @@ def _write_in_its_place(path: Path, text: str) -> None:
 
     :raises PermissionError: If the file is read-only.
     """
-    import shutil
 
     target = Path(os.path.realpath(path))
     if not os.access(target, os.W_OK):
@@ -1215,6 +1223,31 @@ def rows_pinned_now(after: Lock, before: Lock) -> list[str]:
     return sorted(found)
 
 
+def companions_recorded_now(after: Lock, before: Lock) -> list[str]:
+    """The tables pinned to the same data as before whose record now names a display file or preview it did not, by asset ID.
+
+    A lockfile of ChartBook 0.8.0 or earlier names none. The pin has not
+    moved, and the lockfile is written all the same: this is why.
+    """
+    found = []
+    for asset_id, record in after.assets.items():
+        had = before.assets.get(asset_id)
+        if not had or not record.get("content_hash") or had.get("content_hash") != record["content_hash"]:
+            continue
+        if {which for which, _ in record_companions(record)} - {which for which, _ in record_companions(had)}:
+            found.append(asset_id)
+    return sorted(found)
+
+
+def companions_now_said(now: list) -> str:
+    """What to say, when a lockfile is written, of the tables whose display file or preview it names from now on (:func:`companions_recorded_now`)."""
+    one = len(now) == 1
+    return (
+        f"{len(now)} table{' has its' if one else 's have their'} display file or preview recorded in the lockfile now, "
+        f"beside {'its' if one else 'their'} data: a read is given that file and no other."
+    )
+
+
 def rows_not_hashed_now(after: Lock, before: Lock) -> list[tuple[str, str]]:
     """The dataframes pinned to the same file as before whose record now says why its rows are not hashed, and said nothing of them: ``(asset ID, why)``.
 
@@ -1289,6 +1322,11 @@ def pinned_hash(records: Iterable[dict]) -> Optional[str]:
     by ID: the form a directory is hashed in. It changes when any pin of
     the dependency does, so one line of a diff says a dependency moved.
 
+    A table's display file and preview (:data:`chartbook.store.COMPANIONS`)
+    are not in it: a pin's hash is of what is pinned as data, every
+    ChartBook works it out again to tell a merged lockfile
+    (:func:`mixed_said`), and the snapshots made so far record it.
+
     :returns: The hash, or None if nothing of the dependency is pinned.
     """
     lines = []
@@ -1332,7 +1370,14 @@ class PinEvent:
         status: What happened. For an asset: ``pinned``, ``restored`` (put
             back in a store that had lost it), ``kept`` (already pinned),
             ``stale`` (already pinned, and the other pipeline has something
-            else now), ``moved`` (an update changed the pin), ``not_built``
+            else now), ``moved`` (an update changed the pin), ``redrawn``
+            (an update kept a table's data and changed its display file or
+            preview: ``detail`` says which, ``old`` and ``new`` are that
+            file's hashes), ``display_away`` (beside the event of the
+            table's data, which is there: the store cannot give the display
+            file or preview the lockfile names, and ``detail`` says what to
+            do; no problem of the pin's, since only a read of that file
+            stops), ``not_built``
             (declared, with no file to pin), ``lost`` (pinned, not in the
             store, and the other pipeline no longer has those bytes),
             ``dropped`` (no longer declared, so no longer pinned),
@@ -1418,8 +1463,13 @@ NOT_SYNCED_YET = (
 
 
 def _incomplete(store: Store, record: dict, pipeline: Optional[str] = None) -> Optional[str]:
-    """Why the store's object of a record with a hash does not hold all of its bytes yet; None if it does, or that cannot be told."""
-    return snapshot.not_whole(store, record, pipeline)
+    """Why the store's object of a record with a hash does not hold all of its bytes yet; None if it does, or that cannot be told.
+
+    Of the asset's own object alone. A table's display file and preview are
+    asked for apart (:func:`companions_gone`): only a read of that file
+    needs it.
+    """
+    return snapshot.not_whole(store, without_companions(record), pipeline)
 
 
 @dataclass
@@ -1475,6 +1525,9 @@ class PinReport:
             snapshotted again by a ChartBook that records them.
         not_hashed_now: And those whose pin now says why its rows are not
             hashed (:func:`rows_not_hashed_now`), each with why.
+        companions_now: And the tables whose pin is of the same data and now
+            names a display file or preview it did not
+            (:func:`companions_recorded_now`), by asset ID.
         not_in_store: Where something could not be pinned for want of a
             pipeline to build: what this pipeline reads that is not in the
             store, in the order to build it
@@ -1508,12 +1561,18 @@ class PinReport:
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
     not_hashed_now: list = field(default_factory=list)
+    companions_now: list = field(default_factory=list)
     not_in_store: Optional[object] = None
     linked: dict = field(default_factory=dict)
 
     def count(self, *statuses: str) -> int:
         """How many events have one of these statuses."""
         return sum(event.status in statuses for event in self.events)
+
+    @property
+    def displays_to_say(self) -> list[PinEvent]:
+        """The ``display_away`` events that are to be said: none that a build reads by a link."""
+        return [event for event in self.events if event.status == "display_away" and event.dependency not in self.linked]
 
     @property
     def problems(self) -> list[PinEvent]:
@@ -2285,6 +2344,9 @@ def _sync_body(
                 kept_as_it_is = True
         listed = _dependency_entry(key, entry)
         commit_moved = False
+        if was is not None and not may_move and not from_a_snapshot(was):
+            had_assets = _companions_as_read(had_assets, was, snapshots_in_store, store)
+            had = {**had, **had_assets}
 
         if rev_failure is not None:
             # What `rev` means could not be asked, or what it means is not to be taken
@@ -2537,6 +2599,8 @@ def _sync_body(
                 key, Path(entry["_resolved_path"]), was, listed, had, may_move, store, report,
                 found=snapshots_in_store,
             )
+        if not may_move and not from_a_snapshot(listed):
+            _companions_from_git(project_dir, key, listed, records, store, report, entry.get("_resolved_path"), claim_staging)
         listed = {k: v for k, v in listed.items() if k != "pinned_hash"}
         overall = pinned_hash(records.values())
         if overall is not None:
@@ -2552,6 +2616,7 @@ def _sync_body(
             return report
         store.put_held(after, report)
         store = the_store
+    _see_to_companions(project_dir, dependencies, only, before, after, store, snapshots_in_store, report)
 
     # Only keep chartbook.lock when either inputs or outputs is non-empty;
     # preserve existing outputs when rewriting inputs, and skip root notes on
@@ -2570,6 +2635,7 @@ def _sync_body(
                 report.without_rows = pinned_before_rows(after, before, report.snapshots)
                 report.rows_now = rows_pinned_now(after, before)
                 report.not_hashed_now = rows_not_hashed_now(after, before)
+                report.companions_now = companions_recorded_now(after, before)
     elif lock_path.exists():
         from chartbook.replacing import unlink_when_let
 
@@ -2654,13 +2720,21 @@ class FrozenProblem:
             that commit to compare (said once for its dependency:
             :attr:`FrozenReport.not_in_store`). ``"differs"`` for a
             dependency whose pins a build of yours of that commit does not
-            meet. Empty otherwise.
+            meet. ``"display"`` for a table's display file or preview that
+            the store cannot give, while it has the table's data: a check
+            fails for it, and no build does (:attr:`FrozenReport.stops`).
+            Empty otherwise.
+        companions: The hashes of those display files and previews.
+        is_a_warning: Whether a check says it and does not fail for it
+            (:attr:`FrozenReport.warnings`).
     """
 
     dependency: str
     asset: Optional[str]
     message: str
     kind: str = ""
+    companions: tuple = ()
+    is_a_warning: bool = False
 
 
 @dataclass
@@ -2696,7 +2770,8 @@ class FrozenReport:
         warnings: What is said and stops nothing, each of kind
             ``"display"``: a pinned table's display file or preview that
             no snapshot in the store holds, which only a read of that
-            file needs (:func:`_displays_no_snapshot_holds`).
+            file needs (:func:`_displays_no_snapshot_holds`), or that only
+            a new build could make again (:func:`companions_gone`).
         kept_earlier: How many records of an earlier lockfile that this
             version would leave out are checked all the same, as the pins
             they stay when it is written again (:func:`still_pinned`).
@@ -2720,6 +2795,16 @@ class FrozenReport:
     stood_in: dict = field(default_factory=dict)
     not_in_store: dict = field(default_factory=dict)
     warnings: list[FrozenProblem] = field(default_factory=list)
+
+    @property
+    def stops(self) -> list[FrozenProblem]:
+        """The problems a build and a snapshot stop for: all but a display file the store cannot give, which only a read of that file needs."""
+        return [problem for problem in self.problems if problem.kind != "display"]
+
+    @property
+    def without_displays(self) -> list[FrozenProblem]:
+        """What a build and a snapshot say, and go on from: every warning, and each such display file."""
+        return [problem for problem in self.problems if problem.kind == "display"] + self.warnings
 
     @property
     def by_your_build(self) -> int:
@@ -3400,12 +3485,18 @@ def verify(
     - an asset that was declared and not built when it was pinned;
     - a pinned asset that the store does not have.
 
-    A pinned table's display file or preview that git tracks at the commit
-    a ``git`` dependency is pinned at, and that no snapshot of that commit
-    in the store holds (:func:`_displays_no_snapshot_holds`), is a warning
-    (:attr:`FrozenReport.warnings`), not a problem: a build that reads the
-    table's data reads no display, and a read of the display itself
-    (``tables.path``) fails then, saying so.
+    A pinned table's display file or preview is checked by the hash the
+    lockfile gives it (:func:`companions_gone`): one the store does not
+    have is a problem of its own kind, which fails a check and stops no
+    build and no snapshot (:attr:`FrozenReport.stops`), since only a read
+    of that file needs it. It is a warning
+    (:attr:`FrozenReport.warnings`) where only a build could make it again:
+    git does not hold it at the commit pinned, or your own build of that
+    commit is read in its place, and drew another. A lockfile that
+    names none (from ChartBook 0.8.0 or earlier) is checked as it was: one
+    that git tracks at the commit a ``git`` dependency is pinned at, and
+    that no snapshot of that commit holds
+    (:func:`_displays_no_snapshot_holds`), is a warning.
 
     The stricter choice the design kept for this check: where ``pin``
     records an unbuilt asset and goes on, ``verify`` counts it a problem,
@@ -3425,7 +3516,8 @@ def verify(
         is read from git on this machine at its commit, into a scratch store
         that is thrown away, fetching nothing and writing nothing: met where
         git has it (``chartbook audit``, which reads as a check reads).
-    :returns: What was found. No problems means the build can go ahead.
+    :returns: What was found. Nothing in :attr:`FrozenReport.stops` means
+        the build can go ahead.
     :raises LockError: If *project_dir* is not a pipeline, or its lockfile
         is there and cannot be read.
     :raises ValueError: If its ``[dependencies]`` table is malformed.
@@ -3558,11 +3650,10 @@ def verify(
         )
         # Or, for a check (read_results), into a scratch store thrown away, with nothing fetched
         aside: Optional[Store] = None
+        companions_aside: set = set()
         if read_results and not fetch and results_pinned_at_a_commit(entry) and any(
-            record.get("content_hash") and not store.has(record["content_hash"], pinned_pipeline(entry))
-            for record in assets.values()
+            _lacks_bytes(store, record, pinned_pipeline(entry)) for record in assets.values()
         ):
-            import shutil
 
             from chartbook.store import FolderStore
 
@@ -3578,6 +3669,10 @@ def verify(
                 held_aside = {
                     asset_id for asset_id, record in assets.items()
                     if record.get("content_hash") and aside.has(record["content_hash"], pinned_pipeline(entry))
+                }
+                companions_aside = {
+                    part["content_hash"] for record in assets.values() for _, part in record_companions(record)
+                    if aside.has(part["content_hash"], pinned_pipeline(entry))
                 }
             finally:
                 shutil.rmtree(aside_dir, ignore_errors=True)
@@ -3709,6 +3804,15 @@ def verify(
                 )
             else:
                 report.pins += 1
+        of_table: dict[str, list[CompanionGone]] = {}
+        for gone in companions_gone(project_dir, entry, assets, store, snapshots_in_store, dependencies[key]):
+            if gone.content_hash not in companions_aside:  # else read from git at its commit, as a check reads its table
+                of_table.setdefault(gone.asset, []).append(gone)
+        for asset_id, parts in of_table.items():
+            warned = not any(gone.is_a_problem for gone in parts)
+            (report.warnings if warned else report.problems).append(FrozenProblem(
+                key, asset_id, f"{_gone_of_one_table(parts, store)}.", "display", tuple(gone.content_hash for gone in parts), warned,
+            ))
         for asset_id, which, declared in _displays_no_snapshot_holds(project_dir, entry, assets, store, snapshots_in_store, dependencies[key].get("_resolved_path")):
             # A warning: a build that reads the table's data reads no display. A read of it (tables.path) fails, and says so
             report.warnings.append(
@@ -3717,7 +3821,7 @@ def verify(
                     f"has its {which} file {declared}, which git tracks at {entry['location']['commit'][:7]}, in no snapshot "
                     f"of the store at {store} (a `store gc` removed the one that held it), so a read of that file "
                     f"(tables.path) fails; its data reads as before. `chartbook lock inputs` puts it back from the repository.",
-                    "display",
+                    "display", is_a_warning=True,
                 )
             )
         absent = [problem.asset for problem in report.problems if problem.dependency == key and problem.kind == "not_in_store"]
@@ -3739,12 +3843,308 @@ def verify(
     return report
 
 
+def _companion_away(store: Store, record: dict, which: str, part: dict, pipeline: Optional[str]) -> Optional[str]:
+    """Whether the store cannot give a display file or preview that a record names: ``"gone"``, ``"in part"`` (there, and not of its size), or None where it can."""
+    if not store.has(part["content_hash"], pipeline):
+        return "gone"
+    return "in part" if snapshot.not_whole(store, snapshot.companion_record(record, which, part) or {}, pipeline) else None
+
+
+def _lacks_bytes(store: Store, record: dict, pipeline: Optional[str]) -> bool:
+    """Whether the store lacks what a record pins: its object, or the display file or preview it names."""
+    if not record.get("content_hash"):
+        return False
+    return not store.has(record["content_hash"], pipeline) or any(
+        _companion_away(store, record, which, part, pipeline) for which, part in record_companions(record)
+    )
+
+
+@dataclass(frozen=True)
+class CompanionGone:
+    """A pinned table's display file or preview that the lockfile names and the store cannot give (:func:`companions_gone`).
+
+    Attributes:
+        asset: The table's asset ID.
+        which: ``display`` or ``preview``.
+        path: The file's path in its pipeline, as the lockfile has it.
+        content_hash: Its hash, as the lockfile has it.
+        in_part: Whether the store has it, and not of its size.
+        remedy: What there is to do, in sentences with no full stop at the
+            end: each command it names works here.
+        is_a_problem: Whether ``chartbook lock inputs --check`` fails for
+            it: the pinned file can still be recovered, or the pin itself
+            is broken. Not where there is only a new drawing, made or to
+            be made. Nothing else stops for it.
+    """
+
+    asset: str
+    which: str
+    path: str
+    content_hash: str
+    in_part: bool
+    remedy: str
+    is_a_problem: bool
+
+
+def companions_gone(
+    project_dir: Path, entry: Optional[dict], assets: dict, store: Store, snapshots_in_store, declared: Optional[dict] = None,
+) -> list[CompanionGone]:
+    """Of a dependency's pinned tables, each display file or preview the lockfile names by its hash that the store cannot give.
+
+    A table whose own data the store does not have whole, with no build of
+    yours in its place, is said for its data alone. No other file is ever
+    given for one that is gone: a read of it (``tables.path``) stops, and
+    what reads the table's data goes on.
+
+    :param declared: The dependency's entry in the manifest, as
+        :func:`chartbook.manifest.validate_dependencies` gives it.
+    """
+    declared = declared or {}
+    folder = declared.get("_resolved_path")
+    pipeline = pinned_pipeline(entry)
+    wanted = [
+        (asset_id, record, which, part, away)
+        for asset_id, record in sorted(assets.items()) if record.get("content_hash")
+        for which, part in record_companions(record) if (away := _companion_away(store, record, which, part, pipeline))
+    ]
+    if not wanted:
+        return []
+    every = snapshots_in_store() if from_a_snapshot(entry) else []
+    yours = from_a_snapshot(entry) and not has_named(entry, every, folder) and bool(read_from(entry, every, folder))
+    if not yours:
+        wanted = [
+            one for one in wanted if store.has(one[1]["content_hash"], pipeline) and not _incomplete(store, one[1], pipeline)
+        ]
+    if not wanted:
+        return []
+    in_git = _as_git_has_them(project_dir, entry, [part["path"] for _, _, _, part, _ in wanted], folder)
+    newest = _taken_by_an_update(entry, declared, store, every) if from_a_snapshot(entry) else None
+    if newest is not None and names_a_snapshot(entry) and newest.same_moment(entry["location"]["commit"], entry["snapshot"]):
+        newest = None  # the one pinned: an update goes nowhere, and what its record says now is not what it said
+    found = []
+    for asset_id, record, which, part, away in wanted:
+        # Whether git holds the very bytes pinned at the commit pinned; None where it cannot be asked here
+        blob = None if in_git is None else in_git.get(part["path"], b"")
+        in_lfs = blob is not None and _lfs_hash(blob) == part["content_hash"]
+        held = None if blob is None else "sha256:" + hashlib.sha256(blob).hexdigest() == part["content_hash"]
+        if from_a_snapshot(entry):
+            theirs = (newest.assets.get(snapshot.local_name(record)) or {}) if newest is not None else {}
+            moves = any(
+                name == which and _companion_away(store, theirs, name, its, newest.pipeline) is None
+                for name, its in record_companions(theirs)
+            )
+            remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves), not yours and held is not False
+        else:
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs)
+        found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
+    return found
+
+
+def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool], moves: bool) -> str:
+    """What to do about a display file of a snapshot's that the store cannot give (:func:`companions_gone`).
+
+    :param yours: Whether your own build stands in for the snapshot pinned.
+    :param held: Whether git holds the file at the commit pinned; None where the folder is not here to ask.
+    :param moves: Whether an update would take a snapshot that has one.
+    """
+    from chartbook.missing import _quoted
+
+    commit = entry["location"]["commit"][:7]
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    sync = "If the store is in a synced folder, its sync may not have finished"
+    if yours:
+        return f"{sync}. Otherwise " + (
+            f"{update} pins the one the store has, of your own build of {commit}" if moves
+            else f"your own build of {commit}, read in the place of the snapshot pinned, has none"
+        )
+    ways = []
+    if held:
+        # Never --as-is: what git ignores there may be of a later build, which that flag takes for this commit's
+        ways.append(f"`chartbook snapshot` in {folder}, with {commit} checked out, puts it back")
+    if moves:
+        ways.append(f"{update} moves to the newest snapshot, which has its own")
+    if not ways:
+        ways.append(
+            f"only its owner can give it: `chartbook snapshot` at {commit} puts it back where their folder still has the file"
+            if held is None else
+            "only its owner can give it, since git does not hold it: a new build and `chartbook snapshot` there, and "
+            f"then {update} here, pin the one that build draws"
+        )
+    return f"{sync}. Otherwise {', or '.join(ways)}"
+
+
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool) -> tuple[str, bool]:
+    """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
+
+    :param asked: Whether git here has the commit pinned.
+    :param held: Whether it holds the file there, with the bytes pinned.
+    :param in_lfs: Whether what it holds is the file's Git LFS pointer.
+    """
+    from chartbook.missing import _quoted
+
+    commit = entry["location"]["commit"][:7]
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    if held:
+        return f"`chartbook lock inputs` puts it back from git, at {commit}", True
+    if results_from_path(entry):
+        if folder is None or not Path(folder).is_dir():
+            return f"`chartbook lock inputs` puts it back once {folder or 'its folder'} is on this machine", True
+        if not asked:
+            return f"Git in {folder} no longer has {commit}: {update} pins the commit it is at", True
+        if in_lfs:
+            return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs`, put it back", True
+    elif not asked:
+        return f"`chartbook lock inputs`, where it can reach the repository, puts it back if git holds it at {commit}", True
+    if entry.get("mode") == "results":
+        return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
+    return (
+        f"Git does not hold it at {commit}: a build of ChartBook's own copy drew it, and a build may draw another each time. "
+        f"{update}, and then `chartbook run`, pin the one drawn here"
+    ), False
+
+
+def companion_gone_said(gone: CompanionGone, store: Store) -> str:
+    """What is wrong with a display file or preview the store cannot give, and what to do, with no full stop."""
+    file = f"its {gone.which} file {gone.path} (pinned at {gone.content_hash[:19]}…)"
+    lead = f"the store at {store} has {file} in part" if gone.in_part else f"the store at {store} does not have {file}"
+    return f"{lead}. {gone.remedy}"
+
+
+def displays_said(gone: Iterable[tuple[str, str]], of: str = "") -> list[str]:
+    """The warning of display files and previews that the store cannot give, each ``(asset ID, what is said of it)``, in lines: each once, and then what does not stop.
+
+    :param of: The pipeline whose pins they are, where the output is of several.
+    """
+    lines = [f"{f'{of}: ' if of else ''}warning: {asset}: {said.rstrip('.')}." for asset, said in gone]
+    one = len(lines) == 1
+    return lines + [
+        f"  The data of {'this table' if one else 'these tables'} is read as before. Only a read of {'that file' if one else 'such a file'} (tables.path) stops."
+    ] if lines else []
+
+
+def _taken_by_an_update(entry: dict, declared: dict, store: Store, every: list) -> Optional["snapshot.Snapshot"]:
+    """The snapshot ``chartbook lock inputs --update`` would take of a dependency now; None where there is none, or that cannot be told here."""
+    try:
+        if declared.get("_resolved_path"):
+            return snapshot.newest_for(declared["_resolved_path"], store)[0]
+        if not declared.get("_store") or declared.get("rev"):
+            return None
+        location = entry.get("location") or {}
+        named = bool(declared.get("_repository"))
+        first = declared.get("first_commit")
+        newest, _, _ = _newest_in_store(
+            declared["_store"], declared.get("commit"), store,
+            None if first else declared["_repository"] if named else location.get("repository"),
+            found=every, first_commit=first or (None if named else location.get("first_commit")),
+            named=named, first_commit_declared=bool(first),
+        )
+        return newest
+    except (snapshot.SnapshotError, StoreError, OSError, ValueError):
+        return None
+
+
+def _see_to_companions(
+    project_dir: Path, dependencies: dict, only: Optional[Iterable[str]], before: Lock, after: Lock,
+    store: Store, snapshots_in_store, report: PinReport,
+) -> None:
+    """Say of each dependency a pin looked at what became of its tables' display files and previews.
+
+    Drawn again upstream with the same data, and moved to by an update
+    (``redrawn``); or named by the lockfile and missing from the
+    store (``display_away``), which is no problem of the pin's.
+    """
+    of_table = {event.asset: at for at, event in enumerate(report.events) if event.asset is not None}
+    for entry in after.dependencies:
+        key = entry.get("id")
+        if key not in dependencies or (only is not None and key not in only):
+            continue
+        assets = after.assets_of(key)
+        for asset_id, record in assets.items():
+            had = before.assets.get(asset_id) or {}
+            at = of_table.get(asset_id)
+            if at is None or report.events[at].status != "kept" or had.get("content_hash") != record.get("content_hash"):
+                continue
+            was, now = dict(record_companions(had)), dict(record_companions(record))
+            changed = [
+                (which, was[which]["content_hash"], (now.get(which) or {}).get("content_hash"))
+                for which in was if (now.get(which) or {}).get("content_hash") != was[which]["content_hash"]
+            ]
+            if changed:
+                said = "; ".join(
+                    f"its {which} file, {old[:19]}… -> {new[:19]}…" if new else f"its {which} file is not in what this moved to"
+                    for which, old, new in changed
+                )
+                report.events[at] = PinEvent("redrawn", key, asset_id, old=changed[0][1], new=changed[0][2], detail=said)
+        of_asset: dict[str, list[CompanionGone]] = {}
+        for gone in companions_gone(project_dir, entry, assets, store, snapshots_in_store, dependencies[key]):
+            of_asset.setdefault(gone.asset, []).append(gone)
+        for asset_id, parts in of_asset.items():
+            detail = _gone_of_one_table(parts, store)
+            back = [
+                gone.which for gone in parts
+                if _restoring_gives(project_dir, key, asset_id, gone, before, store, snapshots_in_store, dependencies[key].get("_resolved_path"))
+            ]
+            if back:
+                one = len(back) == 1
+                detail += (
+                    f".\n  The {' and '.join(back)} file{'' if one else 's'} pinned before {'is' if one else 'are'} still in the store: "
+                    f"restoring {LOCK_FILE} from git goes back to {'it' if one else 'them'}"
+                )
+            report.events.append(PinEvent(
+                "display_away", key, asset_id, old=" ".join(gone.content_hash for gone in parts), detail=detail,
+            ))
+
+
+def _restoring_gives(
+    project_dir: Path, key: str, asset_id: str, gone: CompanionGone, before: Lock, store: Store, snapshots_in_store, folder,
+) -> bool:
+    """Whether the lockfile before this pin named another display file (or preview) of the table, which can be read now, and git has that lockfile's pin.
+
+    So an update left a file that reads for one that is missing. Of the last
+    commit's lockfile, which is what restoring it gives.
+    """
+
+    def named(locked: Optional[Lock]) -> Optional[tuple[str, str]]:
+        """What a lockfile pins of the table, its data and this file, where the store gives both."""
+        record = (locked.assets.get(asset_id) if locked is not None else None) or {}
+        entry = next((one for one in locked.dependencies if one.get("id") == key), None) if record else None
+        if entry is None or not record.get("content_hash"):
+            return None
+        pipeline = pinned_pipeline(entry)
+        if not store.has(record["content_hash"], pipeline) or _incomplete(store, record, pipeline):
+            return None
+        parts = [dict(record_companions(record)).get(gone.which)]
+        if not list(record_companions(record)):  # of ChartBook 0.8.0 or earlier: read from a snapshot of its commit
+            parts = [held.get(gone.which) for _, held in drawn_at_the_pin(entry, record, snapshots_in_store(), store, folder)]
+        for part in parts:
+            if isinstance(part, dict) and isinstance(part.get("content_hash"), str) and _companion_away(store, record, gone.which, part, pipeline) is None:
+                return record["content_hash"], part["content_hash"]
+        return None
+
+    was = named(before)
+    if was is None or was[1] == gone.content_hash:
+        return False
+    try:
+        return named(_lock_from_text(snapshot._git(project_dir, "show", f"HEAD:./{LOCK_FILE}"))) == was
+    except (LockError, snapshot.SnapshotError, GitError, OSError, ValueError):
+        return False
+
+
+def _gone_of_one_table(parts: list[CompanionGone], store: Store) -> str:
+    """What is said of a table whose display file, preview or both the store cannot give: once, with the first said whole and the other named."""
+    also = "".join(f". Its {gone.which} file {gone.path} is missing too" for gone in parts[1:])
+    return f"{companion_gone_said(parts[0], store)}{also}"
+
+
 def _displays_no_snapshot_holds(
     project_dir: Path, entry: Optional[dict], assets: dict, store: Store, snapshots_in_store, folder: Optional[Union[str, Path]] = None,
 ) -> list[tuple[str, str, str]]:
     """Of a ``git`` dependency's pinned structured tables, each display file or preview that git tracks at the commit pinned and no snapshot of that commit holds: ``(asset ID, which, its path)``.
 
-    A display is read from a snapshot of the commit pinned, its owner's or
+    For a lockfile that does not name the file by its hash, as one of
+    ChartBook 0.8.0 or earlier does not: one that does is asked for by it
+    (:func:`companions_gone`). Such a display is read from a snapshot of the
+    commit pinned, its owner's or
     one a pin made (:func:`chartbook.resolve.pinned_companion`); one git
     ignores is in none, and is never said. Whether git tracks it is asked of
     the repository's clone in the git cache, offline: where the clone lacks
@@ -3761,6 +4161,8 @@ def _displays_no_snapshot_holds(
         if where.get("kind") != "table_bundle" or not record.get("content_hash") or not isinstance(name, str):
             continue
         for which, field_name in (("display", "display_path"), ("preview", "preview_path")):
+            if which in record:
+                continue  # named by its hash
             if isinstance(where.get(field_name), str) and snapshot.safe_relative(where[field_name]) is not None:
                 wanted.append((asset_id, name, record["content_hash"], which, where[field_name]))
     if not wanted:
@@ -3786,26 +4188,67 @@ def _displays_no_snapshot_holds(
         return False
 
     unheld = [(asset_id, which, declared) for asset_id, name, content_hash, which, declared in wanted if not held(name, content_hash, which)]
-    if not unheld:
-        return []
+    return sorted(_tracked_at_the_pin(project_dir, entry, unheld) or ()) if unheld else []
+
+
+def _tracked_at_the_pin(project_dir: Path, entry: dict, files: list[tuple[str, str, str]]) -> Optional[set[tuple[str, str, str]]]:
+    """Of files of a ``git`` dependency, each ``(asset ID, which, its path)``, those git holds at the commit pinned; None where the clone here cannot say.
+
+    One kept in Git LFS is in no snapshot a pin makes, and no pin puts it
+    back: left out.
+    """
+    blobs = _as_git_has_them(project_dir, entry, [declared for _, _, declared in files])
+    if blobs is None:
+        return None
+    return {(asset_id, which, declared) for asset_id, which, declared in files if declared in blobs and not blobs[declared].startswith(hashing.LFS_POINTER)}
+
+
+def _as_git_has_them(project_dir: Path, entry: dict, files: Iterable[str], folder: Optional[Union[str, Path]] = None) -> Optional[dict[str, bytes]]:
+    """Files of a pinned dependency, by their declared paths, each as git has it at the commit pinned: the bytes, and not that a path is tracked there.
+
+    Asked offline: of the repository's clone in the git cache for a ``git``
+    dependency, and of the repository *folder* is in for a ``path`` one. A
+    file git does not hold is left out. None where git here cannot say: no
+    clone, no such folder, or no such commit in it. One kept in Git LFS is
+    its pointer, unless *folder* has the file it stands for.
+    """
+    from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+
+    location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
+    commit, url = location.get("commit"), location.get("url")
+    plain = {declared: path for declared in files if (path := snapshot.safe_relative(declared)) is not None}
+    if not isinstance(commit, str) or not commit:
+        return None
     try:
-        git_cache = default_git_cache()
-        repository = local_url(url, project_dir)
-        if not _has_commit(git_cache, repository, commit):
-            return []
-        entries = git_cache.tree_entries(repository, commit)
-        prefix = (location.get("subdirectory") or "").strip("/")
-        tracked = {}
-        for asset_id, which, declared in unheld:
-            plain = snapshot.safe_relative(declared)
-            path = f"{prefix}/{plain}" if prefix and plain is not None else plain
-            if path in entries:
-                tracked[(asset_id, which, declared)] = path
-        # One git keeps in Git LFS is in no snapshot a pin makes, and no pin puts it back: not said
-        blobs = git_cache.read_blobs(repository, commit, sorted(set(tracked.values())), entries=entries) if tracked else {}
-    except (GitError, OSError, ValueError):
-        return []
-    return [said for said, path in tracked.items() if not blobs.get(path, b"").startswith(hashing.LFS_POINTER)]
+        if location.get("kind") == "git" and isinstance(url, str):
+            git_cache = default_git_cache()
+            repository = local_url(url, project_dir)
+            if not _has_commit(git_cache, repository, commit):
+                return None
+            prefix = (location.get("subdirectory") or "").strip("/")
+            at = {declared: f"{prefix}/{path}" if prefix else path for declared, path in plain.items()}
+            entries = git_cache.tree_entries(repository, commit)
+            blobs = git_cache.read_blobs(repository, commit, sorted(set(at.values()) & set(entries)), entries=entries)
+        elif location.get("kind") == "path" and folder is not None and Path(folder).is_dir():
+            code = snapshot.code_of(folder)
+            if not _has_commit_in(code.top, commit):
+                return None
+            at, subdirectory = plain, location.get("subdirectory", code.subdirectory)
+            entries = tree_entries_in_repo(code.top, commit, subdirectory)
+            blobs = _with_lfs_files(read_blobs_in_repo(
+                code.top, commit, sorted(set(at.values()) & set(entries)), subdirectory=subdirectory, entries=entries,
+            ), Path(folder))
+        else:
+            return None
+    except (snapshot.SnapshotError, GitError, OSError, ValueError):
+        return None
+    return {declared: blobs[path] for declared, path in at.items() if path in blobs}
+
+
+def _lfs_hash(blob: bytes) -> Optional[str]:
+    """The hash of the file a Git LFS pointer stands for; None for what is no pointer."""
+    named = re.search(rb"^oid sha256:([0-9a-f]{64})\s*$", blob, re.MULTILINE) if blob.startswith(hashing.LFS_POINTER) else None
+    return f"sha256:{named.group(1).decode()}" if named else None
 
 
 def results_from_git(entry: Optional[dict]) -> bool:
@@ -3930,6 +4373,10 @@ def _results_put(
             return event.detail or event.status
     still = [asset_id for asset_id in missing if not store.has(assets[asset_id]["content_hash"], pipeline)]
     if not still:
+        for asset_id in missing:
+            for which, part in record_companions(assets[asset_id]):
+                if not store.has(part["content_hash"], pipeline):
+                    return f"the {which} file of {asset_id} at that commit is not the one the lockfile pins"
         return None
     said = {event.asset: event for event in report.events if event.asset in still and event.status in ("lost", "not_built", "let_go", "outside")}
     first = still[0]
@@ -3958,10 +4405,7 @@ def fill_results_from_path(
     if not results_from_path(entry):
         return None
     pipeline = pinned_pipeline(entry)
-    missing = sorted(
-        asset_id for asset_id, record in assets.items()
-        if record.get("content_hash") and not store.has(record["content_hash"], pipeline)
-    )
+    missing = sorted(asset_id for asset_id, record in assets.items() if _lacks_bytes(store, record, pipeline))
     if not missing:
         return None
     if folder is None or not Path(folder).is_dir():
@@ -4025,10 +4469,7 @@ def fill_results_from_git(
     if not results_from_git(entry):
         return None
     pipeline = pinned_pipeline(entry)
-    missing = sorted(
-        asset_id for asset_id, record in assets.items()
-        if record.get("content_hash") and not store.has(record["content_hash"], pipeline)
-    )
+    missing = sorted(asset_id for asset_id, record in assets.items() if _lacks_bytes(store, record, pipeline))
     if not missing:
         return None
     if declared.get("git") is None:
@@ -4744,6 +5185,108 @@ def _made_before(taken: "snapshot.Snapshot", made_at: str) -> bool:
         return False
 
 
+def _companion_as_locked(path: str, content_hash: str, size_bytes: Optional[int]) -> dict:
+    """A display file or preview as a lockfile's record names it: its path, its hash and its size, and not where a store keeps it."""
+    return {"path": path, "content_hash": content_hash, **({"size_bytes": size_bytes} if isinstance(size_bytes, int) else {})}
+
+
+def _companions_as_locked(record: dict) -> dict:
+    """The companions of a snapshot's record of a structured table, as a lockfile's record of it names them, by which each is."""
+    return {
+        which: _companion_as_locked(part["path"], part["content_hash"], part.get("size_bytes"))
+        for which, part in record_companions(record)
+        if isinstance(part.get("path"), str) and part["path"] and isinstance(part.get("content_hash"), str) and part["content_hash"]
+    }
+
+
+def _companions_not_named(record: dict) -> list[str]:
+    """Which of a pinned structured table's display file and preview it declares and its record does not name by a hash.
+
+    A lockfile of ChartBook 0.8.0 or earlier names none; and one that was
+    never drawn, or that git ignores, is named by no pin.
+    """
+    if not record.get("content_hash") or not _structured_table(record):
+        return []
+    return [which for which in COMPANIONS if which not in record and isinstance(record["location"].get(f"{which}_path"), str)]
+
+
+def _companions_as_read(had: dict[str, dict], was: Optional[dict], snapshots: Callable[[], list], store: Store) -> dict[str, dict]:
+    """The records of a pin from git that stays, with each display file and preview a lockfile of ChartBook 0.8.0 or earlier did not name, taken from the snapshot it has been read from.
+
+    That is the snapshot the pin made at that commit, or one of its
+    owner's (:func:`drawn_at_the_pin`). ChartBook's own copy of the
+    repository may have been built again since, for another project, and
+    have drawn another: it is asked only where no snapshot has one.
+    """
+    found = {}
+    for asset_id, record in had.items():
+        wanted = _companions_not_named(record)
+        for taken, theirs in drawn_at_the_pin(was, record, snapshots(), store) if wanted else ():
+            for which, part in _companions_as_locked(theirs).items():
+                if which in wanted and which not in record and _companion_away(store, theirs, which, part, taken.pipeline) is None:
+                    record = {**record, which: part}
+        found[asset_id] = record
+    return found
+
+
+def drawn_at_the_pin(entry: Optional[dict], record: dict, snapshots: list, store: Store, folder: Optional[Union[str, Path]] = None) -> list[tuple]:
+    """The snapshots a pinned table's display file is looked for in where the lockfile does not name it, in the order they are tried, each with its record of the table.
+
+    The snapshot the pin came from, or your own build of that commit, and
+    then those a pin made of that commit, newest first; of these, the ones
+    that hold the same data. One rule, for a read
+    (:func:`chartbook.resolve.pinned_companion`) and for what a pin then
+    writes in the lockfile (:func:`_companions_as_read`), so that writing
+    it changes nothing that is read.
+    """
+    location = entry.get("location") if isinstance(entry, dict) and isinstance(entry.get("location"), dict) else {}
+    pipeline, commit = pinned_pipeline(entry), location.get("commit")
+    tried = list(read_from(entry, snapshots, folder))
+    if pipeline and isinstance(commit, str) and commit:
+        made_by_pins = []
+        for path in store.pinned_snapshot_files():
+            with contextlib.suppress(snapshot.SnapshotError):
+                taken = snapshot.read(path)
+                if taken.pipeline == pipeline and taken.commit == commit:
+                    made_by_pins.append(taken)
+        tried += sorted(made_by_pins, key=lambda taken: taken.made_at, reverse=True)
+    name = f"table/{(record.get('ref') or {}).get('name')}"
+    return [
+        (taken, taken.assets[name]) for taken in tried
+        if (taken.assets.get(name) or {}).get("content_hash") == record.get("content_hash")
+    ]
+
+
+def _companions_from_the_snapshot(had: dict[str, dict], was: Optional[dict], snapshots: Callable[[], list], folder, store: Store) -> dict[str, dict]:
+    """The records of a pin that stays, with each display file and preview a lockfile of ChartBook 0.8.0 or earlier did not name taken from the snapshot the pin names.
+
+    From that snapshot alone, where its record is of the same data and the
+    store has the file whole: no pin moves, and no other build's file is
+    taken for the pinned one.
+    """
+    wanted = {asset_id: _companions_not_named(record) for asset_id, record in had.items()}
+    if not any(wanted.values()) or not names_a_snapshot(was):
+        return had
+    commit, named = was["location"]["commit"], was["snapshot"]
+    taken = next((taken for taken in read_from(was, snapshots(), folder) if taken.same_moment(commit, named)), None)
+    if taken is None:
+        return had
+    found = {}
+    for asset_id, record in had.items():
+        theirs = taken.assets.get(snapshot.local_name(record)) or {} if wanted[asset_id] else {}
+        if theirs and theirs.get("content_hash") == record["content_hash"]:
+            for which, part in _companions_as_locked(theirs).items():
+                if which in wanted[asset_id] and _companion_away(store, theirs, which, part, taken.pipeline) is None:
+                    record = {**record, which: part}
+        found[asset_id] = record
+    return found
+
+
+def _redrawn_said(which: list[str]) -> str:
+    """What changed of a table whose data did not: its display file, its preview, or both."""
+    return f"its {' and '.join(which)} file{'s' if len(which) > 1 else ''}, and not its data"
+
+
 def _sync_from_snapshots(
     key: str,
     directory: Optional[Path],
@@ -4867,9 +5410,11 @@ def _sync_from_snapshots(
             newer = False
             report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "stays")))
         theirs = newest.content() if newer else {}
+        drawn = newest.companion_content() if newer else {}
         # Pinned bytes the store does not have: a snapshot of yours of that
         # commit may hold the same rows, and stand in for the one pinned
         every = found if found is not None else (lambda: snapshot.readable_snapshots(store)[0])
+        had = _companions_from_the_snapshot(had, was, every, directory, store)
         stood = your_build(was or {}, {**had, **had_labels}, store, every, directory)
         if stood is not None:
             report.stood_in[key] = stood
@@ -4931,6 +5476,10 @@ def _sync_from_snapshots(
                 gone = "" if now is not None or status != "stale" else (
                     "the newest snapshot here did not build it" if name in theirs else "the newest snapshot here no longer declares it"
                 )
+                if newer and status == "kept" and in_lockfile(record):
+                    redrawn = [which for which, part in record_companions(record) if drawn.get(f"{name}#{which}") != part["content_hash"]]
+                    if redrawn:
+                        status, gone = "stale", _redrawn_said(redrawn)
                 report.events.append(PinEvent(status, key, record["id"], old=old, new=old, detail=gone))
         for asset_id, record in sorted(had_labels.items()):
             # A label the owner has since moved is stale, like changed data
@@ -5096,6 +5645,8 @@ def _sync_from_snapshots(
         # snapshot. So does `keep`, the owner's intent about the owner's
         # store: a lockfile records what was got
         record = {k: v for k, v in snapshot.renamed(selected_assets[name], key).items() if k not in ("trained_on", "keep", *COMPANIONS)}
+        if _structured_table(record) and record.get("content_hash"):
+            record.update(_companions_as_locked(selected_assets[name]))
         asset_id = record["id"]
         if not in_lockfile(record):
             # Not in the lockfile: read from this snapshot, and not pinned.
@@ -5383,10 +5934,9 @@ def _with_lfs_files(blobs: dict[str, bytes], folder: Path) -> dict[str, bytes]:
     for path, blob in blobs.items():
         if not blob.startswith(hashing.LFS_POINTER):
             continue
-        wanted = re.search(rb"^oid sha256:([0-9a-f]{64})\s*$", blob, re.MULTILINE)
         with contextlib.suppress(OSError):
             here = (folder / path).read_bytes()
-            if wanted and hashlib.sha256(here).hexdigest() == wanted.group(1).decode():
+            if f"sha256:{hashlib.sha256(here).hexdigest()}" == _lfs_hash(blob):
                 blobs[path] = here
     return blobs
 
@@ -5414,8 +5964,14 @@ def _pin_claims_from_tree(
     report: PinReport,
     claim_staging: Path,
     commit_moved: bool = False,
+    at_the_pin: bool = True,
 ) -> dict[str, dict]:
-    """Pin the claims and tables read from a bare git tree into the store, each as its canonical bundle (a locked display-only table as its file)."""
+    """Pin the claims and tables read from a bare git tree into the store, each as its canonical bundle (a locked display-only table as its file).
+
+    :param at_the_pin: Whether the tree is of the commit the records are
+        pinned at, or are to be. One of another commit, read to say what has
+        changed since, gives no display file: it may have been drawn again.
+    """
     records: dict[str, dict] = {}
     of = report.pipelines.get(key)
 
@@ -5446,7 +6002,7 @@ def _pin_claims_from_tree(
         if kind == "table":
             record = _pin_table_from_tree(
                 key, ref, name, c_entry, file_blobs, outside_claims.get(local), before, may_move, store, report,
-                claim_staging, commit_moved,
+                claim_staging, commit_moved, at_the_pin,
             )
             records[asset_id] = record
             continue
@@ -5591,6 +6147,7 @@ def _pin_table_from_tree(
     report: PinReport,
     staging: Path,
     commit_moved: bool = False,
+    at_the_pin: bool = True,
 ) -> dict:
     """Pin one table read from a bare git tree: a structured table as its bundle, the same bytes a snapshot holds; a display-only table its owner locks, as its file."""
     asset_id = str(ref)
@@ -5659,7 +6216,8 @@ def _pin_table_from_tree(
             bundle_dir = staging / safe_key / "table_bundles" / name
             hashing.stage_table_bundle(entry, None, bundle_dir, docs_text=docs_text, payload_bytes=payload)
             stored = store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{name}")
-            _with_companions(store, key, asset_id, companions_from_tree())
+            if at_the_pin:
+                _with_companions(store, key, asset_id, _those_pinned(companions_from_tree(), before, may_move))
             return stored
         return store.put(target, links=PIN_LINKS, base=None, key=key, place=declared)
 
@@ -5697,8 +6255,13 @@ def _pin_table_from_tree(
     if unsynced:
         report.events.append(PinEvent("unsynced", key, asset_id, old=old, new=old, detail=unsynced))
     elif store.has(old, of):
-        report.events.append(PinEvent("kept" if same else "stale", key, asset_id, old=old, new=old))
-        if same and structured and companions_from_tree():
+        drawn = companions_from_tree() if same and structured else []
+        # Drawn again since the commit pinned: an update takes it, as it takes changed data
+        redrawn = [] if at_the_pin or not same or not structured else _drawn_otherwise(drawn, before)
+        putting = _those_pinned(drawn, before, may_move) if at_the_pin else []
+        status = "stale" if redrawn or not same else "restored" if _put_back(putting, before, store, of) else "kept"
+        report.events.append(PinEvent(status, key, asset_id, old=old, new=old, detail=_redrawn_said(redrawn) if redrawn else ""))
+        if putting:
             # Its display file and preview, where no snapshot of the commit pinned holds them any more (`store gc`
             # removed the owner's that did): put again, as a snapshot this pin makes. Nothing is written where one does
             stage_and_put()
@@ -6053,8 +6616,27 @@ def _sync_results_only_path(
                     except (GitError, ValueError, OSError):
                         pass
                 records = _pin_claims_from_tree(
-                    key, head_merged, head_blobs, head_outside, had_assets, False, store, report, claim_staging
+                    key, head_merged, head_blobs, head_outside, had_assets, False, store, report, claim_staging,
+                    at_the_pin=locked_commit == code.commit,
                 )
+                if locked_commit != code.commit and any(
+                    _companions_not_named(r) or _lacks_bytes(store, r, of) for r in had_assets.values() if _structured_table(r)
+                ):
+                    # A display file or preview the lockfile does not name yet, or the store has lost: as the commit
+                    # pinned has it, never as the folder's own commit has it now. What is said is said above
+                    with contextlib.suppress(GitError, ValueError, OSError):
+                        pin_entries = tree_entries_in_repo(code.top, locked_commit, code.subdirectory)
+                        _, pin_merged, pin_blobs, pin_outside = _read_claims_from_tree(
+                            pin_entries,
+                            lambda paths: _with_lfs_files(read_blobs_in_repo(
+                                code.top, locked_commit, paths, subdirectory=code.subdirectory, entries=pin_entries
+                            ), dep_dir),
+                            f"{dep_dir}@{locked_commit[:7]}",
+                        )
+                        quiet = PinReport(lockfile=report.lockfile, pipelines=report.pipelines)
+                        _pin_claims_from_tree(
+                            key, pin_merged, pin_blobs, pin_outside, had_assets, False, store, quiet, claim_staging / "at_the_pin"
+                        )
                 return records, kept_entry
             except (snapshot.SnapshotError, GitError, ValueError, OSError):
                 pass
@@ -6393,8 +6975,8 @@ def _sync_dependency(
 def _companions_of(entry: dict, folder: Path, within: Optional[Path]) -> list[tuple[str, Path, str]]:
     """A structured table's display file and preview in a checkout, where they are: ``(which, file, declared path)``.
 
-    Kept beside its bundle in the snapshot a pin makes (snapshot/v3), never
-    in the lockfile, and outside the bundle's hash. One a build has not
+    Kept beside its bundle in the snapshot a pin makes (snapshot/v3), named
+    beside its hash in the lockfile, and outside that hash. One a build has not
     drawn, a glob, or one reaching outside the repository is left out.
     """
     from chartbook.utils import is_glob_pattern
@@ -6413,6 +6995,87 @@ def _companions_of(entry: dict, folder: Path, within: Optional[Path]) -> list[tu
         if absolute.is_file() and hashing.lfs_pointer([absolute]) is None:
             found.append((which, absolute, rel))
     return found
+
+
+def _those_pinned(companions: list[tuple[str, Path, str]], before: Optional[dict], may_move: bool) -> list[tuple[str, Path, str]]:
+    """Of a table's display file and preview as its files have them, those a pin may put: all of them where it may move; else those that are what the lockfile names, and those it does not name yet."""
+    if may_move or not (before or {}).get("content_hash"):
+        return companions
+    named = {which: part["content_hash"] for which, part in record_companions(before)}
+    return [
+        (which, path, declared) for which, path, declared in companions
+        if which not in named or hashing.hash_file(path).content_hash == named[which]
+    ]
+
+
+def _companions_from_git(
+    project_dir: Path, key: str, entry: dict, records: dict[str, dict], store: Store, report: PinReport,
+    folder: Optional[Union[str, Path]], staging: Path,
+) -> None:
+    """Hold for the store each display file and preview that the lockfile names of a pin from git, that the store has lost and that git holds at the commit pinned.
+
+    By its bytes, as git has them there: ChartBook's own copy of the
+    repository, or the folder, may have drawn it otherwise since. It is put
+    beside the store's own copy of the table's bundle, in the snapshot the
+    pin makes.
+    """
+    if not isinstance(store, _PutLater):
+        return
+    of = pinned_pipeline(entry)
+    lost = {}
+    # Tables whose data this pin puts back too: their bundles are held already
+    put_back = {event.asset for event in report.events if event.dependency == key and event.status == "restored"}
+    for asset_id, record in records.items():
+        if not list(record_companions(record)):
+            continue
+        whole = store.has(record["content_hash"], of) and not _incomplete(store, record, of)
+        if not whole and asset_id not in put_back:
+            continue  # its data comes first, and is said
+        if whole:
+            put_back.discard(asset_id)
+        put = {which for which, _, _ in store.companions.get((key, asset_id), ())}
+        parts = {which: part for which, part in record_companions(record) if which not in put and _companion_away(store, record, which, part, of)}
+        if parts:
+            lost[asset_id] = (record, parts)
+    blobs = _as_git_has_them(project_dir, entry, [part["path"] for _, parts in lost.values() for part in parts.values()], folder) if lost else None
+    for number, (asset_id, (record, parts)) in enumerate(sorted(lost.items())):
+        aside = staging / "from_git" / hashlib.sha256(key.encode("utf-8")).hexdigest()[:12] / str(number)
+        found = []
+        for which, part in parts.items():
+            blob = (blobs or {}).get(part["path"])
+            if blob is not None and f"sha256:{hashlib.sha256(blob).hexdigest()}" == part["content_hash"]:
+                written = aside / which / Path(snapshot.safe_relative(part["path"])).name
+                written.parent.mkdir(parents=True, exist_ok=True)
+                written.write_bytes(blob)
+                found.append((which, written, part["path"]))
+        if not found:
+            continue
+        if (key, asset_id) not in store.companions and asset_id not in put_back:
+            bundle = aside / "bundle"
+            try:
+                for file in store.files(record["content_hash"], of).files:
+                    (bundle / file.relative).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(file.location, bundle / file.relative)
+            except (StoreError, OSError, ValueError):
+                continue
+            store.put(bundle, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{record['ref']['name']}")
+        _with_companions(store, key, asset_id, [*store.companions.get((key, asset_id), ()), *found])
+        report.events[:] = [
+            dataclasses.replace(event, status="restored") if event.asset == asset_id and event.status == "kept" else event
+            for event in report.events
+        ]
+
+
+def _put_back(putting: list[tuple[str, Path, str]], before: Optional[dict], store: Store, pipeline: Optional[str]) -> bool:
+    """Whether one of the files to be put is a display file or preview the lockfile names and the store has lost."""
+    named = dict(record_companions(before or {}))
+    return any(which in named and _companion_away(store, before, which, named[which], pipeline) for which, _, _ in putting)
+
+
+def _drawn_otherwise(companions: list[tuple[str, Path, str]], before: Optional[dict]) -> list[str]:
+    """Which of the display file and preview a record names are other files, or none, in *companions*."""
+    now = {which: hashing.hash_file(path).content_hash for which, path, _ in companions}
+    return [which for which, part in record_companions(before or {}) if now.get(which) != part["content_hash"]]
 
 
 def _with_companions(store: Store, key: str, asset_id: str, companions: list[tuple[str, Path, str]]) -> None:
@@ -6485,7 +7148,7 @@ def _pin_table_from_checkout(
         bundle_dir = staging / safe_key / "table_bundles" / name
         hashing.stage_table_bundle(entry, directory, bundle_dir)
         stored = store.put(bundle_dir, links=PIN_LINKS, base=within, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{name}")
-        _with_companions(store, key, asset_id, _companions_of(entry, directory, within))
+        _with_companions(store, key, asset_id, _those_pinned(_companions_of(entry, directory, within), before, may_move))
         return stored
 
     if old is None or may_move:
@@ -6498,8 +7161,10 @@ def _pin_table_from_checkout(
     if unsynced:
         report.events.append(PinEvent("unsynced", key, asset_id, old=old, new=old, detail=unsynced))
     elif store.has(old, of):
-        report.events.append(PinEvent("kept" if same else "stale", key, asset_id, old=old, new=old))
-        if same and _companions_of(entry, directory, within):
+        putting = _those_pinned(_companions_of(entry, directory, within), before, may_move) if same else []
+        status = "stale" if not same else "restored" if _put_back(putting, before, store, of) else "kept"
+        report.events.append(PinEvent(status, key, asset_id, old=old, new=old))
+        if putting:
             # As a results pin's (_pin_table_from_tree): a display no snapshot of the commit pinned holds is put again
             stage_and_put()
     elif same:
@@ -6780,8 +7445,10 @@ class _PutLater:
         #: the asset and its record, said restored once put if that makes it whole
         self.recheck: dict = {}
         #: A structured table's display file and preview, by ``(dependency, asset ID)``: kept on its
-        #: record in the snapshot the pin makes (snapshot/v3), never in the lockfile (spec §3.2)
+        #: record in the snapshot the pin makes (snapshot/v3)
         self.companions: dict = {}
+        #: What was put of them, by asset ID, as the lockfile's record names each: beside its content_hash, never in it
+        self.drawn: dict = {}
 
     def __getattr__(self, name: str):
         if name in _STORE_WRITES:
@@ -6819,6 +7486,7 @@ class _PutLater:
         held, self.held = self.held, {}
         self.recheck = {}
         self.companions = {}
+        self.drawn = {}
         report.events[:] = [
             dataclasses.replace(
                 event, old=None if event.old in held else event.old, new=None if event.new in held else event.new
@@ -6838,6 +7506,11 @@ class _PutLater:
             stored.update(self._put_from_clone(key, held, after))
         self.held = {}
         self.companions = {}
+        drawn, self.drawn = self.drawn, {}
+        for asset_id, parts in drawn.items():
+            if (after.assets.get(asset_id) or {}).get("content_hash"):
+                # A record of its own: the one it was is still what the lockfile said before
+                after.assets[asset_id] = {**after.assets[asset_id], **parts}
         rechecked, self.recheck = self.recheck, {}
         restored = {
             asset_id for stand_in, (asset_id, record, of) in rechecked.items()
@@ -6946,6 +7619,7 @@ class _PutLater:
                     except (OSError, StoreError):
                         continue  # gone from the clone since: the table is its bundle, and that is put
                     companions.setdefault(asset_id, []).append((which, declared, put))
+                    self.drawn.setdefault(asset_id, {})[which] = _companion_as_locked(declared, put.content_hash, put.size_bytes)
             wanted = {put.content_hash for put in stored.values() if put.stored}
             shown = {put.content_hash for parts in companions.values() for _, _, put in parts}
             # It adds nothing only where one recorded snapshot of the pipeline holds every asset put,
@@ -6991,6 +7665,8 @@ class _PutLater:
                 kept = snapshot.renamed(record, pipeline)
                 kept.update(content_hash=put.content_hash, size_bytes=put.size_bytes, stored=put.stored)
                 kept.pop("files", None)
+                for which in COMPANIONS:
+                    kept.pop(which, None)  # a snapshot names those put with it, and where: below
                 if put.entries and "files" in record:
                     kept["files"] = [
                         {"path": e.path, "size_bytes": e.size_bytes, "content_hash": e.content_hash} for e in put.entries
@@ -7471,7 +8147,7 @@ def _plan_gc(store: Store, plan: GcPlan, looks: bool) -> None:
     plan.snapshots_kept = snapshots.keep
     plan.snapshots_delete = snapshots.remove
     plan.kept_versions = snapshots.kept_versions
-    _keep_what_only_they_hold(plan, keep)
+    _keep_what_only_they_hold(store, plan, keep)
     _plan_pinned(store, plan, keep, recent_seconds, pinned_commits)
     _keep_a_display_of_each_pinned_commit(plan, keep, pinned_commits)
     _keep_what_an_increment_builds_on(store, plan)
@@ -7607,7 +8283,7 @@ def _plan_by_folders(store: Store, plan: "GcPlan", keep: set, going: list, recen
     store.check_tidy()
 
 
-def _keep_what_only_they_hold(plan: "GcPlan", keep: set) -> None:
+def _keep_what_only_they_hold(store: Store, plan: "GcPlan", keep: set) -> None:
     """Keep a snapshot that holds bytes a project uses and no kept snapshot of its pipeline holds: a snapshot's record is what says where its files are.
 
     The newest such first, so that of two holding the same bytes the newer
@@ -7616,11 +8292,31 @@ def _keep_what_only_they_hold(plan: "GcPlan", keep: set) -> None:
     takes another pipeline's copy.
     """
     held = _held_by_pipeline(plan.snapshots_kept)
+    shown = _shown_by_pins(store, keep)
     for taken, why in sorted(plan.snapshots_delete, key=lambda pair: pair[0].made_at, reverse=True):
-        if (taken.hashes() & keep) - held.setdefault(taken.pipeline, set()):
+        # A display file that a pin's own small snapshot holds is kept there (_plan_pinned)
+        if (taken.hashes() & keep) - held.setdefault(taken.pipeline, set()) - (shown.get(taken.pipeline, set()) - taken.asset_hashes()):
             plan.snapshots_delete.remove((taken, why))
             plan.snapshots_kept.append((taken, f"{snapshot.USED_AS} bytes it alone holds"))
             held[taken.pipeline] |= taken.hashes()
+
+
+def _shown_by_pins(store: Store, keep: set) -> dict:
+    """Of the hashes to keep, those of display files and previews that the snapshots a pin made hold whole, by their pipeline's ID.
+
+    A pin from git keeps those of its commit in a small snapshot of its
+    own, so that gc need not keep an owner's whole snapshot for them.
+    """
+    shown: dict = {}
+    for path in store.pinned_snapshot_files():
+        with contextlib.suppress(snapshot.SnapshotError):  # one that cannot be read stops the plan (_plan_pinned)
+            taken = snapshot.read(path)
+            drawn = set(taken.companion_content().values()) & keep
+            shown.setdefault(taken.pipeline, set()).update(
+                content_hash for content_hash in drawn
+                if store.holds_whole(taken.pipeline, {content_hash}, commit=taken.commit, made_by="pin")
+            )
+    return shown
 
 
 #: Why ``store gc`` keeps a complete snapshot that nothing else keeps: an increment's files are in two folders, its own and this one
