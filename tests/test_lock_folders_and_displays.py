@@ -9,7 +9,7 @@ import jsonschema
 import polars as pl
 import pytest
 
-from chartbook import built, data, hashing, lineage, lock, snapshot, tables
+from chartbook import built, data, hashing, lineage, lock, resolve, snapshot, tables
 from chartbook import store as store_module
 from chartbook.errors import AssetNotPinnedError
 from chartbook.resolve import parse_asset_ref, pinned_companion
@@ -105,12 +105,30 @@ class TestFromALockfileOf080:
         _as_0_8_0_wrote_it(reader, _again(store))
         said = _ran(monkeypatch, reader, command)
         assert "1 table has its display file or preview recorded in the lockfile now" in said
+        folder = "1 folder has one hash in the lockfile now, in place of a list of its files."
+        assert folder in said
         assert (reader / lock.LOCK_FILE).read_bytes() == new
-        _ran(monkeypatch, reader, command)
+        assert folder not in _ran(monkeypatch, reader, command)
         assert (reader / lock.LOCK_FILE).read_bytes() == new
         for check in ("chartbook lock inputs --check", "chartbook run --check", "chartbook lineage --rehash"):
             _ran(monkeypatch, reader, check)
         _reads(reader)
+
+    def test_a_folder_that_moved_is_not_one_that_only_lost_its_list(self, tmp_path, capsys):
+        """What is said is of the folders that kept their pin, whatever else moved with them; and a read that writes the lockfile says it too."""
+        def of(records):
+            return lock.Lock("down", assets={name: {"id": name, "content_hash": content, **more} for name, content, more in records})
+
+        listed, short = {"files": [{"path": "a"}, {"path": "b"}]}, {"files": [], "file_count": 2}
+        before = of([("up:a", "sha256:1", listed), ("up:b", "sha256:2", listed), ("up:moved", "sha256:3", listed), ("up:one", "sha256:4", {})])
+        after = of([("up:a", "sha256:1", short), ("up:b", "sha256:2", short), ("up:moved", "sha256:5", short), ("up:one", "sha256:6", {})])
+        assert lock.folders_shortened_now(after, before) == ["up:a", "up:b"]
+        assert lock.folders_shortened_now(after, after) == []
+        said = lock.folders_now_said(["up:a", "up:b"])
+        assert said.startswith("2 folders have one hash each in the lockfile now") and "their pins are the same" in said
+        report = lock.PinReport(tmp_path / lock.LOCK_FILE, written=True, folders_now=["up:a"])
+        resolve._pinned_now(report, "up")
+        assert "1 folder has one hash in the lockfile now" in capsys.readouterr().err
 
     def test_a_snapshot_of_what_was_built_from_it_is_made(self, reader, store, monkeypatch):  # noqa: F811
         """The lockfile has another form, and the same pins: the build read what it names."""

@@ -288,6 +288,7 @@ reference/stability
 :hidden:
 :caption: Project
 
+upgrading-to-0.9.0
 upgrading-to-0.8.0
 upgrading-to-0.7.0
 changelog

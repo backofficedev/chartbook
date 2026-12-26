@@ -3805,6 +3805,8 @@ def _echo_pin_report(report, listed=()):
         click.echo(lock.rows_now_said(report.rows_now))
     if getattr(report, "companions_now", None):
         click.echo(lock.companions_now_said(report.companions_now))
+    if getattr(report, "folders_now", None):
+        click.echo(lock.folders_now_said(report.folders_now))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
@@ -4831,9 +4833,10 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     holds what is committed, and what is on disk, against the note the
     last `chartbook run` left here: the files it built from, and the
     files it left. Where they differ it stops and names them, since the
-    label would say that this commit built files it did not. Build again,
-    or type --as-is to take what is on disk as it is, however it was
-    built (doit by hand, a notebook, a long job). A pipeline with no
+    label would say that this commit built files it did not. Build again.
+    --as-is takes what is on disk as it is: for files you built from this
+    commit another way (doit by hand, a notebook, a long job), or where
+    what changed does not bear on them (a README). A pipeline with no
     `build` script is not asked: it commits what it declares.
     `chartbook run --snapshot` is the two in one command. Typed into the
     build that `chartbook run` runs (a Makefile's or a dodo.py's last

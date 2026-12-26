@@ -1042,7 +1042,14 @@ def linked_said(refusal: NotHeld, here: str = "") -> tuple[str, str]:
 
 
 def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = "") -> list[str]:
-    """A refusal as a command prints it: what is wrong, and the two ways on.
+    """A refusal as a command prints it: what is wrong, and what to do.
+
+    ``--as-is`` is offered with what must be true for it: the files were
+    built from this commit another way, where no note here says how they
+    were, or what changed in the source does not bear on them. It is not
+    offered where a built file differs from what the build left, or the
+    build did not end: it could label them with a commit that did not make
+    them, so the one thing to do is to build again.
 
     :param here: `` --project-dir FOLDER`` for a pipeline that is not in
         the folder the command was typed in, quoted for the shell; else
@@ -1050,27 +1057,28 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
     :param with_options: The other options that were typed, to be typed
         again with ``--as-is`` (`` --store mine``).
     """
-    as_is = f"to take what is on disk as it is: `chartbook snapshot {AS_IS}{with_options}{here}`."
+    typed = f"`chartbook snapshot {AS_IS}{with_options}{here}`."
+    built_by_hand = f"if you built its files from this commit another way: {typed}"
     again = f"Build again: `chartbook run{here}`"
     if refusal.why == "unreadable":
         return [
             f"{pipeline}: whether a run built its files cannot be told: {refusal.detail}.",
-            f"  Put that right, and `chartbook run{here}`. Or, {as_is}",
+            f"  Put that right, and `chartbook run{here}`. Or, {built_by_hand}",
         ]
     if refusal.why == "not_committed":
         return [
             f"{pipeline} has no `build` script, and declares files that are not committed: {_named(refusal.outputs)}.",
-            f"  Commit them. Or, {as_is}",
+            f"  Commit them. Or, to take what is on disk as it is: {typed}",
         ]
     if refusal.why == "none":
         return [
             f"{pipeline} has not been built by `chartbook run` here, so there is nothing to hold its files against.",
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {as_is}",
+            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {built_by_hand}",
         ]
     if refusal.why == "another":
         return [
             f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}.",
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {as_is}",
+            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {built_by_hand}",
         ]
     if refusal.why in ("links", "linked"):
         what, to_do = linked_said(refusal, here)
@@ -1079,7 +1087,7 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
         return [
             f"{pipeline}: its last build here failed, was stopped, or is still running{began_at}.",
-            f"  {again}. Or, {as_is}",
+            f"  {again}.",
         ]
     lines = []
     if refusal.source:
@@ -1089,4 +1097,5 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
             f"  And these differ from what its build left: {_named(refusal.outputs)}." if lines
             else f"{pipeline}: these differ from what its build left: {_named(refusal.outputs)}."
         )
-    return [*lines, f"  {again}, which rebuilds what your build finds out of date. Or, {as_is}"]
+    no_matter = "" if refusal.outputs else f" Or, if that change does not bear on what was built (a README, say): {typed}"
+    return [*lines, f"  {again}, which rebuilds what your build finds out of date.{no_matter}"]

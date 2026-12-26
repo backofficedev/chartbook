@@ -2,7 +2,7 @@
 name: chartbook
 description: Help users work with ChartBook - package management for data science projects, with pipelines that declare their dataframes, charts and models, a lockfile, lineage and a catalog
 metadata:
-  chartbook-version: "0.8.1.dev0"
+  chartbook-version: "0.9.0.dev0"
 ---
 
 # ChartBook Assistant
