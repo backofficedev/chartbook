@@ -691,3 +691,10 @@ def test_every_public_module_is_on_the_api_page():
         )
     ]
     assert not unreached, f"add to docs_src/reference/api.md: {unreached}"
+
+
+def test_the_bundled_pictures_are_small():
+    """Every install carries them, and every site with no logo of its own copies one: the logo was 4.6 MB, twice."""
+    pictures = {file.name: file.stat().st_size for file in (PYPROJECT.parent / "src" / "chartbook" / "branding").iterdir()}
+    assert pictures["logo.png"] < 300_000
+    assert sum(pictures.values()) < 1_500_000
