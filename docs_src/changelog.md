@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **ChartBook no longer brings `pandas` or `cruft` with it (breaking).** `data.load(..., format="pandas")` uses your project's own pandas, at the version your project chose, and says so plainly where there is none. A project that imports pandas and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's `pyproject.toml` or `requirements.txt`. ChartBook never imported cruft; to follow the template with `cruft update`, install it as a tool (`uv tool install cruft` or `pip install cruft`).
+
 ### Fixed
 
+- **`numpy` is a declared dependency.** The rows hash needs it, and it came only because pandas brought it. Without it a snapshot was made and its changed tables had no rows hash, so a rebuild with the same rows did not meet a pin.
 - **`chartbook.lock` names a pinned table's display file and preview**, by path, hash and size, beside the hash of the table's data ([#359](https://github.com/backofficedev/chartbook/issues/359)). It named the data alone, so a `.tex` that was replaced in the store, with the snapshot's record changed to match, was read as the pinned one, and every check passed.
   - `tables.path()` and `chartbook path` give the file the lockfile names. Where the store does not have it, they stop and say so, and give no other. The table's data reads as before.
   - `chartbook lock inputs --check` exits 1 for one that the store no longer has, and `chartbook lock inputs` puts it back where git holds it. Where the store has no copy of the pinned snapshot and reads your own build of that commit, it is a warning, since your build may draw the file differently.
