@@ -131,9 +131,6 @@ class Building:
             with those links' IDs (:func:`_linked_before`).
         outputs_before: What the finished note before this build says of
             each built file, to tell whether this build makes it again.
-        without_displays: The display files its pins name and the store
-            could not give as it began, which the run said: the next run
-            says them only if there is another.
     """
 
     directory: Path
@@ -148,7 +145,6 @@ class Building:
     links: tuple = ()
     inherited: dict = field(default_factory=dict)
     outputs_before: dict = field(default_factory=dict)
-    without_displays: tuple = ()
 
 
 def folder() -> Path:
@@ -629,7 +625,7 @@ def _made_again(path: Path, stat: os.stat_result, before: Optional[dict], began:
 COARSEST_TIMES = 2
 
 
-def began(directory: Union[str, Path], pipeline: str, links: tuple = (), without_displays: tuple = ()) -> Optional[Building]:
+def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Optional[Building]:
     """Note that a pipeline's build begins: hash what it runs on, and replace the note before it with one that says so.
 
     Called when the run has pinned and the script is about to start, so
@@ -639,7 +635,6 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = (), without
         place of their pins, by the IDs their links are written under
         (:func:`chartbook.links.followed`). They are
         noted, and no snapshot is made of what such a build left.
-    :param without_displays: As :class:`Building` has them.
     :returns: The build, to hand to :func:`finished`; None where the
         folder's source cannot be asked (it is in no git repository, so it
         can have no snapshot either).
@@ -655,7 +650,7 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = (), without
         return None
     building = Building(
         directory, pipeline, uuid.uuid4().hex, moment.strftime("%Y-%m-%dT%H:%M:%SZ"), int(moment.timestamp()),
-        before=earlier or None, links=tuple(sorted(links)), without_displays=tuple(without_displays),
+        before=earlier or None, links=tuple(sorted(links)),
         inherited=_linked_before(directory, earlier),
         outputs_before=earlier["outputs"] if earlier.get("state") == "built" and isinstance(earlier.get("outputs"), dict) else {},
     )
@@ -706,7 +701,6 @@ def _note(building: Building, state: str, linked_outputs: Optional[dict] = None,
         "pipeline": building.pipeline, "machine": _machine(), "began_at": building.began_at,
         "hashed_at": building.hashed_at, "source": building.source,
         **({"links": list(building.links)} if building.links else {}),
-        **({"without_displays": list(building.without_displays)} if building.without_displays else {}),
         **({"linked_outputs": marked} if marked else {}), **more,
     }
 

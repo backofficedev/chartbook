@@ -3966,15 +3966,17 @@ def _echo_frozen_report(step, report):
             click.echo(f"  {line}")
     # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
     # fails for one that a command would give (lock.FrozenReport.stops)
-    warned = report.warnings if step is None else [] if report.displays_said_before else report.without_displays
-    for line in lock.displays_said((one.asset or one.dependency, one.message) for one in warned):
-        click.echo(f"{who}{line}", err=True)
+    warned = report.warnings if step is None else report.without_displays
+    for line in lock.displays_said(((one.asset or one.dependency, one.message) for one in warned), step.id if step is not None else ""):
+        click.echo(line, err=True)
     problems = report.problems if step is None else report.stops
     if not problems:
         by_build = getattr(report, "by_your_build", 0)
+        # With a display file missing, it is the data that is all there
+        data = "the data of " if report.without_displays else ""
         where = (
-            f": {report.pins - by_build} in the store, {by_build} met by your own build" if by_build
-            else ", all in the store"
+            f": {data}{report.pins - by_build} in the store, {by_build} met by your own build" if by_build
+            else f", {data}all in the store"
         )
         by_entry = getattr(report, "by_entry", 0)
         alone = (
@@ -4000,7 +4002,7 @@ def _echo_frozen_report(step, report):
     only_displays = not report.stops
     click.echo(
         f"{who}{len(problems)} problem(s): "
-        + ("a display file is not to be had. The pipeline still builds: only a read of that file (tables.path) stops"
+        + ("a display file is missing from the store. The pipeline still builds: only a read of that file (tables.path) stops"
            if only_displays else "the pipeline cannot be built from its lockfile alone")
         + f". {written}",
         err=True,

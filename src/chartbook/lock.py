@@ -1528,8 +1528,6 @@ class PinReport:
         companions_now: And the tables whose pin is of the same data and now
             names a display file or preview it did not
             (:func:`companions_recorded_now`), by asset ID.
-        displays_said_before: Whether the last build of this folder said each
-            of its ``display_away`` events, and nothing of them is new.
         not_in_store: Where something could not be pinned for want of a
             pipeline to build: what this pipeline reads that is not in the
             store, in the order to build it
@@ -1566,7 +1564,6 @@ class PinReport:
     companions_now: list = field(default_factory=list)
     not_in_store: Optional[object] = None
     linked: dict = field(default_factory=dict)
-    displays_said_before: bool = False
 
     def count(self, *statuses: str) -> int:
         """How many events have one of these statuses."""
@@ -1574,9 +1571,7 @@ class PinReport:
 
     @property
     def displays_to_say(self) -> list[PinEvent]:
-        """The ``display_away`` events that are to be said: none that a build reads by a link, and none where the last build said them all."""
-        if self.displays_said_before:
-            return []
+        """The ``display_away`` events that are to be said: none that a build reads by a link."""
         return [event for event in self.events if event.status == "display_away" and event.dependency not in self.linked]
 
     @property
@@ -2777,8 +2772,6 @@ class FrozenReport:
             no snapshot in the store holds, which only a read of that
             file needs (:func:`_displays_no_snapshot_holds`), or that only
             a new build could make again (:func:`companions_gone`).
-        displays_said_before: Whether the last build of this folder said
-            each of its :attr:`without_displays` (``chartbook run --frozen``).
         kept_earlier: How many records of an earlier lockfile that this
             version would leave out are checked all the same, as the pins
             they stay when it is written again (:func:`still_pinned`).
@@ -2802,7 +2795,6 @@ class FrozenReport:
     stood_in: dict = field(default_factory=dict)
     not_in_store: dict = field(default_factory=dict)
     warnings: list[FrozenProblem] = field(default_factory=list)
-    displays_said_before: bool = False
 
     @property
     def stops(self) -> list[FrozenProblem]:
@@ -3880,8 +3872,9 @@ class CompanionGone:
         remedy: What there is to do, in sentences with no full stop at the
             end: each command it names works here.
         is_a_problem: Whether ``chartbook lock inputs --check`` fails for
-            it. Not where only a build could make it again, since a build
-            may draw another each time. Nothing else stops for it.
+            it: the pinned file can still be recovered, or the pin itself
+            is broken. Not where there is only a new drawing, made or to
+            be made. Nothing else stops for it.
     """
 
     asset: str
@@ -3966,7 +3959,8 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
         )
     ways = []
     if held:
-        ways.append(f"`chartbook snapshot --as-is` in {folder}, with {commit} checked out, puts it back")
+        # Never --as-is: what git ignores there may be of a later build, which that flag takes for this commit's
+        ways.append(f"`chartbook snapshot` in {folder}, with {commit} checked out, puts it back")
     if moves:
         ways.append(f"{update} moves to the newest snapshot, which has its own")
     if not ways:
@@ -4016,9 +4010,12 @@ def companion_gone_said(gone: CompanionGone, store: Store) -> str:
     return f"{lead}. {gone.remedy}"
 
 
-def displays_said(gone: Iterable[tuple[str, str]]) -> list[str]:
-    """The warning of display files and previews that the store cannot give, each ``(asset ID, what is said of it)``, in lines: each once, and then what does not stop."""
-    lines = [f"warning: {asset}: {said.rstrip('.')}." for asset, said in gone]
+def displays_said(gone: Iterable[tuple[str, str]], of: str = "") -> list[str]:
+    """The warning of display files and previews that the store cannot give, each ``(asset ID, what is said of it)``, in lines: each once, and then what does not stop.
+
+    :param of: The pipeline whose pins they are, where the output is of several.
+    """
+    lines = [f"{f'{of}: ' if of else ''}warning: {asset}: {said.rstrip('.')}." for asset, said in gone]
     one = len(lines) == 1
     return lines + [
         f"  The data of {'this table' if one else 'these tables'} is read as before. Only a read of {'that file' if one else 'such a file'} (tables.path) stops."
@@ -4053,7 +4050,7 @@ def _see_to_companions(
     """Say of each dependency a pin looked at what became of its tables' display files and previews.
 
     Drawn again upstream with the same data, and moved to by an update
-    (``redrawn``); or named by the lockfile and not to be had from the
+    (``redrawn``); or named by the lockfile and missing from the
     store (``display_away``), which is no problem of the pin's.
     """
     of_table = {event.asset: at for at, event in enumerate(report.events) if event.asset is not None}
@@ -4082,14 +4079,60 @@ def _see_to_companions(
         for gone in companions_gone(project_dir, entry, assets, store, snapshots_in_store, dependencies[key]):
             of_asset.setdefault(gone.asset, []).append(gone)
         for asset_id, parts in of_asset.items():
+            detail = _gone_of_one_table(parts, store)
+            back = [
+                gone.which for gone in parts
+                if _restoring_gives(project_dir, key, asset_id, gone, before, store, snapshots_in_store, dependencies[key].get("_resolved_path"))
+            ]
+            if back:
+                one = len(back) == 1
+                detail += (
+                    f".\n  The {' and '.join(back)} file{'' if one else 's'} pinned before {'is' if one else 'are'} still in the store: "
+                    f"restoring {LOCK_FILE} from git goes back to {'it' if one else 'them'}"
+                )
             report.events.append(PinEvent(
-                "display_away", key, asset_id, old=" ".join(gone.content_hash for gone in parts), detail=_gone_of_one_table(parts, store),
+                "display_away", key, asset_id, old=" ".join(gone.content_hash for gone in parts), detail=detail,
             ))
+
+
+def _restoring_gives(
+    project_dir: Path, key: str, asset_id: str, gone: CompanionGone, before: Lock, store: Store, snapshots_in_store, folder,
+) -> bool:
+    """Whether the lockfile before this pin named another display file (or preview) of the table, which can be read now, and git has that lockfile's pin.
+
+    So an update left a file that reads for one that is missing. Of the last
+    commit's lockfile, which is what restoring it gives.
+    """
+
+    def named(locked: Optional[Lock]) -> Optional[tuple[str, str]]:
+        """What a lockfile pins of the table, its data and this file, where the store gives both."""
+        record = (locked.assets.get(asset_id) if locked is not None else None) or {}
+        entry = next((one for one in locked.dependencies if one.get("id") == key), None) if record else None
+        if entry is None or not record.get("content_hash"):
+            return None
+        pipeline = pinned_pipeline(entry)
+        if not store.has(record["content_hash"], pipeline) or _incomplete(store, record, pipeline):
+            return None
+        parts = [dict(record_companions(record)).get(gone.which)]
+        if not list(record_companions(record)):  # of ChartBook 0.8.0 or earlier: read from a snapshot of its commit
+            parts = [held.get(gone.which) for _, held in drawn_at_the_pin(entry, record, snapshots_in_store(), store, folder)]
+        for part in parts:
+            if isinstance(part, dict) and isinstance(part.get("content_hash"), str) and _companion_away(store, record, gone.which, part, pipeline) is None:
+                return record["content_hash"], part["content_hash"]
+        return None
+
+    was = named(before)
+    if was is None or was[1] == gone.content_hash:
+        return False
+    try:
+        return named(_lock_from_text(snapshot._git(project_dir, "show", f"HEAD:./{LOCK_FILE}"))) == was
+    except (LockError, snapshot.SnapshotError, GitError, OSError, ValueError):
+        return False
 
 
 def _gone_of_one_table(parts: list[CompanionGone], store: Store) -> str:
     """What is said of a table whose display file, preview or both the store cannot give: once, with the first said whole and the other named."""
-    also = "".join(f". Nor is its {gone.which} file {gone.path} to be had" for gone in parts[1:])
+    also = "".join(f". Its {gone.which} file {gone.path} is missing too" for gone in parts[1:])
     return f"{companion_gone_said(parts[0], store)}{also}"
 
 

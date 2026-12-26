@@ -94,7 +94,7 @@ def _record(reader: Path) -> dict:
 
 
 def _kept_files(store, name: str) -> list:  # noqa: F811
-    return sorted(path for path in (store.root / "snapshots").rglob(name) if path.is_file())
+    return sorted(path for kept in ("snapshots", "increments") for path in (store.root / kept).rglob(name) if path.is_file())
 
 
 def _change_kept(path: Path, data: bytes) -> None:
@@ -231,7 +231,7 @@ class TestAReplacedFile:
         assert error.value.reason == "not_in_store"
         assert "does not have its display file ./out/ts.tex (pinned at sha256:" in str(error.value)
         assert _commands(str(error.value)) == [
-            "chartbook snapshot --as-is" if how == "snapshot" else "chartbook lock inputs",
+            "chartbook snapshot" if how == "snapshot" else "chartbook lock inputs",
         ]
         # Its data is what was pinned, and reads
         assert tables.load(REF, project_dir=reader)["a/v"].value == 1
@@ -314,6 +314,39 @@ class TestALostFile:
         assert _record(reader)["display"]["content_hash"] == hashing.hash_file(mix / "out" / "ts.tex").content_hash
         with pytest.raises(AssetNotPinnedError, match="does not have its display file"):
             tables.path(REF, project_dir=reader)  # and never the one before
+        # That one is in the store still, and the lockfile that names it is not in git
+        assert "restoring chartbook.lock" not in said.output
+
+    @pytest.mark.parametrize("earlier", [False, True], ids=["named", "a lockfile of 0.8.0"])
+    def test_an_update_that_leaves_one_that_reads_says_how_to_go_back(self, work, mix, store, earlier, monkeypatch):  # noqa: F811
+        reader = _pinned(work, mix, store, "snapshot")
+        if earlier:
+            _without_displays(reader)
+        _commit(reader, "Pins")
+        _draw(mix, "two")
+        _write(mix / "tables" / "ts.csv", "k,v\na,2\n")
+        _commit(mix, "Redraw")
+        kept = Path(_make(mix, store, 1).path).parent.parent / "out" / "ts.tex"
+        os.chmod(kept, stat.S_IREAD | stat.S_IWRITE)
+        kept.unlink()
+        said = _at(monkeypatch, reader, "chartbook lock inputs --update")
+        assert said.exit_code == 0 and _warned(said.output) == 1, said.output
+        line = "\n  The display file pinned before is still in the store: restoring chartbook.lock from git goes back to it.\n"
+        assert said.output.count(line) == 1, said.output
+        # Said by the update that left it, and by no pin after
+        assert "restoring" not in _at(monkeypatch, reader, "chartbook lock inputs").output
+        _git_out(reader, "checkout", "--", "chartbook.lock")
+        assert _shown(reader) == "display one\n" and tables.load(REF, project_dir=reader)["a/v"].value == 1
+
+    def test_an_update_from_one_lost_too_does_not_say_to_go_back(self, work, mix, store, monkeypatch):  # noqa: F811
+        reader = _pinned(work, mix, store, "snapshot")
+        _commit(reader, "Pins")
+        _draw(mix, "two")
+        _commit(mix, "Redraw")
+        _make(mix, store, 1)
+        _lose(store, "ts.tex")
+        said = _at(monkeypatch, reader, "chartbook lock inputs --update")
+        assert said.exit_code == 0 and _warned(said.output) == 1 and "restoring" not in said.output
 
     def test_a_file_in_part_is_not_read(self, work, mix, store, monkeypatch):  # noqa: F811
         reader = _pinned(work, mix, store, "snapshot")
@@ -407,7 +440,7 @@ class TestYourOwnBuild:
         report = lock.pin(reader, _again(mine))
         assert report.problems == [] and not report.written
         (event,) = [event for event in report.events if event.status == "display_away"]  # one, for both files
-        assert event.asset == REF and "Nor is its preview file ./ignored/ts.svg to be had" in event.detail
+        assert event.asset == REF and "Its preview file ./ignored/ts.svg is missing too" in event.detail
         said = _cli("lock", "inputs", "--check", "--project-dir", str(reader))
         assert said.exit_code == 0 and "warning:" in said.output
 
@@ -654,34 +687,34 @@ class TestOnlyAReadOfItStops:
         return reader
 
     @pytest.mark.parametrize("command", ["chartbook run", "chartbook run --frozen", "chartbook run --upstream"])
-    def test_a_build_goes_on_and_says_it_once(self, reader, how, command, monkeypatch):
-        ran = _at(monkeypatch, reader, command)
-        assert ran.exit_code == 0 and _warned(ran.output) == 1, ran.output
-        assert "The data of this table is read as before" in ran.output
+    def test_a_build_goes_on_and_warns_each_time(self, reader, how, command, monkeypatch):
+        for _ in range(2):
+            ran = _at(monkeypatch, reader, command)
+            assert ran.exit_code == 0 and _warned(ran.output) == 1, ran.output
+            assert "\n  The data of this table is read as before" in ran.output
+        if "--frozen" in command:
+            assert "acme/reader: warning: acme/mix:table/shown: " in ran.output
+            assert ", the data of all in the store" in ran.output
         with pytest.raises(AssetNotPinnedError, match="does not have its display file"):
             tables.path(REF, project_dir=reader)
         asked = _at(monkeypatch, reader, f"chartbook path {REF}")
         assert asked.exit_code == 1 and "does not have its display file" in asked.output
         assert tables.load(REF, project_dir=reader)["a/v"].value == 1
-        # The next run has nothing new to say of it, and a check always says it
-        again = _at(monkeypatch, reader, command)
-        assert again.exit_code == 0 and _warned(again.output) == 0, again.output
         checked = _checked(monkeypatch, reader)
         assert checked.output.count("does not have its display file") == 1
         assert checked.exit_code == (how == "snapshot")  # a command can bring that one back
 
-    def test_another_one_lost_is_said(self, reader, how, monkeypatch, store):  # noqa: F811
-        assert _warned(_at(monkeypatch, reader, "chartbook run").output) == 1
+    def test_both_lost_are_said_together(self, reader, how, monkeypatch, store):  # noqa: F811
         _lose(store, "ts.svg")
         if how == "git":
             _write(reader / "chartbook.lock", (reader / "chartbook.lock").read_text(encoding="utf-8").replace(
                 _record(reader)["preview"]["content_hash"], "sha256:" + "2" * 64,
             ))
         said = _at(monkeypatch, reader, "chartbook run")
-        assert said.exit_code == 0 and _warned(said.output) == 1 and "Nor is its preview file ./out/ts.svg to be had" in said.output
+        assert said.exit_code == 0 and _warned(said.output) == 1 and "Its preview file ./out/ts.svg is missing too" in said.output
 
     def test_a_snapshot_is_made(self, reader, how, monkeypatch, store):  # noqa: F811
-        for command in ("chartbook snapshot --as-is", "chartbook snapshot --as-is --deep"):
+        for command in ("chartbook run --snapshot", "chartbook snapshot --as-is", "chartbook snapshot --as-is --deep"):
             made = _at(monkeypatch, reader, command)
             assert made.exit_code == 0 and _warned(made.output) == 1, made.output
         assert any(taken.pipeline == "acme/reader" for taken in snapshot.all_snapshots(_again(store)))
@@ -789,9 +822,51 @@ class TestWhatIsGivenWorks:
     def test_a_snapshot_again_in_its_folder(self, work, mix, store, monkeypatch):  # noqa: F811
         reader = _pinned(work, mix, store, "snapshot")
         _lose(store, "ts.tex")
-        said = self._gone(monkeypatch, reader, "chartbook snapshot --as-is")
+        said = self._gone(monkeypatch, reader, "chartbook snapshot")
         assert f"in {mix}, with {_git_out(mix, 'rev-parse', 'HEAD')[:7]} checked out" in said
-        assert _at(monkeypatch, mix, "chartbook snapshot --as-is").exit_code == 0
+        assert _at(monkeypatch, mix, "chartbook snapshot").exit_code == 0
+        assert _shown(reader) == "display one\n"
+        self._met(monkeypatch, reader, store)
+
+    @pytest.mark.parametrize("dependency", [DEPENDENCIES["snapshot"], "{}"], ids=["by its path", "by its ID"])
+    def test_a_snapshot_again_after_a_later_build(self, work, mix, store, dependency, monkeypatch):  # noqa: F811
+        """Its folder has moved on, and what git ignores there is of the later build: no snapshot says that is the earlier commit's."""
+        _with_a_build(
+            mix, "import pathlib, shutil\npathlib.Path('ignored').mkdir(exist_ok=True)\nshutil.copyfile('source.csv', 'ignored/d.csv')\n",
+            also='\n[files.d]\npath = "./ignored/d.csv"\n',
+        )
+        made = {}
+        for number, text in (("one", "x\n1\n"), ("two", "x\n2222\n")):
+            _write(mix / "source.csv", text)
+            _draw(mix, number)
+            _commit(mix, number)
+            assert _at(monkeypatch, mix, "chartbook run").exit_code == 0
+            assert _at(monkeypatch, mix, "chartbook snapshot").exit_code == 0
+            made[_git_out(mix, "rev-parse", "HEAD")] = hashing.hash_file(mix / "ignored" / "d.csv").content_hash
+            if number == "one":
+                reader = _reader(work, dependency, of="acme/mix")
+                assert _at(monkeypatch, reader, "chartbook lock inputs").exit_code == 0
+        first = next(iter(made))
+        (kept,) = [path for path in _kept_files(store, "ts.tex") if "display one" in path.read_text(encoding="utf-8")]
+        os.chmod(kept, stat.S_IREAD | stat.S_IWRITE)
+        kept.unlink()
+        said = _checked(monkeypatch, reader)
+        assert said.exit_code == 1 and "--as-is" not in said.output
+
+        _git_out(mix, "checkout", "--quiet", first)
+
+        def true_ones() -> int:
+            taken = [one for one in snapshot.all_snapshots(_again(store)) if one.pipeline == "acme/mix"]
+            assert all(one.assets["file/d"]["content_hash"] == made[one.commit] for one in taken)
+            return len(taken)
+
+        refused = _at(monkeypatch, mix, "chartbook snapshot")
+        assert refused.exit_code == 1 and "chartbook run" in refused.output, refused.output
+        assert true_ones() == 2
+        # What the refusal gives, and then the snapshot
+        assert _at(monkeypatch, mix, "chartbook run").exit_code == 0
+        assert _at(monkeypatch, mix, "chartbook snapshot").exit_code == 0
+        assert true_ones() == 3
         assert _shown(reader) == "display one\n"
         self._met(monkeypatch, reader, store)
 

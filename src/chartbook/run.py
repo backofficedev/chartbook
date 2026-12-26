@@ -1590,15 +1590,6 @@ def _batch_script(script: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _said_before(directory: Path, gone: list) -> bool:
-    """Whether the last build of a folder said each of these display files that its store cannot give, so that this run need not say them again."""
-    if not gone:
-        return False
-    note = built.read(directory) or {}
-    before = note.get("without_displays")
-    return isinstance(before, list) and set(gone) <= {one for one in before if isinstance(one, str)}
-
-
 def run(
     project_dir: Union[str, Path] = ".",
     script: str = BUILD_SCRIPT,
@@ -1990,7 +1981,6 @@ def run(
                     report.reason = f"{str(error).rstrip('.')}. It was not built"
                     break
 
-            gone: list = []  # the display files its pins name that the store cannot give
             if building and frozen:
                 # Nothing is written but the store's note that this machine
                 # reads these pins, so that gc elsewhere keeps them. Either
@@ -2000,14 +1990,12 @@ def run(
                 # It builds, and needs its inputs: a mode = "results" pin from git the store lacks is read from
                 # git at the commit pinned (lock.fill_results_from_git), the one check that fetches
                 checked = lock.verify(step.directory, store, note=True, fetch=True)
-                gone = sorted({f"{one.asset} {' '.join(one.companions)}" for one in checked.without_displays})
-                checked.displays_said_before = _said_before(step.directory, gone)
                 if on_verify is not None:
                     on_verify(step, checked)
                 else:
                     # A display file the store cannot give stops nothing: only a read of that file needs it
-                    for line in lock.displays_said((one.asset, one.message) for one in checked.without_displays):
-                        echo(f"{step.id}: {line}")
+                    for line in lock.displays_said(((one.asset, one.message) for one in checked.without_displays), step.id):
+                        echo(line)
                 if checked.stops:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
@@ -2075,8 +2063,6 @@ def run(
                 # not from the store: what could not be pinned of it stops nothing. Its build is then no
                 # snapshot's (chartbook.built), and a run that is to end with one was refused above
                 pins.linked = linked
-                gone = sorted({f"{event.asset} {event.old}" for event in pins.displays_to_say})
-                pins.displays_said_before = _said_before(step.directory, gone)
                 problems = [event for event in pins.problems if event.dependency not in pins.linked]
                 if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
@@ -2142,7 +2128,7 @@ def run(
                     # lines before 0.6.0), and a build beside it read its pins
                     noted = built.began(
                         step.directory, built.pipeline_of(step.directory, step.id),
-                        links=tuple(sorted(set(linked.values()))), without_displays=tuple(gone),
+                        links=tuple(sorted(set(linked.values()))),
                     )
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
