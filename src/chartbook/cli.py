@@ -3655,6 +3655,7 @@ def _echo_pin_report(report, listed=()):
             "restored": "put back in the store",
             "moved": "moved",
             "rehashed": "hashed anew at the same commit (this ChartBook hashes it differently; its files did not change)",
+            "redrawn": "drawn again upstream, with the same data",
             "kept": "already pinned",
             "stale": "changed upstream since it was pinned",
             "not_built": "not built",
@@ -3664,6 +3665,7 @@ def _echo_pin_report(report, listed=()):
             "let_go": "let go",
             "dropped": "no longer declared",
             "lost": "lost",
+            "display_away": "pinned, without the display file or preview",
             "unsynced": "not fully synced",
             "stood_in": "met by your own build",
             "differs": "not met by your own build",
@@ -3719,6 +3721,10 @@ def _echo_pin_report(report, listed=()):
                 click.echo(f"  {event.asset}\n    {_short_hash(event.old)} -> {_short_hash(event.new)}")
                 if event.asset in getattr(report, "rows_said", {}):
                     click.echo(f"    {report.rows_said[event.asset]}")
+            elif event.status == "redrawn":
+                click.echo(f"  {event.asset}\n    {event.detail}")
+            elif event.status == "display_away":
+                click.echo(f"  {event.asset}: {event.detail}")
             elif event.status == "not_built":
                 click.echo(f"  not built: {event.asset} ({event.detail})")
             elif event.status == "stale":
@@ -3795,6 +3801,8 @@ def _echo_pin_report(report, listed=()):
         click.echo(lock.without_rows_said(report.without_rows))
     if getattr(report, "rows_now", None):
         click.echo(lock.rows_now_said(report.rows_now))
+    if getattr(report, "companions_now", None):
+        click.echo(lock.companions_now_said(report.companions_now))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
@@ -3957,7 +3965,7 @@ def _echo_frozen_report(step, report):
         click.echo(f"{who}{key}: read from your own build of {standins.build_said(stood.snapshot)}")
         for line in _met_by_rows(stood):
             click.echo(f"  {line}")
-    # A pinned table's display no snapshot holds: said, and stops nothing (lock.FrozenReport.warnings)
+    # A pinned table's display that no build can be asked to put back: said, and stops nothing (lock.FrozenReport.warnings)
     for warned in getattr(report, "warnings", []):
         click.echo(f"{who}warning: {warned.asset or warned.dependency} {warned.message}", err=True)
     if not report.problems:
@@ -5123,7 +5131,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
 @click.option(
     "--rehash",
     is_flag=True,
-    help="Also hash every asset of every snapshot again, which reads all of their bytes",
+    help="Also hash every asset of every snapshot again, with its display file and preview, which reads all of their bytes",
 )
 @click.option("--json", "as_json", is_flag=True, help="Print the lineage as JSON")
 def lineage_command(project_dir, check, rehash, as_json):

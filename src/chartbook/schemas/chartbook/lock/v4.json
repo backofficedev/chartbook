@@ -103,6 +103,27 @@
     }
   },
   "$defs": {
+    "companion": {
+      "type": "object",
+      "required": [
+        "path",
+        "content_hash"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "asset_record": {
       "type": "object",
       "required": [
@@ -136,6 +157,14 @@
         "content_hash": {
           "type": "string",
           "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+        },
+        "display": {
+          "$ref": "#/$defs/companion",
+          "description": "On a pinned structured table (`location.kind = \"table_bundle\"`): its display file, beside its `content_hash` and never in it. A read is given this file and no other. Optional: ChartBook 0.8.0 and earlier write none, and read a lockfile that has one."
+        },
+        "preview": {
+          "$ref": "#/$defs/companion",
+          "description": "On a pinned structured table: its `preview_path` file, named as `display` is."
         },
         "column_kinds": {
           "type": "object",

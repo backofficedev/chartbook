@@ -365,7 +365,8 @@ class AssetNotPinnedError(LookupError):
     Attributes:
         asset: The asset's ID, as the lockfile would have it.
         reason: What is missing: ``"no_lockfile"``, ``"not_in_lockfile"``,
-            ``"not_built"``, ``"not_in_store"``, ``"not_synced"`` (the
+            ``"not_built"``, ``"not_in_store"`` (its bytes, or the display
+            file of a table that the lockfile names), ``"not_synced"`` (the
             store has the object, and not all of its bytes yet),
             ``"no_snapshot"`` (nothing to pin from), ``"cycle"`` (the pin
             would close a cycle of dependencies, or lead into one, so it

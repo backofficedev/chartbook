@@ -238,14 +238,18 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _lock_inputs_digest(path: Path) -> Optional[str]:
+def _lock_inputs_digest(path: Path, companions: bool = True) -> Optional[str]:
     """Canonical SHA-256 of ``chartbook.lock``'s ``inputs`` section only; None when ``inputs`` is empty.
+
+    With *companions* off, as if its records named no display file or
+    preview: what a lockfile of ChartBook 0.8.0 or earlier gives.
 
     Omitting ``chartbook.lock`` when ``inputs`` is empty prevents standalone
     first ``chartbook run`` (creating ``outputs``) or ``lock outputs --clear``
     (removing ``chartbook.lock``) from breaking ``built.py`` / ``snapshot``.
     """
     from chartbook import tomlfile
+    from chartbook.store import without_companions
 
     try:
         raw = tomlfile.text_of(path.read_bytes(), path)
@@ -269,6 +273,8 @@ def _lock_inputs_digest(path: Path) -> Optional[str]:
             return _hash(path)
         if not deps and not recs:
             return None
+        if not companions:
+            recs = [without_companions(record) if isinstance(record, dict) else record for record in recs]
         canonical = json.dumps(
             {"dependencies": deps, "records": recs},
             sort_keys=True,
@@ -392,6 +398,18 @@ def _submodule_commit(path: Path) -> str:
 
 def _tracked(directory: Path) -> set:
     return set(_listed_by_git(directory, "--cached") or ())
+
+
+def _is_another(path: Path, before: dict, since: Optional[int], is_root_lock: bool) -> bool:
+    """Whether a source file is not what a note has of it.
+
+    A lockfile whose pins are the same and now name their display files,
+    which one of ChartBook 0.8.0 or earlier did not, is the one the build
+    read: nothing it read has changed.
+    """
+    if _as_it_is(path, before, since, is_root_lock=is_root_lock)["hash"] == before.get("hash"):
+        return False
+    return not is_root_lock or not before.get("hash") or _lock_inputs_digest(path, companions=False) != before["hash"]
 
 
 def _as_it_is(
@@ -770,7 +788,7 @@ def changed_by_the_build(building: Building) -> list:
             changed.append(f"{name} (new)")
             continue
         try:
-            if _as_it_is(source[name], before, building.hashed_at, is_root_lock=(name == LOCK_FILE))["hash"] != before.get("hash"):
+            if _is_another(source[name], before, building.hashed_at, is_root_lock=(name == LOCK_FILE)):
                 changed.append(name)
         except OSError:
             changed.append(f"{name} (gone)")
@@ -799,7 +817,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
             of_source.append(f"{name} (new)")
             continue
         try:
-            if _as_it_is(source[name], before, since, is_root_lock=(name == LOCK_FILE))["hash"] != before.get("hash"):
+            if _is_another(source[name], before, since, is_root_lock=(name == LOCK_FILE)):
                 of_source.append(name)
         except OSError:
             of_source.append(f"{name} (gone)")

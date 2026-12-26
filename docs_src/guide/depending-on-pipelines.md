@@ -71,7 +71,7 @@ git commit -am "Move to the new yield curve"
 chartbook snapshot
 ```
 
-The diff of `chartbook.lock` in git shows the upstream commit and the hashes that changed.
+The diff of `chartbook.lock` in git shows the upstream commit and the hashes that changed. For a table, that includes the hash of its display file (a `.tex`, say): one drawn again over the same data is an update too.
 
 Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
 

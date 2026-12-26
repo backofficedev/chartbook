@@ -208,14 +208,14 @@ def path(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] =
 
 
 def pinned_display(asset: AssetRef, start_dirs: list) -> Path:
-    """A pinned Tier 3 table's display file, from the snapshot its pin came from: what :func:`path` and ``chartbook path`` give for one.
+    """A pinned Tier 3 table's display file, the one ``chartbook.lock`` names: what :func:`path` and ``chartbook path`` give for one.
 
-    :raises AssetNotPinnedError: Where no snapshot in the store holds it.
+    :raises AssetNotPinnedError: Where its pin has none, or the store does
+        not have the one the lockfile names: no other is given.
     """
     from chartbook.errors import AssetNotPinnedError
     from chartbook.resolve import pinned_companion
 
-    # Its display file is of the snapshot the pin came from (snapshot/v3), never of the lockfile
     display = pinned_companion(asset, "display", start_dirs) if not asset.is_local else None
     if display is not None:
         return display

@@ -5,6 +5,17 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`chartbook.lock` names a pinned table's display file and preview**, by path, hash and size, beside the hash of the table's data ([#359](https://github.com/backofficedev/chartbook/issues/359)). It named the data alone, so a `.tex` that was replaced in the store, with the snapshot's record changed to match, was read as the pinned one, and every check passed.
+  - `tables.path()` and `chartbook path` give the file the lockfile names. Where the store does not have it, they stop and say so, and give no other. The table's data reads as before.
+  - `chartbook lock inputs --check` exits 1 for one that the store no longer has, and `chartbook lock inputs` puts it back where git holds it. Where the store has no copy of the pinned snapshot and reads your own build of that commit, it is a warning, since your build may draw the file differently.
+  - `chartbook lineage --rehash` reads the display files and previews too.
+  - `chartbook lock inputs` says when only a table's display file or preview has changed upstream, and `--update` moves to it.
+  - The table's `content_hash`, the dependency's `pinned_hash` and the format (`chartbook/lock/v4`) are as they were. A lockfile from 0.8.0 reads as it did, and names these files once `chartbook lock inputs` or `chartbook run` next pins. 0.8.0 reads a lockfile that names them; its `chartbook lock inputs --update` writes them out of it.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)

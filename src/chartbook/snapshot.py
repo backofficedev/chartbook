@@ -3455,6 +3455,15 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
                     f"records: the lockfile was changed by hand, or merged from two. Restore it from git, or "
                     f"`chartbook lock inputs --update {key}` pins it again."
                 )
+            for which, part in record_companions(record):
+                # One the store does not have is said above, by the check
+                drawn = theirs.get(which) if isinstance(theirs.get(which), dict) else {}
+                if drawn.get("content_hash") != part["content_hash"] and store.has(part["content_hash"], pinned_pipeline(entry)):
+                    gaps.append(
+                        f"{asset_id}: the {which} file the lockfile names is not the one its snapshot at {commit[:7]} "
+                        f"holds: the lockfile was changed by hand, or merged from two. Restore it from git, or "
+                        f"`chartbook lock inputs --update {key}` pins it again."
+                    )
         # A label names a version: some snapshot of that pipeline must hold it
         pipelines = {t.pipeline for t in held}
         for asset_id, record in sorted(labels.items()):
