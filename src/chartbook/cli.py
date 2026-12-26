@@ -3719,6 +3719,8 @@ def _echo_pin_report(report, listed=()):
                 click.echo(f"  {event.asset}\n    {_short_hash(event.old)} -> {_short_hash(event.new)}")
                 if event.asset in getattr(report, "rows_said", {}):
                     click.echo(f"    {report.rows_said[event.asset]}")
+                if event.asset in getattr(report, "files_said", {}):
+                    click.echo(f"    {report.files_said[event.asset]}")
             elif event.status == "not_built":
                 click.echo(f"  not built: {event.asset} ({event.detail})")
             elif event.status == "stale":

@@ -5,6 +5,13 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`chartbook.lock` holds one fingerprint for an asset that is a folder**, as it did for a glob, and no list of its files. A folder of 3,000 small files took 568 KB of the lockfile and takes 1 KB. Its record has `file_count`, and an empty `files`, which says that it is a folder. The store's snapshots keep every file's path, size and hash, as before. A lockfile that lists the files is still read, and takes the new form the next time a command writes it. The version of the format is the same, and ChartBook 0.8.0 reads the new form; an `--update` with 0.8.0 lists the files of what it moves again.
+- **`chartbook lock inputs --update` says which files of a folder changed**, where the store has both snapshots: `1 file changed (y=1/p.parquet), 1 new file (y=2/p.parquet)`. The diff of `chartbook.lock` in git no longer shows it.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)

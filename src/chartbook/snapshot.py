@@ -598,7 +598,8 @@ def asset_record(
 ) -> dict:
     """An asset as a snapshot and a lockfile record it; with its hash if stored.
 
-    This is the one place that shape is written.
+    This is the one place that shape is written. A lockfile then empties a
+    directory's ``files`` and counts them (:func:`chartbook.lock.locked_form`).
 
     :param ref: The asset's reference, qualified with the pipeline's name.
     :param pipeline: That name.
@@ -986,8 +987,10 @@ def files_read(record: dict) -> Optional[dict]:
 
     One file for an asset that is a file (under the name of its declared
     path, or ``<name>.parquet`` for a table or query written out), each
-    file for a directory. None for a glob, whose record lists no files, or
-    a record with no sizes: the object's files are then summed
+    file for a directory. None for a glob, whose record lists no files, for
+    a directory as a lockfile has it, or for a record with no sizes. The
+    store then goes by its own snapshot's record, which has each file's size;
+    an object no snapshot names has its files summed
     (:meth:`chartbook.store.Store.incomplete`).
     """
     size = record.get("size_bytes")

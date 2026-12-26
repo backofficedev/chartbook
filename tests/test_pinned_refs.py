@@ -154,8 +154,8 @@ class TestResolving:
         record = lock.read_lock(pinned).assets["acme/rates:model/ar1"]
         kept = store.files(record["content_hash"]).by_relative()
         assert assets.files("rates:model/ar1", project_dir=pinned) == [kept["config.json"], kept["weights/best.pt"]]
-        # The lockfile lists a directory's files, as the index lists a model's
-        assert [f["path"] for f in record["files"]] == ["config.json", "weights/best.pt"]
+        # The lockfile says that it is a directory, and of how many files; the store lists them
+        assert record["files"] == [] and record["file_count"] == 2
         with assets.gathered("rates:model/ar1", project_dir=pinned) as folder:
             assert (folder / "config.json").read_bytes() == b"{}"
             assert (folder / "weights" / "best.pt").stat().st_size == 100

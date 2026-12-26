@@ -196,6 +196,15 @@
         "size_bytes": {
           "type": "integer",
           "minimum": 0
+        },
+        "file_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "For an asset that is a folder: how many files it has."
+        },
+        "files": {
+          "type": "array",
+          "description": "There for an asset that is a folder, and empty: `content_hash` is of the listing of its files, and the snapshot in the store lists them. A claim and a structured table list their two or three files. ChartBook 0.8.0 listed every file of a folder."
         }
       },
       "dependentRequired": {

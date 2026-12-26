@@ -31,7 +31,8 @@ with the same field names (``docs_src/design/index-schema.md``). It holds
 this pipeline's ``Pipeline`` record, cut down to its ``dependencies``, and
 one record for each asset of each dependency that code reads, cut down to
 its ``id``, its declared ``path`` and its ``content_hash``: its
-``inputs``. Its ``outputs`` are the hashes of this pipeline's own
+``inputs``. One that is a folder has one hash, as a glob has, and no list
+of its files (:func:`locked_form`). Its ``outputs`` are the hashes of this pipeline's own
 dataframes (``chartbook lock outputs``). There is no
 timestamp, no ChartBook version and no absolute path in it, so pinning
 twice with nothing changed writes the same bytes.
@@ -210,6 +211,40 @@ def _structured_table(record: dict) -> bool:
         isinstance(ref, dict) and ref.get("kind") == "table"
         and isinstance(location, dict) and location.get("kind") == "table_bundle"
     )
+
+
+def locked_form(record: dict) -> dict:
+    """An asset's record as a lockfile holds it: of a folder, how many files it has, and not each of them.
+
+    ``content_hash`` names a folder exactly, being the hash of the listing
+    of its files' hashes (:mod:`chartbook.hashing`), and the lockfile is
+    committed to git, where a list of 100,000 files is tens of megabytes.
+    So ``files`` is empty here, with ``file_count`` beside it. An empty
+    ``files`` still says that the asset is a folder, as a full one does in
+    a snapshot's record: a folder may hold one file, and a glob or a single
+    file has no ``files`` at all. ChartBook 0.8.0 reads it so too. The
+    snapshot in the store keeps each file's path, size and hash, and that
+    is what a read and the check for a sync not finished go by.
+
+    A claim and a structured table keep their two or three files. A record
+    that lists a folder's files, as 0.8.0 wrote it, is given this form when
+    it is read, and the lockfile has it once it is written again.
+    """
+    files = record.get("files")
+    location = record.get("location")
+    if (
+        not isinstance(files, list) or not files or record.get("kind") == "Claim"
+        or (isinstance(location, dict) and location.get("kind") in ("claim", "table_bundle"))
+    ):
+        return record
+    found: dict = {}
+    for name, value in record.items():
+        if name == "files":
+            found["file_count"] = len(files)
+            found["files"] = []
+        elif name != "file_count":
+            found[name] = value
+    return found
 
 
 def in_results_mode(record: dict) -> bool:
@@ -561,6 +596,9 @@ def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v
     size = record.get("size_bytes")
     if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
         return f"its record of {name!r} has a size_bytes that is not a whole number"
+    count = record.get("file_count")
+    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
+        return f"its record of {name!r} has a file_count that is not a whole number above zero"
     if "rows" in record:
         rows_val = record["rows"]
         if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
@@ -732,7 +770,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
                             f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
-                lock.assets[record["id"]] = record
+                lock.assets[record["id"]] = locked_form(record)
             outputs = document.get("outputs") or {}
             for record in outputs.get("records", []):
                 for field_name in ("ref", "location"):
@@ -776,6 +814,7 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                             f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
                             f"one ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`"
                         )
+                record = locked_form(record)
                 ref = record.get("ref")
                 kind = ref.get("kind") if isinstance(ref, dict) else None
                 if earlier and kind in KIND_TABLES and not in_lockfile(record) and record.get("pipeline") in from_snapshots:
@@ -1306,6 +1345,38 @@ def pinned_hash(records: Iterable[dict]) -> Optional[str]:
     return hashing.format_hash(hashlib.sha256(listing.encode("utf-8")).hexdigest())
 
 
+#: How many of a folder's files a line names, of those that changed, that are new and that are gone
+_FILES_NAMED = 3
+
+
+def files_changed_said(before: dict, after: dict) -> Optional[str]:
+    """Which files of a folder differ between two snapshots of it, in a few words: ``1 file changed (y=1/p.parquet), 1 new file (y=2/p.parquet)``; None where nothing can be told.
+
+    A lockfile does not say (:func:`locked_form`): the two snapshots'
+    records do, which list each file with its hash.
+
+    :param before: The folder's record in the earlier snapshot.
+    :param after: Its record in the later one.
+    """
+    listed = []
+    for record in (before, after):
+        files, location = record.get("files"), record.get("location")
+        if not isinstance(files, list) or not files or (location or {}).get("kind") in ("claim", "table_bundle"):
+            return None
+        listed.append({file["path"]: file.get("content_hash") for file in files if isinstance(file, dict) and isinstance(file.get("path"), str)})
+    was, now = listed
+    changed = sorted(path for path in was.keys() & now.keys() if was[path] != now[path])
+    parts = []
+    for paths, one, several in (
+        (changed, "file changed", "files changed"), (sorted(now.keys() - was.keys()), "new file", "new files"),
+        (sorted(was.keys() - now.keys()), "file gone", "files gone"),
+    ):
+        if paths:
+            more = ", …" if len(paths) > _FILES_NAMED else ""
+            parts.append(f"{len(paths):,} {one if len(paths) == 1 else several} ({', '.join(paths[:_FILES_NAMED])}{more})")
+    return ", ".join(parts) or None
+
+
 def mixed_said(entry: dict, records: Iterable[dict]) -> str:
     """What is wrong with a dependency's pins in a lockfile where they are not all of the snapshot its entry names, as a git merge can leave them; empty where nothing is.
 
@@ -1462,6 +1533,9 @@ class PinReport:
         rows_said: For each dataframe whose pin moved, what its rows are
             beside the pin it had, by asset ID: new rows, or earlier rows
             changed (:func:`chartbook.standins.since`).
+        files_said: For each folder whose pin moved, how its files differ
+            from those of the snapshot it was pinned to, by asset ID, where
+            the store has both (:func:`files_changed_said`).
         floor: What was done about a manifest whose ``requires_chartbook``
             admitted a ChartBook that cannot read this lockfile
             (:func:`see_to_the_floor`); None where there was nothing to do.
@@ -1504,6 +1578,7 @@ class PinReport:
     stood_in: dict = field(default_factory=dict)
     kept_earlier: int = 0
     rows_said: dict = field(default_factory=dict)
+    files_said: dict = field(default_factory=dict)
     floor: Optional["Floor"] = None
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
@@ -2543,6 +2618,7 @@ def _sync_body(
             listed["pinned_hash"] = overall
         after.dependencies.append(listed)
         after.assets.update(records)
+    after.assets = {asset_id: locked_form(record) for asset_id, record in after.assets.items()}
 
     if before_writing is not None:
         refused = before_writing(after)
@@ -5155,6 +5231,14 @@ def _sync_from_snapshots(
             gone = snapshot.renamed(earlier.assets[name], key)
             if not in_lockfile(gone) and gone.get("content_hash") and gone["id"] not in had:
                 report.events.append(PinEvent("dropped", key, gone["id"], old=gone["content_hash"]))
+        # Which files of a folder changed, which the lockfile's one hash does not say
+        for name in sorted(set(earlier.assets) & set(newest.assets)) if earlier is not None else ():
+            asset_id = snapshot.renamed(newest.assets[name], key)["id"]
+            pinned_at = (had.get(asset_id) or {}).get("content_hash")
+            if asset_id in records and pinned_at and pinned_at == earlier.assets[name].get("content_hash"):
+                told = files_changed_said(earlier.assets[name], newest.assets[name])
+                if told:
+                    report.files_said[asset_id] = told
 
     # The labels the owner's manifest gave when the snapshot was made, each
     # pinned to the version it names (skipped in mode = "results")
@@ -6852,7 +6936,7 @@ class _PutLater:
         if not stored:
             return
         changed = set()
-        for record in after.assets.values():
+        for asset_id, record in list(after.assets.items()):
             put = stored.get(record.get("content_hash"))
             if put is None:
                 continue
@@ -6862,6 +6946,7 @@ class _PutLater:
                     {"path": entry.path, "size_bytes": entry.size_bytes, "content_hash": entry.content_hash}
                     for entry in put.entries
                 ]
+                after.assets[asset_id] = locked_form(record)
             changed.add(record.get("pipeline"))
         for entry in after.dependencies:
             if entry.get("id") in changed:
@@ -6991,6 +7076,7 @@ class _PutLater:
                 kept = snapshot.renamed(record, pipeline)
                 kept.update(content_hash=put.content_hash, size_bytes=put.size_bytes, stored=put.stored)
                 kept.pop("files", None)
+                kept.pop("file_count", None)  # the snapshot lists each file of a folder, whatever the lockfile holds
                 if put.entries and "files" in record:
                     kept["files"] = [
                         {"path": e.path, "size_bytes": e.size_bytes, "content_hash": e.content_hash} for e in put.entries
