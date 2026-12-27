@@ -1,4 +1,4 @@
-import { safeDecode } from "../text";
+import { crossHref, safeDecode } from "../text";
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -215,7 +215,7 @@ function GluedOutput({ g, block }: { g: Glued; block?: boolean }) {
   if (o?.t === "image" && typeof o.v === "string" && typeof o.mime === "string")
     return <img src={`data:${o.mime};base64,${o.v}`} alt="" className={block ? "my-2 max-w-full" : "inline max-h-[1.4em] align-middle"} />;
   // a site laid out from a store draws a glued block of HTML in a sandbox, as it does a cell's output
-  if (o?.t === "html" && typeof o.v === "string" && block && isUntrusted) return <ScriptedHtml html={o.v} untrusted={isUntrusted} />;
+  if (o?.t === "html" && typeof o.v === "string" && block && isUntrusted) return <ScriptedHtml html={o.v} untrusted={isUntrusted} scripted={Boolean(o.script)} />;
   if (o?.t === "html" && typeof o.v === "string" && !o.script)
     return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v, isUntrusted) } });
   if (o?.t === "md" && typeof o.v === "string") return <Markdown text={o.v} numbered={false} className={block ? "" : "inline [&>*]:inline"} />;
@@ -354,9 +354,9 @@ function Node({ n }: { n: MystNode }): ReactNode {
             ? cbLinks[n.urlSource]
             : undefined;
         if (cbTarget) {
-          if (cbTarget.href && /^https?:\/\//i.test(cbTarget.href))
+          if (crossHref(cbTarget.href))
             return (
-              <a href={cbTarget.href} title={cbTarget.tooltip ?? n.title}>
+              <a href={crossHref(cbTarget.href)} title={cbTarget.tooltip ?? n.title}>
                 <LinkText n={n} />
               </a>
             );
@@ -457,9 +457,9 @@ function Node({ n }: { n: MystNode }): ReactNode {
           const key = embedKey(n, cbLinks);
           const to = key !== undefined ? cbLinks![key] : undefined;
           if (to) {
-            if (to.href && /^https?:\/\//i.test(to.href))
+            if (crossHref(to.href))
               return (
-                <a href={to.href} title={to.tooltip ?? n.title}>
+                <a href={crossHref(to.href)} title={to.tooltip ?? n.title}>
                   {n.alt || n.url}
                 </a>
               );

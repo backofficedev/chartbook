@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle } from "../src/text.ts";
+import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -49,4 +49,32 @@ test("a write-up's first heading is left out where it is the page's title again"
   assert.equal(withoutTitle("# Another\n\nText", "My note"), "# Another\n\nText");
   assert.equal(withoutTitle("## My note\n\nText", "My note"), "## My note\n\nText");
   assert.equal(withoutTitle("Text\n\n# My note", "My note"), "Text\n\n# My note");
+});
+
+test("a store's write-up loses a repeated title though it is a level lower and its punctuation is written as references", () => {
+  assert.equal(withoutTitle("## Rates Outlook&#44; December 2025\n\nWords.", "Rates Outlook, December 2025", true).trim(), "Words.");
+  assert.equal(withoutTitle("## Method\n\nWords.", "Rates Outlook", true), "## Method\n\nWords.");
+  assert.equal(withoutTitle("## Rates\n\nWords.", "Rates"), "## Rates\n\nWords.");
+});
+
+test("a column's type has one naming, whichever library named it", () => {
+  assert.deepEqual(["float64", "Float32", "int64", "UInt8", "f64"].map(shortDtype), ["f64", "f32", "i64", "u8", "f64"]);
+  assert.deepEqual(["datetime64[ns]", "object", "String", "boolean", "list[f64]"].map(shortDtype), ["datetime", "str", "str", "bool", "list[f64]"]);
+});
+
+test("a files asset's kinds are said with how many of each", () => {
+  assert.equal(kindsWords({ ".pdf": 1, ".txt": 1200, "": 1 }), ".txt (1,200), no ending (1), .pdf (1)");
+  assert.equal(kindsWords(undefined), "");
+});
+
+test("a publication is a link only where its address is of the web", () => {
+  assert.deepEqual(publicationOf("[Q4 Report, p. 15](https://example.org/q4.pdf)"), { words: "Q4 Report, p. 15", href: "https://example.org/q4.pdf" });
+  assert.deepEqual(publicationOf("[bad](javascript:alert)"), { words: "bad" });
+  assert.deepEqual(publicationOf("An internal memo"), { words: "An internal memo" });
+});
+
+test("a cross-link leads to the web or to an earlier snapshot's site, and nowhere else", () => {
+  assert.equal(crossHref("versions/acme--rates/d7addab/index.html#/p/acme--rates"), "versions/acme--rates/d7addab/index.html#/p/acme--rates");
+  assert.equal(crossHref("https://example.org"), "https://example.org");
+  for (const bad of ["javascript:alert(1)", "/etc", "//example.org", undefined]) assert.equal(crossHref(bad), undefined);
 });

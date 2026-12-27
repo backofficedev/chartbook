@@ -1,7 +1,9 @@
 import { Shield } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { htmlFrame } from "../htmlFrame";
 import { useTheme } from "../theme";
 import { newNonce } from "../widgetFrame";
+import { cx } from "./ui";
 
 // ---- HTML in a frame of its own: output that runs scripts, and any HTML of a site laid out from a store ----
 
@@ -39,27 +41,28 @@ export function useFrame(onLeave?: () => void) {
 }
 
 /**
- * Output that runs scripts (Altair, Bokeh, folium) is drawn in a
- * sandboxed frame: its scripts run, but they cannot reach this page, its data,
- * or the viewer's storage. The frame reports its height so it fits its content.
+ * HTML of a notebook's output in a sandboxed frame: output that runs scripts (Altair, Bokeh, folium), which cannot
+ * reach this page, its data, or the viewer's storage; and in a site laid out from a store any HTML at all, which looks
+ * as the same output does in the page itself (htmlFrame.ts). The frame reports its height so it fits its content.
  */
-export function ScriptedHtml({ html, untrusted = false }: { html: string; untrusted?: boolean }) {
+export function ScriptedHtml({ html, untrusted = false, scripted = true }: { html: string; untrusted?: boolean; scripted?: boolean }) {
   const { ref, id, h } = useFrame();
   // a frame whose scheme differs from its page's is painted white, under the dark theme's light ink
   const theme = useTheme();
   const page = getComputedStyle(document.documentElement);
-  const ink = page.getPropertyValue("--ink-2");
-  const csp = untrusted
-    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:;">`
-    : "";
-  const doc = `<!doctype html><html><head><meta charset="utf-8">${csp}<style>html{color-scheme:${theme === "dark" ? "dark" : "light"}}html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
+  const color = (name: string) => page.getPropertyValue(name);
+  const doc = htmlFrame({
+    html, id, untrusted, scripted, dark: theme === "dark",
+    colors: { ink: color("--ink"), ink2: color("--ink-2"), ink3: color("--ink-3"), line: color("--line"), lineStrong: color("--line-strong") },
+  });
   return (
     <div>
-      <iframe ref={ref} title="Interactive output" sandbox="allow-scripts allow-popups" srcDoc={doc} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
-      <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
-        <Shield className="size-3" /> Interactive output, run in a frame of its own
-      </div>
+      <iframe ref={ref} title={scripted ? "Interactive output" : "Output"} sandbox="allow-scripts allow-popups" srcDoc={doc} className={cx("w-full", scripted && "rounded-lg border border-line bg-surface")} style={{ height: h }} />
+      {scripted && (
+        <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
+          <Shield className="size-3" /> Interactive output, run in a frame of its own
+        </div>
+      )}
     </div>
   );
 }
-

@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
-import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../lineageScale";
+import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, nodeWidth } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { folded } from "../search";
 import { changeWords } from "../snapshotWords";
@@ -489,7 +489,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const COL_GAP = 68;
   const PAD_X = 24;
   const numLayers = Math.max(1, layers.length);
-  const NODE_W = numLayers <= 3 ? Math.min(250, (w - PAD_X * 2 - COL_GAP * (numLayers - 1)) / numLayers) : 228;
+  const NODE_W = nodeWidth(w, numLayers, COL_GAP, PAD_X);
   const STEP = NODE_H + ROW_GAP;
   const canvasW = Math.max(w, PAD_X * 2 + numLayers * NODE_W + Math.max(0, numLayers - 1) * COL_GAP);
   const colX = (l: number) =>
@@ -591,7 +591,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line pb-3 text-[12.5px] text-ink-2">
+      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line pb-3 text-[12.5px] text-ink-2 empty:hidden">
         {!focus && (
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />

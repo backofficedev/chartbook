@@ -1,17 +1,36 @@
 import DOMPurify from "dompurify";
 
+/** Of a style attribute, its text-align alone: how a table's column reads, and nothing that places anything. */
+export function alignOnly(style: string): string {
+  const align = /(?:^|;)\s*text-align\s*:\s*(left|right|center|justify|start|end)\s*(?:;|$)/i.exec(style);
+  return align ? `text-align: ${align[1].toLowerCase()}` : "";
+}
+
+let hooked = false;
+let onlyAlign = false;
+
 /**
  * HTML from a write-up or a notebook output, as this page may hold it: no
  * script, no handler, no link that runs code. HTML that needs its scripts is
  * drawn in a sandboxed frame instead (NotebookPage's ScriptedHtml).
  */
 export function sanitizeHtml(html: string, untrusted = false): string {
+  if (!hooked) {
+    hooked = true;
+    DOMPurify.addHook("uponSanitizeAttribute", (_el, attr) => {
+      if (!onlyAlign || attr.attrName !== "style") return;
+      attr.attrValue = alignOnly(attr.attrValue);
+      attr.keepAttr = attr.attrValue !== "";
+    });
+  }
+  onlyAlign = untrusted;
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true },
     FORBID_TAGS: ["style", "form", "input", "button"],
     // a site laid out from a store: no attribute that places or styles what it inserts (a link drawn over
-    // the whole page, made of this page's own classes), nor one that takes this page's element ids
-    ...(untrusted ? { FORBID_ATTR: ["style", "class", "id", "srcset"] } : {}),
+    // the whole page, made of this page's own classes), nor one that takes this page's element ids. Of a
+    // style only its text-align is kept (alignOnly): a table's columns
+    ...(untrusted ? { FORBID_ATTR: ["class", "id", "srcset"] } : {}),
   });
   return untrusted ? withoutRemotePictures(clean) : clean;
 }

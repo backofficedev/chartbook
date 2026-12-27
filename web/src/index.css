@@ -437,14 +437,14 @@ body {
   overflow-y: hidden;
   scrollbar-width: thin;
 }
-.prose-cb table:not(.cb-tex-table) {
+.prose-cb table:not(.cb-tex-table, .cb-embed-table) {
   width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
   display: block;
   overflow-x: auto;
 }
-.prose-cb th {
+.prose-cb table:not(.cb-tex-table, .cb-embed-table) th {
   text-align: left;
   font-weight: 600;
   color: var(--ink);
@@ -452,7 +452,7 @@ body {
   padding: 8px 12px 8px 0;
   white-space: nowrap;
 }
-.prose-cb td {
+.prose-cb table:not(.cb-tex-table, .cb-embed-table) td {
   border-bottom: 1px solid var(--line);
   padding: 7px 12px 7px 0;
   vertical-align: top;

@@ -1,18 +1,18 @@
 import { isGone } from "../gone";
-import { counted, paramText, yearOf, withoutTitle } from "../text";
+import { counted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
-import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
-import { reviewStatusLabel } from "../snapshotWords";
+import { fmtNum, fmtScore, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
 import { decodeReferences } from "../search";
-import { hasSourceTab, titleOf } from "../exhibit";
+import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
+import { ReviewTimeline } from "../components/Reviews";
 import { Spark } from "../components/Thumb";
 import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, Tag } from "../components/ui";
 
@@ -125,98 +125,35 @@ function Fingerprint({ r }: { r: Rec }) {
   );
 }
 
-function fmtReviewField(v: unknown): string {
-  if (v == null) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (Array.isArray(v)) return v.map(fmtReviewField).join(", ");
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
+/** A side column's section of facts, with its heading only where it has any. */
+function Details({ title, rows = [], children }: { title: string; rows?: [string, ReactNode][]; children?: ReactNode }) {
+  if (!children && !rows.some(([, v]) => v)) return null;
+  return (
+    <div>
+      <SectionTitle>{title}</SectionTitle>
+      {children || <KV rows={rows} />}
+    </div>
+  );
 }
 
-function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
-  if (!reviews || reviews.length === 0) return null;
-  const freshCount = reviews.filter((rv) => rv.current).length;
+const FilePath = ({ path }: { path: string }) => <span className="font-mono text-[12.5px]">{path.replace(/^\.\//, "")}</span>;
+
+/** What a dataset or files asset may be used for, and who gives it: as its entry in chartbook.toml says. */
+function Terms({ r }: { r: Rec }) {
+  const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v)].join(", ") : undefined);
   return (
-    <section>
-      <SectionTitle aside={`${freshCount} of ${reviews.length} current`}>Reviews</SectionTitle>
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto scrollbar-thin">
-          <table className="w-full text-[13.5px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] text-ink-3">
-                <th className="px-5 py-3 font-medium">Reviewer</th>
-                <th className="px-3 py-3 font-medium">Review</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 text-right font-medium">Reviewed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {reviews.map((rev) => {
-                const f = rev.fields ?? {};
-                const reviewer = typeof f.reviewer === "string" ? f.reviewer : f.reviewer != null ? fmtReviewField(f.reviewer) : undefined;
-                const role = typeof f.role === "string" ? f.role : f.role != null ? fmtReviewField(f.role) : undefined;
-                const verdict = typeof f.verdict === "string" ? f.verdict : f.verdict != null ? fmtReviewField(f.verdict) : undefined;
-                const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : f.reviewed_at != null ? fmtReviewField(f.reviewed_at) : undefined;
-                const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : f.reviewer_type != null ? fmtReviewField(f.reviewer_type) : undefined;
-                const notes = typeof f.notes === "string" ? f.notes : f.notes != null ? fmtReviewField(f.notes) : undefined;
-                const reviewedAtValid = reviewedAt ? !Number.isNaN(Date.parse(reviewedAt)) : false;
-                const extraEntries = Object.entries(f).filter(
-                  ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
-                );
-                const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
-                const statusLabel = reviewStatusLabel(rev);
-                const verdictLabel = verdict ? verdict.charAt(0).toUpperCase() + verdict.slice(1) : "Reviewed";
-                const meta = [role, reviewerType].filter(Boolean).join(" · ");
-                return (
-                  <tr key={rev.id} className="align-top">
-                    <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{reviewer ?? "Reviewer"}</div>
-                      {meta && <div className="mt-0.5 text-[12px] text-ink-3">{meta}</div>}
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <div className="text-ink">
-                        <span className="font-medium">{verdictLabel}</span>
-                        {rev.scope && <span className="text-ink-3"> · {rev.scope}</span>}
-                      </div>
-                      {notes && <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{notes}</p>}
-                      {extraEntries.length > 0 && (
-                        <dl className="mt-1.5 space-y-0.5 text-[12px] text-ink-2">
-                          {extraEntries.map(([k, v]) => (
-                            <div key={k} className="flex gap-1.5">
-                              <dt className="font-mono text-ink-3">{k}:</dt>
-                              <dd className="min-w-0 [overflow-wrap:anywhere]">{fmtReviewField(v)}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3.5">
-                      <Badge tone={statusTone}>{statusLabel}</Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      {reviewedAt && (
-                        <div className="tnum text-ink-2" title={reviewedAtValid ? fmtDateTime(reviewedAt) : reviewedAt}>
-                          {reviewedAtValid ? fmtDate(reviewedAt) : reviewedAt}
-                        </div>
-                      )}
-                      {rev.target_hash && (
-                        <div className="mt-0.5 font-mono text-[11.5px] text-ink-3" title={rev.target_hash}>
-                          {shortHash(rev.target_hash)}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </section>
+    <Details
+      title="Terms of use"
+      rows={[
+        ["License", r.license],
+        ["Expires", r.license_expiration],
+        ["Restrictions", r.restrictions],
+        ["Access", list(r.access_types)],
+        ["Contact needed", list(r.contact_required)],
+        ["Pre-approved", list(r.pre_approved)],
+        ["Contact", r.provider_contact],
+      ]}
+    />
   );
 }
 
@@ -249,10 +186,11 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? withheldWords(r) : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
+        {r.withheld && r.preview_file && <>{withheldWords(r)} </>}
         {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
         {r.units && <>Units: {r.units}. </>}
         {(!r.file || useNativePlot(r)) && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
@@ -269,12 +207,12 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </p>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-10">
           {r.docs_text ? (
-            <>
+            <section>
               <SectionTitle>About this chart</SectionTitle>
               <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
-            </>
+            </section>
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
           )}
@@ -282,21 +220,50 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
-          {[r.frequency, r.units, r.observation_period, r.release_lag, r.release_timing, r.traces?.length].some(Boolean) && (
-            <div>
-              <SectionTitle>Specification</SectionTitle>
-              <KV
-                rows={[
-                  ["Frequency", r.frequency],
-                  ["Units", r.units],
-                  ["Observation period", r.observation_period],
-                  ["Release lag", r.release_lag],
-                  ["Release timing", r.release_timing],
-                  ["Series", (r.traces ?? []).join(", ")],
-                ]}
-              />
-            </div>
-          )}
+          <Details
+            title="Specification"
+            rows={[
+              ["Frequency", r.frequency],
+              ["Units", r.units],
+              ["Seasonal adjustment", r.seasonal_adjustment],
+              ["Starts", r.start_date],
+              ["Observation period", r.observation_period],
+              ["Release lag", r.release_lag],
+              ["Release timing", r.release_timing],
+              // as its entry names them, else as the figure does
+              ["Series", (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
+              ["Mnemonic", r.mnemonic],
+              ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
+            ]}
+          />
+          <Details title="Published in">
+            {(r.publications ?? []).length > 0 && (
+              <ul className="space-y-1.5 text-[13.5px] text-ink [overflow-wrap:anywhere]">
+                {(r.publications as string[]).map((written, i) => {
+                  const { words, href } = publicationOf(written);
+                  return (
+                    <li key={i}>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noreferrer" className="text-accent-ink hover:underline">
+                          {words} <ExternalLink className="inline size-3 align-baseline" />
+                        </a>
+                      ) : (
+                        words
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Details>
+          <Details
+            title="Clearance"
+            rows={[
+              ["Cleared by IV&V", r.date_cleared_by_iv_and_v],
+              ["Cleared by legal", r.last_legal_clearance_date],
+              ["Last cleared by", r.last_cleared_by],
+            ]}
+          />
           {named.length > 0 && (
             <div>
               <SectionTitle>Made from</SectionTitle>
@@ -508,28 +475,28 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           </div>
           <aside className="space-y-10">
             <PipelineSide r={r} />
-            <div>
-              {[r.sources, r.providers, r.provider_links, r.pull_method].some((v) => v?.length) && <SectionTitle>Provenance</SectionTitle>}
-              <KV
-                rows={[
-                  ["Sources", (r.sources ?? []).join(", ")],
-                  ["Providers", (r.providers ?? []).join(", ")],
-                  ["Pulled by", r.pull_method],
-                  [
-                    "Links",
-                    (r.provider_links ?? []).length > 0 && (
-                      <span className="flex flex-col gap-1">
-                        {r.provider_links.map((l: string) => (
-                          <a key={l} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate text-accent-ink hover:underline">
-                            {new URL(l).hostname} <ExternalLink className="size-3" />
-                          </a>
-                        ))}
-                      </span>
-                    ),
-                  ],
-                ]}
-              />
-            </div>
+            <Details
+              title="Provenance"
+              rows={[
+                ["Sources", (r.sources ?? []).join(", ")],
+                ["Providers", (r.providers ?? []).join(", ")],
+                ["Pulled by", r.pull_method],
+                [
+                  "Links",
+                  (r.provider_links ?? []).length > 0 && (
+                    <span className="flex flex-col gap-1">
+                      {r.provider_links.map((l: string) => (
+                        <a key={l} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate text-accent-ink hover:underline">
+                          {new URL(l).hostname} <ExternalLink className="size-3" />
+                        </a>
+                      ))}
+                    </span>
+                  ),
+                ],
+                ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
+              ]}
+            />
+            <Terms r={r} />
             <div>
               <SectionTitle>{loc.kind === "query" ? "Query" : "File"}</SectionTitle>
               {r.download?.href && (
@@ -576,7 +543,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
                       </td>
                       <td className="px-3 py-2.5">
-                        <DtypeBadge t={c.dtype.replace("datetime[us]", "datetime").replace("float64", "f64")} />
+                        <DtypeBadge t={shortDtype(c.dtype)} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-ink-2">
                         {r.series_meta?.[c.name]?.unit ?? r.series_meta?.[c.name]?.units ?? ""}
@@ -688,7 +655,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Model");
   if (!r) return <Empty>No model is called “{name}”.</Empty>;
   const stale: string[] = r.stale_inputs ?? [];
-  const metrics = Object.entries(r.metrics ?? {}) as [string, number][];
+  const metrics = Object.entries(r.metrics ?? {}) as [string, unknown][];
   return (
     <>
       <AssetCrumbs r={r} />
@@ -710,7 +677,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
       {metrics.length > 0 && (
         <Card className="mb-12 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
           {metrics.map(([k, v]) => (
-            <Stat key={k} label={k.replace(/_/g, " ")} value={Number.isInteger(v) ? fmtInt(v) : v.toFixed(4)} />
+            <Stat key={k} label={k.replace(/_/g, " ")} value={fmtScore(v)} />
           ))}
         </Card>
       )}
@@ -743,8 +710,8 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
                   <div key={i} className="rounded-xl border border-line bg-surface p-4 shadow-card">
                     {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <span className="font-mono text-[13px]">{i}</span>}
                     {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
-                    <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3">
-                      <div>hash {shortHash(r.trained_with?.[i])}</div>
+                    <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3 empty:hidden">
+                      {r.trained_with?.[i] && <div title={r.trained_with[i]}>hash {shortHash(r.trained_with[i])}</div>}
                       {from && (
                         <div>
                           snapshot {from.commit.slice(0, 7)} · {fmtDate(from.made_at)}
@@ -785,6 +752,8 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "File");
   if (!r) return <Empty>No files asset is called “{name}”.</Empty>;
   const files: { path: string; size_bytes?: number; row_count?: number; partitions?: Record<string, string> }[] = r.files ?? [];
+  // the keys of its key=value folders
+  const keys = [...new Set(files.flatMap((f) => Object.keys(f.partitions ?? {})))];
   return (
     <>
       <AssetCrumbs r={r} />
@@ -796,7 +765,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         <Stat label="Files" value={fmtInt(r.file_count ?? files.length)} />
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
-        <Stat label="Kinds" value={(r.extensions ?? []).join(", ") || "—"} />
+        <Stat label="Kinds" value={<span title={kindsWords(r.extensions)}>{kindsWords(r.extensions) || "—"}</span>} />
       </Card>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
@@ -809,14 +778,29 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           {files.length > 0 && (
             <section>
               <SectionTitle aside={r.file_count > files.length ? `first ${files.length} of ${fmtInt(r.file_count)}` : undefined}>Files</SectionTitle>
-              <Card className="overflow-hidden">
+              <Card className="overflow-x-auto scrollbar-thin">
                 <table className="tnum w-full text-[13px]">
+                  {keys.length > 0 && (
+                    <thead>
+                      <tr className="border-b border-line text-left text-[12px] text-ink-3">
+                        <th className="px-5 py-2.5 font-medium">File</th>
+                        {keys.map((k) => (
+                          <th key={k} className="px-3 py-2.5 font-mono font-medium">{k}</th>
+                        ))}
+                        <th />
+                        <th className="px-5 py-2.5 text-right font-medium">Size</th>
+                      </tr>
+                    </thead>
+                  )}
                   <tbody className="divide-y divide-line">
                     {files.map((f) => (
                       <tr key={f.path} className="hover:bg-surface-2/60">
-                        <td className="px-5 py-2.5 font-mono text-[12px] text-ink">{f.path}</td>
-                        <td className="px-3 py-2.5 text-right text-ink-3">{f.row_count != null ? `${fmtInt(f.row_count)} rows` : ""}</td>
-                        <td className="px-5 py-2.5 text-right text-ink-3">{fmtBytes(f.size_bytes)}</td>
+                        <td className="px-5 py-2.5 font-mono text-[12px] text-ink [overflow-wrap:anywhere]">{f.path}</td>
+                        {keys.map((k) => (
+                          <td key={k} className="whitespace-nowrap px-3 py-2.5 text-ink-2">{f.partitions?.[k]}</td>
+                        ))}
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right text-ink-3">{f.row_count != null ? `${fmtInt(f.row_count)} rows` : ""}</td>
+                        <td className="whitespace-nowrap px-5 py-2.5 text-right text-ink-3">{fmtBytes(f.size_bytes)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -824,19 +808,28 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
               </Card>
             </section>
           )}
+          {r.preview?.text && (
+            <section>
+              <SectionTitle>Preview</SectionTitle>
+              <Card className="overflow-hidden">
+                <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">The first lines of <span className="font-mono text-[12px]">{r.preview.path}</span>, as the build read them.</div>
+                <pre className="max-h-[28rem] overflow-auto px-5 py-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{r.preview.text}</pre>
+              </Card>
+            </section>
+          )}
           <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
-          <div>
-            {[r.sources, r.providers].some((v) => v?.length) && <SectionTitle>Provenance</SectionTitle>}
-            <KV
-              rows={[
-                ["Sources", (r.sources ?? []).join(", ")],
-                ["Providers", (r.providers ?? []).join(", ")],
-              ]}
-            />
-          </div>
+          <Details
+            title="Provenance"
+            rows={[
+              ["Sources", (r.sources ?? []).join(", ")],
+              ["Providers", (r.providers ?? []).join(", ")],
+              ["Pulled by", r.pull_method],
+            ]}
+          />
+          <Terms r={r} />
           <div>
             <SectionTitle>Where</SectionTitle>
             <Fingerprint r={r} />
@@ -1032,7 +1025,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
             ) : (
               <>
                 <NoteCollectionToc r={r} />
-                <Markdown text={withoutTitle(r.docs_text, r.name)} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+                <Markdown text={withoutTitle(r.docs_text, r.name, Boolean(r.from_store))} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
                 <NoteCollectionPager r={r} />
               </>
             ))}

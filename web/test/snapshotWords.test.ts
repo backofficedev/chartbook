@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords, reviewStatusLabel } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, reviewedCommit, reviewStatusLabel, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -44,4 +44,12 @@ test("a review's badge says what `chartbook audit` says: stale, never historical
 test("a snapshot in which only the pipeline's own record changed says that, and counts no asset", () => {
   assert.equal(changeWords({ changes: 0, details: true }, false), "Only the pipeline's own details changed.");
   assert.equal(changeWords({ changes: 2, details: true }, false), "2 changed");
+});
+
+test("a review's verdict is words, and a dependency's review names the commit", () => {
+  assert.equal(verdictWords("changes_requested"), "Changes requested");
+  assert.equal(verdictWords("approved"), "Approved");
+  assert.equal(verdictWords(undefined), "Reviewed");
+  assert.equal(reviewedCommit("commit:d7addab0123456789@2026-12-27T14:04:32Z"), "d7addab");
+  assert.equal(reviewedCommit("cab3ad9507"), undefined);
 });

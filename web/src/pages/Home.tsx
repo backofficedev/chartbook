@@ -73,6 +73,8 @@ export function PipelineGrid() {
           [count("Claim"), "claim"],
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],
+          [count("Note"), "note"],
+          [count("File"), "files asset"],
         ].filter(([n]) => n) as [number, string][];
         return (
           <RecLink key={p.id} r={p} className="group block h-full min-w-0">
@@ -86,7 +88,7 @@ export function PipelineGrid() {
                 <ArrowRight className="mt-1 size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
               </div>
               <div className="tnum mt-auto flex pt-4 flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-3">
-                <span className="text-ink-2">{parts.map(([n, w]) => `${n} ${w}${n > 1 ? "s" : ""}`).join(" · ")}</span>
+                <span className="text-ink-2">{parts.map(([n, w]) => `${n}\u00a0${w}${n > 1 ? "s" : ""}`).join(" · ")}</span>
                 {(p.dependencies ?? []).map((d: any) => (
                   <span key={d.id}>reads {byId.get(d.id)?.name ?? d.id}</span>
                 ))}

@@ -1,10 +1,13 @@
+import { fmtScore } from "../claimValues";
+import { hasLineage } from "../lineageScale";
 import { counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, site, tableMeta, type Rec } from "../data";
+import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, records, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
+import { ReviewTimeline } from "../components/Reviews";
 import { navOf, SiteNav } from "../components/SiteNav";
 import { groupOf, navOrder, pageTitle } from "../sitePages";
 import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag, usePaged } from "../components/ui";
@@ -210,7 +213,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   if (kind === "Dataframe") return [Database, r.row_count != null ? `${fmtInt(r.row_count)} rows × ${r.column_count ?? r.columns?.length}` : r.location?.kind];
                   if (kind === "Table") return [Table2, tableMeta(r)];
                   if (kind === "File") return [FolderOpen, r.file_count != null ? counted(r.file_count, "file") : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
-                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${r.metrics.rmse.toFixed(3)}` : undefined];
+                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${fmtScore(r.metrics.rmse)}` : undefined];
                   if (kind === "Notebook") return [BookOpen, r.cell_count ? `${r.cell_count} cells` : undefined];
                   return [Layers, r.location?.kind];
                 };
@@ -226,12 +229,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   </section>
                 );
               })}
-              <section>
-                <SectionTitle>Lineage</SectionTitle>
-                <Card className="p-5">
-                  <Lineage only={p.id} key={p.id} />
-                </Card>
-              </section>
+              <ReviewTimeline reviews={p.reviews} />
             </div>
           )}
           {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} cbEmbeds={p.cb_embeds} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
@@ -315,6 +313,16 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           )}
         </aside>
       </div>
+
+      {/* below both columns: a drawing of several steps needs the page's whole width */}
+      {tab === "overview" && hasLineage(records, p.id, site.mode === "catalog") && (
+        <section className="mt-12">
+          <SectionTitle>Lineage</SectionTitle>
+          <Card className="p-5">
+            <Lineage only={p.id} key={p.id} />
+          </Card>
+        </section>
+      )}
     </>
   );
 }

@@ -1,7 +1,9 @@
 // The site's search: names first, then tags, descriptions and IDs, then the words of
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 import type { Rec } from "./data";
-import { holdsALink, withoutMarkers } from "./text.ts";
+import { decodeReferences, holdsALink, withoutMarkers } from "./text.ts";
+
+export { decodeReferences };
 
 // Letters that are not a letter and an accent to Unicode, though a reader types them so
 const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss" };
@@ -12,21 +14,6 @@ const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss" };
  */
 export function folded(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[łøđß]/g, (c) => PLAIN[c]);
-}
-
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-
-/**
- * Text with HTML's character references read as the characters they stand for. A write-up from a
- * store comes with its punctuation written so (stored.inert_markdown: "150&#44;000"), which the page
- * draws as "150,000": the search reads it as the page shows it.
- */
-export function decodeReferences(text: string): string {
-  return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,6});/gi, (whole, ref: string) => {
-    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
-    const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-  });
 }
 
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
@@ -101,12 +88,26 @@ function matched(text: string, at: number, q: string): number {
   return i - at;
 }
 
+/** The words about a link whose address says *q* and whose words do not: the link's words are what is marked. */
+function aroundLink(text: string, q: string) {
+  for (const m of q ? text.matchAll(/!?\[[^\]]*\]\(([^)]*)\)/g) : []) {
+    const match = decodeReferences(plain(m[0])).trim();
+    if (!match || !folded(decodeReferences(m[1])).includes(q)) continue;
+    const before = decodeReferences(plain(text.slice(0, m.index)));
+    const after = decodeReferences(plain(text.slice(m.index + m[0].length)));
+    return { before: (before.length > 50 ? "…" : "") + before.slice(-50).trimStart(), match, after: after.slice(0, 90).trimEnd() + (after.length > 90 ? "…" : "") };
+  }
+  return undefined;
+}
+
 /** The words around the first place a record's text says *q*, for a result found in its text only. */
 export function snippet(r: Rec, q: string): { before: string; match: string; after: string } | undefined {
   // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
   let text = decodeReferences(plain(textOf(r)));
   let at = find(text, q);
   if (at < 0) {
+    const linked = aroundLink(textOf(r), q);
+    if (linked) return linked;
     // what was searched for is markup itself (a `{role}`, a `#`): the words around it as written
     text = decodeReferences(textOf(r)).replace(/\s+/g, " ");
     at = find(text, q);

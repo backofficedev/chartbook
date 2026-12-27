@@ -38,3 +38,10 @@ test("a .tex table with a picture preview keeps its Source tab", () => {
   assert.equal(hasSourceTab({ file_kind: "image", file: "t.png" }), false);
   assert.equal(hasSourceTab({ file_kind: "pdf", file: "t.pdf" }), false);
 });
+
+test("a chart that is withheld says why, and what is in its place", () => {
+  assert.equal(exhibit.withheldWords({}), undefined);
+  assert.match(exhibit.withheldWords({ withheld: "svg" })!, /SVG file.*preview_path \(a \.png\), that picture is shown/);
+  assert.match(exhibit.withheldWords({ withheld: "scripts" })!, /scripts.*does not run/);
+  assert.match(exhibit.withheldWords({ withheld: "scripts", preview_file: "assets/a.png" })!, /Its preview_path is shown in its place\.$/);
+});

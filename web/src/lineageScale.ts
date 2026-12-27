@@ -217,3 +217,25 @@ export function boundedTraceCone(
 
   return { keep, truncated };
 }
+
+/** How wide a box of the lineage is: what fits the drawing's width, and never so narrow that its name is lost (it scrolls then). */
+export function nodeWidth(width: number, layers: number, gap: number, pad: number): number {
+  const fits = (width - pad * 2 - gap * (layers - 1)) / layers;
+  return layers <= 3 ? Math.min(250, fits) : Math.max(180, Math.min(250, fits));
+}
+
+const DRAWN = new Set(["Dataframe", "Table", "Claim", "Chart", "Model"]);
+
+/**
+ * Whether a pipeline's lineage has a line to draw: something of it made from something, or read by another's. A
+ * catalog draws what it has a record of; a pipeline's own site draws its sources and what it reads elsewhere too.
+ */
+export function hasLineage(records: (MinimalRec & { providers?: string[]; sources?: string[] })[], pipeline: string, isCatalog: boolean): boolean {
+  const owner = new Map(records.map((r) => [r.id, r.pipeline]));
+  return records.some((r) => {
+    if (!DRAWN.has(r.kind)) return false;
+    const inputs = (r.inputs ?? []).filter((i) => !isCatalog || owner.has(i));
+    if (r.pipeline !== pipeline) return inputs.some((i) => owner.get(i) === pipeline);
+    return inputs.length > 0 || (!isCatalog && r.kind === "Dataframe" && (r.providers ?? r.sources ?? []).length > 0);
+  });
+}
