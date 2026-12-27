@@ -996,6 +996,59 @@ def _typed(view: dict) -> dict:
     return view
 
 
+#: How many versions of a model, labels of a version and scores of one a page carries
+VERSIONS_LISTED, LABELS_LISTED, SCORES_LISTED = 200, 20, 40
+
+
+def model_versions(record: dict, snapshots: list) -> list:
+    """A model's versions, newest first, for the table its page promises: name, when and by which commit, labels, scores.
+
+    From what the index has: the record's own ``versions``, or in a catalog
+    those of its newest snapshot's record. A snapshot's index is written
+    before the snapshot is, so the version it makes is not in it: such a one
+    is taken from the content hash of the first snapshot in *snapshots* (the
+    view's, newest first) that has it. The labels are the newest
+    ``[models.X.aliases]``, by the rule :func:`chartbook.models.versions_in`
+    applies: each is the start of a content hash.
+    """
+    from chartbook.writers.sphinx import _is_commit, _is_moment
+
+    source = record.get("stored") if isinstance(record.get("stored"), dict) else record
+    aliases = source.get("aliases") if isinstance(source.get("aliases"), dict) else None
+
+    def scores(metrics) -> dict:
+        listed = [(k, v) for k, v in (metrics.items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
+        return dict(listed[:SCORES_LISTED])
+
+    found: dict = {}
+    for entry in source.get("versions") if isinstance(source.get("versions"), list) else []:
+        if (
+            isinstance(entry, dict) and _is_text(entry.get("version")) and _is_text(entry.get("content_hash"))
+            and _is_moment(entry.get("made_at")) and _is_commit(entry.get("commit"))
+        ):
+            labels = entry.get("labels") if isinstance(entry.get("labels"), list) else []
+            found[entry["content_hash"]] = {
+                "version": entry["version"], "made_at": entry["made_at"], "commit": entry["commit"],
+                "labels": [v for v in labels if _is_text(v)][:LABELS_LISTED], "metrics": scores(entry.get("metrics")),
+            }
+    for entry in reversed(snapshots):
+        content_hash = entry.get("content_hash")
+        if not content_hash or content_hash in found or not (_is_moment(entry.get("made_at")) and _is_commit(entry.get("commit"))):
+            continue
+        found[content_hash] = {
+            "version": content_hash.rpartition(":")[2][:12], "made_at": entry["made_at"], "commit": entry["commit"], "labels": [],
+            # the scores are the record's own only while its bytes are this version's
+            "metrics": scores(record.get("metrics")) if content_hash == record.get("content_hash") else {},
+        }
+    for content_hash, version in found.items():
+        if aliases is not None:
+            digits = content_hash.rpartition(":")[2]
+            starts = {k: v.strip().rpartition(":")[2] for k, v in aliases.items() if _is_text(k) and _is_text(v)}
+            version["labels"] = sorted(label for label, start in starts.items() if start and digits.startswith(start))[:LABELS_LISTED]
+        version["current"] = content_hash == record.get("content_hash")
+    return sorted(found.values(), key=lambda v: v["made_at"], reverse=True)[:VERSIONS_LISTED]
+
+
 # --- the writer ------------------------------------------------------------------
 
 _SEGMENT = REACT_SEGMENT
@@ -2482,6 +2535,9 @@ class ReactWriter(SphinxWriter):
         return view
 
     def _model(self, record: dict, view: dict) -> None:
+        versions = model_versions(record, view.get("snapshots") or [])
+        if versions:
+            view["versions"] = versions
         if view.get("trained_with"):
             # The record names an input as the pipeline does (yields, or KEY:yields of a dependency): the page asks by its ID
             deps = (self.records.get(record["pipeline"]) or {}).get("dependencies") or []

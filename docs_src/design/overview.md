@@ -2065,7 +2065,7 @@ applied to both), so a build directory's full index and the site's compare as eq
 local path is ever in the output; `generated_at` is ignored. Records are matched by kind and
 ID. A changed record is described in words a reviewer uses, worked out from which fields
 differ: *data changed* for a content or definition hash, size, row count, columns or files;
-*pins moved* for a pipeline's dependencies; *N new version(s)*; *labels moved*; *out of date* or
+*pins moved* for a pipeline's dependencies; *new version* or *2 new versions*; *labels moved*; *out of date* or
 *up to date again*; *scores changed*; else *declared differently* with the field names. The
 hashes and row counts are printed for data. `--json` gives every changed field before and
 after; `--exit-code` exits 1 on any difference, as `git diff --exit-code` does. The index was

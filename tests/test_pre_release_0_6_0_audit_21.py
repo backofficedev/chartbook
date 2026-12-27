@@ -528,7 +528,8 @@ class TestAudit21TheSitesNameMaintainerAndCopyright:
         page = (project / "docs" / "index.html").read_text(encoding="utf-8")
         assert "Łódź 金利 rates" in page and "Jiří Novák" in page
 
-    def test_catalog_init_checks_its_title_with_the_builds_rule(self, tmp_path):
+    def test_catalog_init_checks_its_title_with_the_builds_rule(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "sphinx")
         refused = CliRunner().invoke(main, ["catalog", "init", "--title", "Rates (team)"])
         assert refused.exit_code == 2, refused.output
         said = " ".join(refused.output.split())
@@ -545,6 +546,7 @@ class TestAudit21TheSitesNameMaintainerAndCopyright:
         path = _catalog_beside(team, tmp_path / "store")
         path.write_text(path.read_text(encoding="utf-8").replace('name = "Team"', 'name = "Rates (team)"'), encoding="utf-8", newline="\n")
         monkeypatch.setattr(versions, "render_listed", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the versions were built first")))
+        monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "sphinx")
         result = CliRunner().invoke(main, ["catalog", "build"])
         assert result.exit_code == 1, result.output
         said = " ".join(result.output.split())

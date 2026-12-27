@@ -74,6 +74,11 @@ def _names(versions) -> list[str]:
     return [v["version"] for v in _items(versions) if isinstance(v, dict) and isinstance(v.get("version"), str)]
 
 
+def _some(count: int, what: str, only_one: str) -> str:
+    """A count as a reviewer says it: *only_one* of one ("new version"), else "2 new versions"."""
+    return only_one if count == 1 else f"{count} {what}"
+
+
 @dataclass
 class Change:
     """One record that is in both indexes and differs.
@@ -82,11 +87,14 @@ class Change:
         kind: The record's kind, ``Dataframe``, ``Model``, ``Pipeline``...
         id: Its ID.
         fields: Each field that differs, with its value before and after.
+        earlier_version: Of a model in two snapshots: whether its bytes are
+            those of a version that was there before the first of the two.
     """
 
     kind: str
     id: str
     fields: dict = field(default_factory=dict)
+    earlier_version: bool = False
 
     @property
     def words(self) -> list[str]:
@@ -113,7 +121,12 @@ class Change:
             # A chart is a rendering of data, and a notebook's HTML a record
             # of a run; a renderer may write either differently each time
             # (an id, a time), and their data is their dataframes'
-            said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
+            if self.kind == "Model" and "versions" in self.fields and set(_names(self.fields["versions"][1])) - set(_names(self.fields["versions"][0])):
+                pass  # a model's new bytes are its new version, which is said below
+            elif self.earlier_version:
+                said.append("an earlier version again")
+            else:
+                said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
         if "dependencies" in self.fields:
             before, after = self.fields["dependencies"]
             pins = lambda entries: {str(e.get("id")): e.get("pinned_hash") for e in _items(entries) if isinstance(e, dict)}
@@ -122,17 +135,17 @@ class Change:
             before, after = set(_names(self.fields["versions"][0])), set(_names(self.fields["versions"][1]))
             new, gone = len(after - before), len(before - after)
             if new:
-                said.append(f"{new} new version(s)")
+                said.append(_some(new, "new versions", "new version"))
             if gone:
-                said.append(f"{gone} version(s) gone")
+                said.append(_some(gone, "versions gone", "a version gone"))
             if not new and not gone:
                 said.append("versions changed")
         if "snapshots" in self.fields:
             before, after = ({(str(s.get("commit")), str(s.get("made_at"))) for s in _items(v) if isinstance(s, dict)} for v in self.fields["snapshots"])
             if after - before:
-                said.append(f"{len(after - before)} new snapshot(s)")
+                said.append(_some(len(after - before), "new snapshots", "new snapshot"))
             if before - after:
-                said.append(f"{len(before - after)} snapshot(s) gone")
+                said.append(_some(len(before - after), "snapshots gone", "a snapshot gone"))
             if before == after:
                 said.append("versions' sites built differently")
         if "from_snapshot" in self.fields:
@@ -260,11 +273,42 @@ def _key(record: dict) -> tuple:
     return (record["kind"], record["id"])
 
 
-def diff(before: dict, after: dict) -> IndexDiff:
+def _of_two_snapshots(before: dict, after: dict) -> tuple[dict, dict, bool]:
+    """A model's record in two snapshots, each with the versions there were once it was made; and whether the second went back to one of them.
+
+    A snapshot's index is written before the snapshot is: its ``versions``
+    are those of the snapshots before it, and the version it makes itself is
+    first listed by the next one. Compared as they are written, a version was
+    said to be new one snapshot late. What a snapshot's version is, its
+    content hash says.
+    """
+    bytes_before, bytes_after = before.get("content_hash"), after.get("content_hash")
+    if not (isinstance(bytes_before, str) and isinstance(bytes_after, str)):
+        return before, after, False
+    listed = [v for r in (after, before) for v in _items(r.get("versions")) if isinstance(v, dict) and isinstance(v.get("version"), str)]
+
+    def name(content_hash: str) -> str:
+        return next((v["version"] for v in listed if v.get("content_hash") == content_hash), content_hash.rpartition(":")[2][:12])
+
+    known = _names(before.get("versions"))
+    known += [name(bytes_before)] * (name(bytes_before) not in known)
+    made = [name(bytes_after)] * (name(bytes_after) not in known)
+    back = bytes_after != bytes_before and not made
+    return (
+        {**before, "versions": [{"version": v} for v in known]},
+        {**after, "versions": [{"version": v} for v in [*known, *made]]},
+        back,
+    )
+
+
+def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
     """Compare two indexes, as published, record by record.
 
     :param before: The earlier index, as :func:`read_index` gives it.
     :param after: The later one.
+    :param snapshots: Whether the two are those of a pipeline's snapshots,
+        where a model's content hash says which version each is
+        (:func:`_of_two_snapshots`); two builds are compared as they are.
     """
     result = IndexDiff()
     for name in ENVELOPE_FIELDS:
@@ -279,6 +323,9 @@ def diff(before: dict, after: dict) -> IndexDiff:
         result.removed.append(copy.deepcopy(first[key]))
     for key in sorted(set(first) & set(second)):
         a, b = first[key], second[key]
+        back = False
+        if snapshots and key[0] == "Model":
+            a, b, back = _of_two_snapshots(a, b)
         if a == b:
             continue
         fields = {
@@ -286,7 +333,7 @@ def diff(before: dict, after: dict) -> IndexDiff:
             for name in sorted(set(a) | set(b))
             if a.get(name) != b.get(name)
         }
-        result.changed.append(Change(key[0], key[1], fields))
+        result.changed.append(Change(key[0], key[1], fields, back))
     return result
 
 

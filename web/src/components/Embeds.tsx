@@ -9,9 +9,11 @@ import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type Cb
 import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
 import { useMyst } from "../mystLoader";
 import { crossHref } from "../text";
-import { cellText, columnHead, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
+import { leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
+import { keptWithNext, partialRules, type CellRule } from "../texRules";
 import { Markdown } from "./Myst";
 import { Plot } from "./Plot";
+import { RowsTable } from "./RowsTable";
 import { cx } from "./ui";
 
 /** How many rows of values or a table an embed shows; its page has them all. */
@@ -95,20 +97,31 @@ export function TexRuns({ runs }: { runs: TexRun[] }) {
   );
 }
 
+/** A \\cmidrule or \\cline over a cell: a line at its top edge, in from the end it is trimmed at. */
+const PartialRule = ({ rule }: { rule: CellRule }) => (
+  <span
+    aria-hidden
+    className="absolute top-0 border-t border-line-strong"
+    style={{ left: `calc(${rule.from * 100}% + ${rule.trimLeft ? 8 : 0}px)`, right: `calc(${(1 - rule.to) * 100}% + ${rule.trimRight ? 8 : 0}px)` }}
+  />
+);
+
 /** A .tex table, as chartbook.texir read it: its rules, spans, alignments, and each \cbcheck cell's check as its title. */
 export function TexTable({ ir, className }: { ir: TexIR; className?: string }) {
   const head = ir.rows.filter((r) => r.section === "head");
   const body = ir.rows.filter((r) => r.section !== "head");
-  const group = (tag: "thead" | "tbody", rows: TexIR["rows"]) =>
-    rows.length > 0 &&
-    createElement(
+  const group = (tag: "thead" | "tbody", rows: TexIR["rows"]) => {
+    if (!rows.length) return false;
+    const partial = partialRules(rows);
+    const kept = keptWithNext(rows);
+    return createElement(
       tag,
       null,
       rows.map((row, i) => {
         let col = 0;
         const ruled = row.rule && row.rule !== "partial";
         return (
-          <tr key={i} className={cx(ruled && (row.rule === "mid" || row.rule === "line" ? "border-t border-line-strong" : "border-t-2 border-ink-3"))}>
+          <tr key={i} data-kept={kept[i] || undefined} className={cx(ruled && (row.rule === "mid" || row.rule === "line" ? "border-t border-line-strong" : "border-t-2 border-ink-3"))}>
             {row.cells.map((cell, j) => {
               const align = cell.align ?? ir.columns[col] ?? "l";
               col += cell.colspan ?? 1;
@@ -120,15 +133,21 @@ export function TexTable({ ir, className }: { ir: TexIR; className?: string }) {
                   rowSpan: (cell.rowspan ?? 1) > 1 ? cell.rowspan : undefined,
                   title: cell.tip || undefined,
                   style: { textAlign: ALIGN[align] ?? "left" },
-                  className: cx("whitespace-nowrap px-3 py-1.5", tag === "thead" && "font-medium text-ink", cell.check && "decoration-dotted underline-offset-2 hover:underline"),
+                  className: cx("whitespace-nowrap px-3 py-1.5", partial[i][j].length > 0 && "relative", tag === "thead" && "font-medium text-ink", cell.check && "decoration-dotted underline-offset-2 hover:underline"),
                 },
-                <TexRuns runs={cell.runs} />,
+                <>
+                  {partial[i][j].map((rule, k) => (
+                    <PartialRule key={k} rule={rule} />
+                  ))}
+                  <TexRuns runs={cell.runs} />
+                </>,
               );
             })}
           </tr>
         );
       }),
     );
+  };
   return (
     <div className={cx("overflow-x-auto scrollbar-thin", className)}>
       {/* as wide as the table, whose cells do not wrap: its notes begin at its left edge, and wrap at its right one */}
@@ -167,34 +186,6 @@ function ValuesTable({ values }: { values: Record<string, any> }) {
           <tr key={part}>
             <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[12.5px] text-ink-3">#{part}</td>
             <td className="px-3 py-1.5 font-mono text-ink">{shortText(v)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
-  const cols = shownColumns(table.columns, table.rows ?? []);
-  return (
-    <table className="cb-embed-table tnum w-full text-[13px]">
-      <thead>
-        <tr className="border-b border-line text-left text-[12px] text-ink-3">
-          {cols.map((c) => (
-            <th key={c} className="whitespace-nowrap px-3 py-1.5 font-mono font-medium">
-              {columnHead(c, table.units)}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-line">
-        {(table.rows ?? []).slice(0, EMBED_ROWS).map((row, i) => (
-          <tr key={i}>
-            {cols.map((c) => (
-              <td key={c} className="whitespace-nowrap px-3 py-1.5 font-mono text-ink-2">
-                {cellText(row?.[c])}
-              </td>
-            ))}
           </tr>
         ))}
       </tbody>
@@ -279,7 +270,7 @@ function drawn(r: Rec): ReactNode {
   return (
     <div className="space-y-3">
       {says}
-      {(values || table) && <div className="overflow-x-auto scrollbar-thin">{values ? <ValuesTable values={r.values!} /> : <RowsTable table={r.table!} />}</div>}
+      {(values || table) && <div className="overflow-x-auto scrollbar-thin">{values ? <ValuesTable values={r.values!} /> : <RowsTable table={r.table!} limit={EMBED_ROWS} />}</div>}
     </div>
   );
 }

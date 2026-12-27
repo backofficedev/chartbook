@@ -143,10 +143,27 @@ function visitParents(n: MystNode, f: (parent: MystNode) => void) {
   for (const c of n.children) visitParents(c, f);
 }
 
+/**
+ * The parser takes a task's box off its text only in a tight list; in a loose
+ * one (a blank line between items, or an item of two paragraphs) the box stays
+ * in the paragraph as an <input>, which no page draws. It is the item's here.
+ */
+export const looseTasksPlugin = () => (tree: MystNode) =>
+  visitParents(tree, (parent) => {
+    if (parent.type !== "listItem" || typeof parent.checked === "boolean") return;
+    const first = parent.children![0];
+    const box = first?.type === "paragraph" ? first.children?.[0] : undefined;
+    if (box?.type !== "html" || !/^<input class="task-list-item-checkbox"/.test(box.value ?? "")) return;
+    parent.checked = / checked=/.test(box.value!);
+    first.children = first.children!.slice(1);
+    const next = first.children[0];
+    if (next?.type === "text") next.value = (next.value ?? "").replace(/^\s+/, "");
+  });
+
 const START = "chartbookHtmlStart";
 const OPEN = "chartbookHtmlOpen";
 /** The elements htmlPlugin makes nothing of while they are empty, and what each is */
-const MADE_HERE: Record<string, string> = { strong: "strong", b: "strong", em: "emphasis", i: "emphasis", code: "htmlCode" };
+const MADE_HERE: Record<string, string> = { strong: "strong", b: "strong", em: "emphasis", i: "emphasis", code: "htmlCode", del: "delete", s: "delete" };
 const CLOSE = "chartbookHtmlClose";
 
 /**
@@ -452,6 +469,7 @@ function transform(text: string, numbered: boolean): MystNode {
   unified()
     .use(keepTocEntriesPlugin as any)
     .use(basicTransformationsPlugin as any, { parser: mystParse })
+    .use(looseTasksPlugin as any)
     .use(markHtmlPairsPlugin as any)
     .use(htmlPlugin as any, {})
     .use(joinHtmlPairsPlugin as any)

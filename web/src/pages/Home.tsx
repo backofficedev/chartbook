@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { counted } from "../text";
+import { counted, dotted, upstreamWords } from "../text";
 import { ago, assetsOf, byId, charts, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { RecentWork } from "../components/Recent";
@@ -34,7 +34,7 @@ export function Home() {
 
       <RecentWork />
 
-      <section className="mb-14">
+      {charts.length > 0 && <section className="mb-14">
         <SectionTitle
           aside={
             <Link to="/charts" className="inline-flex items-center gap-1 font-medium text-ink-2 hover:text-ink">
@@ -49,7 +49,7 @@ export function Home() {
             <ChartCard key={c.id} r={c} />
           ))}
         </div>
-      </section>
+      </section>}
 
       <section>
         <SectionTitle>Pipelines</SectionTitle>
@@ -74,7 +74,7 @@ export function PipelineGrid() {
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],
           [count("Note"), "note"],
-          [count("File"), "files asset"],
+          [count("File"), "file set"],
         ].filter(([n]) => n) as [number, string][];
         return (
           <RecLink key={p.id} r={p} className="group block h-full min-w-0">
@@ -87,12 +87,13 @@ export function PipelineGrid() {
                 </div>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
               </div>
-              <div className="tnum mt-auto flex pt-4 flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-3">
-                <span className="text-ink-2">{parts.map(([n, w]) => `${n}\u00a0${w}${n > 1 ? "s" : ""}`).join(" · ")}</span>
-                {(p.dependencies ?? []).map((d: any) => (
-                  <span key={d.id}>reads {byId.get(d.id)?.name ?? d.id}</span>
-                ))}
-                <span>snapshot {ago(p.snapshots?.[0]?.made_at)}</span>
+              {/* what it holds, what it reads and its snapshot, each on a line of its own on every card */}
+              <div className="tnum mt-auto space-y-1 pt-4 text-[12.5px] text-ink-3">
+                {parts.length > 0 && <div className="text-ink-2">{dotted(parts.map(([n, w]) => counted(n, w).replace(/ /g, "\u00a0")))}</div>}
+                {(p.dependencies ?? []).length > 0 && (
+                  <div>reads {(p.dependencies ?? []).map((d: any) => byId.get(d.id)?.name ?? upstreamWords(d.id).name).join(", ")}</div>
+                )}
+                {p.snapshots?.[0] && <div>snapshot {ago(p.snapshots[0].made_at)}</div>}
               </div>
             </Card>
           </RecLink>

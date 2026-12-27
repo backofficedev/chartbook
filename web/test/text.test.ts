@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref } from "../src/text.ts";
+import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -77,4 +77,21 @@ test("a cross-link leads to the web or to an earlier snapshot's site, and nowher
   assert.equal(crossHref("versions/acme--rates/d7addab/index.html#/p/acme--rates"), "versions/acme--rates/d7addab/index.html#/p/acme--rates");
   assert.equal(crossHref("https://example.org"), "https://example.org");
   for (const bad of ["javascript:alert(1)", "/etc", "//example.org", undefined]) assert.equal(crossHref(bad), undefined);
+});
+
+test("a line of counts that wraps ends with its dot and never begins with one", () => {
+  assert.equal(dotted(["5 charts", "", undefined, "3 tables", false]), "5 charts\u00a0· 3 tables");
+});
+
+test("an asset of another pipeline is named by its own name, with its pipeline beside it", () => {
+  assert.deepEqual(upstreamWords("macrolab/treasury_curve:yields_wide"), { name: "yields_wide", from: "macrolab/treasury_curve", kind: "Data" });
+  assert.deepEqual(upstreamWords("macrolab/treasury_curve:chart/slope"), { name: "slope", from: "macrolab/treasury_curve", kind: "Chart" });
+  assert.deepEqual(upstreamWords("macrolab/treasury_curve"), { name: "treasury_curve", from: "macrolab/treasury_curve", kind: "Pipeline" });
+  for (const odd of ["", ":", "a:", ":b", "a:odd/b"]) assert.equal(typeof upstreamWords(odd).name, "string", odd);
+});
+
+test("a text's formulas are told from its words, and money is no formula", () => {
+  assert.deepEqual(mathParts("slope $s_t$, share $$1/T$$."), [{ t: "text", v: "slope " }, { t: "math", v: "s_t" }, { t: "text", v: ", share " }, { t: "math", v: "1/T" }, { t: "text", v: "." }]);
+  assert.deepEqual(mathParts("from $5 to $10 a share"), [{ t: "text", v: "from $5 to $10 a share" }]);
+  assert.equal(withoutFormulas("so $R^2 = 0.4$ here"), "so [formula] here");
 });

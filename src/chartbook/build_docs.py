@@ -565,7 +565,7 @@ def generate_docs(
     # Load configuration
     manifest = load_manifest(project_dir)
     # The look, read once: a manifest that sets its own stops the build here, before anything else
-    site_look_of(manifest)
+    site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]
     if all_versions and pipeline_theme != "catalog":
         raise ValueError(
@@ -578,7 +578,7 @@ def generate_docs(
     # The site's name, maintainer and copyright line are written into its configuration. One that a
     # build refuses is said now: a catalog otherwise built the site of every version first
     try:
-        validate_conf_py_values(manifest, pipeline_theme)
+        validate_conf_py_values(manifest, pipeline_theme, site_writer)
     except ValidationError as e:
         handle_validation_error(e, config_path=_manifest_file(project_dir))
 
@@ -1025,7 +1025,7 @@ def _generate_docs_mkdocs(
                 pass
         _warn_about_sphinx_syntax_in_site_pages(built, pages_dir)
         try:
-            site_config = validate_conf_py_values(manifest, pipeline_theme)
+            site_config = validate_conf_py_values(manifest, pipeline_theme, "mkdocs")
         except ValidationError as e:
             handle_validation_error(e, config_path=_manifest_file(project_dir))
         writer = mkdocs_writer.MkDocsWriter(built, theme=pipeline_theme, docs_src_dir=temp_docs_src_dir)
@@ -1130,7 +1130,7 @@ def _generate_docs_react(
         _refuse_unreadable(built)
         generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built)
         try:
-            validate_conf_py_values(manifest, pipeline_theme)
+            validate_conf_py_values(manifest, pipeline_theme, "react")
         except ValidationError as e:
             handle_validation_error(e, config_path=_manifest_file(project_dir))
         rendered = _render_versions(manifest, built, (html_dir, output_dir))

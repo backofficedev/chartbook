@@ -22,11 +22,23 @@ export function Tag({ children }: { children: ReactNode }) {
   );
 }
 
-export function Badge({ tone = "neutral", icon, children }: { tone?: "neutral" | "good" | "warn" | "accent"; icon?: ReactNode; children: ReactNode }) {
+/** A tag of an asset, to everything that has the very same one: a tag's capitals count, "GDP" is not "gdp". */
+export function TagLink({ tag }: { tag: string }) {
+  return (
+    <Link to={"/search" as any} search={{ tag } as any} title={`Everything tagged ${tag}`} className="rounded-full transition hover:[&>span]:border-line-strong hover:[&>span]:text-ink">
+      <Tag>{tag}</Tag>
+    </Link>
+  );
+}
+
+export type Tone = "neutral" | "good" | "warn" | "bad" | "accent";
+
+export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?: ReactNode; children: ReactNode }) {
   const tones = {
     neutral: "bg-surface-2 text-ink-2 border-line",
     good: "bg-good-soft text-good border-transparent",
     warn: "bg-warn-soft text-warn border-transparent",
+    bad: "bg-bad-soft text-bad border-transparent",
     accent: "bg-accent-soft text-accent-ink border-transparent",
   };
   return (
@@ -124,7 +136,7 @@ export function PageHeader({ eyebrow, title, description, children, aside }: { e
         {eyebrow && <div className="mb-3 flex flex-wrap items-center gap-3">{eyebrow}</div>}
         <h1 className="title-serif text-[34px] leading-[1.1] text-ink md:text-[42px]">{title}</h1>
         {description && <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">{description}</p>}
-        {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
+        {children && <div className="mt-4 flex flex-wrap items-center gap-2 empty:hidden">{children}</div>}
       </div>
       {aside && <div className="shrink-0">{aside}</div>}
     </header>

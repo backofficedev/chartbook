@@ -1,12 +1,13 @@
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Boxes, ChartLine, Cpu, Database, FolderOpen, Layers, Quote, Search, Table2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Card, cx, Empty, PageHeader, RecLink, usePaged } from "../components/ui";
+import { Card, cx, Empty, PageHeader, usePaged } from "../components/ui";
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
+import { ColumnFound, linkOfFound } from "../components/FoundLine";
 import { advancedSearch } from "../search";
 import { Addresses, askedBy, viewOf, type Asked, type View } from "../searchView";
-import { paramText } from "../text";
+import { paramText, withoutFormulas } from "../text";
 
 const KIND_ICON: Record<string, any> = {
   Chart: ChartLine,
@@ -86,7 +87,7 @@ export function SearchPage() {
     <>
       <PageHeader
         title="Search"
-        description="Every asset and pipeline, by name, description, tag, ID, or the words of its write-up."
+        description="Every asset and pipeline, by name, description, tag, ID, a dataset's columns, or the words of its write-up."
       />
 
       <div className="mb-6 flex flex-col gap-4">
@@ -96,7 +97,7 @@ export function SearchPage() {
             <input
               value={query}
               onChange={(e) => change({ query: e.target.value })}
-              placeholder="Search names, descriptions, tags, IDs, or full text…"
+              placeholder="Search names, descriptions, tags, IDs, columns, or full text…"
               className="flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
             />
             {query && (
@@ -201,7 +202,7 @@ export function SearchPage() {
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Tags</span>
-            {tags.slice(0, 15).map(([t, count]) => (
+            {[...tags.slice(0, 15), ...tags.slice(15).filter(([t]) => t === tag)].map(([t, count]) => (
               <button
                 key={t}
                 type="button"
@@ -242,7 +243,9 @@ export function SearchPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                      <RecLink r={r} className="text-[14px] font-medium text-ink hover:underline" />
+                      <Link {...(linkOfFound(r) as any)} className="text-[14px] font-medium text-ink hover:underline">
+                        {r.name}
+                      </Link>
                       <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-3">
                         {p && r.kind !== "Pipeline" && (
                           <>
@@ -254,7 +257,7 @@ export function SearchPage() {
                         <span>{kindLabel(r.kind)}</span>
                       </span>
                     </div>
-                    {(r._snippet || r.description) && (
+                    {(r._snippet || r._column || r.description) && (
                       <p className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-3">
                         {r._snippet ? (
                           <>
@@ -262,8 +265,10 @@ export function SearchPage() {
                             <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
                             {r._snippet.after}
                           </>
+                        ) : r._column ? (
+                          <ColumnFound column={r._column} />
                         ) : (
-                          r.description
+                          withoutFormulas(r.description ?? "")
                         )}
                       </p>
                     )}

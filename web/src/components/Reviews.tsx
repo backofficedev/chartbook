@@ -1,6 +1,42 @@
+import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, shortHash, type ReviewRecord } from "../data";
-import { reviewedCommit, reviewStatusLabel, verdictWords } from "../snapshotWords";
-import { Badge, Card, RecLink, SectionTitle } from "./ui";
+import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
+import type { ReactNode } from "react";
+import { latestVerdict, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../snapshotWords";
+import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
+
+const VERDICT_ICON: Record<string, ReactNode> = {
+  good: <Check aria-hidden className="size-3" />,
+  warn: <CircleAlert aria-hidden className="size-3" />,
+  bad: <CircleX aria-hidden className="size-3" />,
+  neutral: <MessageSquare aria-hidden className="size-3" />,
+};
+
+/** What a reviewer said, by its words, a mark and a colour: an approval, a request, a refusal, or anything else. */
+function Verdict({ verdict, children }: { verdict: string | undefined; children?: ReactNode }) {
+  const tone: Tone = verdictTone(verdict);
+  return (
+    <Badge tone={tone} icon={VERDICT_ICON[tone]}>
+      {verdictWords(verdict)}
+      {children}
+    </Badge>
+  );
+}
+
+/** For the line under a page's title: the newest review's verdict when it is not an approval, with whose and when. A click goes to the reviews. */
+export function LatestVerdict({ reviews }: { reviews?: ReviewRecord[] }) {
+  const last = latestVerdict(reviews);
+  if (!last || last.tone === "good") return null;
+  return (
+    <button type="button" data-print="" title="The newest review of this" onClick={() => document.getElementById("reviews")?.scrollIntoView({ block: "start" })} className="rounded-md">
+      <Verdict verdict={last.verdict}>
+        {last.reviewer && ` by ${last.reviewer}`}
+        {last.at && !Number.isNaN(Date.parse(last.at)) && `, ${fmtDate(last.at)}`}
+        {!last.current && " (of an earlier version)"}
+      </Verdict>
+    </button>
+  );
+}
 
 function fmtReviewField(v: unknown): string {
   if (v == null) return "";
@@ -34,9 +70,10 @@ function Of({ rev }: { rev: ReviewRecord }) {
 export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
   if (!reviews || reviews.length === 0) return null;
   const freshCount = reviews.filter((rv) => rv.current).length;
+  const last = latestVerdict(reviews);
   return (
-    <section>
-      <SectionTitle aside={`${freshCount} of ${reviews.length} current`}>Reviews</SectionTitle>
+    <section id="reviews" className="scroll-mt-20">
+      <SectionTitle aside={dotted([last && last.tone !== "good" && `newest: ${verdictWords(last.verdict).toLowerCase()}`, `${freshCount} of ${reviews.length} current`])}>Reviews</SectionTitle>
       <Card className="overflow-hidden">
         <table className="block w-full text-[13.5px] sm:table">
           <thead className="hidden sm:table-header-group">
@@ -63,7 +100,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
                   </td>
                   <td className="order-3 col-span-2 min-w-0 p-0 sm:px-3 sm:py-3.5">
                     <div className="text-ink">
-                      <span className="font-medium">{verdictWords(said("verdict"))}</span>
+                      <Verdict verdict={said("verdict")} />
                       <Of rev={rev} />
                     </div>
                     {["comment", "notes"].map((k) => said(k) && <p key={k} className="mt-1 text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">{said(k)}</p>)}
@@ -79,7 +116,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
                     )}
                   </td>
                   <td className="order-2 whitespace-nowrap p-0 sm:px-3 sm:py-3.5">
-                    <Badge tone={rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn"}>{reviewStatusLabel(rev)}</Badge>
+                    <Badge tone={rev.current || rev.status === "unbuilt" ? "neutral" : "warn"}>{reviewStatusLabel(rev)}</Badge>
                   </td>
                   <td className="order-4 col-span-2 flex items-baseline gap-3 whitespace-nowrap p-0 sm:table-cell sm:px-5 sm:py-3.5 sm:text-right">
                     {reviewedAt && (

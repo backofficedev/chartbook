@@ -22,7 +22,15 @@ export const askedBy = (v: View): Asked => ({
   sort: v.sort === "name" ? "name" : undefined,
 });
 
-const textOf = (a: Asked) => JSON.stringify([a.q ?? "", a.kind ?? "", a.pipeline ?? "", a.tag ?? "", a.sort ?? ""]);
+/** What a list page is asked for in its address, by the same names: `q`, `pipeline`, `tag`, `format`, `sort`. */
+export type Listed = Record<string, string | undefined>;
+
+const textOf = (a: Listed) =>
+  JSON.stringify(
+    Object.entries(a)
+      .filter(([, v]) => v)
+      .sort(([x], [y]) => (x < y ? -1 : 1)),
+  );
 
 /**
  * Tells an address the page wrote itself from one somebody went to. The router brings each back a moment
@@ -33,12 +41,12 @@ export class Addresses {
   private last: string;
   private written = new Set<string>();
 
-  constructor(first: Asked) {
+  constructor(first: Listed) {
     this.last = textOf(first);
   }
 
   /** The page writes *asked* to the address. */
-  wrote(asked: Asked) {
+  wrote(asked: Listed) {
     const text = textOf(asked);
     if (text === this.last) return; // nothing changes, and nothing comes back
     this.last = text;
@@ -46,7 +54,7 @@ export class Addresses {
   }
 
   /** The address is now *asked*: whether the page is to show it. */
-  came(asked: Asked): boolean {
+  came(asked: Listed): boolean {
     const text = textOf(asked);
     if (text === this.last) {
       this.written.clear(); // all that was written before it has been, or never comes

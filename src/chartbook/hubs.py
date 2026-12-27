@@ -178,7 +178,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
-                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
+                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)}, snapshots=True)
                 # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
                 listing["changes"] = sum(kind in _HUB_KINDS for kind in kinds)
@@ -222,7 +222,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
                     try:
-                        diff = indexdiff.diff({"records": before}, {"records": [own]})
+                        diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
                         entry["changes"] = indexdiff.format_diff(diff)
                         # Whether this snapshot's record of the asset differs from the one before, and how, in a
                         # reviewer's words: a history lists the changes, and counts the snapshots that made none

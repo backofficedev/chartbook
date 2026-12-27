@@ -1,20 +1,24 @@
 import { isGone } from "../gone";
+import { firstRows } from "../glimpse";
 import { counted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec } from "../data";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
-import { fmtNum, fmtScore, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
+import { RowsTable } from "../components/RowsTable";
+import { Upstream } from "../components/Upstream";
+import { Words } from "../components/Words";
+import { fmtScore, keyColumns, shownColumns, valueRows } from "../claimValues";
 import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
-import { ReviewTimeline } from "../components/Reviews";
+import { LatestVerdict, ReviewTimeline } from "../components/Reviews";
 import { Spark } from "../components/Thumb";
-import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, Tag } from "../components/ui";
+import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, TagLink } from "../components/ui";
 
 const KIND_LIST: Record<string, [string, string]> = {
   Chart: ["Charts", "/charts"],
@@ -26,6 +30,24 @@ const KIND_LIST: Record<string, [string, string]> = {
   Claim: ["Claims", "/claims"],
   Table: ["Tables", "/tables"],
 };
+
+/**
+ * A page's side column. Beside the text only where both have room (xl): the menu takes 260 px of a window
+ * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards.
+ */
+const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
+
+/** What the line under a page's title says of the record: a latest review that is no approval, and its tags. */
+export function HeadTags({ r }: { r: Rec }) {
+  return (
+    <>
+      <LatestVerdict reviews={r.reviews} />
+      {(r.tags ?? []).map((t) => (
+        <TagLink key={t} tag={t} />
+      ))}
+    </>
+  );
+}
 
 export function useRecord(pipe: string, name: string, kind: Kind) {
   return recordAt(pipe, name, kind);
@@ -80,8 +102,11 @@ export function Eyebrow({ r }: { r: Rec }) {
   return (
     <>
       <PipelineChip r={r} />
-      <span className="text-line-strong">/</span>
-      <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{r.id.split(":")[1]}</span>
+      {/* the stroke stays with what follows it: on a phone, where the two are two lines, there is none */}
+      <span className="inline-flex min-w-0 items-center gap-3">
+        <span aria-hidden className="text-line-strong max-sm:hidden">/</span>
+        <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{r.id.split(":")[1]}</span>
+      </span>
       {isGone(r) && <LastIn r={r} />}
     </>
   );
@@ -138,7 +163,7 @@ function Details({ title, rows = [], children }: { title: string; rows?: [string
 
 const FilePath = ({ path }: { path: string }) => <span className="font-mono text-[12.5px]">{path.replace(/^\.\//, "")}</span>;
 
-/** What a dataset or files asset may be used for, and who gives it: as its entry in chartbook.toml says. */
+/** What a dataset or file set may be used for, and who gives it: as its entry in chartbook.toml says. */
 function Terms({ r }: { r: Rec }) {
   const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v)].join(", ") : undefined);
   return (
@@ -170,9 +195,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
 
       <Card className="mb-3 p-4 sm:p-6">
@@ -206,7 +229,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         )}
       </p>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text ? (
             <section>
@@ -218,7 +241,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           )}
           <ReviewTimeline reviews={r.reviews} />
         </div>
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
           <Details
             title="Specification"
@@ -272,8 +295,8 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                   .filter((i) => !i.rec)
                   .map((i) => (
                     // another pipeline's, on a site of this one alone
-                    <div key={i.id} className="break-words rounded-xl border border-line bg-surface p-3.5 font-mono text-[12px] text-ink-2 shadow-card">
-                      {i.id}
+                    <div key={i.id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
+                      <Upstream id={i.id} />
                     </div>
                   ))}
                 {inputs.map((d) => (
@@ -324,7 +347,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
 
 function cell(v: unknown, dtype: string) {
   if (v == null) return <span className="text-ink-3/60">null</span>;
-  if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace("T00:00:00", "").replace("T", " ");
+  if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace(/[T ]00:00:00(?:\.0+)?(?=$|[+-])/, "").replace("T", " ");
   if (typeof v === "number") {
     if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount
     // a number too small for four decimals is shown by its digits, not as 0
@@ -337,6 +360,93 @@ function cell(v: unknown, dtype: string) {
 function DtypeBadge({ t }: { t: string }) {
   const tone = t.startsWith("f") || t.startsWith("i") || t.startsWith("u") ? "text-[var(--s1)]" : t.startsWith("date") ? "text-[var(--s7)]" : "text-ink-2";
   return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
+}
+
+/** Rows of a dataset as a table: each column's name and type, and its values. */
+function RowsOf({ columns, rows }: { columns: { name: string; dtype: string }[]; rows: unknown[][] }) {
+  return (
+    <div className="overflow-x-auto scrollbar-thin">
+      <table className="tnum w-full text-[12.5px]">
+        <thead>
+          <tr className="border-b border-line">
+            {columns.map((c) => (
+              <th key={c.name} scope="col" className="whitespace-nowrap px-4 py-2.5 text-right align-bottom font-medium first:text-left">
+                <div className="font-mono text-ink">{c.name}</div>
+                <div className="mt-1 text-[11px] font-normal">
+                  <DtypeBadge t={shortDtype(c.dtype)} />
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((row, i) => (
+            <tr key={i} className="hover:bg-surface-2/60">
+              {row.map((v, j) => (
+                <td key={j} className="max-w-96 truncate whitespace-nowrap px-4 py-2 text-right text-ink-2 first:text-left" title={typeof v === "string" && v.length > 40 ? v : undefined}>
+                  {cell(v, columns[j].dtype)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Where the newest rows are, on a page made from a snapshot, which has only the first ones. */
+function NewestRows({ r }: { r: Rec }) {
+  const own = pipelineOf(r)?.site_url as string | undefined;
+  if (site.mode !== "catalog") return null;
+  return (
+    <p className="mt-3 px-1 text-[12.5px] leading-relaxed text-ink-3">
+      A catalog reads no data file. The newest rows, and where each column has values, are on{" "}
+      {own && /^https?:\/\//i.test(own) ? (
+        <a href={own} target="_blank" rel="noreferrer" className="text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+          the pipeline's own site
+        </a>
+      ) : (
+        <>
+          the pipeline's own site, which <code className="font-mono text-ink-2">chartbook docs build</code> makes in its folder
+        </>
+      )}
+      .
+    </p>
+  );
+}
+
+/** The Preview tab: the newest rows, which a pipeline's own site reads, else the first ones as the snapshot recorded them. */
+function Preview({ r, columns }: { r: Rec; columns: { name: string }[] }) {
+  const first = useMemo(() => (r.preview ? undefined : firstRows(r.glimpse, r.columns ?? [], r.row_count)), [r]);
+  if (r.preview)
+    return (
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
+          The {r.date_col ? "newest" : "last"} {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${columns.length} columns`}.
+        </div>
+        <RowsOf columns={r.preview.columns} rows={r.preview.rows} />
+      </Card>
+    );
+  if (!r.glimpse) return <Empty>No preview of this data.</Empty>;
+  const all = first && first.rows.length >= first.rowCount;
+  return (
+    <>
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
+          {!first
+            ? "The first rows, as the build read them."
+            : `${all ? `All ${counted(first.rowCount, "row")}` : `The first ${first.rows.length} of ${counted(first.rowCount, "row")}`}${first.columns.length < first.columnCount ? `, first ${first.columns.length} of ${first.columnCount} columns` : ""}, as the build read them.`}
+        </div>
+        {first ? (
+          <RowsOf columns={first.columns} rows={first.rows} />
+        ) : (
+          <pre className="overflow-x-auto px-5 py-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{r.glimpse}</pre>
+        )}
+      </Card>
+      {!all && <NewestRows r={r} />}
+    </>
+  );
 }
 
 /** How often a link to the very address the page has already was followed: nothing else of the page changes then. */
@@ -406,9 +516,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
 
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
@@ -435,7 +543,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
       />
 
       {tab === "overview" && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-12">
             {r.coverage && (
               <section>
@@ -471,9 +579,22 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 </div>
               </section>
             )}
+            {!r.docs_text && (
+              <Empty>
+                No write-up for this data yet. The{" "}
+                <button type="button" onClick={() => setTab("columns")} className="font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+                  Columns
+                </button>{" "}
+                and{" "}
+                <button type="button" onClick={() => setTab("preview")} className="font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+                  Preview
+                </button>{" "}
+                tabs show what it holds.
+              </Empty>
+            )}
             <ReviewTimeline reviews={r.reviews} />
           </div>
-          <aside className="space-y-10">
+          <aside className={SIDE}>
             <PipelineSide r={r} />
             <Details
               title="Provenance"
@@ -573,47 +694,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         </Card>
       )}
 
-      {tab === "preview" &&
-        (r.preview ? (
-          <Card className="overflow-hidden">
-            <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
-              The {r.date_col ? "newest" : "last"} {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
-            </div>
-            <div className="overflow-x-auto scrollbar-thin">
-              <table className="tnum w-full text-[12.5px]">
-                <thead>
-                  <tr className="border-b border-line">
-                    {r.preview.columns.map((c: any) => (
-                      <th key={c.name} className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-medium text-ink first:text-left">
-                        {c.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {r.preview.rows.map((row: any[], i: number) => (
-                    <tr key={i} className="hover:bg-surface-2/60">
-                      {row.map((v, j) => (
-                        <td key={j} className="whitespace-nowrap px-4 py-2 text-right text-ink-2 first:text-left">
-                          {cell(v, r.preview.columns[j].dtype)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        ) : (
-          r.glimpse ? (
-            <Card className="overflow-hidden">
-              <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">The first rows, as the build read them.</div>
-              <pre className="overflow-x-auto px-5 py-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{r.glimpse}</pre>
-            </Card>
-          ) : (
-            <Empty>No preview of this data.</Empty>
-          )
-        ))}
+      {tab === "preview" && <Preview r={r} columns={cols} />}
 
       {tab === "use" && !isGone(r) && (
         <div className="max-w-3xl space-y-6">
@@ -651,6 +732,60 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
 
 // ---- model ----------------------------------------------------------------------
 
+/** How many of a model's scores its table of versions has a column for; the page has all of the newest version's */
+const SCORES_SHOWN = 8;
+
+/** A model's versions, newest first: what each is called, when and by which commit it was trained, and its scores side by side. */
+function ModelVersions({ versions = [] }: { versions?: ModelVersion[] }) {
+  if (!versions.length) return null;
+  const scores = [...new Set(versions.flatMap((v) => Object.keys(v.metrics ?? {})))];
+  const shown = scores.slice(0, SCORES_SHOWN);
+  return (
+    <section className="mb-12">
+      <SectionTitle aside={scores.length > shown.length ? `${shown.length} of ${scores.length} scores` : undefined}>Versions</SectionTitle>
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-[13.5px]">
+            <thead>
+              <tr className="border-b border-line text-left text-[12px] text-ink-3">
+                <th scope="col" className="px-5 py-3 font-medium">Version</th>
+                <th scope="col" className="px-3 py-3 font-medium">Labels</th>
+                <th scope="col" className="px-3 py-3 font-medium">Made</th>
+                <th scope="col" className="px-3 py-3 font-medium">Commit</th>
+                {shown.map((k) => (
+                  <th key={k} scope="col" className="whitespace-nowrap px-3 py-3 text-right font-medium last:pr-5">{k.replace(/_/g, " ")}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {versions.map((v) => (
+                <tr key={v.version} className="hover:bg-surface-2/60">
+                  <td className="whitespace-nowrap px-5 py-3 font-mono text-[12.5px] text-ink">
+                    {v.version}
+                    {v.current && versions.length > 1 && <span className="ml-2 font-sans"><Badge>this page</Badge></span>}
+                  </td>
+                  <td className="px-3 py-3">
+                    <span className="flex flex-wrap gap-1.5">
+                      {v.labels.map((label) => (
+                        <Badge key={label} tone="accent">{label}</Badge>
+                      ))}
+                    </span>
+                  </td>
+                  <td className="tnum whitespace-nowrap px-3 py-3 text-ink-2" title={fmtDateTime(v.made_at)}>{fmtDate(v.made_at)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-mono text-[12.5px] text-ink-2" title={v.commit}>{v.commit.slice(0, 7)}</td>
+                  {shown.map((k) => (
+                    <td key={k} className="tnum whitespace-nowrap px-3 py-3 text-right text-ink-2 last:pr-5">{v.metrics?.[k] === undefined ? "" : fmtScore(v.metrics[k])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </section>
+  );
+}
+
 export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Model");
   if (!r) return <Empty>No model is called “{name}”.</Empty>;
@@ -669,9 +804,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
             Up to date with its data
           </Badge>
         )}
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
 
       {metrics.length > 0 && (
@@ -682,13 +815,17 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
         </Card>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <ModelVersions versions={r.versions} />
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-12">
-          {r.docs_text && (
+          {r.docs_text ? (
             <section>
               <SectionTitle>About this model</SectionTitle>
               <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
+          ) : (
+            !r.model_file && <Empty>No write-up for this model yet.</Empty>
           )}
           {r.model_file && (
             <section>
@@ -698,7 +835,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           )}
           <ReviewTimeline reviews={r.reviews} />
         </div>
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
           <div>
             <SectionTitle>Trained on</SectionTitle>
@@ -708,7 +845,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
                 const from = r.trained_from?.[i];
                 return (
                   <div key={i} className="rounded-xl border border-line bg-surface p-4 shadow-card">
-                    {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <span className="font-mono text-[13px]">{i}</span>}
+                    {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <Upstream id={i} />}
                     {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
                     <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3 empty:hidden">
                       {r.trained_with?.[i] && <div title={r.trained_with[i]}>hash {shortHash(r.trained_with[i])}</div>}
@@ -729,7 +866,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           </div>
           <CitedBy r={r} />
           <div>
-            <SectionTitle>Versions</SectionTitle>
+            <SectionTitle>Snapshots</SectionTitle>
             <Snapshots snaps={r.snapshots} />
           </div>
         </aside>
@@ -750,7 +887,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
 
 export function FilePage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "File");
-  if (!r) return <Empty>No files asset is called “{name}”.</Empty>;
+  if (!r) return <Empty>No file set is called “{name}”.</Empty>;
   const files: { path: string; size_bytes?: number; row_count?: number; partitions?: Record<string, string> }[] = r.files ?? [];
   // the keys of its key=value folders
   const keys = [...new Set(files.flatMap((f) => Object.keys(f.partitions ?? {})))];
@@ -758,16 +895,14 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         <Stat label="Files" value={fmtInt(r.file_count ?? files.length)} />
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
         <Stat label="Kinds" value={<span title={kindsWords(r.extensions)}>{kindsWords(r.extensions) || "—"}</span>} />
       </Card>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text && (
             <section>
@@ -819,7 +954,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           )}
           <ReviewTimeline reviews={r.reviews} />
         </div>
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
           <Details
             title="Provenance"
@@ -884,8 +1019,8 @@ function CitedBy({ r }: { r: Rec }) {
             );
           }
           return (
-            <li key={id} className="font-mono text-[12px] text-ink-2">
-              {id}
+            <li key={id}>
+              <Upstream id={id} />
             </li>
           );
         })}
@@ -996,6 +1131,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       ? decodeReferences(r.docs_text)
           .replace(/<strong>([^<\n]+)<\/strong>/g, "**$1**")
           .replace(/<em>([^<\n]+)<\/em>/g, "*$1*")
+          .replace(/<del>([^<\n]+)<\/del>/g, "~~$1~~")
           .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
       : r.docs_text
     : "";
@@ -1003,9 +1139,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
       {r.docs_text && (
         <Tabs
@@ -1017,7 +1151,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           ]}
         />
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text &&
             (tab === "markdown" ? (
@@ -1031,7 +1165,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
             ))}
           <ReviewTimeline reviews={r.reviews} />
         </div>
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
           <NoteCollectionSide r={r} />
           <CitedBy r={r} />
@@ -1065,8 +1199,8 @@ function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
               <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
             </RecLink>
           ) : (
-            <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2 break-all">
-              {id}
+            <div key={id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
+              <Upstream id={id} />
             </div>
           ),
         )}
@@ -1134,8 +1268,6 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
   // the columns the rows hold: the index may keep fewer than the table has (columns_truncated)
   const cols = shownColumns(table.columns, rows);
   const allCols = typeof table.column_count === "number" && table.column_count > cols.length ? table.column_count : undefined;
-  const units = table.units ?? {};
-  const bounds = table.bounds ?? {};
   const keyCols = keyColumns(table);
   if (!cols.length) return null;
   return (
@@ -1152,49 +1284,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
         </div>
       )}
       <div className="overflow-x-auto scrollbar-thin">
-        <table className="tnum w-full text-[13px]">
-          <thead>
-            <tr className="border-b border-line text-left text-[12px] font-medium text-ink-3">
-              {cols.map((col) => (
-                <th key={col} className={cx("whitespace-nowrap px-4 py-2.5 font-mono font-medium", keyCols.includes(col) ? "text-left text-ink" : "text-right")}>
-                  <div>{col}</div>
-                  {(units[col] || bounds[col]) && (
-                    <div className="mt-0.5 text-[11px] font-normal text-ink-3">
-                      {units[col] ?? ""}
-                      {units[col] && bounds[col] ? " · " : ""}
-                      {bounds[col] ?? ""}
-                    </div>
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((row, idx) => {
-              const rkey = keyCols.length ? rowKey(row, keyCols) : String(idx);
-              const rowHit = partHit(activePart, rkey, "").row;
-              return (
-                <tr key={`${idx}:${rkey}`} id={keyCols.length ? `claim-part-${rkey}` : undefined} data-part-hit={rowHit || cols.some((c) => partHit(activePart, rkey, c).cell) || undefined} className={cx("hover:bg-surface-2/60", rowHit && "bg-accent-soft/40")}>
-                  {cols.map((col) => {
-                    const cellHit = partHit(activePart, rkey, col).cell;
-                    return (
-                      <td
-                        key={col}
-                        className={cx(
-                          "whitespace-nowrap px-4 py-2 font-mono",
-                          keyCols.includes(col) ? "text-left font-medium text-ink" : "text-right text-ink-2",
-                          cellHit && "bg-accent-soft font-semibold text-accent-ink",
-                        )}
-                      >
-                        {fmtNum(row?.[col], Boolean(units[col]) && !keyCols.includes(col))}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <RowsTable table={table} activePart={activePart} anchors />
       </div>
     </Card>
   );
@@ -1214,16 +1304,14 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   return (
     <>
       <AssetCrumbs r={r} />
-      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description && <Words text={r.description} />} aside={<Freshness r={r} />}>
         <Badge tone="accent" icon={<Quote className="size-3" />}>
           {formatLabel}
         </Badge>
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.body && (
             <section>
@@ -1269,7 +1357,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           </section>
         </div>
 
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
 
           {verifiers.length > 0 && (
@@ -1366,9 +1454,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
         {typeof r.tier === "number" && TIER_LABEL[r.tier] && <Badge tone="accent">{TIER_LABEL[r.tier]}</Badge>}
-        {(r.tags ?? []).map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
+        <HeadTags r={r} />
       </PageHeader>
 
       {tabs.length > 1 && <Tabs value={tab} onChange={setTab} tabs={tabs} />}
@@ -1403,7 +1489,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
         )}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text ? (
             <section>
@@ -1416,7 +1502,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
           <DerivedFrom inputs={inputs} />
           <ReviewTimeline reviews={r.reviews} />
         </div>
-        <aside className="space-y-10">
+        <aside className={SIDE}>
           <PipelineSide r={r} />
           <NoteCollectionSide r={r} />
           <div>

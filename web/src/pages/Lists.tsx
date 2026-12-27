@@ -1,79 +1,30 @@
 import { fmtScore } from "../claimValues";
 import { counted } from "../text";
-import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Search, Table2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
+import { useMemo } from "react";
 import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
+import { Words } from "../components/Words";
 import { PipelineGrid } from "./Home";
-import { decodeReferences, matchesFilter } from "../search";
+import { decodeReferences, folded } from "../search";
+import { sorted } from "../sorting";
 import { titleOf } from "../exhibit";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 
-function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cx(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
-        on ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
-      )}
-    >
-      {dot && <span className="size-1.5 rounded-full" style={{ background: dot }} />}
-      {children}
-    </button>
-  );
-}
+const inCatalog = site.mode === "catalog";
+
+/** A list with nothing in it: that there is none, or that the filters leave none. */
+const Nothing = ({ of, one }: { of: Rec[]; one: string }) => <Empty>{of.length ? `No ${one} matches these filters.` : `No ${one}s yet.`}</Empty>;
 
 export function ChartsPage() {
-  const [pipe, setPipe] = useState<string | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const tags = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const c of charts) for (const t of c.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
-    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  }, []);
-  const shown = charts.filter(
-    (c) =>
-      (!pipe || c.pipeline === pipe) &&
-      (!tag || (c.tags ?? []).includes(tag)) &&
-      matchesFilter(c, q),
-  );
+  const [view, change] = useListView();
+  const shown = charts.filter((c) => inView(c, view));
   return (
     <>
-      <PageHeader title="Charts" description={`${counted(charts.length, "chart")}${site.mode === "catalog" ? ` from ${counted(new Set(charts.map((c) => c.pipeline)).size, "pipeline")}` : ""}, each with the data it was drawn from.`} />
-      <div className="mb-8 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
-            <Search className="size-3.5" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
-          </label>
-          {site.mode === "catalog" && (
-            <>
-              <Chip on={!pipe} onClick={() => setPipe(null)}>
-                All pipelines
-              </Chip>
-              {pipelines.filter((p) => charts.some((r) => r.pipeline === p.id)).map((p) => (
-                <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
-                  {p.name}
-                </Chip>
-              ))}
-            </>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {tags.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTag(tag === t ? null : t)}
-              className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
-            >
-              #{t}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader title="Charts" description={charts.length ? `${counted(charts.length, "chart")}${inCatalog ? ` from ${counted(new Set(charts.map((c) => c.pipeline)).size, "pipeline")}` : ""}, each with the data it was drawn from.` : undefined} />
+      <Filters of={charts} view={view} change={change} tags />
       {shown.length ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((c) => (
@@ -81,74 +32,66 @@ export function ChartsPage() {
           ))}
         </div>
       ) : (
-        <Empty>No chart matches these filters.</Empty>
+        <Nothing of={charts} one="chart" />
       )}
     </>
   );
 }
 
+/** What the Data list sorts by, under the names the address has them. */
+const DATA_COLUMNS: Record<string, (d: Rec) => string | number | undefined> = {
+  name: (d) => d.name,
+  pipeline: (d) => pipelineOf(d)?.name,
+  rows: (d) => d.row_count,
+  columns: (d) => d.column_count ?? d.columns?.length,
+  covers: (d) => d.date_range?.last,
+  size: (d) => d.size_bytes,
+};
+
 export function DataListPage() {
-  const [pipe, setPipe] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const shown = dataframes.filter((d) => (!pipe || d.pipeline === pipe) && matchesFilter(d, q));
+  const [view, change] = useListView();
+  const shown = sorted(dataframes.filter((d) => inView(d, view)), view.sort, DATA_COLUMNS);
+  const head = { sort: view.sort, onSort: (sort?: string) => change({ sort }) };
+  const month = (iso: string) => fmtDate(iso, { year: "numeric", month: "short" });
   return (
     <>
-      <PageHeader title="Data" description="Every dataset the pipelines publish: what it is, how far it reaches, and who uses it." />
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
-          <Search className="size-3.5" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
-        </label>
-        {site.mode === "catalog" && (
-          <>
-            <Chip on={!pipe} onClick={() => setPipe(null)}>
-              All pipelines
-            </Chip>
-            {pipelines.filter((p) => dataframes.some((r) => r.pipeline === p.id)).map((p) => (
-              <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
-                {p.name}
-              </Chip>
-            ))}
-          </>
-        )}
-      </div>
+      <PageHeader title="Data" description={dataframes.length ? (inCatalog ? "Every dataset the pipelines publish: what it is, how far it reaches, and who uses it." : "Every dataset this pipeline makes: what it is and how far it reaches.") : undefined} />
+      <Filters of={dataframes} view={view} change={change} />
       {shown.length ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto scrollbar-thin">
             <table className="w-full text-[13.5px]">
               <thead>
                 <tr className="border-b border-line text-left text-[12px] text-ink-3">
-                  <th className="px-5 py-3 font-medium">Dataset</th>
-                  <th className="px-3 py-3 font-medium">Pipeline</th>
-                  <th className="px-3 py-3 text-right font-medium">Rows</th>
-                  <th className="px-3 py-3 text-right font-medium">Columns</th>
-                  <th className="px-3 py-3 font-medium">Covers</th>
-                  <th className="px-5 py-3 text-right font-medium">Size</th>
+                  <SortHead column="name" {...head} className="px-5 py-3">Dataset</SortHead>
+                  {inCatalog && <SortHead column="pipeline" {...head} className="px-3 py-3 max-xl:hidden">Pipeline</SortHead>}
+                  <SortHead column="rows" {...head} mostFirst right className="px-3 py-3">Rows</SortHead>
+                  <SortHead column="columns" {...head} mostFirst right className="px-3 py-3">Columns</SortHead>
+                  <SortHead column="covers" {...head} mostFirst className="px-3 py-3">Covers</SortHead>
+                  <SortHead column="size" {...head} mostFirst right className="px-5 py-3">Size</SortHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {shown.map((d) => (
                   <tr key={d.id} className="group hover:bg-surface-2/60">
-                    {/* a name of any length keeps room to be read; the table scrolls past it */}
-                    <td className="min-w-60 px-5 py-3.5">
-                      <RecLink r={d} className="line-clamp-3 max-w-md font-medium text-ink group-hover:underline" />
+                    {/* a name of any length keeps room to be read; the table scrolls past it on a phone, and
+                        between a phone and a wide screen the name has what the numbers leave */}
+                    <td className="min-w-60 px-5 py-3.5 md:max-xl:w-full md:max-xl:min-w-52 md:max-xl:max-w-0">
+                      <RecLink r={d} className="line-clamp-3 max-w-md font-medium text-ink [overflow-wrap:anywhere] group-hover:underline" />
                       <div className="mt-0.5 line-clamp-1 max-w-md text-[12.5px] text-ink-3">{d.description}</div>
+                      {/* where the table is narrow, its pipeline is here and not in a column of its own */}
+                      <FromPipeline r={d} className="mt-1 max-w-60 md:max-w-full xl:hidden" />
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3.5 text-ink-2">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="size-1.5 rounded-full" style={{ background: pipelineColor(d.pipeline) }} />
-                        {pipelineOf(d)?.name}
-                      </span>
-                    </td>
+                    {inCatalog && (
+                      <td className="px-3 py-3.5 text-ink-2 max-xl:hidden">
+                        <FromPipeline r={d} className="max-w-56 !text-[13.5px] !text-ink-2" />
+                      </td>
+                    )}
                     <td className="tnum px-3 py-3.5 text-right text-ink-2">{fmtInt(d.row_count)}</td>
                     <td className="tnum px-3 py-3.5 text-right text-ink-2">{d.column_count ?? d.columns?.length}</td>
-                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-ink-2">
-                      {d.date_range ? `${fmtDate(d.date_range.first, { year: "numeric", month: "short" })} – ${fmtDate(d.date_range.last, { year: "numeric", month: "short" })}` : ""}
-                      {d.location?.kind === "query" && (
-                        <span className="ml-2">
-                          <Badge>query</Badge>
-                        </span>
-                      )}
+                    <td className="tnum px-3 py-3.5 text-ink-2">
+                      <span className="mr-2 whitespace-nowrap">{d.date_range ? `${month(d.date_range.first)} – ${month(d.date_range.last)}` : ""}</span>
+                      {d.location?.kind === "query" && <Badge>query</Badge>}
                     </td>
                     <td className="tnum whitespace-nowrap px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
                   </tr>
@@ -158,18 +101,22 @@ export function DataListPage() {
           </div>
         </Card>
       ) : (
-        <Empty>No dataset matches these filters.</Empty>
+        <Nothing of={dataframes} one="dataset" />
       )}
     </>
   );
 }
 
 export function ModelsPage() {
+  const [view, change] = useListView();
+  const shown = models.filter((m) => inView(m, view));
   return (
     <>
-      <PageHeader title="Models" description="Trained models, the data each was trained on, and whether that data has moved since." />
+      <PageHeader title="Models" description={models.length ? "Trained models, the data each was trained on, and whether that data has moved since." : undefined} />
+      <Filters of={models} view={view} change={change} />
+      {!shown.length && <Nothing of={models} one="model" />}
       <div className="grid gap-4 md:grid-cols-2">
-        {models.map((m) => (
+        {shown.map((m) => (
           <RecLink key={m.id} r={m} className="group rounded-xl border border-line bg-surface p-5 shadow-card transition hover:border-line-strong">
             <div className="flex items-center justify-between">
               <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
@@ -179,6 +126,7 @@ export function ModelsPage() {
             </div>
             <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink">{m.name}</h3>
             <p className="mt-1 text-[13.5px] text-ink-3">{m.description}</p>
+            <FromPipeline r={m} className="mt-2 max-w-full" />
             <div className="tnum mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-[12.5px]">
               {Object.entries(m.metrics ?? {})
                 .slice(0, 3)
@@ -197,6 +145,13 @@ export function ModelsPage() {
 }
 
 export function NotebooksPage() {
+  if (!notebooks.length)
+    return (
+      <>
+        <PageHeader title="Notebooks" />
+        <Nothing of={notebooks} one="notebook" />
+      </>
+    );
   return (
     <>
       <PageHeader title="Notebooks" description="Executed notebooks, as they ran in the last build." />
@@ -225,7 +180,7 @@ export function NotebooksPage() {
 export function LineagePage() {
   return (
     <>
-      <PageHeader title="Lineage" description={site.mode === "catalog" ? "From each pipeline to the data it makes and every chart and model drawn from it. Click a box to open it; hover to follow its path; a dashed line crosses from one pipeline to another." : "From each source to every chart and model it feeds. Hover a box to follow its path; a dashed line crosses from one pipeline to another."} />
+      <PageHeader title="Lineage" description={inCatalog ? "From each pipeline to the data it makes and every chart and model drawn from it. Click a box to open it; hover to follow its path; a dashed line crosses from one pipeline to another." : "From each source to every chart and model it feeds. Hover a box to follow its path; a dashed line crosses from one pipeline to another."} />
       <Card className="p-6">
         <Lineage />
       </Card>
@@ -234,64 +189,60 @@ export function LineagePage() {
 }
 
 export function FilesPage() {
+  const [view, change] = useListView();
+  const shown = fileAssets.filter((f) => inView(f, view));
   return (
     <>
-      <PageHeader title="Files" description="Folders and files the pipelines publish as they are: documents, archives, partitioned data." />
-      <Card className="divide-y divide-line overflow-hidden">
-        {fileAssets.map((f) => (
-          <RecLink key={f.id} r={f} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
-              <FolderOpen className="size-4 text-ink-2" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{f.name}</span>
-              <span className="block truncate text-[12.5px] text-ink-3">{f.description}</span>
-            </span>
-            <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{f.file_count != null ? counted(f.file_count, "file") : ""}</span>
-          </RecLink>
-        ))}
-      </Card>
+      <PageHeader title="Files" description={fileAssets.length ? "Folders and files the pipelines publish as they are: documents, archives, partitioned data." : undefined} />
+      <Filters of={fileAssets} view={view} change={change} />
+      {shown.length ? (
+        <Card className="divide-y divide-line overflow-hidden">
+          {shown.map((f) => (
+            <RecLink key={f.id} r={f} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+                <FolderOpen className="size-4 text-ink-2" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{f.name}</span>
+                <span className="block truncate text-[12.5px] text-ink-3">{f.description}</span>
+                <FromPipeline r={f} className="mt-1 max-w-full md:hidden" />
+              </span>
+              <FromPipeline r={f} className="shrink-0 max-md:hidden" />
+              <span className="tnum hidden shrink-0 text-[12.5px] text-ink-3 sm:block">{f.file_count != null ? counted(f.file_count, "file") : ""}</span>
+            </RecLink>
+          ))}
+        </Card>
+      ) : (
+        <Nothing of={fileAssets} one="file set" />
+      )}
     </>
   );
 }
 
-/** A list page's filter box: what Claims, Charts, Tables and Notes filter by. */
-function FilterBox({ q, setQ, children }: { q: string; setQ: (q: string) => void; children?: React.ReactNode }) {
-  return (
-    <div className="mb-8 flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
-        <Search className="size-3.5" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
-      </label>
-      {children}
-    </div>
-  );
-}
-
 export function NotesPage() {
-  const [q, setQ] = useState("");
-  const [fmt, setFmt] = useState<"all" | "markdown" | "notebook">("all");
+  const [view, change] = useListView();
+  const fmt = view.format === "markdown" || view.format === "notebook" ? view.format : "all";
   const allNotes = useMemo(() => [...notes, ...notebooks], []);
   const collections = useMemo(() => buildNoteCollections(allNotes), [allNotes]);
   const hasMd = allNotes.some((n) => !isNotebookNote(n));
   const hasNb = allNotes.some(isNotebookNote);
   const matching = allNotes.filter(
-    (n) => (fmt === "all" || (fmt === "notebook" ? isNotebookNote(n) : !isNotebookNote(n))) && matchesFilter(n, q),
+    (n) => (fmt === "all" || (fmt === "notebook" ? isNotebookNote(n) : !isNotebookNote(n))) && inView(n, view),
   );
-  const { shown, pager } = usePaged(matching, 25, `${q}\0${fmt}`);
-  const showCollections = collections.length > 0 && !q.trim() && fmt === "all";
+  const { shown, pager } = usePaged(matching, 25, JSON.stringify([view.q, fmt, view.pipeline]));
+  const showCollections = collections.length > 0 && !view.q?.trim() && fmt === "all" && !view.pipeline;
   return (
     <>
-      <PageHeader title="Notes" description={`${allNotes.length} note${allNotes.length === 1 ? "" : "s"}: markdown write-ups and notebooks that cite and embed the charts, tables and claims they discuss.`} />
+      <PageHeader title="Notes" description={allNotes.length ? `${counted(allNotes.length, "note")}: markdown write-ups and notebooks that cite and embed the charts, tables and claims they discuss.` : undefined} />
       {allNotes.length > 0 && (
-        <FilterBox q={q} setQ={setQ}>
+        <Filters of={allNotes} view={view} change={change}>
           {hasMd && hasNb && (
             <div role="group" aria-label="Format" className="inline-flex rounded-lg border border-line bg-surface p-0.5 shadow-card">
               {(["all", "markdown", "notebook"] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => setFmt(mode)}
+                  onClick={() => change({ format: mode === "all" ? undefined : mode })}
                   aria-pressed={fmt === mode}
                   className={cx(
                     "rounded-md px-2.5 py-1 text-[12.5px] font-medium transition",
@@ -303,7 +254,7 @@ export function NotesPage() {
               ))}
             </div>
           )}
-        </FilterBox>
+        </Filters>
       )}
       {showCollections && (
         <section className="mb-10">
@@ -331,7 +282,7 @@ export function NotesPage() {
                       </span>
                     </div>
                     <div className="mt-auto flex items-center justify-between pt-4 text-[12px] text-ink-3">
-                      {site.mode === "catalog" && pipeRec ? (
+                      {inCatalog && pipeRec ? (
                         <span className="inline-flex items-center gap-1.5">
                           <span className="size-1.5 rounded-full" style={{ background: pipelineColor(pipeRec.id) }} />
                           <span>{pipeRec.name}</span>
@@ -362,13 +313,14 @@ export function NotesPage() {
                   {isNotebookNote(n) && <Badge>Notebook</Badge>}
                 </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{n.description}</span>
+                <FromPipeline r={n} className="mt-1 max-w-full md:hidden" />
               </span>
-              {site.mode === "catalog" && pipelineOf(n) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(n)!.name}</span>}
+              <FromPipeline r={n} className="shrink-0 max-md:hidden" />
             </RecLink>
           ))}
         </Card>
       ) : (
-        <Empty>{allNotes.length ? "No note matches this filter." : "No notes yet."}</Empty>
+        <Nothing of={allNotes} one="note" />
       )}
       {pager}
     </>
@@ -376,16 +328,16 @@ export function NotesPage() {
 }
 
 export function TablesPage() {
-  const [q, setQ] = useState("");
-  const matching = tables.filter((t) => matchesFilter({ ...t, title: titleOf(t) }, q));
-  const { shown, pager } = usePaged(matching, 25, q);
+  const [view, change] = useListView();
+  const matching = tables.filter((t) => inView(t, view, { ...t, title: titleOf(t) }));
+  const { shown, pager } = usePaged(matching, 25, JSON.stringify([view.q, view.pipeline]));
   return (
     <>
       <PageHeader
         title="Tables"
-        description={`${counted(tables.length, "table")}${site.mode === "catalog" ? ` across ${counted(new Set(tables.map((t) => t.pipeline)).size, "pipeline")}` : ""}: results as the paper shows them, each value checked where it is cited.`}
+        description={tables.length ? `${counted(tables.length, "table")}${inCatalog ? ` across ${counted(new Set(tables.map((t) => t.pipeline)).size, "pipeline")}` : ""}: results as the paper shows them, each value checked where it is cited.` : undefined}
       />
-      {tables.length > 0 && <FilterBox q={q} setQ={setQ} />}
+      <Filters of={tables} view={view} change={change} />
       {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
           {shown.map((t) => (
@@ -396,14 +348,15 @@ export function TablesPage() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
+                <FromPipeline r={t} className="mt-1 max-w-full md:hidden" />
               </span>
-              {site.mode === "catalog" && pipelineOf(t) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(t)!.name}</span>}
-              <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{tableMeta(t)}</span>
+              <FromPipeline r={t} className="shrink-0 max-md:hidden" />
+              <span className="tnum hidden shrink-0 text-[12.5px] text-ink-3 sm:block">{tableMeta(t)}</span>
             </RecLink>
           ))}
         </Card>
       ) : (
-        <Empty>{tables.length ? "No table matches this filter." : "No tables yet."}</Empty>
+        <Nothing of={tables} one="table" />
       )}
       {pager}
     </>
@@ -411,61 +364,19 @@ export function TablesPage() {
 }
 
 export function ClaimsPage() {
-  const [pipe, setPipe] = useState<string | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const tags = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const c of claims) for (const t of c.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
-    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  }, []);
+  const [view, change] = useListView();
   // every claim is filtered first, then paged; a store's body is read as the page shows it ("150&#44;000" is "150,000")
   const matching = claims.filter(
-    (c) =>
-      (!pipe || c.pipeline === pipe) &&
-      (!tag || (c.tags ?? []).includes(tag)) &&
-      (!q || decodeReferences(`${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`).toLowerCase().includes(q.toLowerCase())),
+    (c) => inView(c, { ...view, q: undefined }) && (!view.q || folded(decodeReferences(`${titleOf(c)} ${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`)).includes(folded(view.q))),
   );
-  const { shown, pager } = usePaged(matching, 25, JSON.stringify([pipe, tag, q]));
+  const { shown, pager } = usePaged(matching, 25, JSON.stringify([view.pipeline, view.tag, view.q]));
   return (
     <>
       <PageHeader
         title="Claims"
-        description={`${counted(claims.length, "claim")}${site.mode === "catalog" ? ` across ${counted(new Set(claims.map((c) => c.pipeline)).size, "pipeline")}` : ""}, with typed values, provenance, and cross-links.`}
+        description={claims.length ? `${counted(claims.length, "claim")}${inCatalog ? ` across ${counted(new Set(claims.map((c) => c.pipeline)).size, "pipeline")}` : ""}, with typed values, provenance, and cross-links.` : undefined}
       />
-      <div className="mb-8 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
-            <Search className="size-3.5" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
-          </label>
-          {site.mode === "catalog" && (
-            <>
-              <Chip on={!pipe} onClick={() => setPipe(null)}>
-                All pipelines
-              </Chip>
-              {pipelines.filter((p) => claims.some((r) => r.pipeline === p.id)).map((p) => (
-                <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
-                  {p.name}
-                </Chip>
-              ))}
-            </>
-          )}
-        </div>
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTag(tag === t ? null : t)}
-                className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
-              >
-                #{t}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <Filters of={claims} view={view} change={change} tags />
       {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
           {shown.map((c) => {
@@ -476,7 +387,7 @@ export function ClaimsPage() {
                 : c.values && Object.keys(c.values).length
                   ? counted(Object.keys(c.values).length, "value")
                   : "prose";
-            const preview = decodeReferences((c.description || c.body || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
+            const preview = c.description || c.body;
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
                 <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
@@ -487,20 +398,20 @@ export function ClaimsPage() {
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
                   </span>
-                  {preview && <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">{preview}</span>}
+                  {preview && (
+                    <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">
+                      <Words text={preview} />
+                    </span>
+                  )}
+                  <FromPipeline r={c} className="mt-1 max-w-full sm:hidden" />
                 </span>
-                {site.mode === "catalog" && (
-                  <span className="hidden shrink-0 items-center gap-1.5 pt-1 text-[12.5px] text-ink-3 sm:flex">
-                    <span className="size-1.5 rounded-full" style={{ background: pipelineColor(c.pipeline) }} />
-                    {pipelineOf(c)?.name}
-                  </span>
-                )}
+                <FromPipeline r={c} className="shrink-0 pt-1 max-sm:hidden" />
               </RecLink>
             );
           })}
         </Card>
       ) : (
-        <Empty>No claim matches these filters.</Empty>
+        <Nothing of={claims} one="claim" />
       )}
       {pager}
     </>
@@ -533,7 +444,7 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
       {row.missing.length ? (
         <span className="flex flex-wrap gap-1.5 md:max-w-[55%] md:justify-end">
           {row.missing.map((m) => (
-            <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn">
+            <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn [overflow-wrap:anywhere]">
               {m}
             </span>
           ))}
@@ -550,7 +461,8 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
 /** The catalog's diagnostics: each pipeline's and asset's fields the catalog's policy requires and it does not declare. */
 export function DiagnosticsPage() {
   const d = site.diagnostics;
-  const [all, setAll] = useState(false);
+  const [view, change] = useListView();
+  const all = view.show === "all";
   if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
   const rows = d.rows;
   const complete = rows.filter((r) => !r.missing.length).length;
@@ -575,10 +487,10 @@ export function DiagnosticsPage() {
         <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />
       </Card>
       <div className="mb-5 flex flex-wrap gap-2">
-        <Chip on={!all} onClick={() => setAll(false)}>
+        <Chip on={!all} onClick={() => change({ show: undefined })}>
           Missing a field
         </Chip>
-        <Chip on={all} onClick={() => setAll(true)}>
+        <Chip on={all} onClick={() => change({ show: "all" })}>
           Everything
         </Chip>
       </div>
@@ -586,10 +498,13 @@ export function DiagnosticsPage() {
       <div className="space-y-8">
         {[...byPipeline].map(([id, list]) => (
           <section key={id}>
-            <div className="mb-2 flex items-center gap-2 text-[13.5px] font-semibold text-ink">
-              <span className="size-2.5 rounded-full" style={{ background: pipelineColor(id) }} />
-              {byId.get(id)?.name ?? id}
-              <span className="font-mono text-[12px] font-normal text-ink-3">{id}</span>
+            <div className="mb-2 flex items-baseline gap-2 text-[13.5px] font-semibold text-ink">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: pipelineColor(id) }} />
+              {/* a long ID goes under the name on a phone, and breaks there rather than widening the page */}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
+                <span className="min-w-0">{byId.get(id)?.name ?? id}</span>
+                <span className="min-w-0 font-mono text-[12px] font-normal text-ink-3">{id}</span>
+              </span>
             </div>
             <Card className="overflow-hidden">
               <ul className="divide-y divide-line">

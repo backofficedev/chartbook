@@ -2996,6 +2996,7 @@ def catalog_init(title):
     pipeline enters it when its owner runs `chartbook snapshot`; other
     stores join it with `chartbook store add`.
     """
+    from chartbook.check import site_writer
     from chartbook.conf_validation import SiteConfig
     from chartbook.config import create_global_catalog, get_global_catalog_path, said_catalog_made
     from chartbook.errors import ValidationError
@@ -3003,7 +3004,7 @@ def catalog_init(title):
     # The title is the site's name, which is written into its configuration: one a build would
     # refuse is refused here, with the same rule, and not after a catalog was made that cannot be built
     try:
-        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme")
+        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme", writer=site_writer())
     except ValidationError as error:
         raise click.BadParameter(f"{error}: {title!r}. {error.hint}", param_hint="'--title'") from None
 

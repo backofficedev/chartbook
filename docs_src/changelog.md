@@ -157,6 +157,14 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A chart that cannot be drawn from its file says so. Its box was empty.
 - **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped.
 - **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
+- **A model's page has the table of its versions that the documentation promises:** each version, its labels, its date, commit and scores, newest first. A catalog's history says "new version" at the snapshot that made one. It said it at the snapshot after, as "1 new version(s)".
+- **A review's verdict has the colour of what it says,** and the top of the page says so when the newest one is not an approval. "Rejected" had a green "current" beside it.
+- **In a catalog, the Preview of a dataset is a table** of its first rows, with where the newest ones are. It was a dump of text. **Footnotes, struck words and task lists** in a write-up are drawn; they were shown as typed.
+- **The Data list of a site is sorted by a click on a column's heading,** and shows the columns, the dates covered and the size on a small screen too. What you filter or sort by is in the address, so that Back brings it back.
+- **Search finds a dataset by the name of a column,** and names the column. A formula in the list of claims is drawn, and in a search result it is not shown as TeX.
+- **A project's name may have any character on the React site**: "What Moves the Term Premium? (Working Paper)" was refused. The Sphinx and MkDocs writers still take letters, digits and plain punctuation, and `chartbook run --check` follows the writer you use.
+- **A printed page of a site** has no menu, tabs or buttons, a wide table and a Plotly chart fit the paper, and a coefficient stays with its t-statistic.
+- **Smaller things on the sites:** an asset's page reads well at 1024 pixels; years under a dataset's coverage are at their dates; `\cmidrule(lr){3-5}` and `\cline{2-3}` are drawn; a table has the same numbers and sides in a note as on its page; a tag leads to what has it; the Files, Models, Tables and Notes of a catalog name their pipelines and can be filtered by them; an asset of another pipeline is called by its name; Diagnostics fits a phone; an empty list says that it is empty.
 - `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
 - `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
 

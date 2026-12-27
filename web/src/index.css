@@ -24,6 +24,8 @@
   --good-soft: #e5f4ea;
   --warn: #a15c00;
   --warn-soft: #fbf0dc;
+  --bad: #b3261e;
+  --bad-soft: #fcebea;
   --s1: #2a78d6;
   --s2: #eb6834;
   --s3: #1baf7a;
@@ -56,6 +58,8 @@
     --good-soft: rgb(76 194 126 / 0.12);
     --warn: #e0a43a;
     --warn-soft: rgb(224 164 58 / 0.12);
+    --bad: #f2857c;
+    --bad-soft: rgb(242 133 124 / 0.14);
     --s1: #3987e5;
     --s2: #d95926;
     --s3: #199e70;
@@ -86,6 +90,8 @@
   --good-soft: rgb(76 194 126 / 0.12);
   --warn: #e0a43a;
   --warn-soft: rgb(224 164 58 / 0.12);
+  --bad: #f2857c;
+  --bad-soft: rgb(242 133 124 / 0.14);
   --s1: #3987e5;
   --s2: #d95926;
   --s3: #199e70;
@@ -318,6 +324,8 @@
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
@@ -426,6 +434,7 @@ body {
   color: var(--ink);
 }
 .cb-math-box {
+  white-space: normal;
   display: inline-block;
   max-width: 100%;
   contain: paint;
@@ -553,5 +562,120 @@ body {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .cb-chart-frame {
     filter: invert(0.9) hue-rotate(180deg);
+  }
+}
+
+/* ---- print: the page's words, tables and drawings, without what is there to click ------------------------ */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  /* on paper every look is dark on white: a browser prints no background, and dark mode's text is white */
+  :root:root {
+    color-scheme: light !important;
+    --bg: #ffffff !important;
+    --surface: #ffffff !important;
+    --surface-2: #f5f5f5 !important;
+    --surface-3: #ededed !important;
+    --line: #dcdcdc !important;
+    --line-strong: #bdbdbd !important;
+    --ink: #0a0a0a !important;
+    --ink-2: #333333 !important;
+    --ink-3: #666666 !important;
+    --accent: #0a0a0a !important;
+    --accent-ink: #0a0a0a !important;
+    --accent-soft: #efefef !important;
+    --shadow: none !important;
+    --shadow-lg: none !important;
+  }
+  /* the icons, but the arrows between the steps of a path; the box that only holds one; the tabs; the buttons, but
+     one that is a table's head or a verdict */
+  main svg.lucide:not(nav *),
+  main .grid.place-items-center:has(> svg.lucide:only-child),
+  main [role="tablist"],
+  main button:not([data-print]) {
+    display: none !important;
+  }
+  /* what scrolls sideways on a screen is all there on paper: a table is set smaller, and wraps where it still is too wide */
+  main :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  main table {
+    max-width: 100% !important;
+    font-size: 11px !important;
+  }
+  main .prose-cb table:not(.cb-tex-table, .cb-embed-table) {
+    display: table !important;
+  }
+  main :is(th, td) {
+    padding: 3px 5px !important;
+  }
+  main :is(th, td:not(.tnum)):not(:where(.cb-tex-table *)) {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+  }
+  /* many columns: a heading is broken where it must be, and a number never is */
+  main table:has(> thead > tr > :nth-child(9)) {
+    font-size: 8px !important;
+  }
+  main table:has(> thead > tr > :nth-child(9)) :is(th, td) {
+    padding: 2px 3px !important;
+  }
+  main table:has(> thead > tr > :nth-child(9)) th {
+    overflow-wrap: anywhere;
+  }
+  main table:has(> thead > tr > :nth-child(9)) td {
+    white-space: nowrap !important;
+  }
+  main :is(td, th),
+  main :is(td, th) * {
+    font-size: inherit !important;
+  }
+  main :is(.line-clamp-1, .line-clamp-2, .line-clamp-3):not(.cb-lineage *) {
+    -webkit-line-clamp: unset !important;
+  }
+  main .truncate:not(td, .cb-lineage *) {
+    white-space: normal !important;
+  }
+  main pre {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+  }
+  main :is(img, iframe, video):not(.cb-chart-frame *) {
+    max-width: 100% !important;
+  }
+  /* Plotly's drawing is as many pixels wide as the window was: it is scaled to the page (components/Plot.tsx) */
+  .js-plotly-plot,
+  .js-plotly-plot .plot-container,
+  .js-plotly-plot .svg-container {
+    width: 100% !important;
+  }
+  .js-plotly-plot .main-svg {
+    width: 100% !important;
+    height: auto !important;
+  }
+  .js-plotly-plot .modebar {
+    display: none !important;
+  }
+  /* a page ends between two things, not inside one: a coefficient keeps its t-statistic */
+  tr,
+  figure,
+  main a.rounded-xl,
+  .js-plotly-plot,
+  .cb-tex-table {
+    break-inside: avoid;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr[data-kept] {
+    break-after: avoid;
+  }
+  tr[data-kept] + tr {
+    break-before: avoid;
+  }
+  :is(h1, h2, h3, h4) {
+    break-after: avoid;
   }
 }

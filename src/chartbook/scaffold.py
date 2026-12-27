@@ -36,6 +36,7 @@ import importlib.resources
 import json
 import logging
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -484,6 +485,14 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
                 f"The project's folder name {slug!r} cannot be used: {error} Nothing was created. Run "
                 f"`chartbook init` again and give another project name."
             ) from None
+    for key, value in project.items():
+        # The template's own marks: cookiecutter would read what is between them as part of the template
+        if isinstance(value, str) and re.search(r"\{\{|\{%|\{#", value):
+            _, called, question = asked[key]
+            raise ScaffoldError(
+                f"The {called} {value!r} cannot be used: a brace followed by {{, % or # is read by the project's template. "
+                f"Nothing was created. Run `chartbook init` again and give another at the {question} question."
+            )
     for key, error in site_text_refused(project):
         _, called, question = asked[key]
         hint = f" {error.hint}" if error.hint else ""

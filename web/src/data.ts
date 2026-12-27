@@ -47,6 +47,8 @@ export interface TexCell {
 export interface TexRow {
   section: "head" | "body" | "foot";
   rule?: "top" | "mid" | "bottom" | "line" | "partial";
+  /** The columns each \\cmidrule or \\cline above the row is under, from 1, and the ends it is trimmed at ("", "l", "r", "lr") */
+  partial?: [number, number, string][];
   cells: TexCell[];
 }
 export interface TexTable {
@@ -75,6 +77,17 @@ export interface Snapshot {
   no_index?: string;
   /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
   href?: string;
+}
+
+/** A version of a model, newest first in its record: which snapshot made it, the labels the pipeline gives it, and its scores */
+export interface ModelVersion {
+  version: string;
+  made_at: string;
+  commit: string;
+  labels: string[];
+  metrics: Record<string, unknown>;
+  /** The one the page is of */
+  current?: boolean;
 }
 
 export interface ReviewRecord {
@@ -155,6 +168,8 @@ export interface Rec {
   external_script?: boolean;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
+  /** A model's versions, newest first */
+  versions?: ModelVersion[];
   /** A notebook's markdown, for the search */
   search_text?: string;
   content_hash?: string;

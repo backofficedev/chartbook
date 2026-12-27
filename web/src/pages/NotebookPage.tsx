@@ -16,7 +16,7 @@ import { plainTitle } from "../plotTheme";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
 import { ReviewTimeline } from "../components/Reviews";
-import { AssetCrumbs, Eyebrow, Freshness, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
+import { AssetCrumbs, Eyebrow, Freshness, HeadTags, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
 
 type Out =
   | { t: "stream"; name: "stdout" | "stderr"; v: string }
@@ -266,7 +266,9 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
   return (
     <>
       <AssetCrumbs r={r} />
-      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        <HeadTags r={r} />
+      </PageHeader>
       {notebookAbsent(r, err) ? (
         <Empty>{notebookAbsent(r, err)}</Empty>
       ) : (
@@ -276,7 +278,7 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
         <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds, untrusted: Boolean(site.untrusted || r.from_store) }}>
           <EmbedsDrawnContext.Provider value={drawn}>
-            <div className={r.collection ? "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_280px]" : ""}>
+            <div className={r.collection ? "grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[minmax(0,1fr)_280px]" : ""}>
               <div className={cx("space-y-6", !r.collection && "mx-auto max-w-[860px]")}>
                 <NoteCollectionToc r={r} />
                 {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}

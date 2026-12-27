@@ -1337,15 +1337,28 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
 SITE_TEXT_KEYS = ("name", "maintainer", "copyright")
 
 
+def site_writer() -> str:
+    """The writer a build here would use; the default where the settings name none ChartBook has, which the check says itself."""
+    from chartbook.config import get_site_look
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said where the look is checked
+            return get_site_look()["writer"]
+    except ValueError:
+        return "react"
+
+
 def site_text_refused(project: dict) -> list:
-    """The ``[project]`` values the site's configuration does not take: each key, with the error `chartbook docs build` stops on.
+    """The ``[project]`` values this user's site writer does not take: each key, with the error `chartbook docs build` stops on.
 
     ``name``, ``maintainer`` and ``copyright`` are written into the site's
     configuration, and the docs build validates them first
     (:func:`chartbook.conf_validation.validate_conf_py_values`). That
     function is asked here, one key at a time, so that every one of them
     is named, and so that what is said is the rule the build applies,
-    whatever it becomes. A key that is not there, or not a string (which
+    whatever it becomes: the Sphinx and MkDocs writers put the values in a
+    configuration file, and the React writer does not. A key that is not there, or not a string (which
     loading the manifest refuses), is passed over.
 
     :param project: A ``[project]`` table, or values that are to become one.
@@ -1354,13 +1367,14 @@ def site_text_refused(project: dict) -> list:
     from chartbook.conf_validation import validate_conf_py_values
     from chartbook.errors import ValidationError
 
+    writer = site_writer()
     refused = []
     for key in SITE_TEXT_KEYS:
         value = project.get(key)
         if not isinstance(value, str) or not value:
             continue
         try:
-            validate_conf_py_values({"project": {key: value}}, "pipeline")
+            validate_conf_py_values({"project": {key: value}}, "pipeline", writer)
         except ValidationError as error:
             refused.append((key, error))
     return refused

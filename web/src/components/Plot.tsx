@@ -44,6 +44,14 @@ function themed(fig: Figure, compact: boolean): Figure {
   });
 }
 
+/** Its drawing scales with its box: Plotly sizes it in pixels, for the screen, and a printed page is narrower (index.css, print). */
+function scalable(node: HTMLElement) {
+  for (const svg of node.querySelectorAll("svg.main-svg")) {
+    const [w, h] = [svg.getAttribute("width"), svg.getAttribute("height")].map(Number);
+    if (w > 0 && h > 0) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  }
+}
+
 export function Plot({ chartKey, figure: given, height = 460, compact = false, toolbar = true }: { chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const [fig, setFig] = useState<Figure | null>(given ?? null);
@@ -89,6 +97,10 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
       await Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
+      if (!live) return;
+      scalable(node);
+      (node as any).removeAllListeners?.("plotly_afterplot");
+      (node as any).on?.("plotly_afterplot", () => scalable(node));
     }).catch((e) => {
       // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
       console.error(e);

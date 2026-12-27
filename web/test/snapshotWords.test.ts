@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords, reviewedCommit, reviewStatusLabel, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, latestVerdict, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -52,4 +52,16 @@ test("a review's verdict is words, and a dependency's review names the commit", 
   assert.equal(verdictWords(undefined), "Reviewed");
   assert.equal(reviewedCommit("commit:d7addab0123456789@2026-12-27T14:04:32Z"), "d7addab");
   assert.equal(reviewedCommit("cab3ad9507"), undefined);
+});
+
+test("a verdict is coloured by what it says, and only an approval as one", () => {
+  for (const [verdict, tone] of [["approved", "good"], ["Verified", "good"], ["rejected", "bad"], ["not_approved", "bad"], ["changes_requested", "warn"], ["changes requested", "warn"], ["needs work", "warn"], ["approved with changes", "warn"], ["see my note", "neutral"], ["", "neutral"], [undefined, "neutral"]] as const)
+    assert.equal(verdictTone(verdict), tone, String(verdict));
+});
+
+test("the newest review with a verdict is the one a page's top says", () => {
+  const review = (verdict: any, reviewed_at: string, over = {}) => ({ current: true, fields: { verdict, reviewed_at, reviewer: "wei" }, ...over });
+  const last = latestVerdict([review("approved", "2026-01-01"), review("rejected", "2026-03-01"), review("approved", "2026-05-01", { scope: "pipeline" }), review(3, "2026-06-01")]);
+  assert.deepEqual([last?.verdict, last?.tone, last?.reviewer], ["rejected", "bad", "wei"]);
+  assert.equal(latestVerdict(undefined), undefined);
 });

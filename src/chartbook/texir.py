@@ -20,6 +20,7 @@ The IR::
       "rows": [
         {"section": "head" | "body" | "foot",
          "rule": "top" | "mid" | "bottom" | "line" | "partial",   # optional, a rule above the row
+         "partial": [[2, 3, "lr"], ...],   # optional, the columns each \\cmidrule or \\cline above the row is under, from 1, and the ends it is trimmed at
          "cells": [{"runs": [runs], "colspan": 2, "rowspan": 2, "align": "c",
                     "check": "claim/x#part", "tip": "..."}]},
       ],
@@ -45,6 +46,8 @@ MAX_DEPTH = 32
 MAX_RUNS = 64
 MAX_RUN_TEXT = 2000
 MAX_NOTES = 50
+#: The most partial rules (``\\cmidrule``, ``\\cline``) drawn above one row
+MAX_PARTIAL = 50
 MAX_REF = 512
 MAX_TIP = 1000
 
@@ -806,14 +809,28 @@ _RULE_RANK = {"partial": 0, "line": 1, "mid": 2, "top": 3, "bottom": 3}
 _SEGMENTS = ("endfirsthead", "endhead", "endfoot", "endlastfoot")
 
 
-def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], Optional[str], Optional[str], set[str], Optional[str]]:
-    """The body's rows as ``(cells, rule above, segment)``; the rule under the last row; a longtable's caption; the segments it marks; the rule under its head.
+def _partial(name: str, trim: Optional[str], span: Optional[str]) -> Optional[list]:
+    """What a ``\\cmidrule(lr){2-3}`` or ``\\cline{2-3}`` is drawn under: its first and last column, and the ends it is trimmed at; None when it names none."""
+    found = re.fullmatch(r"\s*(\d{1,3})\s*(?:-\s*(\d{1,3})\s*)?", span or "")
+    if found is None:
+        return None
+    first, last = int(found.group(1)), int(found.group(2) or found.group(1))
+    if not 1 <= first <= last <= MAX_COLS:
+        return None
+    # (l), (r), (lr), and each with a width of its own: (l{2pt}r)
+    trims = re.sub(r"\{[^{}]*\}", "", trim or "") if name == "cmidrule" else ""
+    return [first, last, "".join(side for side in "lr" if side in trims)]
+
+
+def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str, list]], Optional[str], Optional[str], set[str], Optional[str]]:
+    """The body's rows as ``(cells, rule above, segment, partial rules above)``; the rule under the last row; a longtable's caption; the segments it marks; the rule under its head.
 
     A segment is where a longtable's row is: ``main``, or the part closed by
     ``\\endfirsthead``, ``\\endhead``, ``\\endfoot`` or ``\\endlastfoot``,
     known when that marker is read, so rows are given a placeholder first.
     """
-    rows: list[tuple[list[str], Optional[str], str]] = []
+    rows: list[tuple[list[str], Optional[str], str, list]] = []
+    partial: list[list] = []
     cells: list[str] = []
     buf: list[str] = []
     rule: Optional[str] = None
@@ -830,17 +847,18 @@ def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], 
         return not cells and not "".join(buf).strip()
 
     def end_row() -> None:
-        nonlocal cells, buf, rule
+        nonlocal cells, buf, rule, partial
         cells.append("".join(buf))
         buf = []
         if len(cells) > MAX_COLS:
             raise TexTableError(f"a row has more than {MAX_COLS} cells")
-        rows.append((cells, rule, "?"))
+        rows.append((cells, rule, "?", partial))
         pending.append(len(rows) - 1)
         if len(rows) > MAX_ROWS * 3:  # rows a longtable repeats are dropped later; this bounds the work
             raise TexTableError(f"more than {MAX_ROWS} rows")
         cells = []
         rule = None
+        partial = []
 
     def set_rule(new: Optional[str]) -> None:
         nonlocal rule
@@ -874,10 +892,15 @@ def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], 
                         j += 1
                     for _ in range(n_opt):
                         _, j = _optional(body, j)
+                    trim = argument = None
                     if name == "cmidrule":
-                        _, j = _optional(body, j, "(", ")")
-                    for _ in range(n_args):
-                        _, j = _group(body, j)
+                        trim, j = _optional(body, j, "(", ")")
+                    for at in range(n_args):
+                        given, j = _group(body, j)
+                        argument = given if at == 0 else argument
+                    if drawn == "partial" and len(partial) < MAX_PARTIAL:
+                        span = _partial(name, trim, argument)
+                        partial += [span] if span is not None else []
                     set_rule(drawn)
                     i = j
                     continue
@@ -885,8 +908,8 @@ def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], 
                     segment = name[3:]  # firsthead, head, foot, lastfoot
                     segments.add(segment)
                     for idx in pending:
-                        c, r, _s = rows[idx]
-                        rows[idx] = (c, r, segment)
+                        c, r, _s, under = rows[idx]
+                        rows[idx] = (c, r, segment, under)
                     pending.clear()
                     # A rule written last in a segment is under it: under the head, above the first row;
                     # under the last foot, the table's bottom rule; the repeated head's and foot's are not drawn
@@ -895,6 +918,7 @@ def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], 
                     elif segment == "lastfoot" or (segment == "foot" and rule is not None and last_rule is None):
                         last_rule = rule
                     rule = None
+                    partial = []
                     buf = []
                     cells = []
                     i = j
@@ -940,8 +964,8 @@ def _split_rows(body: str) -> tuple[list[tuple[list[str], Optional[str], str]], 
     if not at_row_start():
         end_row()
     for idx in pending:
-        c, r, _s = rows[idx]
-        rows[idx] = (c, r, "main")
+        c, r, _s, under = rows[idx]
+        rows[idx] = (c, r, "main", under)
     return rows, rule if rule is not None else last_rule, caption, segments, carry
 
 
@@ -1020,7 +1044,7 @@ def parse(source: str | bytes) -> dict:
     has_lastfoot = "lastfoot" in segments
     rows: list[dict] = []
     foot: list[dict] = []
-    for cells, rule, segment in raw_rows:
+    for cells, rule, segment, partial in raw_rows:
         if segment == "main" and head_rule is not None:
             rule = head_rule if rule is None or _RULE_RANK[head_rule] >= _RULE_RANK[rule] else rule
             head_rule = None
@@ -1033,23 +1057,29 @@ def parse(source: str | bytes) -> dict:
         if len(parsed) == 1 and not parsed[0]["runs"] and "colspan" not in parsed[0]:
             # A row of nothing (\\[-1.8ex] spacing, or a rule alone): its rule goes on the next row
             if rule is not None:
-                rows.append({"section": "body", "rule": rule, "cells": [], "_blank": True})
+                rows.append({"section": "body", "rule": rule, "cells": [], "_blank": True, "partial": partial})
             continue
         row: dict = {"section": "head" if segment in ("firsthead", "head") else ("foot" if segment in ("foot", "lastfoot") else "body")}
         if rule is not None:
             row["rule"] = rule
+        if partial:
+            row["partial"] = partial
         row["cells"] = parsed
         (foot if row["section"] == "foot" else rows).append(row)
     # A blank row's rule moves to the row under it
     merged: list[dict] = []
     carry: Optional[str] = None
+    under: list = []
     for row in rows:
         if row.get("_blank"):
+            under = [*under, *row["partial"]][:MAX_PARTIAL]
             carry = row["rule"] if carry is None or _RULE_RANK[row["rule"]] >= _RULE_RANK[carry] else carry
             continue
         if carry is not None and ("rule" not in row or _RULE_RANK[carry] > _RULE_RANK[row["rule"]]):
             row["rule"] = carry
-        carry = None
+        if under:
+            row["partial"] = [*under, *row.get("partial", [])][:MAX_PARTIAL]
+        carry, under = None, []
         merged.append(row)
     if carry is not None:
         bottom = carry if bottom is None or _RULE_RANK[carry] >= _RULE_RANK[bottom] else bottom
@@ -1146,11 +1176,23 @@ def _cell_ok(cell: object) -> bool:
     )
 
 
+def _partial_ok(value: object) -> bool:
+    return (
+        isinstance(value, list) and len(value) <= MAX_PARTIAL
+        and all(
+            isinstance(span, list) and len(span) == 3 and _span_ok(span[0]) and _span_ok(span[1]) and span[0] <= span[1] <= MAX_COLS
+            and span[2] in ("", "l", "r", "lr")
+            for span in value
+        )
+    )
+
+
 def _row_ok(row: object) -> bool:
-    if not isinstance(row, dict) or not set(row) <= {"section", "rule", "cells"}:
+    if not isinstance(row, dict) or not set(row) <= {"section", "rule", "partial", "cells"}:
         return False
     cells = row.get("cells")
     return (
+        ("partial" not in row or _partial_ok(row["partial"])) and
         row.get("section") in SECTIONS
         and ("rule" not in row or row["rule"] in RULES)
         and isinstance(cells, list) and len(cells) <= MAX_COLS and all(_cell_ok(c) for c in cells)
@@ -1245,12 +1287,19 @@ def to_html(ir: dict) -> str:
         if not rows:
             continue
         parts.append(f"<{tag}>")
+        covered: dict = {}  # a column and how many rows below a cell of several rows it still takes
         for row in rows:
             rule = row.get("rule")
             style = ' style="border-top:1px solid currentColor"' if rule in ("top", "mid", "bottom", "line") else ""
             parts.append(f"<tr{style}>")
-            col = 0
+            col = 0  # among the cells, for the alignment; ``at`` is where the page puts the cell
+            at = 0
+            under = row.get("partial") or []
+            left_over = {c: n - 1 for c, n in covered.items() if n > 1}
             for cell in row["cells"]:
+                while covered.get(at):
+                    at += 1
+                width = cell.get("colspan", 1)
                 cell_tag = "th" if tag == "thead" else "td"
                 attrs = []
                 if cell.get("colspan", 1) > 1:
@@ -1258,11 +1307,15 @@ def to_html(ir: dict) -> str:
                 if cell.get("rowspan", 1) > 1:
                     attrs.append(f'rowspan="{cell["rowspan"]}"')
                 align = cell.get("align") or (aligns[col] if col < len(aligns) else "l")
-                attrs.append(f'style="text-align:{ {"l": "left", "c": "center", "r": "right"}[align] }"')
+                border = ";border-top:1px solid currentColor" if any(first <= at + width and last > at for first, last, _t in under) else ""
+                attrs.append(f'style="text-align:{ {"l": "left", "c": "center", "r": "right"}[align] }{border}"')
                 if cell.get("tip"):
                     attrs.append(f'title="{html.escape(no_line_ends(cell["tip"]), quote=True)}"')
                 parts.append(f"<{cell_tag} {' '.join(attrs)}>{_runs_html(cell['runs'])}</{cell_tag}>")
-                col += cell.get("colspan", 1)
+                col += width
+                left_over.update({c: cell["rowspan"] - 1 for c in range(at, at + width) if cell.get("rowspan", 1) > 1})
+                at += width
+            covered = left_over
             parts.append("</tr>")
         parts.append(f"</{tag}>")
     parts.append("</table>")

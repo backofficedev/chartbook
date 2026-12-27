@@ -2,9 +2,11 @@ import { safeDecode } from "../text";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, charts, claims, dataframes, fileAssets, notes, tables, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
+import { ago, charts, claims, dataframes, fileAssets, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
-import { advancedSearch } from "../search";
+import { advancedSearch, type Found } from "../search";
+import { withoutFormulas } from "../text";
+import { ColumnFound, linkOfFound } from "./FoundLine";
 import { setTheme, useTheme } from "../theme";
 import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
@@ -29,7 +31,7 @@ function Logo() {
   // The manifest's logo, as a picture: an SVG in <img> runs no script
   if (site.brand?.logo) return <img src={site.brand.logo} alt="" className="size-[22px] shrink-0 object-contain" />;
   return (
-    <svg viewBox="0 0 24 24" className="size-[22px]" aria-hidden>
+    <svg viewBox="0 0 24 24" className="size-[22px] shrink-0" aria-hidden>
       <rect x="1" y="1" width="22" height="22" rx="6" fill="var(--ink)" />
       <path d="M6 15.5 9.5 11l3 2.5L18 7" fill="none" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -96,8 +98,8 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
 
       <nav className="flex flex-col gap-0.5 px-1">
         <NavItem to="/" icon={catalog ? Boxes : BookOpen} label={catalog ? "Overview" : only?.name ?? "Overview"} exact />
-        <NavItem to="/charts" icon={ChartLine} label="Charts" count={charts.length} />
-        <NavItem to="/data" icon={Database} label="Data" count={dataframes.length} />
+        {charts.length > 0 && <NavItem to="/charts" icon={ChartLine} label="Charts" count={charts.length} />}
+        {dataframes.length > 0 && <NavItem to="/data" icon={Database} label="Data" count={dataframes.length} />}
         {notes.length + notebooks.length > 0 && <NavItem to="/notes" icon={BookOpen} label="Notes" count={notes.length + notebooks.length} />}
         {tables.length > 0 && <NavItem to="/tables" icon={Table2} label="Tables" count={tables.length} />}
         {claims.length > 0 && <NavItem to="/claims" icon={Quote} label="Claims" count={claims.length} />}
@@ -180,9 +182,9 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => setI(0), [q, kind]);
 
   if (!open) return null;
-  const go = (r: Rec) => {
-    const l = linkOf(r);
-    navigate({ to: l.to as any, params: l.params as any });
+  const go = (r: Found) => {
+    const l = linkOfFound(r);
+    navigate({ to: l.to as any, params: l.params as any, search: l.search as any });
     onClose();
   };
   const goAdvanced = () => {
@@ -272,8 +274,10 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                           <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
                           {r._snippet.after}
                         </>
+                      ) : r._column ? (
+                        <ColumnFound column={r._column} />
                       ) : (
-                        r.description
+                        withoutFormulas(r.description ?? "")
                       )}
                     </span>
                   </span>
@@ -336,11 +340,11 @@ export function Shell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <aside data-sidebar="" className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
+      <aside data-sidebar="" className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto print:!hidden border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
 
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden print:hidden">
         {/* a long name is cut short: it never pushes the search button off a phone's screen */}
         <div className="flex min-w-0 items-center gap-2">
           <button aria-label="Menu" onClick={() => setMenu(true)} className="-ml-1.5 shrink-0 rounded-lg p-2 text-ink-2">
@@ -365,8 +369,8 @@ export function Shell({ children }: { children?: ReactNode }) {
         </div>
       )}
 
-      <main className="lg:pl-[260px]">
-        <div key={path} className="animate-in mx-auto max-w-[1180px] px-4 pb-24 pt-8 sm:px-8 lg:px-12 lg:pt-12">
+      <main className="lg:pl-[260px] print:!pl-0">
+        <div key={path} className="animate-in mx-auto max-w-[1180px] px-4 pb-24 pt-8 sm:px-8 lg:px-12 lg:pt-12 print:max-w-none print:animate-none print:!p-0">
           {children ?? <Outlet />}
         </div>
       </main>
