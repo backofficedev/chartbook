@@ -685,7 +685,7 @@ class TestSmallThings:
         _snapshot(up)
         down = work / "down"
         down.mkdir()
-        _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"up": {"path": os.path.relpath(up, down)}}})
+        _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"up": {"path": "../up"}}})
         early = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
         assert "Run `chartbook lock inputs` first" in _said(early.output)
         lock.pin(down)
