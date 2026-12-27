@@ -67,7 +67,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The first snapshot of a pipeline is refused where the store has the same ID in other capitals. Every catalog over that store stopped. Where a store has both already, the catalog names the one to leave out.
 - `chartbook audit --impact` of a misspelled asset of another pipeline says so. It said that nothing depends on it.
 - `chartbook run --check` warns of columns that differ only in capitals: `data.sql("select beta …")` may give `Beta`, since SQL does not tell them apart.
-- **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. Where this branch has none, it says whose it is.
+- **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch has a newer one, and whose it is where this branch has none.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - With `mode = "results"`, `chartbook lock inputs` and `lock inputs --update` no longer undo each other over a table whose display file git ignores.
 - `chartbook audit --impact` lists each place where the paper uses the asset with `\cbval`, `\cbtable` or `\cbchart`. It looked at `\cbcheck` alone, and could say that nothing depends on a chart the paper shows.

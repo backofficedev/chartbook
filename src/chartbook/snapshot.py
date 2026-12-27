@@ -101,7 +101,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Callable, Iterable, Mapping, Optional, Union
+from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import formats, hashing
 from chartbook.identity import (
@@ -6827,45 +6827,76 @@ class LockedOutput:
     by_rows: bool
 
 
-def history_line(directory: Union[str, Path]) -> tuple:
-    """The commit a folder is on, and then every commit before it; empty where git does not say."""
+class Line(NamedTuple):
+    """What a folder's history is, to tell this branch's snapshots from another's (:func:`history_line`)."""
+
+    head: str = ""  #: The commit the folder is on; empty where git does not say, and then no branch is told from another
+    before: frozenset = frozenset()  #: That commit and every one before it
+    elsewhere: frozenset = frozenset()  #: The commits another branch has, here or on a remote, and this one does not
+
+
+def history_line(directory: Union[str, Path]) -> Line:
+    """The commit a folder is on, those before it, and those that only another branch has."""
     try:
-        return tuple(_git(code_of(directory).top, "rev-list", "HEAD").split())
-    except SnapshotError:
-        return ()
+        top = code_of(directory).top
+        line = _git(top, "rev-list", "HEAD").split()
+        return Line(line[0], frozenset(line), frozenset(_git(top, "rev-list", "--branches", "--remotes", "--not", "HEAD").split()))
+    except (SnapshotError, IndexError):
+        return Line()
+
+
+def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str, line: Line) -> tuple[Optional[Snapshot], str]:
+    """The snapshot an asset is put back from where no lock says which: this commit's newest, else this branch's, else the newest of all; with what a person is to know of it.
+
+    A commit that no branch has any more counts as this branch's: one that
+    was amended, or rebased, or squashed into a merge, is still the same
+    work, and its version is newer than what the commits before it have.
+    It may also be of a branch that was deleted, so it is said.
+    """
+    def holding(which) -> list:
+        return [taken for taken in snapshots if which(taken.commit) and (taken.assets.get(name) or {}).get("content_hash")]
+
+    if not line.head:
+        return newest_holder(snapshots, store, name, pipeline)
+    near = holding(lambda commit: commit == line.head) or holding(lambda commit: commit not in line.elsewhere)
+    found, why = newest_holder(near or snapshots, store, name, pipeline)
+    if found is None:
+        return None, why
+    if not near:
+        return found, f"It is of {found.commit[:7]}, a commit of another branch: no snapshot of this branch holds one."
+    said = [] if found.commit in line.before else [
+        f"It is of {found.commit[:7]}, a commit no branch has now: one that was amended, rebased or squashed, or of a deleted branch."
+    ]
+    newest = holding(lambda commit: True)[-1]
+    if newest.made_at > found.made_at and newest.assets[name]["content_hash"] != found.assets[name]["content_hash"]:
+        said.append(f"Another branch has a newer one, of {newest.made_at[:10]}, at {newest.commit[:7]}.")
+    return found, " ".join(said)
 
 
 def version_to_restore(
     snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = (), pipeline: str = "",
-    line: tuple = (),
+    line: Line = Line(),
 ) -> tuple[Optional[Snapshot], str, bool]:
     """The snapshot :func:`restore` puts an asset back from, and the stop before a build names (:func:`chartbook.run.kept_missing`).
 
     Of an asset that ``chartbook.lock`` does not lock, the newest of this
-    commit, else of the commits before it (*line*), else of all, and then
-    it is said that it is another branch's: a model of a side branch put
-    back on ``main`` was snapshotted there as ``main``'s own. Of one it
+    commit, else of this branch (*line*, :func:`newest_of_this_line`), else
+    of all, and then it is said that it is another branch's: a model of a
+    side branch put back on ``main`` was snapshotted there as ``main``'s
+    own. Of one it
     locks, the newest version that passes the lock and that the store has
     whole: a newer one that cannot be had just now is passed over, and
     that is said. Only where none can be had is it as for one not locked.
 
     :param damaged: The hashes of versions found not to be what they say.
     :param pipeline: The pipeline's ID (:func:`newest_holder`).
-    :param line: The commit the folder is on and those before it (:func:`history_line`); with none, no branch is told from another.
+    :param line: The folder's history (:func:`history_line`); without it, no branch is told from another.
     :returns: The snapshot, or None; what a person is to know, in one
         sentence or the reason there is none; and whether the version
         passes the lock.
     """
     def of_this_line() -> tuple[Optional[Snapshot], str]:
-        """The newest of this commit, else of those before it, else of all, with what to say of the last."""
-        for commits in (set(line[:1]), set(line)):
-            near = [taken for taken in snapshots if taken.commit in commits and (taken.assets.get(name) or {}).get("content_hash")]
-            if near:
-                return newest_holder(near, store, name, pipeline)
-        found, why = newest_holder(snapshots, store, name, pipeline)
-        if found is not None and line:
-            why = f"It is of {found.commit[:7]}, a commit of another branch: no snapshot of this branch holds one."
-        return found, why
+        return newest_of_this_line(snapshots, store, name, pipeline, line)
 
     if locked is None:
         found, why = of_this_line()
@@ -6890,12 +6921,12 @@ def version_to_restore(
     if found is None:
         return None, why, False
     if locked.by_rows and _read_another_way(locked.record.get("location") or {}, locked.entry):
-        return found, f"{MANIFEST_NAME} reads it another way than when it was locked, so this is the newest one.", False
+        return found, f"{MANIFEST_NAME} reads it another way than when it was locked, so this is the newest one. {why}".strip(), False
     lacked = (
         f"The version chartbook.lock has could not be had ({passed_over})" if passed_over
         else "No snapshot holds the version chartbook.lock has"
     )
-    return found, f"{lacked}, so this is the newest one.", False
+    return found, f"{lacked}, so this is the newest one. {why}".strip(), False
 
 
 def _read_another_way(then: Mapping, now: Mapping, format_only: bool = False) -> bool:
@@ -7073,6 +7104,7 @@ def restore(
                 )
             wanted.append(str(ref))
     snapshots = locked = None  # read once, when an asset needs one
+    line = Line()
     by_preview: dict = {}  # the snapshot each chart's preview was put back from, by the preview's path
     for name in wanted:
         table_entry = structured_table_entry(raw, name)
@@ -7080,8 +7112,8 @@ def restore(
             # A structured table is its data file and the display file and preview drawn from it: each part
             # missing is put back at the path the manifest declares for it now
             if snapshots is None and missing_table_parts(directory, table_entry):
-                snapshots = history(directory, store)
-            _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline)
+                snapshots, line = history(directory, store), history_line(directory)
+            _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline, line=line)
             continue
         if name in in_source:
             if names is not None:
@@ -7138,8 +7170,7 @@ def restore(
         if goes != directory and goes.is_dir():
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
-            snapshots = history(directory, store)
-            line = history_line(directory)
+            snapshots, line = history(directory, store), history_line(directory)
         if preview_only:
             _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
             continue
@@ -7341,17 +7372,17 @@ def missing_table_parts(directory: Path, entry: dict) -> list[tuple[str, str]]:
 
 
 def table_holder(
-    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = ""
+    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = "", line: Line = Line()
 ) -> tuple[Optional[Snapshot], str]:
-    """The snapshot that says which version of a structured table its *missing* parts are of; or None, and why.
+    """The snapshot that says which version of a structured table its *missing* parts are of, with what to know of it; or None, and why.
 
-    Where its data file is missing too, the newest (:func:`newest_holder`).
+    Where its data file is missing too, the newest of this branch (:func:`newest_of_this_line`).
     Where its data is on disk, or inline, the newest that holds that data as
     it is now, whatever has been written about it since: a display is put
     back beside the data it was drawn from only.
     """
     if any(which == "data" for which, _ in missing):
-        return newest_holder(snapshots, store, name, pipeline)
+        return newest_of_this_line(snapshots, store, name, pipeline, line)
     try:
         data = hashing.table_data_hash(entry, directory)
     except (OSError, ValueError) as error:
@@ -7389,14 +7420,14 @@ def _table_part_sources(snapshots: list, holder: Snapshot, name: str, which: str
 
 
 def restorable_table(
-    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = ""
+    directory: Path, entry: dict, missing: list, snapshots: list, store: Store, name: str, pipeline: str = "", line: Line = Line()
 ) -> tuple[Optional[Snapshot], str]:
     """The snapshot a structured table's missing parts would be put back from (:func:`restore`), where every one of them can be; else None, and why.
 
     Shared with the stop before a build (:func:`chartbook.run.kept_missing`), so that a build is never stopped to
     restore a part no snapshot holds.
     """
-    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline)
+    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline, line)
     if holder is None:
         return None, why
     for which, _ in missing:
@@ -7438,7 +7469,8 @@ def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at
 
 
 def _restore_table(
-    name: str, entry: dict, directory: Path, store: Store, snapshots: list, report: "Restored", asked: bool, pipeline: str = ""
+    name: str, entry: dict, directory: Path, store: Store, snapshots: list, report: "Restored", asked: bool, pipeline: str = "",
+    line: Line = Line(),
 ) -> None:
     """Put back each of a structured table's files that is not on disk (:func:`restore`): its data file from its bundle, its display file and preview from the snapshot holding them."""
     missing = missing_table_parts(directory, entry)
@@ -7447,7 +7479,8 @@ def _restore_table(
             shown = ", ".join(declared for _, declared in table_parts(entry)) or "nowhere: its data is inline"
             report.left.append((name, f"on disk at {shown}; nothing is written over"))
         return
-    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline)
+    holder, why = table_holder(directory, entry, missing, snapshots, store, name, pipeline, line)
+    remark = why
     if holder is None:
         if why == NO_SNAPSHOT_OF_THIS_DATA:
             why = f"{', '.join(declared for _, declared in missing)}: {why}"
@@ -7503,6 +7536,8 @@ def _restore_table(
         report.left.append((name, "; ".join(failed)))
     if placed:
         report.put_back.append((name, ", ".join(placed), holder, size))
+        if remark:
+            report.remarks[name] = remark
     elif not failed and asked:
         report.left.append((name, f"on disk at {', '.join(declared for _, declared in missing)}; nothing is written over"))
 
@@ -7598,6 +7633,65 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
 
 
+#: The tags each manifest file of a snapshot gives its assets, and the files it includes, by the file's hash: the same
+#: file is in snapshot after snapshot, and a store may be a synced folder, where each file read is slow
+_MANIFEST_TAGS: dict[str, tuple] = {}
+
+
+def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
+    """The tags of each asset, by its kind and name, as a snapshot's own ``chartbook.toml`` and the files it includes have them."""
+    from fnmatch import fnmatch
+
+    from chartbook import tomlfile
+    from chartbook.refs import KIND_TABLES
+
+    listed = taken.documents.get("files") if isinstance(taken.documents, dict) else None
+    files = [path for path in listed if isinstance(path, str)] if isinstance(listed, list) else []
+    parts = taken.stored.get("documents") if isinstance(taken.stored, dict) else None
+    parts = parts.get("files") if isinstance(parts, dict) else None
+    hashes = {part.get("path"): part.get("content_hash") for part in parts if isinstance(part, dict)} if isinstance(parts, list) else {}
+    held: Optional[dict] = None  # where the store has each document: asked once, and only for a file not read before
+
+    def read(path: str) -> tuple:
+        nonlocal held
+        known = hashes.get(path)
+        if isinstance(known, str) and known in _MANIFEST_TAGS:
+            return _MANIFEST_TAGS[known]
+        manifest: dict = {}
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
+            if held is None:
+                held = {}
+                held = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+            if path not in held:
+                return {}, ()
+            manifest = tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT)))
+        tags: dict = {}
+        for kind, table in KIND_TABLES.items():
+            for name, entry in manifest[table].items() if isinstance(manifest.get(table), dict) else ():
+                own = (entry.get("tags") or entry.get("topic_tags")) if isinstance(entry, dict) else None
+                if isinstance(own, list) and all(isinstance(tag, str) for tag in own):
+                    tags[(kind, name)] = own
+        project = manifest.get("project") if isinstance(manifest.get("project"), dict) else {}
+        patterns = project.get("includes", project.get("claims"))
+        found = tags, tuple(p for p in patterns if isinstance(p, str)) if isinstance(patterns, list) else ()
+        if isinstance(known, str) and manifest:
+            _MANIFEST_TAGS[known] = found
+        return found
+
+    if MANIFEST_NAME not in files:
+        return {}
+    tags, patterns = read(MANIFEST_NAME)
+    written = dict(tags)
+    # fnmatch's * goes over folders too, so this may read a file more than the manifest does: its tags are taken for an
+    # asset of the index alone, and only where they differ in capitals alone
+    patterns = tuple(os.path.normpath(pattern).replace("**/", "*") for pattern in patterns)
+    for path in files:
+        if path != MANIFEST_NAME and path.endswith(".toml") and any(fnmatch(path, pattern) for pattern in patterns):
+            for key, own in read(path)[0].items():
+                written.setdefault(key, own)
+    return written
+
+
 def _with_tags_as_written(records: list, version: object, taken: Snapshot, store: Store) -> list:
     """An index's records with each tag as the snapshot's own ``chartbook.toml`` has it, for an index of a ChartBook that changed a tag's capitals.
 
@@ -7611,25 +7705,10 @@ def _with_tags_as_written(records: list, version: object, taken: Snapshot, store
         numbers = re.match(r"(\d+)\.(\d+)", version)
         if numbers and (int(numbers[1]), int(numbers[2])) >= (0, 9):
             return records
-    if not any(isinstance(r, dict) and r.get("tags") for r in records):
-        return records
-    from chartbook import tomlfile
-    from chartbook.refs import KIND_TABLES
-
-    written: dict = {}
-    listed = taken.documents.get("files") if isinstance(taken.documents, dict) else None
-    for path in listed if isinstance(listed, list) else ():
-        if not isinstance(path, str) or not path.endswith(".toml") or path.startswith("reviews/"):
-            continue
-        try:
-            manifest = tomlfile.loads(stored_document(taken, store, path) or "")
-        except ValueError:
-            continue
-        for kind, table in KIND_TABLES.items():
-            for name, entry in manifest[table].items() if isinstance(manifest.get(table), dict) else ():
-                tags = (entry.get("tags") or entry.get("topic_tags")) if isinstance(entry, dict) else None
-                if isinstance(tags, list) and all(isinstance(tag, str) for tag in tags):
-                    written.setdefault((kind, name), tags)
+    changed = [tag for r in records if isinstance(r, dict) and isinstance(r.get("tags"), list) for tag in r["tags"] if isinstance(tag, str)]
+    if not changed or any(re.sub(r"['\u2019]\w+", "", tag) != re.sub(r"['\u2019]\w+", "", tag.title()) for tag in changed):
+        return records  # no tags; or one that such a ChartBook would have changed, so another made this index
+    written = _tags_of_its_manifest(taken, store)
 
     def own(record: object) -> object:
         ref = record.get("ref") if isinstance(record, dict) else None

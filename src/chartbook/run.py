@@ -327,7 +327,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     for name in missing:
         if name in parts_missing:
             holder, why = snapshots.restorable_table(
-                directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline
+                directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline, line
             )
             if isinstance(why, snapshots.CannotTell):
                 raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")

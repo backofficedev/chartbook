@@ -250,16 +250,24 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             write_up = _write_up(latest, history[0][0], stores)
             if write_up:
                 hub["write_up"] = write_up
-            if latest["kind"] in ("Claim", "Table"):
-                # What it said in each snapshot that another pipeline pins: a citation there is of that value, not the newest
-                pinned = {
-                    entry["name"]: {k: kept_for_a_page(record[k]) for k in _PINNED_FIELDS if k in record}
-                    for taken, record, _ in history[1:]
-                    if (pipeline["id"], taken.commit, taken.made_at) in pins or (pipeline["id"], taken.commit, None) in pins
-                    for entry in hub["snapshots"] if (entry["commit"], entry["made_at"]) == (taken.commit, taken.made_at)
-                }
-                if pinned:
-                    hub["_pinned"] = pinned
+            # What it said in each snapshot that another pipeline pins: a citation there is of that value, not the newest.
+            # Of one in which it was not published, that alone
+            pinned = {}
+            for taken, record, _ in history[1:]:
+                if (pipeline["id"], taken.commit, taken.made_at) not in pins and (pipeline["id"], taken.commit, None) not in pins:
+                    continue
+                if record.get("publish") is False:
+                    said = {"unpublished": True}
+                elif latest["kind"] in ("Claim", "Table"):
+                    said, now = ({k: kept_for_a_page(r[k]) for k in _PINNED_FIELDS if k in r} for r in (record, latest))
+                    said["same"] = said == now
+                else:
+                    continue
+                for entry in hub["snapshots"]:
+                    if (entry["commit"], entry["made_at"]) == (taken.commit, taken.made_at):
+                        pinned[entry["name"]] = said
+            if pinned:
+                hub["_pinned"] = pinned
             if history[0][0] is not versions[0]:
                 # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}

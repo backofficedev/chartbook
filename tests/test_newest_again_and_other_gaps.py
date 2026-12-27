@@ -351,7 +351,52 @@ class TestRestoreKeepsToTheBranch:
         (folder / "more.txt").write_text("c", encoding="utf-8")
         _commit(folder)
         (folder / "m.bin").unlink()
-        assert snapshot.restore(folder).remarks == {} and (folder / "m.bin").read_text(encoding="utf-8") == "A"
+        assert "Another branch has a newer one, of 2026-01-02" in snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "A"
+
+    def test_an_amended_commits_version_is_newer_than_the_one_before(self, work):
+        folder = self._model(work)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        (folder / "m.bin").write_text("B", encoding="utf-8")
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "commit", "-q", "--amend", "-m", "better words")
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "B" and "a commit no branch has now" in said
+
+    def test_a_table_put_back_first_keeps_to_the_branch_and_stops_nothing(self, work):
+        folder = work / "m"
+        (folder / "_o").mkdir(parents=True)
+        (folder / "README.md").write_text("# M\n", encoding="utf-8")
+        (folder / ".gitignore").write_text("/_o/\n", encoding="utf-8")
+        _manifest(folder, {
+            "project": {"id": "acme/m", "lock_outputs": False},
+            "tables": {"t": {"path": "./_o/t.toml", "keep": True}}, "dataframes": {"zed": {"path": "./_o/zed.csv", "keep": True}},
+        })
+
+        def built(value: int) -> None:
+            (folder / "_o").mkdir(exist_ok=True)
+            (folder / "_o" / "t.toml").write_text(f"a = {value}\n", encoding="utf-8")
+            (folder / "_o" / "zed.csv").write_text(f"a\n{value}\n", encoding="utf-8")
+
+        built(1)
+        _git(folder, "init", "-q", "-b", "main")
+        _commit(folder)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        _git(folder, "switch", "-q", "-c", "side")
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        built(999)
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "switch", "-q", "main")
+        for file in ("t.toml", "zed.csv"):
+            (folder / "_o" / file).unlink()
+        done = snapshot.restore(folder)
+        assert [name for name, *_ in done.put_back] == ["table/t", "zed"] or len(done.put_back) == 2
+        assert (folder / "_o" / "t.toml").read_text(encoding="utf-8") == "a = 1\n"
+        assert (folder / "_o" / "zed.csv").read_text(encoding="utf-8") == "a\n1\n"
 
     def test_where_only_another_branch_has_one_it_is_said(self, work):
         folder = self._model(work)
@@ -432,12 +477,74 @@ class TestSearchReadsTheNewest:
         held = own.files(taken.index["content_hash"], taken.pipeline, name=snapshot.INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
         assert '"Gdp"' in Path(held).read_text(encoding="utf-8")
         tags = {r["id"]: r["tags"] for r in snapshot.stored_index(taken, own)[0] if r.get("tags")}
-        assert tags == {"acme/up:dataframe/x": ["GDP", "MiB"], "acme/up:claim/c": ["driver's GDP", "repo"]}
+        assert tags == {"acme/up:x": ["GDP", "MiB"], "acme/up:claim/c": ["driver's GDP", "repo"]}
+
+    def test_a_manifest_file_is_read_once_for_all_the_snapshots_that_have_it(self, work, monkeypatch):
+        from chartbook import index, manifest
+
+        up = _pipeline(work)
+        (up / "t.toml").write_text("a = 1\n", encoding="utf-8")
+        _manifest(up, {
+            "project": {"id": "acme/up", "lock_outputs": False}, "tables": {"t": {"path": "./t.toml"}},
+            "dataframes": {"x": {"path": "./x.csv", "docs": "d", "tags": ["GDP"]}},
+        })
+        with monkeypatch.context() as older:
+            older.setattr(manifest, "tags_as_written", lambda tags, where="": [tag.title() for tag in tags])
+            older.setattr(index, "__version__", "0.8.0")
+            for i in range(3):
+                (up / "note.txt").write_text(str(i), encoding="utf-8")
+                _commit(up)
+                snapshot.make(up)
+        read = []
+        real = snapshot._read_regular_file
+        monkeypatch.setattr(snapshot, "_read_regular_file", lambda path, *a, **k: (read.append(Path(path).name), real(path, *a, **k))[1])
+        monkeypatch.setattr(snapshot, "_MANIFEST_TAGS", {})
+        own = default_store()
+        for taken in snapshot.readable_snapshots(own)[0]:
+            assert any(r.get("tags") == ["GDP"] for r in snapshot.stored_index(taken, own)[0])
+        assert read.count("chartbook.toml") == 1 and "t.toml" not in read
+
+    def test_records_of_the_wrong_types_do_not_stop_a_search(self):
+        from chartbook.cli import _of_plain_types
+
+        assert _of_plain_types({"id": "a", "tags": 5, "body": ["x"], "pages": "p"}) == {"id": "a"}
+        assert _of_plain_types({"id": "a", "tags": ["GDP", 5]}) == {"id": "a", "tags": ["GDP"]}
 
     def test_a_type_that_does_not_exist_is_refused(self, work):
         up = _pipeline(work)
         result = CliRunner().invoke(main, ["search", "x", "--type", "nope", "--project-dir", str(up)])
         assert result.exit_code == 2 and "There is no type 'nope'" in _said(result.output)
+
+
+class TestACitationOfAPin:
+    """What a catalog says of a value whose pinned snapshot is not the newest (``ReactWriter._pinned_entry``)."""
+
+    DEPS = {"acme/up": {"id": "acme/up", "location": {"commit": "a" * 40}, "snapshot": "2026-01-01T00:00:00Z"}}
+    LINE = {"commit": "a" * 40, "made_at": "2026-01-01T00:00:00Z", "name": "v1", "content_hash": "h1", "spec_hash": "s1"}
+
+    def _entry(self, **target):
+        from chartbook.writers.react import ReactWriter
+
+        return ReactWriter._pinned_entry({"pipeline": "acme/up", "snapshots": [self.LINE], **target}, "acme/down", self.DEPS)
+
+    def test_what_differs(self):
+        assert self._entry(content_hash="h1", spec_hash="s2") is None  # its tags alone changed
+        assert self._entry(content_hash="h2", spec_hash="s1") == self.LINE
+        assert self._entry(content_hash="h1", _pinned={"v1": {"same": False}}) == self.LINE  # a claim's sentence
+        assert self._entry(content_hash="h2", _pinned={"v1": {"same": True}}) is None
+
+    def test_a_pin_the_catalog_has_no_snapshot_of(self):
+        other = {**self.LINE, "commit": "b" * 40}
+        assert self._entry(snapshots=[other], content_hash="h2") == {"commit": "a" * 40, "absent": True}
+
+    def test_scripts_a_frame_does_not_run(self):
+        from chartbook.writers.react import draws_with_blocked_scripts as blocked
+
+        assert blocked('<script src="https://cdn.x/a.js"></script>') and blocked("<script>vegaEmbed('#v', spec)</script>")
+        assert blocked('<script type="module">import x from "https://cdn.x/a.js"</script>')
+        assert blocked("<script>import('https://cdn.x/a.js')</script>")
+        assert not blocked('<!-- <script src="https://cdn.x/a.js"></script> --><svg/>')
+        assert not blocked("<script>\n// vegaEmbed(x)\n/* vegaEmbed(x) */ let u = 'https://x.org';</script><svg/>")
 
 
 class TestSmallThings:

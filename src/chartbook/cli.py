@@ -2500,7 +2500,16 @@ def _of_the_newest_snapshots(manifest, site_records: list) -> list:
     with store.reading() if store is not None else contextlib.nullcontext():
         for pipeline_id, taken in since.items():
             own = [r for r in snapshot.stored_index(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
-            kept += [r for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+            kept += [_of_plain_types(r) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+    return kept
+
+
+def _of_plain_types(record: dict) -> dict:
+    """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": list, "tags": list, "location": dict}
+    kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
+    if "tags" in kept:
+        kept["tags"] = [tag for tag in kept["tags"] if isinstance(tag, str)]
     return kept
 
 
@@ -2652,6 +2661,8 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
             f"notebook, file, pipeline."
         )
     records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    from chartbook.identity import plain_line
+
     res = search_records(
         records,
         query=query,
@@ -2693,11 +2704,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
 
     for rec in shown:
         badge = click.style(f"[{rec['kind']}]", fg="cyan")
-        name = click.style(rec["name"] or rec["id"], bold=True)
-        rid = click.style(rec["id"], dim=True)
+        name = click.style(plain_line(rec["name"] or rec["id"]), bold=True)  # a store's words can hold a terminal's codes
+        rid = click.style(plain_line(rec["id"]), dim=True)
         click.echo(f"  {badge} {name}  {rid}")
-        detail = rec.get("snippet") or rec.get("description") or ""
-        tag_str = " ".join(f"#{t}" for t in (rec.get("tags") or [])[:4])
+        detail = plain_line(rec.get("snippet") or rec.get("description") or "")
+        tag_str = plain_line(" ".join(f"#{t}" for t in (rec.get("tags") or [])[:4]))
         if detail or tag_str:
             line = detail[:140] + ("…" if len(detail) > 140 else "")
             if tag_str:

@@ -104,9 +104,11 @@ chartbook restore model/forecaster
 `chartbook restore` copies an asset from a snapshot of the pipeline to the path the manifest
 declares, and says which commit and date it came from. Of an asset that `chartbook.lock` locks it
 takes the newest version that passes the lock and is whole in the store, and says so where it went
-past a newer one. Of any other, and where none passes, it takes the newest version of this commit, else of the
-commits before it; only where this branch has none is it another branch's, and that is said (*2026-12-27; it was
-the newest of all, so a side branch's model came back on `main` and was snapshotted there*).
+past a newer one. Of any other, and where none passes, it takes the newest version of this commit, else of this
+branch. A commit that no branch has any more, since it was amended, rebased or squashed, counts as this branch's,
+and that is said. So is a newer version that another branch has. Only where this branch has none is another
+branch's put back (*2026-12-27; it was the newest of all, so a side branch's model came back on `main` and was
+snapshotted there*).
 It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
 whole or not at all: a file is copied beside its path under a name of that restore's own
 (`.cb-restoring-<machine>-<process>-<twelve hex digits at random>`) and put in place once all of it is there, a

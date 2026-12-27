@@ -271,6 +271,16 @@ _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:
 #: A call that draws a Vega chart (Altair's), whose code is made from text as it runs: blocked by the frame policy
 #: (:mod:`chartbook.framepolicy`) even where the file holds its own scripts
 _VEGA_EMBED_RE = re.compile(r"\bvegaEmbed\s*\(")
+#: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
+_EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s*(?:[\w$\s{},*]{1,500}\bfrom\s*)?\(?\s*["'](?:https?:|//)""")
+#: What runs nothing: a comment of the page, or of a script where one can begin
+_COMMENT_RE = re.compile(r"<!--.*?-->|(?:(?<=[\s;{}>])|^)/\*.*?\*/|^[ \t]*//[^\n]*", re.DOTALL | re.MULTILINE)
+
+
+def draws_with_blocked_scripts(html: str) -> bool:
+    """Whether an HTML chart needs scripts that its frame does not run: from the web, or whose code is made from text."""
+    html = _COMMENT_RE.sub("", html)
+    return any(found.search(html) for found in (_EXTERNAL_SCRIPT_RE, _EXTERNAL_IMPORT_RE, _VEGA_EMBED_RE))
 
 
 def figure_from_html(html: str) -> Optional[dict]:
@@ -1166,8 +1176,8 @@ class ReactWriter(SphinxWriter):
         if payload.get("pinned") and target["kind"] == "Claim":
             # The claim as the citing pipeline pins it: an embed says a value too
             entry = self._pinned_entry(target, pipeline_id, deps)
-            held = (target.get("_pinned") or {}).get(entry["name"])
-            if held:
+            held = (target.get("_pinned") or {}).get((entry or {}).get("name")) or {}
+            if held and not held.get("unpublished"):
                 from chartbook.writers.stored import inert_markdown
 
                 body = inert_markdown(held["body"], as_written=True) if _is_text(held.get("body")) else ""
@@ -1253,21 +1263,26 @@ class ReactWriter(SphinxWriter):
 
     @staticmethod
     def _pinned_entry(target: dict, pipeline_id: str, deps: dict) -> Optional[dict]:
-        """The line of *target*'s history that *pipeline_id* pins, where what it held differs from the newest; None otherwise.
+        """The line of *target*'s history that *pipeline_id* pins, where what it held differs from the newest; None where it does not.
 
         In a catalog alone: a pipeline's page there is of its newest
         snapshot, and another pipeline's citation of it is of the one its
-        lockfile names.
+        lockfile names. Where the catalog has no such snapshot, what it held
+        cannot be told: ``{"commit": ..., "absent": True}``.
         """
         dep = deps.get(target.get("pipeline")) or {}
         commit, moment = (dep.get("location") or {}).get("commit"), dep.get("snapshot")
-        if target.get("pipeline") == pipeline_id or not isinstance(commit, str):
+        if target.get("pipeline") == pipeline_id or not isinstance(commit, str) or not target.get("snapshots"):
             return None
-        for entry in target.get("snapshots") or []:
+        for entry in target["snapshots"]:
             if entry.get("commit") == commit and moment in (None, entry.get("made_at")):
-                differs = any(entry.get(k) != target.get(k) for k in ("content_hash", "spec_hash") if entry.get(k) and target.get(k))
-                return entry if differs else None
-        return None
+                held = (target.get("_pinned") or {}).get(entry.get("name")) or {}
+                if held:
+                    return None if held.get("same") else entry
+                # Its bytes where both have them: a chart whose tags alone changed is the same chart
+                key = next((k for k in ("content_hash", "spec_hash") if entry.get(k) and target.get(k)), None)
+                return entry if key and entry[key] != target[key] else None
+        return {"commit": commit, "absent": True}
 
     def _as_pinned(self, payload: dict, target: dict, entry: dict, seg: str, part: Optional[str]) -> None:
         """Make a link's *payload* one to *entry*, the snapshot the citing pipeline pins: its title that value's, its page that snapshot's.
@@ -1278,6 +1293,14 @@ class ReactWriter(SphinxWriter):
         from chartbook.versions import site_path
         from chartbook.writers import values
 
+        if entry.get("absent"):
+            payload["pinned"] = pin = entry["commit"][:7]
+            now = values.part_value(target, part) if part else None
+            payload["tooltip"] = (
+                f"{f'{part} = {now} in the newest snapshot' if now else 'The newest snapshot'}. "
+                f"This pipeline pins {pin}, which this catalog does not have, and may differ"
+            )
+            return
         made = f"{entry['commit'][:7]} ({str(entry.get('made_at') or '')[:10]})"
         held = (target.get("_pinned") or {}).get(entry.get("name")) or {}
         then, now = (values.part_value(held, part), values.part_value(target, part)) if part else (None, None)
@@ -1287,6 +1310,9 @@ class ReactWriter(SphinxWriter):
         else:
             payload["tooltip"] = f"As pinned at {made}. The newest snapshot differs"
         payload["pinned"] = made
+        if held.get("unpublished"):
+            payload["tooltip"] = f"As pinned at {made}, where it was not published. The newest snapshot is shown"
+            return  # that version's site has no page of it
         try:
             site = f"{site_path(target['pipeline'], entry['name'])}/index.html"
         except (ValueError, TypeError, KeyError):  # a name no version's site can have
@@ -2342,7 +2368,7 @@ class ReactWriter(SphinxWriter):
         try:
             figure = figure_from_html(html)
             if figure is None:
-                if _EXTERNAL_SCRIPT_RE.search(html) or _VEGA_EMBED_RE.search(html):
+                if draws_with_blocked_scripts(html):
                     shown["scripts"] = True  # it draws with scripts from the web, or code made from text
                 return shown
             shown["thumb"] = thumbnail(figure)
