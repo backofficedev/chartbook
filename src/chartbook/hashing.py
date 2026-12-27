@@ -868,6 +868,9 @@ def claim_bundle_files(
         ),
     }
     fmt = claim_data_format(entry)
+    for key in ("data_path", "table_path"):
+        if entry.get(key) is not None and not isinstance(entry[key], str):
+            raise ValueError(f"a claim's {key} must be a path in quotes, not {entry[key]!r}.")
     if fmt == "toml":
         if payload_bytes is not None:
             files["data.toml"] = payload_bytes

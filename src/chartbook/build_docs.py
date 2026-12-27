@@ -791,9 +791,8 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
             click.echo(
                 click.style("warning: ", fg="yellow")
                 + f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
-                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "
-                f"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "
-                f"one out: `chartbook catalog disable {sorted(ids)[0]}`.",
+                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so a catalog cannot show "
+                f"both. Leave out the one whose snapshots are older: `chartbook catalog disable {sitefiles.older_of(ids, built)}`.",
                 err=True,
             )
 

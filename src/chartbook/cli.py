@@ -5571,6 +5571,12 @@ def _echo_snapshot(report, upstream=False):
             f"  The same files as the snapshot made {_when(holed.made_at)} ({holed.path.parent.parent.name}), which "
             f"lacks {_printable(files[0])}{more} in the store{there}: this one is whole, and that one is left as it is."
         )
+    newer = getattr(report, "newer", None)
+    if newer is not None and report.made:
+        click.echo(
+            f"  The same files as an earlier snapshot of this commit. The newest was one of {newer.commit[:7]}, made "
+            f"{_when(newer.made_at)}: this one is made so that what depends on {taken.pipeline} gets these files again."
+        )
     if getattr(report, "rows_said", None):
         # Each dataframe whose file changed, beside the snapshot before this one
         # Named by its commit too: the one before may be of another branch, and its rows are then another's
@@ -5607,6 +5613,14 @@ def _echo_snapshot(report, upstream=False):
         click.echo(
             f"No new snapshot: the same bytes and the same pins as the one made {_when(taken.made_at)}."
         )
+        if newer is not None:
+            # Not the newest, which is what a pipeline that depends on this one gets: said, or its owner would
+            # take these files for what is read
+            later = "a later commit" if report.newer_why == "follows" else "a commit this clone does not have (`git fetch` may bring it)"
+            click.echo(
+                f"  The newest snapshot is of {newer.commit[:7]}, {later}, made {_when(newer.made_at)}: that is the one "
+                f"a pipeline that depends on this one gets."
+            )
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
@@ -7576,12 +7590,17 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
             click.echo(line)
         for one in plans:
             by_asset: dict = {}
+            gone = {(version.pipeline, version.name) for version in one.plan.kept_versions if version.gone}
             for version in one.plan.kept_versions:
                 by_asset.setdefault((version.pipeline, version.name), {})[version.content_hash] = version.size_bytes
             for (pipeline, name), versions in sorted(by_asset.items()):
                 click.echo(
                     f"  `keep = true` keeps {_counted(len(versions), 'version')} of {_printable(pipeline)}:{_printable(name)} "
                     f"in {one.entry.name}, {_format_bytes(sum(versions.values()))}"
+                    + (
+                        ". It was renamed or taken out of chartbook.toml since; to let them go, put its entry back without `keep`, "
+                        "make a snapshot, and take it out again" if (pipeline, name) in gone else ""
+                    )
                 )
 
     for one in plans:

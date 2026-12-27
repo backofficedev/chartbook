@@ -411,6 +411,14 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def _names_apart_by_capitals(names) -> list[list[str]]:
+    """The groups of names that are one name but for their capitals: ``[["Beta", "beta"]]``."""
+    groups: dict = {}
+    for name in names:
+        groups.setdefault(str(name).casefold(), []).append(str(name))
+    return [group for group in groups.values() if len(group) > 1]
+
+
 def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
     """Warn of a dataframe whose parquet file has the column pandas makes of an index, or a level of one, with no name.
 
@@ -424,6 +432,9 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
     out. A file that is not built, or cannot be read, is passed over:
     other checks say that. So is every file when *skip_outputs* is set: a
     check that is not to look at what a build writes opens none of it.
+
+    Columns that differ only in their capitals are said from the same look
+    at the file: DuckDB takes ``beta`` for ``Beta`` and says nothing.
     """
     from chartbook import formats, rowhash
 
@@ -441,8 +452,18 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
                     os.path.normpath(os.path.join(pipeline_dir, path)), reading.get("format"), reading.get("read_options")
                 )
                 found = rowhash.index_columns_of(table)
+                alike = _names_apart_by_capitals(table.schema().names())
             except Exception:  # noqa: BLE001 - whatever a file that is no table raises: said elsewhere
                 continue
+            if alike:
+                warnings.warn(
+                    f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] has columns whose names differ only in capitals: "
+                    f"{'; '.join(', '.join(repr(column) for column in group) for group in alike[:5])}. ChartBook and polars keep "
+                    f"them apart, but SQL (`data.sql`, DuckDB) does not: a query for one may be given the other, with no error. "
+                    f"Rename one of them.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if found:
                 warnings.warn(
                     f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] path: {rowhash.index_column_said(found)}.",

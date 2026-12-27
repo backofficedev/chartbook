@@ -958,6 +958,35 @@ def _reviewer_of(review: Mapping[str, Any]) -> str:
     return "review:" + str(review.get("id") or id(review))
 
 
+def _reviewed_at(review: Mapping[str, Any]) -> str:
+    return str((review.get("fields") or {}).get("reviewed_at") or "")
+
+
+def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
+    """*revs* without each current one whose reviewer has since given the same thing another ``verdict``.
+
+    Who approves a number and later rejects it does not vouch for it, and
+    the approval's file is still there. A later review of the whole
+    dependency speaks for each of its assets; one of an asset also takes
+    its reviewer's word back for that asset where they had vouched for the
+    whole. Two reviews with one verdict, in two roles say, both stand.
+    """
+    from chartbook.reviews import PIPELINE_SCOPE
+
+    def withdrawn(earlier, position: int) -> bool:
+        verdict = (earlier.get("fields") or {}).get("verdict")
+        scope = earlier.get("scope", "value")
+        return any(
+            _reviewer_of(later) == _reviewer_of(earlier)
+            and (_reviewed_at(later), at) > (_reviewed_at(earlier), position)
+            and later.get("scope", "value") in ((scope, PIPELINE_SCOPE) if scope != PIPELINE_SCOPE else (later.get("scope", "value"),))
+            and (later.get("fields") or {}).get("verdict") not in (None, verdict)
+            for at, later in enumerate(revs) if later.get("current") and later is not earlier
+        )
+
+    return [r for position, r in enumerate(revs) if not withdrawn(r, position)]
+
+
 def evaluate_review_policies(
     records: Sequence[Mapping[str, Any]],
     policy: Optional[Mapping[str, Any]],
@@ -1011,7 +1040,7 @@ def evaluate_review_policies(
             owner = aid.rpartition(":")[0]
             covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE]
             matched = [
-                r for r in [*reviews_by_asset.get(aid, ()), *covering]
+                r for r in _without_withdrawn([*reviews_by_asset.get(aid, ()), *covering])
                 if reviews_mod.match_review_rule(r, rule)
             ]
             # min_count counts people: two reviews by one reviewer are one (a review with no
@@ -1993,9 +2022,19 @@ def impact_analysis(
 
     # An asset of this project that it does not declare depends on nothing: never "nothing depends on it",
     # which a typo would be told as safe to change
-    if is_pipeline and parse_asset_ref(asset_ref).is_local and canon_source not in records_by_id and canon_source not in rev_edges:
+    whose = canon_source.rpartition(":")[0]
+    if is_pipeline and canon_source not in records_by_id and canon_source not in rev_edges and canon_source not in pinned_recs:
         import difflib
 
+        if whose != root_id:
+            # Another pipeline's, by the same rule: one this project does not pin cannot be told about here
+            of_it = [ref for ref in pinned_recs if ref.rpartition(":")[0] == whose]
+            close = difflib.get_close_matches(canon_source, of_it, n=1)
+            raise ValueError(
+                f"{command}: {asset_ref!r} ({_shown(canon_source)}) is not an asset "
+                + (f"chartbook.lock pins from {whose}" if of_it else f"of a pipeline that {root_id} depends on")
+                + (f"; did you mean {_shown(close[0])!r}?" if close else ".")
+            )
         close = difflib.get_close_matches(canon_source, list(records_by_id), n=1)
         # Suggested as it is typed here: a local reference that names its kind (dataframe/yields)
         suggestion = None
@@ -2107,15 +2146,13 @@ def _short_hash(h: Optional[str]) -> str:
 
 
 def _by_reviewer(revs: Sequence[Mapping[str, Any]]) -> list:
-    """*revs* with one review per reviewer (:func:`_reviewer_of`), the first: a person is counted and named once."""
-    seen: set = set()
-    kept = []
+    """*revs* with one review per reviewer (:func:`_reviewer_of`), their latest: a person is counted and named once, with what they said last."""
+    kept: dict = {}
     for r in revs:
         who = _reviewer_of(r)
-        if who not in seen:
-            seen.add(who)
-            kept.append(r)
-    return kept
+        if who not in kept or _reviewed_at(r) >= _reviewed_at(kept[who]):
+            kept[who] = r  # in the place of the first
+    return list(kept.values())
 
 
 def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
@@ -2123,8 +2160,9 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
     for r in _by_reviewer(revs):
         f = r.get("fields") or {}
         who = f.get("reviewer") or "reviewer"
-        role = f.get("role")
-        parts.append(f"{who} ({role})" if role else str(who))
+        # What they concluded, or "Bob" would read as an approval where Bob rejected it
+        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)]
+        parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
 

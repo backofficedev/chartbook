@@ -2756,6 +2756,9 @@ def _load_pipeline_manifest(raw_manifest):
         )
         if "tags" in dataframe_manifest:
             dataframe_manifest["tags"] = tags_as_written(dataframe_manifest["tags"])
+        date_col = dataframe_manifest.get("date_col")
+        if date_col is not None and not isinstance(date_col, str):
+            raise ValueError(f"{src}: [dataframes.{dataframe_id}] date_col must be the name of one column, e.g. date_col = \"date\".")
         try:
             doc_mode, doc_value = validate_doc_fields(dataframe_manifest, "dataframe", dataframe_id)
         except ValueError as error:

@@ -514,6 +514,15 @@ class SnapshotReport:
             one already there, where no new one was made.
         asked_complete: Whether a complete snapshot was asked for
             (``--complete``), and so where its folder is, is said.
+        newer: Where the same files were already in a snapshot of this
+            commit, and the pipeline's newest snapshot is another: that
+            newest one. Made on a side branch, or of an older commit, it
+            is what whoever depends on this pipeline is given, so a new
+            snapshot of these files was made, to be the newest again. No
+            new one was made where the newest follows this commit, or is
+            of a commit this clone does not have (*newer_why*).
+        newer_why: Why no new one was made though there is a newer:
+            ``follows`` or ``unknown``.
         repositories: For a snapshot that was made: every repository
             that snapshots of this pipeline's ID were made in, this one's
             among them, in the store it was written to
@@ -543,6 +552,8 @@ class SnapshotReport:
     rows_said: list[tuple[str, str]] = field(default_factory=list)
     without_displays: list = field(default_factory=list)
     rows_beside: Optional[Snapshot] = None
+    newer: Optional[Snapshot] = None
+    newer_why: str = ""
     index_columns: list[str] = field(default_factory=list)
     index_column_names: dict = field(default_factory=dict)
     rows_first_said: Optional[Snapshot] = None
@@ -852,6 +863,8 @@ def table_record(
             location["display_path" if field_name == "path" else "preview_path"] = declared
     key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
     if key_cols:
+        if not isinstance(key_cols, (list, tuple)) or not all(isinstance(column, str) for column in key_cols):
+            raise SnapshotError(f"{ref}: key_cols must be a list of column names, e.g. key_cols = [\"date\", \"id\"].")
         location["key_cols"] = list(key_cols)
     record: dict = {
         "kind": record_kind(ref.kind),
@@ -2775,15 +2788,26 @@ def _keeps_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) -
     """The assets of one pipeline marked ``keep = true``: in its manifest now, and as its newest snapshot recorded.
 
     Read as :func:`_labels_in` reads labels: from each folder the snapshots
-    were made from, and from the newest snapshot's records, so that a mark
+    were made from, and from the snapshots' records, so that a mark
     given on another machine counts here, and a mark the owner has taken
     out releases its versions once a snapshot follows.
+
+    Of an asset the newest snapshot does not have, the last that has it
+    speaks. It was renamed (its capitals, even) or taken out of the
+    manifest, and neither says that its versions, which cost something to
+    make, may go: with the newest alone asked, a rename let every one go.
+    The entry put back without the mark, and a snapshot of it, says so.
 
     :returns: The assets' references within the pipeline.
     """
     marked: set[str] = set()
     if newest is not None:
-        marked.update(local_name(record) for record in newest.assets.values() if record.get("keep") is True)
+        last: dict[str, bool] = {}
+        for taken in group:
+            if taken is newest or (taken.made_at <= newest.made_at and not made_in_the_future(taken)):
+                last.update((local_name(record), record.get("keep") is True) for record in taken.assets.values())
+        last.update((local_name(record), record.get("keep") is True) for record in newest.assets.values())
+        marked.update(name for name, kept in last.items() if kept)
     seen: set[Path] = set()
     for taken in group:
         for top in origins(store, taken):
@@ -2905,6 +2929,8 @@ class KeptVersion:
         content_hash: The version: the hash of its bytes.
         size_bytes: Its size, as the record has it; 0 if the record does not say.
         snapshot: The newest snapshot of the pipeline holding it, which is kept.
+        gone: Whether the pipeline's newest snapshot has no asset of this
+            name: it was renamed, or taken out of the manifest.
     """
 
     pipeline: str
@@ -2912,6 +2938,7 @@ class KeptVersion:
     content_hash: str
     size_bytes: int
     snapshot: Snapshot
+    gone: bool = False
 
 
 #: Why ``store gc`` keeps a snapshot that a project uses: every such reason begins with :data:`USED_AS`
@@ -3092,9 +3119,10 @@ def plan_removals(
     # the version it points at. Whatever else keeps that snapshot, the
     # version is on the bill
     by_keep: dict[int, str] = {}
-    for group, _, _, _, marks in planned:
+    for group, newest, _, _, marks in planned:
         if not marks:
             continue
+        there = {local_name(record) for record in newest.assets.values()} if newest is not None else set()
         holders: dict[tuple[str, str], Snapshot] = {}
         # Not one dated after now where another holds the version: a record
         # written to win would otherwise be the holder for ever, and the
@@ -3112,7 +3140,7 @@ def plan_removals(
             by_keep.setdefault(id(taken), f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)")
             record = taken.assets.get(name) or {}
             size = record.get("size_bytes")
-            plan.kept_versions.append(KeptVersion(taken.pipeline, name, content_hash, size if isinstance(size, int) else 0, taken))
+            plan.kept_versions.append(KeptVersion(taken.pipeline, name, content_hash, size if isinstance(size, int) else 0, taken, gone=name not in there))
             # A structured table's display file and preview are kept as drawn from each version of its data: the
             # newest drawing, in the snapshot that holds that version. A display redrawn over the same data (a PDF's
             # creation date, an HTML file's random ids) is not a version of its own, or every build would be kept
@@ -3120,7 +3148,7 @@ def plan_removals(
                 if isinstance(part.get("content_hash"), str):
                     part_size = part.get("size_bytes")
                     plan.kept_versions.append(
-                        KeptVersion(taken.pipeline, f"{name}#{which}", part["content_hash"], part_size if isinstance(part_size, int) else 0, taken)
+                        KeptVersion(taken.pipeline, f"{name}#{which}", part["content_hash"], part_size if isinstance(part_size, int) else 0, taken, gone=name not in there)
                     )
     for group, newest, labels, pinnable, _ in planned:
         for taken in group:
@@ -4580,6 +4608,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
 
     from chartbook.store import FolderStore
 
+    _refuse_an_id_in_other_capitals(pipeline, store)
     made_at = made_at or _now()
     # A folder store keeps a snapshot complete or as an increment, which is decided once every file of it
     # is known (to_be_kept): its folder there is claimed then, in the one place or the other
@@ -4601,6 +4630,45 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
             # What was put in a snapshot that is not written goes with it
             pending.discard()
             raise
+
+
+def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
+    """Refuse the first snapshot of a pipeline in a store that has snapshots of the same ID in other capitals.
+
+    ``acme/Rates`` beside ``acme/rates`` are two pipelines, each with its
+    own history, and no site can show both: a page is named by its
+    pipeline's ID, one file for the two on macOS and Windows. So every
+    catalog over the store would stop, for everybody who reads it, and gc
+    keeps the newest snapshot of each. An ID the store has already goes
+    on being taken: its catalog says what to leave out.
+
+    :raises SnapshotError: Naming the ID the store has.
+    """
+    from chartbook.store import INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder
+
+    if not isinstance(store, FolderStore):
+        return
+    own = pipeline_folder(pipeline)
+    plain = pipeline.replace("/", "+").casefold()
+    for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
+        place = Path(store.root) / top
+        try:
+            names = os.listdir(place)
+        except OSError:
+            continue
+        if own in names:
+            return
+        for name in names:
+            other = name.partition("~")[0]
+            if other.casefold() != plain:
+                continue
+            with contextlib.suppress(OSError):
+                if any(is_snapshot_folder(one) for one in os.listdir(place / name)):
+                    raise SnapshotError(
+                        f"The store has snapshots of {other.replace('+', '/')}, and this pipeline's ID is {pipeline}: the same but for its "
+                        f"capitals. They would be two pipelines, and a catalog cannot show both. Give it that ID ([project] id in "
+                        f"{MANIFEST_NAME}), or one that differs by more than capitals. Nothing was put in the store."
+                    )
 
 
 def check_own_name(directory: Path, pipeline: str, raw: dict) -> None:
@@ -4887,6 +4955,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # them lacks, and in which store where that is not this one
     same = None
     not_whole = None
+    newer, newer_why = None, ""  # the pipeline's newest snapshot, where it is a later one than that of these files
     rows_first_said, rows_first_count = None, 0  # the one of the same files that says nothing of the rows this one records
     for taken in before:
         if (
@@ -4957,6 +5026,14 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         # (here, or in another store this run sends it to), keeps files in another folder, or does not read
         # right, a new, complete one is made, and that one is left as it is. Not asked, nothing is read
         tells = says_as_much and (same.built_by_run or not built_by_run) and not lost and not pending.placed
+        # The pipeline's newest snapshot is another commit's: the one of a side branch, or of an old commit made
+        # again for somebody's pin. Who depends on this pipeline is given that one, and nothing the owner could
+        # type here changed it, since these files were in the store already. So they are made the newest again;
+        # but in a folder that is only behind the newest, whose owner would move everybody back
+        if made_at >= same.made_at:
+            newer, newer_why = _newer_than(code, same, store)
+        if newer is not None and not newer_why:
+            tells = False
         wanted_complete = tells and complete and (
             _kept_as_an_increment(same, store, also) or not _complete_and_reads_right(same, store)
         )
@@ -4969,6 +5046,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
                 index_column_names=index_names,
                 kept=as_kept(store, same),
                 asked_complete=complete,
+                newer=newer,
+                newer_why=newer_why,
             )
         if same.built_by_run:
             # Made again for what the one before lacks: the bytes are still
@@ -5038,10 +5117,79 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         rows_first_said=rows_first_said,
         rows_first_count=rows_first_count,
         not_whole=not_whole,
+        newer=newer if not newer_why else None,
         kept=kept,
         asked_complete=complete,
         repositories=repositories_under(snapshot, store, listed.get("records")),
     )
+
+
+def _is_before(top: Path, commit: str, other: str) -> bool:
+    """Whether one commit is another, or comes before it, in a repository's history; False where git cannot say."""
+    try:
+        _git(top, "merge-base", "--is-ancestor", commit, other)
+    except SnapshotError:
+        return False
+    return True
+
+
+def _newer_than(code: "Code", same: Snapshot, store: Store) -> tuple[Optional[Snapshot], str]:
+    """The newest snapshot of a pipeline in a store, where it was made after *same* and at another commit; and why *same*'s files are not to be made the newest again.
+
+    Only the records made since are read: a snapshot's folder says when it
+    was made. One another repository made under this ID is not this
+    pipeline's, one dated after now is no pin's newest, and one that cannot
+    be read says nothing.
+
+    :returns: The snapshot, or None where *same* is the newest; and ``""``,
+        ``follows`` where the folder is only behind it (its branch's
+        upstream has the commit, or an old commit is checked out by its
+        hash), or ``unknown`` where this clone does not have its commit.
+    """
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+
+    def order(taken: Snapshot) -> tuple:
+        return taken.made_at, _count(taken.path, taken.made_at)
+
+    paths = []
+    if isinstance(store, FolderStore):
+        since = same.made_at[:10] + "T" + same.made_at[11:19].replace(":", "")
+        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
+            place = Path(store.root) / top / pipeline_folder(same.pipeline)
+            with contextlib.suppress(OSError):
+                paths += [
+                    place / name / OWN_DIR / RECORD_FILE for name in os.listdir(place)
+                    if is_snapshot_folder(name) and name[:17] >= since
+                ]
+    else:
+        paths = store.all_snapshot_files()
+    later = []
+    for path in paths:
+        with contextlib.suppress(SnapshotError, StoreError, OSError, ValueError):
+            if isinstance(store, FolderStore) and read_kept_record(path).made_by == "pin":
+                continue  # made by a pin, from a clone: no snapshot of the owner's
+            taken = read(path)
+            if (
+                taken.pipeline == same.pipeline and taken.subdirectory == same.subdirectory and not made_in_the_future(taken)
+                and (not identity_keys(taken) or not identity_keys(same) or identity_keys(taken) & identity_keys(same))
+            ):
+                later.append(taken)
+    newest = max(later, key=order, default=None)
+    if newest is None or order(newest) <= order(same) or newest.commit == code.commit:
+        return None, ""
+    try:
+        _git(code.top, "cat-file", "-e", newest.commit + "^{commit}")
+    except SnapshotError:
+        return newest, "unknown"
+    if not _is_before(code.top, code.commit, newest.commit):
+        return newest, ""  # another line of work, or an earlier commit: this one's files take its place
+    try:
+        _git(code.top, "symbolic-ref", "-q", "HEAD")
+    except SnapshotError:
+        return newest, "follows"  # an old commit, checked out by its hash
+    # On a branch, a commit that comes after this one is a side branch's, unless the branch is only behind: the
+    # one it is pulled from has it already
+    return newest, "follows" if _is_before(code.top, newest.commit, "@{upstream}") else ""
 
 
 def _outputs_as_they_are(directory: Path, manifest: Mapping) -> dict:

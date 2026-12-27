@@ -1,0 +1,281 @@
+"""Faults found by two people using one shared store for some weeks.
+
+- After a snapshot of a side branch, or of an old commit made again for
+  somebody's pin, the current commit could not be made the newest again:
+  its files were in the store already, and ``chartbook snapshot`` said "No
+  new snapshot", so whoever depended on the pipeline was given the
+  experiment's data.
+- A kept asset that was renamed lost its earlier versions at ``store gc``.
+- Two IDs that differ only in capitals stopped every catalog over a store.
+- ``chartbook audit`` named who reviewed a claim, and not that they rejected it.
+"""
+
+import os
+import warnings
+
+import pytest
+import tomli_w
+from click.testing import CliRunner
+
+from chartbook import check, config, lock, sitefiles, snapshot
+from chartbook.audit import _format_review_tags, evaluate_review_policies
+from chartbook.cli import main
+from chartbook.manifest import load_manifest
+from chartbook.store import FolderStore
+from tests.test_lock_by_kind import _git
+
+
+@pytest.fixture
+def work(tmp_path, monkeypatch):
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
+    return tmp_path.resolve()
+
+
+def _manifest(folder, table):
+    (folder / "chartbook.toml").write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+
+
+def _commit(folder, message="work"):
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-q", "-m", message)
+    return _git(folder, "rev-parse", "HEAD").strip()
+
+
+def _pipeline(work, name="up", pipeline_id="acme/up", **entry):
+    folder = work / name
+    folder.mkdir()
+    (folder / "README.md").write_text("# Up\n", encoding="utf-8")
+    (folder / "x.csv").write_text("a\n2\n", encoding="utf-8")
+    _manifest(folder, {"project": {"id": pipeline_id, "lock_outputs": False}, "dataframes": {"x": {"path": "./x.csv", "docs": "d", **entry}}})
+    _git(folder, "init", "-q", "-b", "main")
+    _commit(folder)
+    return folder
+
+
+def _snapshot(folder, *more):
+    result = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder", "--project-dir", str(folder), *more])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def _newest(work):
+    return snapshot.readable_snapshots(FolderStore(work / "store"))[0][-1]
+
+
+def _said(output):
+    return " ".join(output.split())
+
+
+class TestTheNewestAgain:
+    def test_main_is_the_newest_again_after_a_side_branch(self, work):
+        up = _pipeline(work)
+        on_main = _git(up, "rev-parse", "HEAD").strip()
+        _snapshot(up)
+        _git(up, "switch", "-q", "-c", "try")
+        (up / "x.csv").write_text("a\n999\n", encoding="utf-8")
+        tried = _commit(up)
+        _snapshot(up)
+        assert _newest(work).commit == tried
+        _git(up, "switch", "-q", "main")
+        said = _said(_snapshot(up))
+        assert "Snapshot made" in said and f"The newest was one of {tried[:7]}" in said
+        assert _newest(work).commit == on_main
+        # Once: it is the newest now
+        assert "No new snapshot" in _snapshot(up)
+
+    def test_so_is_the_current_commit_after_an_old_one_was_made_again(self, work):
+        up = _pipeline(work)
+        old = _git(up, "rev-parse", "HEAD").strip()
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        now = _commit(up)
+        _snapshot(up)
+        _git(up, "checkout", "-q", old)
+        _snapshot(up)
+        assert _newest(work).commit == old
+        _git(up, "checkout", "-q", "main")
+        assert "Snapshot made" in _snapshot(up) and _newest(work).commit == now
+
+    def test_a_folder_behind_the_newest_does_not_move_everybody_back(self, work):
+        up = _pipeline(work)
+        old = _git(up, "rev-parse", "HEAD").strip()
+        _snapshot(up)
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        now = _commit(up)
+        _snapshot(up)
+        _git(up, "checkout", "-q", old)
+        said = _said(_snapshot(up))
+        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said
+        assert _newest(work).commit == now
+
+    def test_nor_does_a_branch_that_is_only_behind_the_one_it_is_pulled_from(self, work):
+        up = _pipeline(work)
+        _snapshot(up)
+        _git(work, "clone", "-q", str(up), str(work / "theirs"))
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        now = _commit(up)
+        _snapshot(up)
+        _git(work / "theirs", "fetch", "-q")
+        said = _said(_snapshot(work / "theirs"))
+        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said
+
+    def test_nor_does_a_clone_without_the_newest_ones_commit(self, work):
+        up = _pipeline(work)
+        _snapshot(up)
+        _git(work, "clone", "-q", str(up), str(work / "theirs"))
+        (work / "theirs" / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        now = _commit(work / "theirs")
+        _snapshot(work / "theirs")
+        said = _said(_snapshot(up))
+        assert "No new snapshot" in said and "a commit this clone does not have (`git fetch` may bring it)" in said
+        assert _newest(work).commit == now
+
+    def test_an_update_says_that_it_moved_back_to_an_earlier_commit(self, work):
+        up = _pipeline(work)
+        old = _git(up, "rev-parse", "HEAD").strip()
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        now = _commit(up)
+        _snapshot(up)
+        down = work / "down"
+        down.mkdir()
+        _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"acme/up": {}}})
+        assert not [e for e in lock.pin(down).events if e.status == "behind"]
+        _git(up, "checkout", "-q", old)
+        _snapshot(up)
+        (event,) = [e for e in lock.update(down).events if e.status == "behind"]
+        assert f"the newest snapshot is of {old[:7]}, an earlier commit than the {now[:7]} pinned before" in event.detail
+
+
+class TestAKeptAssetThatWasRenamed:
+    def _renamed(self, work, entry):
+        up = _pipeline(work, keep=True)
+        for at, value in (("2026-01-01T00:00:00Z", 1), ("2026-01-02T00:00:00Z", 2)):
+            (up / "x.csv").write_text(f"a\n{value}\n", encoding="utf-8")
+            _git(up, "add", "-A")
+            _git(up, "commit", "-q", "--allow-empty", "-m", "data")
+            snapshot.make(up, made_at=at)
+        _manifest(up, {"project": {"id": "acme/up", "lock_outputs": False}, "dataframes": entry})
+        _commit(up)
+        snapshot.make(up, made_at="2026-01-03T00:00:00Z")
+        return up
+
+    def test_its_versions_stay_and_the_screen_says_why(self, work):
+        self._renamed(work, {"X": {"path": "./x.csv", "docs": "d", "keep": True}})
+        plan = lock.plan_gc(keep_days=0)
+        assert sorted((kept.name, kept.gone) for kept in plan.kept_versions) == [("X", False), ("x", True), ("x", True)]
+        said = _said(CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose", "--keep-days", "0"]).output)
+        assert "Nothing can go." in said and "It was renamed or taken out of chartbook.toml since" in said
+
+    def test_the_entry_put_back_without_the_mark_lets_them_go(self, work):
+        up = self._renamed(work, {"y": {"path": "./x.csv", "docs": "d"}})
+        for day, entries in (("04", {"x": {"path": "./gone.csv", "docs": "d"}, "y": {"path": "./x.csv", "docs": "d"}}), ("05", {"y": {"path": "./x.csv", "docs": "d"}})):
+            _manifest(up, {"project": {"id": "acme/up", "lock_outputs": False}, "dataframes": entries})
+            _commit(up)
+            snapshot.make(up, made_at=f"2026-01-{day}T00:00:00Z")
+        assert lock.plan_gc(keep_days=0).kept_versions == []
+
+
+class TestAnIdInOtherCapitals:
+    def test_its_first_snapshot_is_refused_and_the_store_is_as_it_was(self, work):
+        up = _pipeline(work)
+        _snapshot(up)
+        _manifest(up, {"project": {"id": "acme/Up", "lock_outputs": False}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}}})
+        _commit(up)
+        with pytest.raises(snapshot.SnapshotError, match="has snapshots of acme/up, and this pipeline's ID is acme/Up"):
+            snapshot.make(up)
+        assert len(snapshot.readable_snapshots(FolderStore(work / "store"))[0]) == 1
+
+    def test_one_the_store_has_already_goes_on(self, work, monkeypatch):
+        up = _pipeline(work)
+        _snapshot(up)
+        other = _pipeline(work, "other", "acme/Up")
+        with monkeypatch.context() as before:
+            before.setattr(snapshot, "_refuse_an_id_in_other_capitals", lambda *a: None)
+            snapshot.make(other)
+        for folder in (up, other):
+            (folder / "x.csv").write_text("a\n7\n", encoding="utf-8")
+            _commit(folder)
+            assert snapshot.make(folder).made
+
+    def test_a_catalog_names_the_one_whose_snapshots_are_older(self):
+        index = {"records": [
+            {"kind": "Pipeline", "id": "acme/Up", "snapshots": [{"made_at": "2026-02-01T00:00:00Z"}]},
+            {"kind": "Pipeline", "id": "acme/up", "snapshots": [{"made_at": "2026-01-01T00:00:00Z"}]},
+        ]}
+        with pytest.raises(ValueError, match="chartbook catalog disable acme/up`"):
+            sitefiles.refuse_pages_that_would_collide(index)
+
+
+def _review(verdict, at, who="Bob", scope="value", asset="acme/up:claim/k", **fields):
+    return {
+        "kind": "Review", "id": f"r{at}", "asset": asset, "scope": scope, "current": True,
+        "fields": {"reviewer": who, "reviewed_at": f"2026-01-0{at}T00:00:00Z", **({"verdict": verdict} if verdict else {}), **fields},
+    }
+
+
+class TestWhatAReviewerSaidLast:
+    CLAIM = {"kind": "Claim", "id": "acme/up:claim/k", "ref": {"kind": "claim", "name": "k"}}
+    POLICY = {"reviews": [{"kinds": ["claim"], "match": {"verdict": "approved"}}]}
+
+    def _passes(self, *reviews):
+        return not evaluate_review_policies([self.CLAIM, *reviews], self.POLICY)
+
+    def test_the_audit_says_the_verdict_and_the_latest_of_each_person(self):
+        assert _format_review_tags([_review("rejected", 1)]) == "Bob (rejected)"
+        assert _format_review_tags([_review("approved", 1, role="lead"), _review("rejected", 2)]) == "Bob (rejected)"
+        assert _format_review_tags([_review("rejected", 2), _review("approved", 1)]) == "Bob (rejected)"
+
+    def test_an_approval_taken_back_meets_no_rule(self):
+        assert self._passes(_review("approved", 1))
+        assert not self._passes(_review("approved", 1), _review("rejected", 2))
+        assert self._passes(_review("rejected", 1), _review("approved", 2))
+        # Another person's word is their own, and so is one of the definition alone
+        assert self._passes(_review("approved", 1), _review("rejected", 2, who="Maya"))
+        assert self._passes(_review("approved", 1), _review("rejected", 2, scope="definition"))
+        # Two roles, one verdict; and a later note with no verdict takes nothing back
+        assert self._passes(_review("approved", 1, role="lead"), _review("approved", 2, role="ivv"))
+        assert self._passes(_review("approved", 1), _review(None, 2))
+
+    def test_an_approval_of_the_whole_is_taken_back_for_the_one_rejected(self):
+        whole = _review("approved", 1, scope="pipeline", asset="acme/up")
+        assert self._passes(whole)
+        assert not self._passes(whole, _review("rejected", 2))
+
+
+class TestSmallThings:
+    def test_a_date_col_that_is_a_list_is_refused_with_its_place(self, work):
+        up = _pipeline(work, date_col=["a"])
+        with pytest.raises(ValueError, match=r"\[dataframes.x\] date_col must be the name of one column"):
+            load_manifest(up)
+
+    @pytest.mark.parametrize("section, entry, said", [
+        ("tables", {"data_path": "./x.csv", "key_cols": 1}, "key_cols must be a list of column names"),
+        ("claims", {"data_path": 1}, "data_path must be a path in quotes"),
+    ])
+    def test_a_snapshot_says_a_wrong_type_in_a_sentence(self, work, section, entry, said):
+        up = _pipeline(work)
+        _manifest(up, {"project": {"id": "acme/up", "lock_outputs": False}, section: {"k": {"name": "K", **entry}}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}}})
+        _commit(up)
+        result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(up)])
+        assert result.exit_code == 1 and said in _said(result.output) and "Traceback" not in result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+
+    def test_columns_that_differ_in_capitals_are_said(self, work):
+        up = _pipeline(work)
+        (up / "x.csv").write_text("Beta,beta,z\n1,2,3\n", encoding="utf-8")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            check.check_index_columns(load_manifest(up), up)
+        assert any("differ only in capitals: 'Beta', 'beta'" in str(one.message) for one in caught)
+
+    def test_the_impact_of_an_asset_no_pin_has_is_refused(self, work):
+        up = _pipeline(work)
+        _snapshot(up)
+        down = work / "down"
+        down.mkdir()
+        _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"up": {"path": os.path.relpath(up, down)}}})
+        lock.pin(down)
+        said = _said(CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/X", "--project-dir", str(down)]).output)
+        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "No downstream" not in said
+        fine = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
+        assert fine.exit_code == 0, fine.output

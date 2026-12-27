@@ -77,6 +77,11 @@ thrown away), from the newest snapshot's records. So the current intent governs,
 out of the manifest and running `chartbook snapshot` releases the old versions at the next `gc`. No
 flag lifts a mark; the manifest does.
 
+An entry that is renamed, or taken out of the manifest, releases nothing: the last snapshot that has
+the asset says whether it was marked. A rename says nothing of whether what the old name cost may go
+(*2026-12-27; before that, a rename let every earlier version go*). To let them go, put the entry back
+without `keep`, make a snapshot, and take it out again.
+
 `--aggressive` does not touch it. Aggressive means *names* keep nothing: tags, branches, labels. A
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
 pipeline, and every kept version.

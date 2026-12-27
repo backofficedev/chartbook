@@ -3042,7 +3042,8 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
     make = make_said(location, folder)
     return (
         f"{where}, `git checkout {commit[:7]}` and `{make}`: a build of yours meets a pin by "
-        f"the same file or, for a dataframe, by the same rows up to the pin's last date"
+        f"the same file or, for a dataframe, by the same rows up to the pin's last date. That snapshot is then the "
+        f"newest of its pipeline: back on its branch, `{make}` again puts the current one first"
     )
 
 
@@ -5596,6 +5597,9 @@ def _sync_from_snapshots(
             newer = False
             report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "stays")))
         theirs = newest.content() if newer else {}
+        # [dependencies] may name a commit: the snapshot compared with is then that commit's, and no newest one
+        at_a_commit = isinstance((declared or {}).get("commit"), str)
+        of_which = f"the snapshot at {newest.commit[:7]}, which [dependencies] names," if at_a_commit and newer else "the newest snapshot here"
         drawn = newest.companion_content() if newer else {}
         # Pinned bytes the store does not have: a snapshot of yours of that
         # commit may hold the same rows, and stand in for the one pinned
@@ -5660,7 +5664,7 @@ def _sync_from_snapshots(
                 # newer snapshot no longer has, or has not built, has changed too: an update would let it go
                 status = "stale" if newer and now != old and in_lockfile(record) else "kept"
                 gone = "" if now is not None or status != "stale" else (
-                    "the newest snapshot here did not build it" if name in theirs else "the newest snapshot here no longer declares it"
+                    f"{of_which} did not build it" if name in theirs else f"{of_which} {'does not declare' if at_a_commit else 'no longer declares'} it"
                 )
                 if newer and status == "kept" and in_lockfile(record):
                     redrawn = [which for which, part in record_companions(record) if drawn.get(f"{name}#{which}") != part["content_hash"]]
@@ -5813,6 +5817,20 @@ def _sync_from_snapshots(
     if directory is not None and is_pinned and _behind(directory, newest, locked_commit, locked_made):
         # Moved as the folder is, and said: an update is expected to move forward
         report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
+    elif (
+        directory is None and is_pinned and locked_commit and not (declared or {}).get("commit")
+        and (made_from := next((top for top in snapshot.origins(store, newest) if (top / newest.subdirectory).is_dir()), None)) is not None
+        and not _one_commit(newest.commit, locked_commit) and snapshot._is_before(made_from, newest.commit, locked_commit)
+    ):
+        # Named by its ID, it is given the snapshot made last, which may be of an old commit: one checked out and
+        # built again for somebody's pin. Its date is new and its data old, so it is said, where git can tell
+        from chartbook.identity import plain_line
+
+        report.events.append(PinEvent("behind", key, detail=(
+            f"moved back: the newest snapshot is of {newest.commit[:7]}, an earlier commit than the {locked_commit[:7]} pinned before, "
+            f"made again {newest.made_at[:16].replace('T', ' ')} UTC. For the later one to be the newest, make a snapshot at "
+            f"it (`chartbook run --snapshot` in {plain_line(str(made_from / newest.subdirectory), 300)}), and update again"
+        )))
     elif (
         directory is None and is_pinned and locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made)
         and _made_before(newest, locked_made)

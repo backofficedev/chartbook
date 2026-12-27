@@ -15,7 +15,7 @@ keep = true
 
 When `keep = true` is set:
 
-1. **Every version stays in your store** across snapshots.
+1. **Every version stays in your store** across snapshots, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of the entry and make a snapshot; `chartbook store gc` then clears them.
 2. **If the output is missing on disk** (for example, after someone cleaned `_data/` or cloned fresh) while a snapshot exists in the store, **`chartbook run` stops before running the build script** and prompts you to restore it instead of remaking it:
 
 ```console
