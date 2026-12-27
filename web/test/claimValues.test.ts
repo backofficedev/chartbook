@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellText, columnHead, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+import { cellText, columnHead, fmtNum, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
 
 test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
   const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
@@ -84,4 +84,9 @@ test("an embedded rows table heads a column with its unit, as the table's page d
   assert.equal(columnHead("mean", { mean: "pct" }), "mean (pct)");
   assert.equal(columnHead("sample", { mean: "pct" }), "sample");
   assert.equal(columnHead("n", undefined), "n");
+});
+
+test("a year or a ZIP code is no amount: only a value with a unit has its thousands grouped", () => {
+  assert.deepEqual([fmtNum(2012), fmtNum(60601), fmtNum(1234567, true)], ["2012", "60601", "1,234,567"]);
+  assert.equal(valueRows({ sales: { value: 1234567, unit: "USD", n: 5400, se: 45000 }, year: 2012 }).map((r) => [r.value, ...r.details].join(" ")).join("; "), "1,234,567 SE 45,000 n = 5,400; 2012");
 });

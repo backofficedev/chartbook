@@ -359,18 +359,10 @@ function cell(v: unknown, dtype: string) {
   if (v == null) return <span className="text-ink-3/60">null</span>;
   if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace("T00:00:00", "").replace("T", " ");
   if (typeof v === "number") {
-    if (Number.isInteger(v)) return v.toLocaleString("en-US");
+    if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount
     // a number too small for four decimals is shown by its digits, not as 0
     if (Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return v.toLocaleString("en-US", { maximumFractionDigits: 4 });
-  }
-  // a whole number past what a browser holds exactly comes as text (the writer's _jsonable): grouped as the rest
-  if (typeof v === "string" && /^-?\d+$/.test(v) && /^(i|u)\d|^u?int/.test(dtype)) {
-    try {
-      return BigInt(v).toLocaleString("en-US");
-    } catch {
-      /* as written */
-    }
+    return v.toLocaleString("en-US", { maximumFractionDigits: 4, useGrouping: false });
   }
   return String(v);
 }
@@ -1201,7 +1193,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
                           cellHit && "bg-accent-soft font-semibold text-accent-ink",
                         )}
                       >
-                        {fmtNum(row?.[col])}
+                        {fmtNum(row?.[col], Boolean(units[col]) && !keyCols.includes(col))}
                       </td>
                     );
                   })}

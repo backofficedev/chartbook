@@ -112,6 +112,20 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Clearer words** where the store's disk is full, where a store that is away may have what is missing, where a chart is of a kind that the site does not show, and where `chartbook add` adds nothing.
 - **A new pixi project** has no warnings from pixi, and the `ruff check` of a new project that uses uv has nothing to say of the lines and imports that it is made with.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
+- **A folder of parquet files read from a pin with `format="pandas"` is as pandas reads it.** Its index came as a column, and whole numbers with a gap as floats, which are other numbers past 2^53. A column of dates that polars wrote now holds `datetime.date`, as it does when pandas reads the folder where it was made.
+- **`tables.write` writes a missing value of a pandas table as an empty cell.** It wrote `nan` or `NaT`. A column whose name is a number keeps its values, which were left blank.
+- **A column of codes in a table's CSV stays text**: one of digits alone with a cell that begins with a zero, such as the FIPS code `01001`, and no unit or bounds. It was read as the number 1001. A paper may cite the cell as `01001` or as `1001`. Give a column of months written `01` bounds, and it is of numbers.
+- **An interactive chart that a site draws says what its author's figure says.**
+  - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.
+  - A group has one colour in every panel of a faceted chart, the one in the legend. Each panel had other colours.
+  - An animation plays, and its slider moves the chart. The slider named another year over the first year's points.
+  - A pie has its legend, so its slices have names. `showlegend` is followed.
+  - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
+  - A chart that cannot be drawn from its file says so. Its box was empty.
+- **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped.
+- **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
+- `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
+- `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
 
 ## [0.8.0] - 2026-12-24
 

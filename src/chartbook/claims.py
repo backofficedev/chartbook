@@ -913,6 +913,7 @@ def parse_toml_payload(
 
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
+_CODE_RE = re.compile(r"^0\d+\Z")
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
@@ -926,12 +927,14 @@ def _plain_key(text: str) -> str:
     return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
 
 
-def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
+def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool, is_code: bool = False) -> Any:
     text = raw_val.strip()
     if is_key_col:
         return text
     if text == "":
         return None
+    if is_code:
+        return text
     if text.lower() in ("nan", "inf", "-inf", "+inf", "infinity", "-infinity"):
         if has_unit:
             raise ValueError(f"non-finite value {text!r}")
@@ -1016,6 +1019,15 @@ def parse_csv_payload(
             units.validate_bounds_spec(uspec, bounds=b_str, range_spec=r_dict, where=f"{where}.{col}")
             validated_bounds[col] = bspec
 
+    # A column of digits alone with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would
+    # lose their zeros. One with a unit or bounds, or with a 0.42 or a -3, is of numbers, whatever its cells look like
+    codes = set()
+    for i, col in enumerate(headers):
+        if col in canonical_units or col in validated_bounds:
+            continue
+        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell]
+        if all(cell.isascii() and cell.isdigit() for cell in cells) and any(map(_CODE_RE.match, cells)):
+            codes.add(col)
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
         if not raw_row or all(not cell.strip() for cell in raw_row):
@@ -1031,6 +1043,7 @@ def parse_csv_payload(
                     cell_text,
                     is_key_col=(col in key_cols),
                     has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
+                    is_code=(col in codes),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err
@@ -1093,6 +1106,8 @@ def _toml_scalar(v: Any) -> str:
             raise ValueError(f"Cannot write non-finite float {v!r} to claim TOML.")
         return repr(v)
     if isinstance(v, datetime):
+        if v != v:  # pandas' NaT, which is a datetime
+            raise ValueError("Cannot write a missing date (NaT) to claim TOML.")
         return v.isoformat()
     if isinstance(v, date):
         return v.isoformat()
@@ -1262,7 +1277,11 @@ def _dataframe_or_rows_to_csv(
         columns = list(payload.columns)
     elif hasattr(payload, "to_dict") and hasattr(payload, "columns"):
         columns = [str(c) for c in payload.columns]
-        rows = payload.to_dict(orient="records")
+        # A gap is an empty cell, as a polars null is: pandas' own are NaN, NaT and NA, which are words in a file
+        rows = [
+            {str(name): value if there[name] else None for name, value in row.items()}
+            for row, there in zip(payload.to_dict(orient="records"), payload.notna().to_dict(orient="records"))
+        ]
     elif isinstance(payload, Sequence) and not isinstance(payload, (str, bytes)):
         rows = [dict(r) for r in payload]
         if not rows:

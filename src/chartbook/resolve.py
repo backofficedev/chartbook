@@ -2238,8 +2238,27 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
         except (StoreError, ValueError):
             continue
         if kept.files:
+            if locks.names_a_snapshot(entry) and not taken.same_moment(entry["location"]["commit"], entry["snapshot"]):
+                _say_another_drew_it(manifest_dir, asset, which, taken)
             return Path(kept.files[0].location)
     return None
+
+
+def _say_another_drew_it(manifest_dir: Path, asset: AssetRef, which: str, taken) -> None:
+    """Say, once a process, that a table's file is of another build than the one pinned: its data is the same, and what is drawn of it need not be."""
+    import sys
+
+    from chartbook import standins
+
+    said = (str(manifest_dir), f"{asset} {which}", taken.commit, taken.made_at)
+    if said in _said_stand_ins:
+        return
+    _said_stand_ins.add(said)
+    sys.stderr.write(
+        f"{asset}: its {which} file is from the build of {standins.build_said(taken)}, and not from the snapshot pinned, which the "
+        f"store does not have. Its data is the same, and the file may not be: chartbook.lock, of ChartBook 0.8.0 or earlier, "
+        f"does not record it. `chartbook lock inputs --update` pins the newest whole.\n"
+    )
 
 
 def _newest_companion(asset: AssetRef, which: str) -> Optional[Path]:

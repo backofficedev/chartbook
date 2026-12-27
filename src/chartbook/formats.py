@@ -1519,6 +1519,11 @@ def to_pandas(location, where: Optional[str] = None):
     sources, folder = _sources(Path(location.path), read, location.files, location.listed, inside)
     if isinstance(sources, str) and is_glob_pattern(sources):
         return _pandas_of(frame, where)
+    if folder is not None and isinstance(sources, list) and not _key_names(sources, folder, *([_by_location(inside)] if inside else [])):
+        # Parts of a folder with no key, pinned or listed: as pandas reads the folder, with its index and its types
+        whole = _parts_as_pandas(sources)
+        if whole is not None:
+            return whole
     if isinstance(sources, list) and inside:
         # Files the store keeps in several folders have no one base for pyarrow to read keys below:
         # the scan's rows, its Hive keys categories as they are of a folder in one place
@@ -1547,6 +1552,31 @@ def to_pandas(location, where: Optional[str] = None):
     import pandas as pd
 
     return pd.read_parquet(location.path)
+
+
+def _parts_as_pandas(files: list):
+    """The parquet files of a folder as pandas reads them together, which keeps an index and pandas' own types; None where they do not all have the same columns, or pandas cannot.
+
+    Pandas goes by the first file: a column that only a later one has it
+    leaves out without a word, and a later one's types it makes the
+    first's. The scan refuses such files, so they are left to it, before
+    any is read.
+
+    By way of polars a gap makes a column of whole numbers one of floats,
+    which past 2**53 are other numbers. ``partitioning=None``: a folder
+    above them named ``x=1`` is no key of theirs.
+    """
+    import pandas as pd
+
+    try:
+        from pyarrow.parquet import read_schema
+
+        first, *others = ({field.name: field.type for field in read_schema(str(file))} for file in files)
+        if any(other != first for other in others):
+            return None
+        return pd.read_parquet([str(file) for file in files], partitioning=None)
+    except Exception:  # noqa: BLE001 - no pyarrow, parts of different types: the scan reads what it can
+        return None
 
 
 def _reason(error: BaseException, path=None) -> str:

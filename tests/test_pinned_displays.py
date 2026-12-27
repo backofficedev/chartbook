@@ -589,6 +589,20 @@ class TestALockfileWrittenBeforeAndABuild:
         lock.pin(reader, _again(mine))
         assert (reader / "chartbook.lock").read_text(encoding="utf-8") == before
 
+    def test_a_read_of_another_builds_file_says_so(self, work, mix, store, monkeypatch, capsys):  # noqa: F811
+        """The data is the pinned data, so the read passed, and gave what another build of the commit had drawn."""
+        _ignored(mix)
+        reader = _pinned(work, mix, store, "snapshot")
+        _without_displays(reader)
+        tables.path(REF, project_dir=reader)
+        assert "from the build of" not in capsys.readouterr().err
+        mine = _machine(monkeypatch, work, "mine")
+        _draw(mix, "drawn here", into="ignored")
+        snapshot.make(mix, store=mine, made_at=MADE_AT[1], ask=False)
+        for _ in range(2):
+            assert "drawn here" in tables.path(REF, project_dir=reader).read_text(encoding="utf-8")
+        assert capsys.readouterr().err.count("and not from the snapshot pinned") == 1
+
 
 def test_a_part_synced_display_stops_no_stand_in(work, mix, store, monkeypatch):  # noqa: F811
     """What a build of yours is compared by is the data."""

@@ -110,3 +110,122 @@ test("a figure's own title is given as words", () => {
   assert.equal(plainTitle("Bikes &amp; rain"), "Bikes & rain");
   for (const none of [undefined, null, {}, { text: 3 }]) assert.equal(plainTitle(none), "");
 });
+
+test("a size or a colour given for each point is data, and stays as the author made it", () => {
+  // plotly.py 6 and later write a list of numbers as `bdata`
+  const people = { bdata: "6AOghgEAoLsNAA==", dtype: "i4" };
+  const bubbles = themeFigure(
+    {
+      data: [
+        { type: "scatter", mode: "markers", x: [1, 2, 3], y: [1, 2, 3], marker: { size: people, sizemode: "area", sizeref: 2250, color: people, coloraxis: "coloraxis" } },
+        { type: "scattergl", mode: "markers", x: [1, 2], y: [1, 2], marker: { size: [4, 40], color: ["red", "grey"] } },
+        { type: "bar", x: [1, 2], y: [1, 2], marker: { color: people, coloraxis: "coloraxis" } },
+        { type: "scatter", mode: "markers", x: [1], y: [1], marker: { size: 3, color: "pink" } },
+      ],
+      layout: { coloraxis: { colorscale: [[0, "#000"], [1, "#fff"]] } },
+    },
+    false,
+    PALETTE,
+  );
+  const [scatter, listed, bar, plain] = bubbles.data;
+  assert.deepEqual([scatter.marker.size, scatter.marker.color, scatter.marker.sizeref], [people, people, 2250]);
+  assert.deepEqual([listed.marker.size, listed.marker.color], [[4, 40], ["red", "grey"]]);
+  assert.deepEqual(bar.marker.color, people);
+  assert.deepEqual([plain.marker.size, plain.marker.color], [3, "pink"]); // its author chose them
+  assert.deepEqual(bubbles.layout.coloraxis.colorscale, [[0, "#000"], [1, "#fff"]]);
+});
+
+const line = (color?: string, more = {}) => ({ type: "scatter", mode: "lines", x: [1, 2], y: [1, 2], ...(color && { line: { color } }), ...more });
+const DARK = { ...PALETTE, surface: "#111111", ink: "#fafafa", ink2: "#a3a3a3" };
+const colors = (fig: any) => fig.data.map((t: any) => t.line?.color ?? t.marker?.color);
+
+test("a group has one colour in every panel, the legend's, and two groups never share one", () => {
+  const facets = themeFigure({ data: [line("#636EFA"), line("#636efa"), line("#EF553B"), line("#EF553B")], layout: {} }, false, PALETTE);
+  assert.deepEqual(colors(facets), [PALETTE.series[0], PALETTE.series[0], PALETTE.series[1], PALETTE.series[1]]);
+  const plotly = ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"];
+  assert.deepEqual(colors(themeFigure({ data: plotly.map((c) => line(c)), layout: {} }, false, PALETTE)), plotly); // more than the site has
+  assert.equal(new Set(colors(themeFigure({ data: plotly.map(() => line()), layout: {} }, false, PALETTE))).size, 10);
+  assert.deepEqual(colors(themeFigure({ data: [line(), line()], layout: {} }, false, PALETTE)), PALETTE.series.slice(0, 2));
+});
+
+test("what the author chose stays: a colour, a width of 0, a fill, a shape's; black can be read in the dark", () => {
+  const figure = {
+    data: [line(undefined, { line: { width: 0 } }), line(undefined, { line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(255,0,0,0.2)" }), line("black")],
+    layout: { shapes: [{ type: "line", line: { color: "red", dash: "dash", width: 2 } }, { type: "rect", fillcolor: "orange", opacity: 0.3 }, { type: "rect" }] },
+  };
+  const light = themeFigure(figure, false, PALETTE);
+  assert.deepEqual(light.data.map((t: any) => t.line.width), [0, 0, 2]);
+  assert.equal(light.data[1].fillcolor, "rgba(255,0,0,0.2)");
+  assert.equal(light.data[2].line.color, "black");
+  assert.deepEqual(light.layout.shapes[0].line, { color: "red", dash: "dash", width: 2 });
+  assert.deepEqual([light.layout.shapes[1].fillcolor, light.layout.shapes[1].opacity, light.layout.shapes[2].fillcolor], ["orange", 0.3, PALETTE.ink3]);
+  const dark = themeFigure(figure, false, DARK);
+  assert.equal(dark.data[2].line.color, DARK.ink);
+  const own = themeFigure({ data: [line(), line()], layout: { colorway: ["#112233", "#445566"] } }, false, PALETTE);
+  assert.deepEqual(colors(own), ["#112233", "#445566"]);
+});
+
+test("the legend is shown where Plotly shows it", () => {
+  const shown = (data: any[], layout = {}) => themeFigure({ data, layout }, false, PALETTE).layout.showlegend;
+  assert.equal(shown([{ type: "pie", labels: ["a", "b"], values: [1, 2] }]), true);
+  assert.equal(shown([line()]), false);
+  assert.equal(shown([line(undefined, { showlegend: true })]), true);
+  assert.equal(shown([line(), line()], { showlegend: false }), false);
+  assert.equal(shown([line(), line(undefined, { showlegend: false })]), false);
+});
+
+test("an animation keeps its frames, in the colours of its groups, and a slider starts where the chart does", () => {
+  const layout = { sliders: [{ active: 0, steps: [{ label: "2019" }, { label: "2020" }] }] };
+  const themed = themeFigure({ data: [line("#EF553B")], layout, frames: [{ name: "2020", data: [line("#EF553B", { y: [3, 4] })], layout: { title: { text: "2020" } } }] }, false, PALETTE);
+  assert.equal(themed.frames?.[0].name, "2020");
+  assert.deepEqual([themed.frames?.[0].data[0].line.color, themed.frames?.[0].data[0].y], [themed.data[0].line.color, [3, 4]]);
+  themed.layout.sliders[0].active = 1; // as Plotly does when it is moved
+  assert.equal(layout.sliders[0].active, 0);
+});
+
+test("a heatmap keeps the colours of the template that goes", () => {
+  const scale = [[0, "#0d0887"], [1, "#f0f921"]];
+  const template = { data: { heatmap: [{ colorscale: scale }] }, layout: { colorscale: { sequential: scale } } };
+  const themed = themeFigure({ data: [{ type: "heatmap", z: [[1]] }], layout: { template } }, false, PALETTE);
+  assert.deepEqual([themed.data[0].colorscale, themed.layout.colorscale.sequential], [scale, scale]);
+});
+
+test("only a black, white or grey that the page hides is replaced, never two groups by one colour, nor what is see-through", () => {
+  const drawn = (list: string[], palette = PALETTE) => colors(themeFigure({ data: list.map((c) => line(c)), layout: {} }, false, palette));
+  const kept = ["rgb(247,251,255)", "rgb(222,235,247)", "#ffff00", "rgba(255,255,255,0)", "rgba(255, 255, 255, 0.3)", "#112233"];
+  assert.deepEqual(drawn(kept), kept);
+  assert.deepEqual(drawn(["rgba(0,0,0,0)", "#001a66"], DARK), ["rgba(0,0,0,0)", "#001a66"]);
+  assert.deepEqual(drawn(["white", "#000", "rgba(0,0,0,1)"], DARK), ["white", DARK.ink3, DARK.ink3]); // the ink is as white
+  assert.deepEqual(drawn(["#fff", "black"]), [PALETTE.ink3, "black"]);
+  assert.deepEqual(drawn(["black", "#bbbbbb"], DARK), [DARK.ink, "#bbbbbb"]);
+  const greys = ["rgb(255,255,255)", "rgb(240,240,240)", "rgb(217,217,217)", "rgb(189,189,189)", "rgb(150,150,150)", "rgb(115,115,115)", "rgb(82,82,82)"];
+  for (const palette of [PALETTE, DARK]) assert.equal(new Set(drawn(greys, palette)).size, 7);
+});
+
+test("a small dot is not covered by its edge, and an outline the author drew stays", () => {
+  const dot = (marker: any) => themeFigure({ data: [{ type: "scatter", mode: "markers", x: [1], y: [1], marker }], layout: {} }, false, PALETTE).data[0].marker;
+  assert.deepEqual([dot({ size: 1 }).line.width, dot({ size: 12 }).line.width, dot({}).line.width], [0, 1, 1]);
+  const ringed = { color: "white", line: { color: "red", width: 2 } };
+  assert.deepEqual([dot(ringed).color, dot(ringed).line], ["white", ringed.line]);
+  const bar = themeFigure({ data: [{ type: "bar", x: [1], y: [1], marker: ringed }], layout: {} }, false, PALETTE).data[0].marker;
+  assert.deepEqual([bar.color, bar.line], ["white", ringed.line]);
+  const black = { type: "bar", x: [1], y: [1], marker: { color: "black", line: { color: "black", width: 1 } } };
+  const dark = themeFigure({ data: [black], layout: {}, frames: [{ name: "1", data: [black] }] }, false, DARK);
+  for (const t of [dark.data[0], dark.frames?.[0].data[0]]) assert.deepEqual(t.marker, { color: "black", line: { color: DARK.ink, width: 1 } }); // seen by its outline
+});
+
+test("a line over a histogram or a box has a colour of its own", () => {
+  const of = (type: string, marker?: any) => colors(themeFigure({ data: [{ type, x: [1, 2], ...(marker && { marker }) }, line()], layout: {} }, false, PALETTE));
+  for (const type of ["histogram", "box", "violin", "bar"]) {
+    assert.deepEqual(of(type), PALETTE.series.slice(0, 2));
+    assert.deepEqual(of(type, { color: "#636efa" }), PALETTE.series.slice(0, 2));
+  }
+});
+
+test("a stacked animation of plotly.py 5 stays stacked, and a broken value in a file is not read as one", () => {
+  const bar = { type: "bar", x: [1], y: [2], alignmentgroup: "True", offsetgroup: "A" };
+  const themed = themeFigure({ data: [bar], layout: { barmode: "relative" }, frames: [{ name: "1", data: [bar, null, 5] }] }, false, PALETTE);
+  assert.ok(!("offsetgroup" in themed.frames?.[0].data[0]));
+  const odd = { data: [line(undefined, { mode: 5 })], layout: { shapes: [{ type: "line", line: { color: 5 } }] }, frames: [{ data: [{ mode: 5 }] }, null] };
+  assert.doesNotThrow(() => themeFigure(odd as any, false, PALETTE));
+});

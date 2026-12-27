@@ -82,6 +82,17 @@ class TestReadingFiles:
         (line,) = thumbnail({"data": [{"type": "scatter", "x": [1, 2], "y": [90, 100]}]})
         assert "base" not in line and [y for _, y in line["pts"]] == [0, 1]
 
+    def test_an_animation_keeps_its_frames(self):
+        """Its slider moved, named another year, and left the first year's points."""
+        text = """Plotly.newPlot("a", [{"y": [1]}], {"sliders": []}, {"responsive": true}).then(function(){
+            Plotly.addFrames('a', [{"name": "2020", "data": [{"y": [2]}]}]);})"""
+        assert figure_from_html(text)["frames"] == [{"name": "2020", "data": [{"y": [2]}]}]
+        assert figure_from_html(text.replace("'a'", '"a"'))["frames"][0]["name"] == "2020"
+        assert "frames" not in figure_from_html(text.replace("addFrames", "other"))
+        for broken in ("[null]", "5", "null"):  # a frame that would stop the drawing
+            assert "frames" not in figure_from_html(text.replace('[{"y": [2]}]', broken))
+        assert figure_from_html(text.replace("[{\"name", "[1, {\"name")) == {"data": [{"y": [1]}], "layout": {"sliders": []}}
+
     def test_html_that_is_not_a_plotly_figure_has_none(self):
         assert figure_from_html("<html><body><svg></svg></body></html>") is None
         assert figure_from_html("<script>Plotly.newPlot(</script>") is None
@@ -96,6 +107,17 @@ class TestReadingFiles:
         late = next(c for c in shown["coverage"]["columns"] if c["name"] == "late")
         assert late["start"] == pytest.approx(15 / 29, abs=1e-3) and late["end"] == 1 and late["fill"] == 0.5
         assert set(shown["sparks"]) == {"a", "late"}
+
+    def test_the_shape_of_data_with_several_rows_a_date_is_each_dates_mean(self, tmp_path):
+        """Every nth row of three towns jumped from one to another: a straight rise was drawn as a zigzag."""
+        path = tmp_path / "towns.parquet"
+        dates = pl.date_range(pl.date(2000, 1, 1), pl.date(2000, 3, 20), eager=True)
+        pl.concat([
+            pl.DataFrame({"date": dates, "town": [town] * 80, "level": [float(day + base) for day in range(80)]})
+            for town, base in (("a", 0), ("b", 500), ("c", 9000))
+        ]).write_parquet(path)
+        shape = describe_frame(path, "date")["sparks"]["level"]
+        assert shape == sorted(shape) and shape[0] == 0 and shape[-1] > 0.95
 
 
 class TestNotebooks:
