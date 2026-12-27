@@ -15,6 +15,8 @@ import json
 import os
 import re
 import sys
+from typing import NamedTuple
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from chartbook._launcher import TOOL_PACKAGE, has_tool
 
@@ -22,18 +24,24 @@ from chartbook._launcher import TOOL_PACKAGE, has_tool
 _TOOL_EXTRAS = frozenset({"s3", "databricks", "sphinx", "mkdocs"})
 
 
-def package() -> str:
-    """The package that put ChartBook in this environment: the tool's, or the client's alone."""
-    return TOOL_PACKAGE if has_tool() else "chartbook"
+def package(extra: str = "") -> str:
+    """The package that put ChartBook in this environment, the tool's or the client's alone; for an extra only the client has, the client."""
+    return TOOL_PACKAGE if has_tool() and extra != "sql" else "chartbook"
 
 
-def installer() -> str:
-    """What made this environment for the ``chartbook`` command: ``uv``, ``pipx``, or nothing did."""
+def installer(environment: str = "") -> str:
+    """What made an environment for the ``chartbook`` command: ``uv``, ``pipx``, or nothing did.
+
+    :param environment: Its folder; this one by default, which may also be ``uvx``'s.
+    """
     from chartbook._surroundings import _made_for_the_command
 
-    if os.path.isfile(os.path.join(sys.prefix, "pipx_metadata.json")):
+    folder = environment or sys.prefix
+    if os.path.isfile(os.path.join(folder, "pipx_metadata.json")):
         return "pipx"
-    return "uv" if _made_for_the_command() else ""
+    if os.path.isfile(os.path.join(folder, "uv-receipt.toml")):
+        return "uv"
+    return "uv" if not environment and _made_for_the_command() else ""
 
 
 def is_a_tool() -> bool:
@@ -41,29 +49,65 @@ def is_a_tool() -> bool:
     return any(os.path.isfile(os.path.join(sys.prefix, name)) for name in ("uv-receipt.toml", "pipx_metadata.json"))
 
 
-def _asked_for() -> tuple:
-    """What this environment was asked to have: ChartBook's extras, the other packages (``--with``), and whether a version of ChartBook was named."""
+class _Asked(NamedTuple):
+    """What an installer was asked for, as it wrote it down."""
+
+    package: str = ""  #: ``chartbook-cli``, or the ``chartbook`` of before 0.9; empty where it is not known
+    extras: frozenset = frozenset()
+    version: str = ""  #: The specifier, where one was named
+    others: tuple = ()  #: The options that name the other packages: ``--with "pytest>=8"``
+
+
+def _asked_for(environment: str = "") -> _Asked:
+    """What an environment, this one by default, was asked to have."""
+    folder = environment or sys.prefix
     try:
-        if installer() == "pipx":
+        if installer(environment) == "pipx":
             from packaging.requirements import Requirement
 
-            with open(os.path.join(sys.prefix, "pipx_metadata.json"), encoding="utf-8") as file:
+            with open(os.path.join(folder, "pipx_metadata.json"), encoding="utf-8") as file:
                 main = Requirement(json.load(file)["main_package"]["package_or_url"])
-            return set(main.extras), [], bool(main.specifier)
+            return _Asked(main.name, frozenset(main.extras), str(main.specifier))
         from chartbook import tomlfile
 
-        requirements = tomlfile.read(os.path.join(sys.prefix, "uv-receipt.toml"))["tool"]["requirements"]
+        requirements = tomlfile.read(os.path.join(folder, "uv-receipt.toml"))["tool"]["requirements"]
+        named = {one["name"]: one for one in requirements}
+        name = next((name for name in (TOOL_PACKAGE, "chartbook") if name in named), "")
+        main = named.get(name, {})
+        # `chartbook` beside the tool is no other package: the tool brings it, at its own version
+        others = tuple(_with(one) for one in requirements if one["name"] not in (TOOL_PACKAGE, "chartbook"))
+        return _Asked(name, frozenset(main.get("extras", ())), main.get("specifier", ""), others)
     except Exception:  # noqa: BLE001 - uvx keeps no receipt, and a form not known here is no reason to say nothing
-        return set(), [], False
-    extras, others, named = set(), [], False
-    for one in requirements:
-        if one.get("name") == TOOL_PACKAGE or (one.get("name") == "chartbook" and not has_tool()):
-            extras, named = set(one.get("extras", ())), bool(one.get("specifier"))
-        elif one.get("name") != "chartbook":  # which the tool brings, at its own version
-            place = next((one[key] for key in ("path", "directory", "editable", "url") if one.get(key)), None)
-            wanted = ",".join(one.get("extras", ()))
-            others.append(place or f"{one.get('name')}{f'[{wanted}]' if wanted else ''}{one.get('specifier', '')}")
-    return extras, others, named
+        return _Asked()
+
+
+def _with(one: dict) -> str:
+    """The option that asks ``uv tool install`` for one more package, from where uv's receipt says it came.
+
+    Never its name alone where it came from anywhere but the package index:
+    under that name the index may have nothing, or somebody else's package.
+    """
+    extras = f"[{','.join(one['extras'])}]" if one.get("extras") else ""
+    name = one["name"] + extras
+    if one.get("editable"):
+        return f"--with-editable {_as_typed(one['editable'] + extras)}"
+    place = one.get("path") or one.get("directory")
+    if place:
+        return f"--with {_as_typed(place + extras)}"
+    within = f"#subdirectory={one['subdirectory']}" if one.get("subdirectory") else ""
+    if one.get("git"):
+        # As uv has it, https://host/it?subdirectory=a&rev=v1#<commit>; as it is typed, git+https://host/it@v1#subdirectory=a
+        url = urlsplit(one["git"])
+        asked = dict(parse_qsl(url.query))
+        at = next((f"@{asked[key]}" for key in ("rev", "tag", "branch") if asked.get(key)), "")
+        within = f"#subdirectory={asked['subdirectory']}" if asked.get("subdirectory") else within
+        plain = urlunsplit((url.scheme, url.netloc, url.path, "", ""))
+        return f"--with {_as_typed(f'{name} @ git+{plain}{at}{within}')}"
+    if one.get("url"):
+        return f"--with {_as_typed(f'{name} @ ' + one['url'] + within)}"
+    if set(one) - {"name", "extras", "specifier", "marker"}:
+        return f'--with "{name} @ (where you had it from)"'
+    return f"--with {_as_typed(name + one.get('specifier', ''))}"
 
 
 def _as_typed(requirement: str) -> str:
@@ -83,17 +127,39 @@ def install_line(extra: str = "", version: str = "", upgrade: bool = False, agai
     :param upgrade: Whether a later one than is here is wanted.
     :param again: Whether what is here is to be put in anew, since something of it is missing.
     """
-    name, by = package(), installer()
+    name, by = package(extra), installer()
     if not by:
-        return f"pip install {'--force-reinstall ' if again else '-U ' if upgrade else ''}{_requirement(name, {extra} - {''}, version)}"
-    extras, others, named = _asked_for()
-    if upgrade and not (extra or version or named):
+        pip, anew = ("uv pip", "--reinstall ") if _made_by_uv() else ("pip", "--force-reinstall ")
+        return f"{pip} install {anew if again else '-U ' if upgrade else ''}{_requirement(name, {extra} - {''}, version)}"
+    asked = _asked_for()
+    if upgrade and not (extra or version or asked.version) and is_a_tool():
         return f"uv tool upgrade {name}" if by == "uv" else f"pipx upgrade {name}"
-    wanted = _requirement(name, (extras | {extra}) - {""}, version)
+    return _tool_line(by, name, asked, extra, version, "--reinstall " if again else "--upgrade " if upgrade else "")
+
+
+def _tool_line(by: str, name: str, asked: _Asked, extra: str = "", version: str = "", how: str = "") -> str:
+    """The line that has uv or pipx install a tool, with all that it was asked to have."""
+    wanted = _requirement(name, (asked.extras | {extra}) - {""}, version)
     if by == "pipx":
         return f"pipx install --force {wanted}"  # which is also how pipx changes the version, or the extras, of what it has
-    kept = "".join(f"--with {_as_typed(one)} " for one in others)
-    return f"uv tool install {'--reinstall ' if again else '--upgrade ' if upgrade else ''}{kept}{wanted}"
+    return f"uv tool install {how}{''.join(f'{one} ' for one in asked.others)}{wanted}"
+
+
+def _made_by_uv() -> bool:
+    """Whether ``uv venv`` or ``uv sync`` made this environment, which then has no pip: the one a shell finds is another's."""
+    try:
+        with open(os.path.join(sys.prefix, "pyvenv.cfg"), encoding="utf-8", errors="replace") as file:
+            return any(line.partition("=")[0].strip() == "uv" for line in file)
+    except OSError:
+        return False
+
+
+def lines_to_mend(environment: str) -> list:
+    """What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where neither is known."""
+    asked, by = _asked_for(environment), installer(environment)
+    if not by:
+        return [f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}"]
+    return [_tool_line(by, TOOL_PACKAGE, asked, version=asked.version if asked.package == TOOL_PACKAGE else "", how="--reinstall ")]
 
 
 def install_said(extra: str = "", version: str = "", upgrade: bool = False) -> str:
@@ -103,7 +169,7 @@ def install_said(extra: str = "", version: str = "", upgrade: bool = False) -> s
         return line
     if upgrade and not extra and not version:
         return f"{line}, or `uv sync --upgrade-package {package()}` in a uv project"
-    return f"{line}, or `uv add {_requirement(package(), {extra} - {''}, version)}` in a uv project"
+    return f"{line}, or `uv add {_requirement(package(extra), {extra} - {''}, version)}` in a uv project"
 
 
 def lines_to_the_tool() -> list:
@@ -111,12 +177,18 @@ def lines_to_the_tool() -> list:
 
     The old one is taken out first. Both have a ``chartbook`` command: uv
     does not install a second, and one that is forced in goes when the
-    first is taken out.
+    first is taken out. A tool that has lost packages, and so looks like a
+    client, is put in again.
     """
-    by = installer()
-    extras, others, _ = _asked_for()
-    wanted = _requirement(TOOL_PACKAGE, extras & _TOOL_EXTRAS)
+    if is_a_broken_tool():
+        return lines_to_mend(sys.prefix)
+    by, asked = installer(), _asked_for()
+    asked = asked._replace(extras=asked.extras & _TOOL_EXTRAS)
     if by == "pipx":
-        return ["pipx uninstall chartbook", f"pipx install {wanted}"]
-    kept = "".join(f"--with {_as_typed(one)} " for one in others)
-    return ["uv tool uninstall chartbook", f"uv tool install {kept}{wanted}"]
+        return ["pipx uninstall chartbook", f"pipx install {_requirement(TOOL_PACKAGE, asked.extras)}"]
+    return ["uv tool uninstall chartbook", _tool_line(by, TOOL_PACKAGE, asked)]
+
+
+def is_a_broken_tool() -> bool:
+    """Whether this environment was installed as the tool, and has only the client left."""
+    return is_a_tool() and not has_tool() and _asked_for().package == TOOL_PACKAGE
