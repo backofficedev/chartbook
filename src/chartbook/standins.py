@@ -156,13 +156,19 @@ def find(entry: Mapping, records: Mapping, store, snapshots: list, folder=None) 
     :param store: The store its pins should be in.
     :param snapshots: The store's snapshots.
     :param folder: The folder of a ``path`` dependency (:func:`candidates`).
+    :raises ModuleNotFoundError: If a library is missing that a build of yours
+        is checked with, and no other one is known to stand in without it.
     """
     from chartbook import lock
 
-    best = None
+    best = unchecked = None
     pinned_pipeline = lock.pinned_pipeline(entry)
     for taken in candidates(entry, snapshots, folder):
-        found = compare(taken, records, store, pinned_pipeline=pinned_pipeline)
+        try:
+            found = compare(taken, records, store, pinned_pipeline=pinned_pipeline)
+        except ModuleNotFoundError as error:
+            unchecked = unchecked or error  # an earlier build may be shown the same by the records alone
+            continue
         if found.stands_in:
             return found
         if all(unmet.lost for unmet in found.unmet):
@@ -170,6 +176,8 @@ def find(entry: Mapping, records: Mapping, store, snapshots: list, folder=None) 
             # them, and that is what is said, not that a build of yours differs
             continue
         best = best or found
+    if unchecked is not None:
+        raise unchecked
     return best or Found()
 
 

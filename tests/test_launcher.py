@@ -6,6 +6,7 @@ two real environments: a project's, that has only the client, and this one,
 which has the tool.
 """
 
+import importlib.util
 import json
 import ntpath
 import os
@@ -137,14 +138,14 @@ class TestWhichOneIsTaken:
         self.environ.update(variables)
         return _launcher.which_tool(self.environ)
 
-    def test_the_named_one_comes_first(self, places, monkeypatch):
-        for here_has_it in (True, False):
-            assert self._which(monkeypatch, here_has_it, CHARTBOOK_TOOL=str(places["named"])) == str(places["named"])
-
-    def test_then_this_environments_own(self, places, monkeypatch):
+    def test_this_environments_own_comes_first(self, places, monkeypatch):
+        """Also in a build another ChartBook runs, which sets the variable: a project's own has its extras and its version."""
         assert self._which(monkeypatch, True) is None
-        assert self._which(monkeypatch, True, CHARTBOOK_TOOL=str(places["here"])) is None
-        assert self._which(monkeypatch, True, CHARTBOOK_TOOL="  ") is None
+        for named in (str(places["named"]), str(places["here"]), str(places["named"]) + "-gone", "  "):
+            assert self._which(monkeypatch, True, CHARTBOOK_TOOL=named) is None
+
+    def test_then_the_named_one(self, places, monkeypatch):
+        assert self._which(monkeypatch, False, CHARTBOOK_TOOL=str(places["named"])) == str(places["named"])
 
     def test_then_one_installed_elsewhere(self, places, monkeypatch):
         assert self._which(monkeypatch, False) == str(places["uv"])
@@ -158,25 +159,31 @@ class TestWhichOneIsTaken:
 
     def test_a_named_file_that_is_gone_stops_and_nothing_else_is_looked_for(self, places, monkeypatch):
         gone = str(places["named"]) + "-gone"
-        for here_has_it in (True, False):
-            with pytest.raises(_launcher.NotTheToolError) as raised:
-                self._which(monkeypatch, here_has_it, CHARTBOOK_TOOL=gone)
-            assert str(raised.value).startswith(f"CHARTBOOK_TOOL names {gone}, and there is no such file.\n")
+        with pytest.raises(_launcher.NotTheToolError) as raised:
+            self._which(monkeypatch, False, CHARTBOOK_TOOL=gone)
+        assert str(raised.value).startswith(f"CHARTBOOK_TOOL names {gone}, and there is no such file.\n")
 
     def test_one_that_names_a_client_stops_and_nothing_else_is_looked_for(self, places, monkeypatch):
         with pytest.raises(_launcher.NotTheToolError, match="has no ChartBook tool, only the client"):
             self._which(monkeypatch, False, CHARTBOOK_TOOL=str(places["here"]))
 
-    def test_what_is_handed_over_to_never_hands_over(self, places, monkeypatch):
-        """The tool runs it, whatever CHARTBOOK_TOOL says by then; and one with no tool stops."""
-        handed = {"CHARTBOOK_HANDED_OVER": str(places["named"]), "CHARTBOOK_TOOL": str(places["named"])}
-        assert self._which(monkeypatch, True, **handed) is None
+    def test_a_client_started_as_the_tool_stops(self, places, monkeypatch):
+        named = str(places["named"])
+        assert self._which(monkeypatch, True, CHARTBOOK_HANDED_OVER=f"1 {named}", CHARTBOOK_TOOL=named) is None
         assert "CHARTBOOK_HANDED_OVER" not in self.environ  # nor does any command it starts take itself for handed over to
+        here = f"1 {places['here']}"
         with pytest.raises(_launcher.NotTheToolError, match="has no ChartBook tool, only the client"):
-            self._which(monkeypatch, False, **handed)
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=here, CHARTBOOK_TOOL=str(places["here"]))
         del self.environ["CHARTBOOK_TOOL"]
         with pytest.raises(_launcher.NotTheToolError, match="is not whole"):
-            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=str(places["uv"]))
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=here)
+
+    def test_one_a_tool_of_0_8_left_in_its_build_does_not_stop_a_client(self, places, monkeypatch):
+        """0.8 has no launcher to take the variable out, so the scripts of its builds still have it."""
+        named = str(places["named"])
+        assert self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=f"1 {named}", CHARTBOOK_TOOL=named) == named
+        with pytest.raises(_launcher.NotTheToolError, match="leads back to this environment"):
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=f"{_launcher.MOST_STEPS} {named}")
 
     @on_mac_and_linux
     def test_a_link_to_a_command_is_that_commands_environment(self, places, monkeypatch, tmp_path):
@@ -207,6 +214,11 @@ def test_this_environment_has_the_tool_and_finding_out_imports_nothing_of_it():
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, encoding="utf-8", check=True, env=env)
     has, loaded = json.loads(done.stdout)
     assert has is True
+    # A project with DuckDB and Jinja2 of its own is still a client
+    for one in ("markdown_it", "cookiecutter", "openpyxl"):
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(importlib.util, "find_spec", lambda name, one=one: None if name == one else True)
+            assert not _launcher.has_tool()
     assert not {"click", "tomlkit", "polars", "duckdb", "jinja2", "pyarrow", "numpy"} & set(loaded), loaded
 
 
@@ -231,7 +243,7 @@ class TestHandingOver:
         out, err = started.communicate()
         assert started.returncode == 7, err
         arguments, handed_over, process = json.loads(out)
-        assert arguments == AWKWARD and handed_over == sys.executable
+        assert arguments == AWKWARD and handed_over == f"1 {sys.executable}"
         assert WINDOWS or (process == started.pid) is (platform == "linux")  # in the place of this process, or beside it
 
     def test_windows_exit_codes_past_31_bits_keep_their_bits(self, monkeypatch):
@@ -353,6 +365,33 @@ class TestAProjectWithOnlyTheClient:
             assert done.returncode == 1
             assert f"CHARTBOOK_TOOL names {command}, and its environment, {tmp_path / 'other'}, has no ChartBook tool, only the client." in done.stderr
             assert (tmp_path / "count").read_text(encoding="utf-8") == "started\n"
+
+    @on_mac_and_linux
+    def test_a_name_that_leads_back_here_stops(self, client, tmp_path):
+        """A script of one's own, in a folder of no environment, that starts this very client."""
+        command = tmp_path / "bin" / "chartbook"
+        command.parent.mkdir()
+        command.write_text(
+            f'#!/bin/sh\necho started >> "{tmp_path / "count"}"\nexec "{client}" -m chartbook._launcher "$@"\n', encoding="utf-8", newline="\n"
+        )
+        command.chmod(0o755)
+        for arguments in (["run"], ["--version"]):
+            (tmp_path / "count").unlink(missing_ok=True)
+            done = _run(client, *arguments, CHARTBOOK_TOOL=str(command))
+            assert done.returncode == 1 and "leads back to this environment" in done.stderr
+            assert (tmp_path / "count").read_text(encoding="utf-8").count("started") == _launcher.MOST_STEPS
+
+    @on_mac_and_linux
+    def test_help_with_no_standard_output_and_a_shells_completion(self, client):
+        closed = subprocess.run(["/bin/sh", "-c", f'"{client}" -m chartbook._launcher --help >&-'], stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        assert "Traceback" not in closed.stderr
+        # By the command's own name, which click makes the variable's from
+        as_command = "import sys; sys.argv[:] = ['chartbook']; from chartbook._launcher import main; sys.exit(main())"
+        asked = subprocess.run(
+            [str(client), "-c", as_command], capture_output=True, text=True, encoding="utf-8",
+            env={**os.environ, "_CHARTBOOK_COMPLETE": "bash_complete", "COMP_WORDS": "chartbook sna", "COMP_CWORD": "1"},
+        )
+        assert "snapshot" in asked.stdout and asked.stderr == ""
 
 
 @needs_the_command

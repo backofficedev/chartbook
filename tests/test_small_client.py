@@ -275,6 +275,13 @@ class TestABuildOfYourOwnInItsPlace:
         kind, said = _read(small, report, {"load": "rows(data.load('acme/rates:treasury'))"})["load"]
         assert kind == "ModuleNotFoundError" and said.endswith(NOT_CHECKED)
 
+    def test_a_later_one_that_cannot_be_checked_does_not_hide_an_earlier_one_that_is_the_same(self, report, rates, student, small):
+        _rebuild(rates, student, _yields(40), compression="snappy")
+        _rebuild(rates, student, _yields(48, revised=True))
+        assert len(snapshot.readable_snapshots(student)[0]) == 2
+        told = _read(small, report, {"load": "data.load('acme/rates:treasury').collect()['y'].max()"})
+        assert told["load"] == ["gave", pytest.approx(4.39)]  # and not the revision's 9.0
+
     def test_one_the_tool_has_checked_is_read_by_what_it_remembered(self, report, rates, student, small):
         """The tool's check leaves what it found in this machine's cache, by the pin and the bytes it compared."""
         _rebuild(rates, student, _yields(48))

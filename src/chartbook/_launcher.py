@@ -7,10 +7,11 @@ serves every project. Both answer to ``chartbook``, so whichever a shell
 finds first starts here, and this module answers one question: which tool
 should run this?
 
-1. The one ``CHARTBOOK_TOOL`` names, by the path of its ``chartbook``
-   command. A command that ChartBook started is brought back to the tool
-   that started it this way.
-2. This environment's own, where it has one (:func:`has_tool`).
+1. This environment's own, where it has one (:func:`has_tool`): it has the
+   extras and the version its project chose.
+2. The one ``CHARTBOOK_TOOL`` names, by the path of its ``chartbook``
+   command. A client that a ChartBook's build starts is brought back to the
+   tool that runs the build this way.
 3. One installed by uv, by pipx or by ChartBook, in the folders they use
    (:func:`tool_places`). These are fixed places, and not ``PATH``: there
    the first ``chartbook`` is often this very client, and telling a client
@@ -21,8 +22,9 @@ A client hands every command over, and runs none of them in part, so that
 the rule is one sentence.
 
 **It never goes round in circles.** What is handed over to is told so
-(:data:`HANDED_OVER_ENV_VAR`), and searches no further: it is the tool, or
-the command stops with a message.
+(:data:`HANDED_OVER_ENV_VAR`). A client that finds it was itself started as
+the tool stops with a message, and so does one that has been handed over
+:data:`MOST_STEPS` times, as a wrapper that leads back here would have it.
 
 Only the standard library is imported here, and little of it, since this
 runs at the start of every command.
@@ -40,10 +42,14 @@ from typing import Callable, Mapping, MutableMapping, Optional
 #: or ``<environment>\\Scripts\\chartbook.exe`` on Windows.
 TOOL_ENV_VAR = "CHARTBOOK_TOOL"
 
-#: Set for the process a command is handed over to, and by nobody else: the
-#: command that was started as the tool. It is taken out of the environment
-#: as soon as it is read, so that no command that one starts sees it.
+#: Set for the process a command is handed over to: how many times it has
+#: been, and the command that was started as the tool. A tool takes it out of
+#: the environment, so that no command it starts sees it; ChartBook 0.8, which
+#: has no launcher, does not, and so a build of its own may still have it.
 HANDED_OVER_ENV_VAR = "CHARTBOOK_HANDED_OVER"
+
+#: How many times a command may be handed over: once is enough, unless a tool of ChartBook 0.8 runs builds within builds.
+MOST_STEPS = 5
 
 #: The package that installs the tool, and so the name uv and pipx give its environment.
 TOOL_PACKAGE = "chartbook-cli"
@@ -71,13 +77,14 @@ class NotTheToolError(Exception):
 def has_tool() -> bool:
     """Whether this environment has the tool, and not the client alone.
 
-    While both are one package, that is whether two libraries that only the
-    tool needs can be found. Neither is imported, which would slow every
-    command.
+    While both are one package, that is whether the libraries that only the
+    tool needs can be found. None is imported, which would slow every
+    command. All are asked for: a project may well have DuckDB and Jinja2
+    of its own.
     """
     from importlib.util import find_spec
 
-    return all(find_spec(name) is not None for name in ("duckdb", "jinja2"))
+    return all(find_spec(name) is not None for name in ("duckdb", "jinja2", "markdown_it", "cookiecutter", "openpyxl"))
 
 
 # --- Where a tool may be -------------------------------------------------------
@@ -181,18 +188,24 @@ def _is_here(command: str) -> bool:
 def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
     """The ``chartbook`` command to hand this one over to; None where this environment is to run it.
 
-    :param environ: The environment variables, which
-        :data:`HANDED_OVER_ENV_VAR` is taken out of.
+    :param environ: The environment variables. :data:`HANDED_OVER_ENV_VAR`
+        is taken out of them where this environment has the tool.
     :raises NoToolError: If there is no tool on this computer.
     :raises NotTheToolError: If ``CHARTBOOK_TOOL`` names no tool, or this
         command was handed over to and has none.
     """
-    handed_over = environ.pop(HANDED_OVER_ENV_VAR, "")
+    if has_tool():
+        environ.pop(HANDED_OVER_ENV_VAR, None)
+        return None
+    steps, handed_over = _handed_over(environ)
     named = environ.get(TOOL_ENV_VAR, "").strip()
-    if handed_over:
-        if has_tool():
-            return None
+    if handed_over and _is_here(handed_over):
         raise NotTheToolError(_not_a_tool_said(handed_over, bool(named)))
+    if steps >= MOST_STEPS:
+        raise NotTheToolError(
+            f"The ChartBook tool at {handed_over} leads back to this environment, {sys.prefix}, which has only the client.\n"
+            f"Set {TOOL_ENV_VAR} to the chartbook command of the tool's environment."
+        )
     if named:
         command = os.path.expanduser(named)
         if not os.path.isfile(command):
@@ -200,17 +213,24 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
                 f"{TOOL_ENV_VAR} names {named}, and there is no such file.\n"
                 f"Set it to the chartbook command of the tool's environment, or unset it to have the tool looked for."
             )
-        if not _is_here(command):
-            return command
-        if not has_tool():
+        if _is_here(command):
             raise NotTheToolError(_not_a_tool_said(named, True))
-        return None
-    if has_tool():
-        return None
+        return command
     found = find_tool(environ, os.path.expanduser("~"))
     if found is None:
         raise NoToolError()
     return found
+
+
+def _handed_over(environ: Mapping[str, str]) -> tuple:
+    """How many times this command has been handed over, and to which command the last time."""
+    steps, _, command = environ.get(HANDED_OVER_ENV_VAR, "").partition(" ")
+    return (int(steps), command) if steps.isdecimal() else (0, "")
+
+
+def _told(command: str) -> dict:
+    """The environment variables of a command that is started as the tool."""
+    return {**os.environ, HANDED_OVER_ENV_VAR: f"{_handed_over(os.environ)[0] + 1} {command}"}
 
 
 def _not_a_tool_said(command: str, named: bool) -> str:
@@ -241,7 +261,7 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
 
     :raises NotTheToolError: If it cannot be started.
     """
-    environment = {**os.environ, HANDED_OVER_ENV_VAR: command}
+    environment = _told(command)
     try:
         if platform == "win32":
             return _start_and_wait([command, *arguments], environment)
@@ -313,7 +333,7 @@ def _say_versions(command: Optional[str]) -> int:
         return 0
     try:
         asked = subprocess.run(
-            [command, "--version"], env={**os.environ, HANDED_OVER_ENV_VAR: command},
+            [command, "--version"], env=_told(command),
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError as error:
@@ -323,6 +343,12 @@ def _say_versions(command: Optional[str]) -> int:
         raise NotTheToolError(asked.stderr.strip() or f"The ChartBook tool at {command} does not say its version.")
     print(f"{TOOL_PACKAGE} {words[-1]} (tool, {_shown(_environment_of(command))})")
     return 0
+
+
+def _say(text: str) -> None:
+    """Write to standard error, which a command may be started without."""
+    if sys.stderr is not None:
+        sys.stderr.write(text)
 
 
 def _run_here() -> int:
@@ -342,14 +368,17 @@ def main() -> int:
         except NoToolError:
             if asks_version:
                 return _say_versions(None)
+            if "_CHARTBOOK_COMPLETE" in os.environ:
+                return _run_here()  # a shell asks at each Tab, and shows what is said beside what is typed
             if arguments in ([], ["--help"]):
                 # What there is to run can be read before there is a tool to run it
                 try:
                     return _run_here()
                 finally:
-                    sys.stdout.flush()
-                    sys.stderr.write(f"\nThese need the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
-            sys.stderr.write(f"This needs the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
+                    if sys.stdout is not None:
+                        sys.stdout.flush()
+                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
+            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
             return 1
         if command is None:
             return _run_here()
@@ -357,7 +386,7 @@ def main() -> int:
             return _say_versions(command)
         return hand_over(command, arguments)
     except NotTheToolError as error:
-        sys.stderr.write(f"{error}\n")
+        _say(f"{error}\n")
         return 1
 
 
