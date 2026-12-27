@@ -151,6 +151,38 @@ def normalize_review_fields(raw_fields: Mapping[str, Any], *, where: str = "revi
     }
 
 
+def shown_on_sites(manifest: Mapping[str, Any]) -> bool:
+    """Whether a site of *manifest*, a pipeline or a catalog, shows reviews: yes, unless its ``[project] show_reviews`` or the settings' ``[site] show_reviews`` says no."""
+    from chartbook.config import get_site_show_reviews
+
+    project = manifest.get("project")
+    return not (isinstance(project, Mapping) and project.get("show_reviews") is False) and get_site_show_reviews()
+
+
+def hide_from_site(index: dict, manifest: Mapping[str, Any]) -> dict:
+    """*index*, less the reviews its site is not to show: they are in no page of it and not in its ``index.json``.
+
+    All of them where the site shows none (:func:`shown_on_sites`). In a
+    catalog, those a pipeline recorded, and those of its assets, where that
+    pipeline says ``show_reviews = false``.
+    """
+    records = index.get("records", [])
+    hidden = None if not shown_on_sites(manifest) else {
+        r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
+    }
+    if hidden is None or hidden:
+        def is_hidden(record: Any) -> bool:
+            if not isinstance(record, dict) or record.get("kind") != "Review":
+                return False
+            asset = record.get("asset")
+            return hidden is None or record.get("pipeline") in hidden or (
+                isinstance(asset, str) and (asset in hidden or asset.rpartition(":")[0] in hidden)
+            )
+
+        index["records"] = [record for record in records if not is_hidden(record)]
+    return index
+
+
 def discover_review_files(
     raw_manifest: Mapping[str, Any],
     base_dir: Union[str, Path],
@@ -978,8 +1010,8 @@ def add_review(
         else:
             if not content_h:
                 raise ValueError(
-                    f"Asset {canon_id!r} has no content_hash (it has not been built yet). "
-                    f"Build the pipeline first, or use --scope definition to review its specification."
+                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, or it is a table or query in a "
+                    f"database, which has none. Build the pipeline first, or use --scope definition to review its specification."
                 )
             target_hash = content_h
         # Write explicit kind/name (local form `dataframe/x` or cross-pipeline `dep:dataframe/x`)

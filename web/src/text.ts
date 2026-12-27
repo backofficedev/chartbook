@@ -48,10 +48,70 @@ export function withoutMarkers(s: string): string {
 /** A number and what it counts: "1 pipeline", "2,310 pipelines". */
 export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-/** A write-up without its first heading where that only repeats *title*, which the page has already set above it. */
-export function withoutTitle(text: string, title: string): string {
-  const first = /^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(text);
-  const same = (s: string) => withoutMarkers(s).replace(/\s+/g, " ").trim().toLowerCase();
+/** Several facts on one line, "5 charts · 3 tables": where it wraps, the dot ends a line and never begins one. */
+export const dotted = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join("\u00a0· ");
+
+const KIND_WORDS: Record<string, string> = { chart: "Chart", claim: "Claim", file: "File set", model: "Model", note: "Note", notebook: "Notebook", table: "Table" };
+
+/**
+ * An asset of another pipeline by its ID alone, on a site that has no page of it: "macrolab/treasury_curve:yields_wide"
+ * is yields_wide, data from macrolab/treasury_curve; an ID with no colon is a pipeline's.
+ */
+export function upstreamWords(id: string): { name: string; from: string; kind: string } {
+  const colon = id.indexOf(":");
+  if (colon < 0) return { name: id.split("/").pop() || id, from: id.includes("/") ? id : "", kind: "Pipeline" };
+  const rest = id.slice(colon + 1);
+  const slash = rest.indexOf("/");
+  const kind = slash < 0 ? "Data" : KIND_WORDS[rest.slice(0, slash)];
+  return { name: (kind && slash >= 0 ? rest.slice(slash + 1) : rest) || id, from: id.slice(0, colon), kind: kind ?? "Asset" };
+}
+
+/** A formula between dollars, `$x$` or `$$x$$`, by the site's rules for a dollar that is money. */
+const FORMULA = /(?<!\\)\$\$(?:\\.|[^$\\])+?\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g;
+
+/** Text as pieces: its words, and the TeX of each formula in it. */
+export function mathParts(text: string): { t: "text" | "math"; v: string }[] {
+  const out: { t: "text" | "math"; v: string }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(FORMULA)) {
+    if (holdsALink(m[0])) continue;
+    if (m.index > at) out.push({ t: "text", v: text.slice(at, m.index) });
+    out.push({ t: "math", v: m[0].replace(/^\$+|\$+$/g, "") });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ t: "text", v: text.slice(at) });
+  return out;
+}
+
+/** What stands for a formula where it is not drawn: in a search result, which is words */
+export const A_FORMULA = "[formula]";
+/** Text with each formula said to be one: TeX is no words. */
+export const withoutFormulas = (text: string) => (text.includes("$") ? mathParts(text).map((p) => (p.t === "math" ? A_FORMULA : p.v)).join("") : text);
+
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * Text with HTML's character references read as the characters they stand for. A write-up from a
+ * store comes with its punctuation written so (stored.inert_markdown: "150&#44;000"), which the page
+ * draws as "150,000": the search reads it as the page shows it.
+ */
+export function decodeReferences(text: string): string {
+  return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,6});/gi, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+/**
+ * A write-up without its first heading where that only repeats *title*, which the page has already set above it.
+ *
+ * @param stored Whether the text is from a store: its headings are a level lower there, and its punctuation is written
+ * as character references.
+ */
+export function withoutTitle(text: string, title: string, stored = false): string {
+  const first = (stored ? /^\s*##?[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/ : /^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/).exec(text);
+  const same = (s: string) => withoutMarkers(decodeReferences(s)).replace(/\s+/g, " ").trim().toLowerCase();
   return first && same(first[1]) === same(title) ? text.slice(first[0].length) : text;
 }
 
@@ -61,3 +121,35 @@ export function withoutTitle(text: string, title: string): string {
  */
 export const holdsALink = (body: string) =>
   /(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]+:|\.{0,2}\/|#|[^()\s]*\.(?:md|html?|ipynb)\b)|(?:^|\s)!?\[[^[\]]+\]\([^()\s]+\)/i.test(body);
+
+/** A column's type in one short naming, the preview's: "float64" is f64, "datetime64[ns]" datetime, "object" str. */
+export function shortDtype(t: string): string {
+  const number = /^(float|int|uint)(\d+)$/i.exec(t);
+  if (number) return number[1][0].toLowerCase() + number[2];
+  if (/^datetime/i.test(t)) return "datetime";
+  if (/^(object|string|str|large_string|utf8)$/i.test(t)) return "str";
+  return /^bool(ean)?$/i.test(t) ? "bool" : t;
+}
+
+/** A file set's types with how many of each, the most first: ".txt (3), .pdf (1)". */
+export function kindsWords(extensions: Record<string, number> | undefined): string {
+  return Object.entries(extensions ?? {})
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([ext, n]) => `${ext || "no ending"} (${n.toLocaleString("en-US")})`)
+    .join(", ");
+}
+
+/** A chart's publication as its entry writes it, `[words](https://…)` or words alone: a link only to a web address. */
+export function publicationOf(written: string): { words: string; href?: string } {
+  const m = /^\s*\[([^\]]+)\]\((\S+)\)\s*$/.exec(written);
+  if (!m) return { words: written };
+  return /^https?:\/\//i.test(m[2]) ? { words: m[1], href: m[2] } : { words: m[1] };
+}
+
+/**
+ * Where a cross-link the writer resolved goes when it is no route of this site: a catalog on the web, or the site
+ * of an earlier snapshot, which a catalog keeps under versions/. Any other address is none.
+ */
+export function crossHref(href: string | undefined): string | undefined {
+  return href && /^(https?:\/\/|versions\/)/i.test(href) ? href : undefined;
+}

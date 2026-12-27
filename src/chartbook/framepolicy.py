@@ -14,7 +14,11 @@ byte-order mark), never for the words ``Content-Security-Policy`` anywhere,
 which a file can write to be passed over. A second policy the file gives
 itself is only more strict: a browser holds a page to every one it gives.
 
-The policy lets a frame's own inline scripts run, which a chart needs. So the
+The policy lets a frame's own inline scripts run, which a chart needs, and lets
+them make code from text (``'unsafe-eval'``), without which Plotly draws no
+WebGL chart, which Plotly Express makes of any line or scatter of more than
+1,000 points, and Vega draws nothing. A script that may write another script
+into its page gains nothing by it: what the frame reaches is as it was. So the
 prefix also holds a script of ChartBook's, first of all: where the file is
 opened other than in a sandboxed frame, where its origin is the site's, it
 writes ``<plaintext>`` and the rest of the file is text, never run.
@@ -37,7 +41,7 @@ import re
 from pathlib import Path
 
 UNTRUSTED_IFRAME_POLICY = (
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
+    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; "
     "font-src data:; media-src data: blob:; connect-src 'none'"
 )
 #: ChartBook's own mark, put before the policy, so a copy that has it is known by its first bytes

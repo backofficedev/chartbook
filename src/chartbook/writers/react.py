@@ -50,6 +50,8 @@ DATA_FILE = "site.js"
 SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js")
 #: A chart's figure or a notebook's cells over this many bytes of JSON is left out, with a note on its page.
 MAX_DATA_BYTES = 40 * 1024 * 1024
+#: How many of a files asset's files its page lists: the first, as the Sphinx page does
+MAX_FILES_LISTED = 50
 #: How many of a dataframe's newest rows its page previews, and of how many columns.
 PREVIEW_ROWS, PREVIEW_COLUMNS = 12, 14
 #: How many columns the coverage chart and the column sparklines show.
@@ -266,6 +268,49 @@ _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
 _ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
 #: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
 _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
+#: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
+_EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s{0,50}(?:[\w$\s{},*]{1,300}\bfrom\s{0,50})?\(?\s{0,50}["'](?:https?:|//)""")
+_COMMENT_OR_SCRIPT = re.compile(r"<!--|<script\b", re.IGNORECASE)
+_END_OF_SCRIPT = re.compile(r"</script", re.IGNORECASE)
+#: A comment of a script, where one can begin: a line of its own, or a short one after a space or a sign. A long one is
+#: left in, since a string may hold what looks like the beginning of one
+_SCRIPT_COMMENT = re.compile(r"^[ \t]{0,200}//[^\n]*|(?:(?<=[\s;{}])|^)/\*(?:[^*]|\*(?!/)){0,2000}\*/", re.MULTILINE)
+
+
+def _scripts_of(html: str) -> tuple[list[str], list[str]]:
+    """The tags of a page's scripts and the text in them, none of a comment's; in one pass, since a store's file may be written to make a search slow."""
+    tags, texts, at = [], [], 0
+    while (found := _COMMENT_OR_SCRIPT.search(html, at)) is not None:
+        if found.group() == "<!--":
+            end = html.find("-->", found.end())
+            if end < 0:
+                break  # a browser takes all the rest for the comment
+            at = end + 3
+            continue
+        opened = html.find(">", found.end())
+        if opened < 0:
+            break
+        tags.append(html[found.start():min(opened + 1, found.start() + 5000)])
+        ends = _END_OF_SCRIPT.search(html, opened)
+        at = ends.end() if ends is not None else len(html)
+        texts.append(html[opened + 1:ends.start() if ends is not None else len(html)])
+    return tags, texts
+
+
+def _from_the_web(html: str) -> bool:
+    """Whether a page has a ``<script src="https://...">``."""
+    return any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in _scripts_of(html)[0])
+
+
+def draws_with_blocked_scripts(html: str) -> bool:
+    """Whether an HTML chart needs scripts that its frame does not run: those from the web."""
+    tags, texts = _scripts_of(html)
+    if any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in tags):
+        return True
+    for text in texts:
+        if _EXTERNAL_IMPORT_RE.search(text) and _EXTERNAL_IMPORT_RE.search(_SCRIPT_COMMENT.sub("", text)):
+            return True
+    return False
 
 
 def figure_from_html(html: str) -> Optional[dict]:
@@ -839,12 +884,14 @@ def notebook_cells(notebook: dict) -> list:
 
 #: The fields a page shows as text; a field that is not text is left out.
 _TEXT = ("name", "description", "frequency", "units", "observation_period", "release_lag", "release_timing",
-         "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url", "collection", "format")
+         "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url", "collection", "format",
+         "seasonal_adjustment", "start_date", "mnemonic", "excel_path", "license", "license_expiration", "restrictions",
+         "provider_contact", "date_cleared_by_iv_and_v", "last_legal_clearance_date", "last_cleared_by")
 #: The fields a page shows as a list of texts; what is not text in them is left out.
 _TEXTS = ("tags", "sources", "providers", "provider_links", "contributors", "os_compatibility", "inputs",
-          "stale_inputs", "extensions", "links_out", "cited_by")
+          "stale_inputs", "links_out", "cited_by", "publications", "access_types", "contact_required", "pre_approved")
 #: The fields a page shows as a count.
-_COUNTS = ("row_count", "column_count", "size_bytes", "file_count", "series")
+_COUNTS = ("row_count", "column_count", "size_bytes", "file_count")
 #: The fields a page shows as a map of text to text.
 _TEXT_MAPS = ("trained_with", "inputs_now", "pinned_inputs", "scripts")
 
@@ -855,6 +902,11 @@ def _is_text(value) -> bool:
 
 def _count(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _score(value) -> bool:
+    """Whether a model's score is one a page shows: a number, a word or two, or a yes or no."""
+    return isinstance(value, (bool, str)) or (isinstance(value, (int, float)) and math.isfinite(value))
 
 
 def _typed(view: dict) -> dict:
@@ -905,8 +957,25 @@ def _typed(view: dict) -> dict:
         value = view["metrics"]
         view["metrics"] = {
             k: v for k, v in (value.items() if isinstance(value, dict) else ())
-            if _is_text(k) and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            if _is_text(k) and _score(v)
         }
+    if "series" in view:
+        # A chart names its series; of a dataframe it is how many columns are documented
+        if isinstance(view["series"], list):
+            view["series"] = [v for v in view["series"] if _is_text(v)]
+        elif not _count(view["series"]):
+            del view["series"]
+    if "extensions" in view:
+        # How many files of each type: {".txt": 3}
+        value = view["extensions"]
+        view["extensions"] = {k: v for k, v in value.items() if _is_text(k) and _count(v)} if isinstance(value, dict) else {}
+    if "preview" in view:
+        # The first lines of a files asset's file, as the build read them; no other kind's record has one
+        value = view["preview"] if view.get("kind") == "File" else None
+        if isinstance(value, dict) and value.get("kind") == "text" and _is_text(value.get("path")) and _is_text(value.get("text")):
+            view["preview"] = {k: value[k] for k in ("path", "kind", "text")}
+        else:
+            del view["preview"]
     if "date_range" in view:
         value = view["date_range"]
         if not (isinstance(value, dict) and _is_text(value.get("first")) and _is_text(value.get("last"))):
@@ -920,8 +989,12 @@ def _typed(view: dict) -> dict:
     if "files" in view:
         value = view["files"] if isinstance(view["files"], list) else []
         view["files"] = [
-            {"path": f["path"], **{k: f[k] for k in ("size_bytes", "row_count") if _count(f.get(k))}}
-            for f in value if isinstance(f, dict) and _is_text(f.get("path"))
+            {
+                "path": f["path"], **{k: f[k] for k in ("size_bytes", "row_count") if _count(f.get(k))},
+                **({"partitions": {k: v for k, v in f["partitions"].items() if _is_text(k) and _is_text(v)}}
+                   if isinstance(f.get("partitions"), dict) else {}),
+            }
+            for f in value[:MAX_FILES_LISTED] if isinstance(f, dict) and _is_text(f.get("path"))
         ]
     if "trained_from" in view:
         value = view["trained_from"]
@@ -953,6 +1026,59 @@ def _typed(view: dict) -> dict:
     return view
 
 
+#: How many versions of a model, labels of a version and scores of one a page carries
+VERSIONS_LISTED, LABELS_LISTED, SCORES_LISTED = 200, 20, 40
+
+
+def model_versions(record: dict, snapshots: list) -> list:
+    """A model's versions, newest first, for the table its page promises: name, when and by which commit, labels, scores.
+
+    From what the index has: the record's own ``versions``, or in a catalog
+    those of its newest snapshot's record. A snapshot's index is written
+    before the snapshot is, so the version it makes is not in it: such a one
+    is taken from the content hash of the first snapshot in *snapshots* (the
+    view's, newest first) that has it. The labels are the newest
+    ``[models.X.aliases]``, by the rule :func:`chartbook.models.versions_in`
+    applies: each is the start of a content hash.
+    """
+    from chartbook.writers.sphinx import _is_commit, _is_moment
+
+    source = record.get("stored") if isinstance(record.get("stored"), dict) else record
+    aliases = source.get("aliases") if isinstance(source.get("aliases"), dict) else None
+
+    def scores(metrics) -> dict:
+        listed = [(k, v) for k, v in (metrics.items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
+        return dict(listed[:SCORES_LISTED])
+
+    found: dict = {}
+    for entry in source.get("versions") if isinstance(source.get("versions"), list) else []:
+        if (
+            isinstance(entry, dict) and _is_text(entry.get("version")) and _is_text(entry.get("content_hash"))
+            and _is_moment(entry.get("made_at")) and _is_commit(entry.get("commit"))
+        ):
+            labels = entry.get("labels") if isinstance(entry.get("labels"), list) else []
+            found[entry["content_hash"]] = {
+                "version": entry["version"], "made_at": entry["made_at"], "commit": entry["commit"],
+                "labels": [v for v in labels if _is_text(v)][:LABELS_LISTED], "metrics": scores(entry.get("metrics")),
+            }
+    for entry in reversed(snapshots):
+        content_hash = entry.get("content_hash")
+        if not content_hash or content_hash in found or not (_is_moment(entry.get("made_at")) and _is_commit(entry.get("commit"))):
+            continue
+        found[content_hash] = {
+            "version": content_hash.rpartition(":")[2][:12], "made_at": entry["made_at"], "commit": entry["commit"], "labels": [],
+            # the scores are the record's own only while its bytes are this version's
+            "metrics": scores(record.get("metrics")) if content_hash == record.get("content_hash") else {},
+        }
+    for content_hash, version in found.items():
+        if aliases is not None:
+            digits = content_hash.rpartition(":")[2]
+            starts = {k: v.strip().rpartition(":")[2] for k, v in aliases.items() if _is_text(k) and _is_text(v)}
+            version["labels"] = sorted(label for label, start in starts.items() if start and digits.startswith(start))[:LABELS_LISTED]
+        version["current"] = content_hash == record.get("content_hash")
+    return sorted(found.values(), key=lambda v: v["made_at"], reverse=True)[:VERSIONS_LISTED]
+
+
 # --- the writer ------------------------------------------------------------------
 
 _SEGMENT = REACT_SEGMENT
@@ -964,6 +1090,9 @@ _STORED_FIELDS = (
     "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
     "body", "spec_hash", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
     "tex", "format", "collection", "lead", "order",
+    "publications", "seasonal_adjustment", "start_date", "mnemonic", "excel_path", "license", "license_expiration", "restrictions",
+    "access_types", "contact_required", "pre_approved", "provider_contact", "date_cleared_by_iv_and_v",
+    "last_legal_clearance_date", "last_cleared_by", "files", "preview",
 )
 #: The fields of any record the pages show.
 _SHOWN_FIELDS = (
@@ -976,6 +1105,9 @@ _SHOWN_FIELDS = (
     "body", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
     "tex", "format", "collection", "lead", "order",
     "data_path", "preview_path",
+    "publications", "seasonal_adjustment", "start_date", "mnemonic", "excel_path", "license", "license_expiration", "restrictions",
+    "access_types", "contact_required", "pre_approved", "provider_contact", "date_cleared_by_iv_and_v",
+    "last_legal_clearance_date", "last_cleared_by", "preview",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
@@ -1008,6 +1140,8 @@ class ReactWriter(SphinxWriter):
     #: The manifest the site is built from, whose ``[project]`` sets its logo, favicon and accent colour
     #: (:meth:`_brand`): a pipeline's own, or a catalog's. Never a record from a store.
     manifest = None
+    #: The folder :meth:`write` lays the site out in, while and after it does: which snapshots' own sites are there
+    _html_dir = None
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
@@ -1057,6 +1191,9 @@ class ReactWriter(SphinxWriter):
             for k in _STORED_FIELDS:
                 if k in stored and k not in view:
                     view[k] = stored[k]
+        if view.get("kind") == "Chart":
+            # The series it names: a catalog's own record of it counts documented columns, which a chart has none of
+            view["series"] = (stored or record).get("series") or []
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]
@@ -1119,6 +1256,15 @@ class ReactWriter(SphinxWriter):
         if target.get("kind") not in self._EMBEDDED_KINDS:
             # a record with nothing to draw (a note): its picture is a link to it, never drawn
             return {**payload, "id": whole, "kind": target["kind"], "drawable": False}
+        if payload.get("pinned") and target["kind"] == "Claim":
+            # The claim as the citing pipeline pins it: an embed says a value too
+            entry = self._pinned_entry(target, pipeline_id, deps)
+            held = (target.get("_pinned") or {}).get((entry or {}).get("name")) or {}
+            if held and not held.get("unpublished"):
+                from chartbook.writers.stored import inert_markdown
+
+                body = inert_markdown(held["body"], as_written=True) if _is_text(held.get("body")) else ""
+                payload["held"] = {"body": body, **{k: held[k] for k in ("values", "table") if isinstance(held.get(k), dict)}}
         return {**payload, "id": whole, "kind": target["kind"]}
 
     def _stored_cb(self, href: str, record: dict) -> Optional[str]:
@@ -1193,7 +1339,71 @@ class ReactWriter(SphinxWriter):
                 tip = self._claim_part_tooltip(target_rec, part)
                 if tip:
                     payload["tooltip"] = tip
+        pinned = self._pinned_entry(target_rec, pipeline_id, deps)
+        if pinned is not None:
+            self._as_pinned(payload, target_rec, pinned, seg, part)
         return payload
+
+    @staticmethod
+    def _pinned_entry(target: dict, pipeline_id: str, deps: dict) -> Optional[dict]:
+        """The line of *target*'s history that *pipeline_id* pins, where what it held differs from the newest; None where it does not.
+
+        In a catalog alone: a pipeline's page there is of its newest
+        snapshot, and another pipeline's citation of it is of the one its
+        lockfile names. Where the catalog has no such snapshot, what it held
+        cannot be told: ``{"commit": ..., "absent": True}``.
+        """
+        dep = deps.get(target.get("pipeline")) or {}
+        commit, moment = (dep.get("location") or {}).get("commit"), dep.get("snapshot")
+        if target.get("pipeline") == pipeline_id or not isinstance(commit, str) or not target.get("snapshots"):
+            return None
+        for entry in target["snapshots"]:
+            if entry.get("commit") == commit and moment in (None, entry.get("made_at")):
+                held = (target.get("_pinned") or {}).get(entry.get("name")) or {}
+                if held:
+                    return None if held.get("same") else entry
+                # Its bytes where both have them: a chart whose tags alone changed is the same chart
+                key = next((k for k in ("content_hash", "spec_hash") if entry.get(k) and target.get(k)), None)
+                return entry if key and entry[key] != target[key] else None
+        return {"commit": commit, "absent": True}
+
+    def _as_pinned(self, payload: dict, target: dict, entry: dict, seg: str, part: Optional[str]) -> None:
+        """Make a link's *payload* one to *entry*, the snapshot the citing pipeline pins: its title that value's, its page that snapshot's.
+
+        The title says what the newest snapshot has where that differs; the
+        page is the newest's where the catalog built no site of the pinned one.
+        """
+        from chartbook.versions import site_path
+        from chartbook.writers import values
+
+        if entry.get("absent"):
+            payload["pinned"] = pin = entry["commit"][:7]
+            now = values.part_value(target, part) if part else None
+            payload["tooltip"] = (
+                f"{f'{part} = {now} in the newest snapshot' if now else 'The newest snapshot'}. "
+                f"This pipeline pins {pin}, which this catalog does not have, and may differ"
+            )
+            return
+        made = f"{entry['commit'][:7]} ({str(entry.get('made_at') or '')[:10]})"
+        held = (target.get("_pinned") or {}).get(entry.get("name")) or {}
+        then, now = (values.part_value(held, part), values.part_value(target, part)) if part else (None, None)
+        if then is not None:
+            says = f". The newest snapshot says {now}" if now not in (None, then) else ("" if now else ". The newest snapshot does not have it")
+            payload["tooltip"] = f"{part} = {then}, as pinned at {made}{says}"
+        else:
+            payload["tooltip"] = f"As pinned at {made}. The newest snapshot differs"
+        payload["pinned"] = made
+        if held.get("unpublished"):
+            payload["tooltip"] = f"As pinned at {made}, where it was not published. The newest snapshot is shown"
+            return  # that version's site has no page of it
+        try:
+            site = f"{site_path(target['pipeline'], entry['name'])}/index.html"
+        except (ValueError, TypeError, KeyError):  # a name no version's site can have
+            return
+        if self._html_dir is None or not (self._html_dir / site).is_file():
+            return
+        search = "".join(f"{'&' if i else '?'}{k}={quote(v, safe='/')}" for i, (k, v) in enumerate((payload.get("search") or {}).items()))
+        payload["href"] = f"{site}#/p/{payload['params']['pipe']}/{seg}/{quote(payload['params']['name'], safe='')}{search}"
 
     def _dependency_route(self, qref, pipeline_id: str, deps: dict, pipeline_ids: set) -> Optional[dict]:
         """A link to an asset of a pinned dependency this site has no record of; None for any other ref.
@@ -1550,6 +1760,8 @@ class ReactWriter(SphinxWriter):
         self._memory = self._recall()
         self._remembered = {}
         produced = set()
+        self._not_framed = set()
+        self._html_dir = html_dir
         for item in shell.iterdir():
             if item.name.startswith("."):
                 continue
@@ -1569,6 +1781,7 @@ class ReactWriter(SphinxWriter):
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
+        from chartbook.reviews import PIPELINE_SCOPE
 
         for r in self.index.get("records", []):
             if r.get("kind") == "Series":
@@ -1581,12 +1794,15 @@ class ReactWriter(SphinxWriter):
                 sanitized_fields = kept_for_a_page(r.get("fields") if isinstance(r.get("fields"), dict) else {})
                 if not isinstance(sanitized_fields, dict):
                     sanitized_fields = {}
-                reviews_by_asset.setdefault(r["asset"], []).append(
+                # A review of a whole dependency is on the page of the pipeline that recorded it: whether it is
+                # current is a question of what that pipeline pins
+                shown_on = r.get("pipeline") if r.get("scope") == PIPELINE_SCOPE else r["asset"]
+                reviews_by_asset.setdefault(shown_on, []).append(
                     {
                         "id": str(r.get("id") or "")[:200],
                         "asset": str(r.get("asset") or "")[:300],
                         "target_hash": str(r.get("target_hash") or "")[:200],
-                        "scope": r.get("scope") if r.get("scope") in ("value", "definition") else "value",
+                        "scope": r.get("scope") if r.get("scope") in ("value", "definition", PIPELINE_SCOPE) else "value",
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],
@@ -1753,6 +1969,7 @@ class ReactWriter(SphinxWriter):
         sizes[DATA_FILE] = len(text)
         produced.add(DATA_FILE)
         produced.update(self._files_of(views, html_dir))
+        produced.update(file for file in self._not_framed if not file.startswith("versions/"))
         produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
         self.produced = produced
         self._keep_memory()
@@ -1847,6 +2064,8 @@ class ReactWriter(SphinxWriter):
         # What one build reads and keeps, there before write() starts one: a method called on its own has none
         if name in ("_memory", "_remembered"):
             return self.__dict__.setdefault(name, {})
+        if name == "_not_framed":
+            return self.__dict__.setdefault(name, set())
         raise AttributeError(name)
 
     @staticmethod
@@ -2105,14 +2324,19 @@ class ReactWriter(SphinxWriter):
                 if kind == "html" and size <= MAX_DATA_BYTES:
                     key = view["key"]
                     data_file = html_dir / "data" / "charts" / f"{key}.js"
-                    sources = [_stamp(path), key, 2]
+                    sources = [_stamp(path), key, 4]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
                         shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
-                    view.update({k: v for k, v in shown.items() if k != "size"})
+                    view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if shown.get("figure"):
                         sizes[key] = shown["size"]
+                    elif untrusted and shown.get("scripts"):
+                        # Its frame runs none of what draws it (chartbook.framepolicy), so it would be an empty box.
+                        # The copy stays: a catalog's page of the chart reads it in this version's site
+                        view["withheld"] = "scripts"
+                        self._not_framed.add(view.pop("file"))
         declared = (record.get("location") or {}).get("path")
         if path is None and untrusted and isinstance(declared, str) and Path(declared).suffix.lower() == ".svg":
             view["withheld"] = "svg"  # a catalog's own page: no version's site has the file
@@ -2227,6 +2451,8 @@ class ReactWriter(SphinxWriter):
         try:
             figure = figure_from_html(html)
             if figure is None:
+                if draws_with_blocked_scripts(html):
+                    shown["scripts"] = True  # it draws with scripts from the web
                 return shown
             shown["thumb"] = thumbnail(figure)
         except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
@@ -2240,7 +2466,7 @@ class ReactWriter(SphinxWriter):
             shown["too_large"] = size
             return shown
         shown["figure"] = True
-        if _EXTERNAL_SCRIPT_RE.search(html):
+        if _from_the_web(html):
             shown["external_script"] = True
         shown["size"] = size
         return shown
@@ -2283,6 +2509,8 @@ class ReactWriter(SphinxWriter):
             except (ValueError, TypeError, AttributeError, RecursionError):
                 markdown = ""
         else:
+            if record.get("_notebook_too_large"):
+                view["too_large"] = record["_notebook_too_large"]
             return
 
         if "cb:" in markdown:
@@ -2339,6 +2567,19 @@ class ReactWriter(SphinxWriter):
         return view
 
     def _model(self, record: dict, view: dict) -> None:
+        versions = model_versions(record, view.get("snapshots") or [])
+        if versions:
+            view["versions"] = versions
+        if view.get("trained_with"):
+            # The record names an input as the pipeline does (yields, or KEY:yields of a dependency): the page asks by its ID
+            deps = (self.records.get(record["pipeline"]) or {}).get("dependencies") or []
+            owners = {d["key"]: d["id"] for d in deps if isinstance(d, dict) and _is_text(d.get("key")) and _is_text(d.get("id"))}
+
+            def whole(name: str) -> str:
+                owner, _, local = name.rpartition(":")
+                return f"{owners.get(owner, owner) or record['pipeline']}:{local}"
+
+            view["trained_with"] = {whole(name): seen for name, seen in view["trained_with"].items()}
         location = record.get("location") or {}
         path = location.get("resolved_path")
         if location.get("kind") == "file" and path and str(path).endswith(".json"):

@@ -108,9 +108,9 @@ class TestFilesTable:
         assert entry["_is_glob"] is False
         assert self._load_with(pipeline_project, path="./_data/*.gz")["_is_glob"] is True
 
-    def test_tags_are_normalized_and_other_fields_kept(self, pipeline_project):
+    def test_tags_are_kept_as_written_and_so_are_other_fields(self, pipeline_project):
         entry = self._load_with(pipeline_project, tags=["raw data"], license="CC-BY", my_field=3)
-        assert entry["tags"] == ["Raw Data"]
+        assert entry["tags"] == ["raw data"]
         assert entry["license"] == "CC-BY" and entry["my_field"] == 3
 
     def test_path_is_required(self, pipeline_project):

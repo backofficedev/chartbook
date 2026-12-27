@@ -16,6 +16,8 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+
 ## 2. Run `chartbook audit`
 
 ```console
@@ -23,7 +25,7 @@ $ chartbook audit
 backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
   LaTeX checks:   OK (1 \cbcheck)
-  Reviews:        1 current  def: maya
+  Reviews:        1 current  def: maya (approved)
   Upstream cone:  1 table
     ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
   Licenses:       OK (0 expired)
@@ -60,7 +62,7 @@ Downstream impact of backofficedev/us_rates_outlook:table/rmse_by_horizon:
   Assets (2):
     - Pipeline backofficedev/us_rates_outlook (via cb_link, depth 1)
     - Chart backofficedev/us_rates_outlook:chart/rmse_by_horizon (via depends_on, depth 1)
-  LaTeX \cbcheck hits (2):
+  LaTeX citations (2):
     - paper/main.tex:56: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
     - paper/main.tex:57: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
 ```

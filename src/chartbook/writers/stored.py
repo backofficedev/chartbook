@@ -12,6 +12,7 @@ owner's text is set in as text (:func:`inert`), which no Markdown reader
 takes as syntax. What it does not carry over: raw HTML (shown as its
 text), MyST's directives and roles (shown as the text or the code they
 are), math (shown as its source, but on the React site: :func:`_math_said`),
+the name its owner gave a footnote (each is written again under its number),
 pictures (their alternative text), and a link that is not a plain web
 address (its text).
 
@@ -100,12 +101,14 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
     """
     if not isinstance(text, str) or not text.strip():
         return ""
+    # Not in the `try` below: with a package missing, every write-up of a catalog was its own source, and nothing said why
+    from markdown_it import MarkdownIt
+    from mdit_py_plugins.footnote import footnote_plugin
+
     token = _AS_WRITTEN.set(as_written)
     try:
-        from markdown_it import MarkdownIt
-
         # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
-        reader = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table")
+        reader = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable(["table", "strikethrough"]).use(footnote_plugin)
         if as_written:
             reader.inline.ruler.before("escape", "math", _read_math)
             reader.block.ruler.before("fence", "math_block", _read_math_block, {"alt": ["paragraph", "blockquote", "list"]})
@@ -242,6 +245,50 @@ def _math_said(content: str, display: bool, in_table: bool = False) -> str:
     return f"{mark}{shown}{mark}"
 
 
+#: What a task's own text begins with: ``- [ ] to do`` and ``- [x] done``
+_TASK = re.compile(r"\[([ xX])\](?=\s)")
+
+
+def _task(tokens, item: int, close: int) -> str:
+    """The mark of the list item opened at *item* when it is a task, taken off its text; empty when it is not one.
+
+    ``[ ]`` for the React shell, whose reader makes a box of it. The site
+    tools have no such list without a plugin: a character that shows one.
+    """
+    if item + 2 >= close or tokens[item + 1].type != "paragraph_open" or tokens[item + 2].type != "inline":
+        return ""
+    first = next(iter(tokens[item + 2].children or []), None)
+    found = _TASK.match(first.content) if first is not None and first.type == "text" else None
+    if found is None:
+        return ""
+    first.content = first.content[found.end() :].lstrip()
+    done = found[1] != " "
+    return ("[x] " if done else "[ ] ") if _AS_WRITTEN.get() else ("☑ " if done else "☐ ")
+
+
+def _footnotes(tokens, start: int, end: int, left: list, *, resolve_cb=None, embed=None) -> list:
+    """The footnotes a write-up ends with, each under the number its marks have in the text.
+
+    The React shell reads ``[^1]: ...`` and links the two; the site tools
+    get a numbered list, below a line: MkDocs reads no footnote as it is set up.
+    """
+    lines: list = [] if _AS_WRITTEN.get() else ["***", ""]
+    i, number = start, 0
+    while i < end:
+        if tokens[i].type != "footnote_open":
+            i += 1
+            continue
+        close = next((n for n in range(i + 1, end) if tokens[n].type == "footnote_close"), end)
+        number += 1
+        inner = _without_blank_ends(_blocks(tokens, i + 1, close, left, 1, resolve_cb=resolve_cb, embed=embed)[0]) or ["&nbsp;"]
+        if _STRUCTURE.match(inner[0]):
+            inner = ["&nbsp;", "", *inner]
+        marker = f"[^{number}]: " if _AS_WRITTEN.get() else f"{number}. "
+        lines += [marker + inner[0], *((_INDENT + line) if line else "" for line in inner[1:]), ""]
+        i = close + 1
+    return lines[:-1] if number else []
+
+
 def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=None, embed=None) -> tuple:
     """The lines of the blocks from *start* to *end*, a blank line between blocks; and where it stopped.
 
@@ -282,6 +329,7 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
                     j += 1
                     continue
                 item_close = _close(tokens, j, close)
+                task = _task(tokens, j, item_close)
                 inner, _ = _blocks(tokens, j + 1, item_close, left, depth + 1, resolve_cb=resolve_cb, embed=embed)
                 inner = _without_blank_ends(inner)
                 number += 1
@@ -291,7 +339,7 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
                     # so that what follows is read as inside this item and not as the marker's own text
                     inner = ["&nbsp;", "", *inner] if inner else ["&nbsp;"]
                 indent = " " * max(len(_INDENT), len(marker))
-                block.append(marker + inner[0])
+                block.append(marker + task + inner[0])
                 block += [(indent + line) if line else "" for line in inner[1:]]
                 j = item_close + 1
             i = close
@@ -311,6 +359,10 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
         elif kind == "table_open":
             close = _close(tokens, i, end)
             block = _table(tokens, i + 1, close, resolve_cb=resolve_cb, embed=embed)
+            i = close
+        elif kind == "footnote_block_open":
+            close = next((n for n in range(i + 1, end) if tokens[n].type == "footnote_block_close"), end)
+            block = _footnotes(tokens, i + 1, close, left, resolve_cb=resolve_cb, embed=embed)
             i = close
         elif kind == "inline":
             said = _inline(token, resolve_cb=resolve_cb, embed=embed)
@@ -366,12 +418,20 @@ def _without_blank_ends(lines: list) -> list:
     return lines[start:stop]
 
 
+#: How a pipe table's rule says a column's alignment
+_ALIGNED = {"left": ":---", "center": ":---:", "right": "---:"}
+
+
 def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list:
     """A table as a pipe table: each cell its inline text, a header row first."""
     rows: list = []
+    marks: list = []
     row = None
     for i in range(start, end):
         kind = tokens[i].type
+        if kind == "th_open":
+            # The column's alignment, which the reader gives as a style (text-align:right): one of the marks here, or none
+            marks.append(_ALIGNED.get(str(tokens[i].attrs.get("style", "")).rpartition(":")[2], "---"))
         if kind == "tr_open":
             row = []
         elif kind == "tr_close" and row is not None:
@@ -383,7 +443,7 @@ def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list
         return []
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows]
-    lines = ["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width]
+    lines = ["| " + " | ".join(rows[0]) + " |", "|" + "".join(f"{mark}|" for mark in (marks + ["---"] * width)[:width])]
     lines += ["| " + " | ".join(r) + " |" for r in rows[1:]]
     return lines
 
@@ -411,6 +471,11 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> st
         elif kind in ("em_open", "em_close", "strong_open", "strong_close"):
             tag = "em" if kind.startswith("em") else "strong"
             said.append(f"<{tag}>" if kind.endswith("open") else f"</{tag}>")
+        elif kind in ("s_open", "s_close"):
+            said.append("<del>" if kind == "s_open" else "</del>")
+        elif kind == "footnote_ref":
+            number = int((child.meta or {}).get("id", 0)) + 1
+            said.append(f"[^{number}]" if _AS_WRITTEN.get() else f"<sup>{number}</sup>")
         elif kind == "link_open":
             raw_href = child.attrGet("href")
             target = None

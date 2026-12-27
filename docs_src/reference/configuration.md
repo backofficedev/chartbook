@@ -67,6 +67,7 @@ Every field is optional. Types and defaults:
 | `site_dir` | path | `"./docs_src/site/"` when that directory exists |
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
+| `show_reviews` | bool: whether sites show the reviews recorded of this pipeline's assets, its own site and every catalog that has it. In a `catalog.toml`: of every pipeline in that catalog. {ref}`More below <config-site>` | `true` |
 | `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
 | `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order ({doc}`../guide/numbers-in-a-paper`) | `[]` |
@@ -75,7 +76,7 @@ Each field has the one type the table gives, and a value of another type is refu
 
 Unknown keys in `[project]` produce a warning naming the closest known key, so typos don't silently become dead metadata.
 
-`name`, `maintainer` and `copyright` are written into the site's Sphinx configuration, so each is one line of letters of any script (`Jiří Novák`, `Łukasz`, `金利`), digits, spaces, the punctuation `-_.,!?&:'` and the copyright sign `©`, at most 200 characters. `chartbook docs build` refuses anything else, a line break, a quotation mark or a parenthesis included, before it builds anything, and names the file, the field and the first character it does not take. A catalog's `name` is held to the same rule, and so is `chartbook catalog init --title`.
+`name`, `maintainer` and `copyright` are each one line of at most 200 characters. The default React sites take any character that shows: `What Moves the Term Premium? (Working Paper)` is a good name. The Sphinx and MkDocs writers put these values into the site tool's configuration file, so with one of them ({ref}`the look of your sites <config-site>`) a value may hold only letters of any script (`Jiří Novák`, `Łukasz`, `金利`), digits, spaces, the punctuation `-_.,!?&:'` and the copyright sign `©`. `chartbook docs build` and `chartbook run --check` refuse the rest by the writer you have set, before anything is built, and name the file, the field and the first character that is not taken. A catalog's `name` and `chartbook catalog init --title` follow the same rule.
 
 A fully populated pipeline:
 
@@ -271,7 +272,7 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 |---|---|---|---|
 | `name` | string | left out (a notebook's is its first heading) | Display title |
 | `description` | string | left out | One line |
-| `tags` | list of strings | `[]` | For filtering and grouping |
+| `tags` | list of strings | `[]` | For filtering and grouping. Kept as you write them, and capitals count: `GDP` and `Gdp` are two tags |
 | `docs_path` or `docs` | string | left out | The write-up on the asset's page: a Markdown file, or the text itself, not both. Not taken by notebooks and notes |
 | `depends_on` | list of references | `[]` | What the asset was made from. Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
 | `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`claims-and-tables`) |
@@ -312,6 +313,18 @@ docs_path = "./docs_src/charts/revenue_trend.md"
 ```
 
 A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.) or a static image/PDF (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.pdf`). For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) lets `chartbook export tex` (`\cbchart`) embed a static graphic in LaTeX while the catalog renders the interactive HTML.
+
+**What a catalog can show.** A pipeline's own site shows every one of these. A catalog is made from a store that other people may write to, so it is stricter:
+
+| The chart's file | In a catalog |
+|---|---|
+| `.html` that Plotly wrote | Drawn, interactive |
+| Other `.html` that holds all it needs | Drawn, in a frame of its own with no access to the web |
+| `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair without `inline=True`) | Not drawn |
+| `.svg`, which can hold a script | Not drawn |
+| `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
+
+Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 
 A chart's `depends_on` names the data it draws (see {ref}`config-universal`), and one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string) gives its write-up; not both.
 
@@ -1007,6 +1020,7 @@ enabled = ["my_auditor"]
 threshold = "0.9"
 ```
 
+(config-site)=
 ### How every site looks: `[site]`
 
 How a site looks is the same for every pipeline and catalog you build, and for every one an
@@ -1027,8 +1041,19 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 | `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
 | `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
 | `catalog_url` | The web address of a published catalog. A pipeline's React site links to it, and opens a dependency's assets there | `""` |
+| `show_reviews` | `true` or `false`: whether the sites you build show the reviews recorded with `chartbook review add` | `true` |
 
-Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
+Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
+
+**Showing reviews.** A pipeline's site and a catalog show the reviews of each asset, with the reviewer's name, verdict and notes. To leave them out, say so in one of three places:
+
+| Where | What it covers |
+|---|---|
+| `show_reviews = false` under `[project]` in a `chartbook.toml` | That pipeline, on its own site and in every catalog. A catalog reads it from the pipeline's newest snapshot, and leaves the reviews out of its older ones too. A review that another pipeline recorded of it stays on that pipeline's own site |
+| `show_reviews = false` under `[project]` in a `catalog.toml` | Everything in that catalog |
+| `show_reviews = false` under `[site]` in your settings, or `CHARTBOOK_SITE_SHOW_REVIEWS=false` | Every site you build |
+
+Any one of them is enough. `chartbook publish` then stages no review files either. The files in `reviews/` stay as they are, and `chartbook audit` reads them. Snapshots still hold them: anyone who can read the store can read the reviews.
 
 **Recently worked on.** A React catalog lists pipelines with recent commits (7/30/90 days) from trusted local folders, `remote` (when `recent = "remote"`), or store snapshots, controlled per machine under `[catalog]`:
 

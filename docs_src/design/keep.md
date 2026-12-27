@@ -77,6 +77,12 @@ thrown away), from the newest snapshot's records. So the current intent governs,
 out of the manifest and running `chartbook snapshot` releases the old versions at the next `gc`. No
 flag lifts a mark; the manifest does.
 
+An entry that is renamed, or taken out of the manifest, releases nothing: the last snapshot that has
+the asset says whether it was marked. A rename says nothing of whether what the old name cost may go
+(*2026-12-27; before that, a rename let every earlier version go*). To let them go, put the entry back
+without `keep`, make a snapshot (`chartbook snapshot --as-is`, since nothing builds it any more), and take it
+out again.
+
 `--aggressive` does not touch it. Aggressive means *names* keep nothing: tags, branches, labels. A
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
 pipeline, and every kept version.
@@ -98,7 +104,12 @@ chartbook restore model/forecaster
 `chartbook restore` copies an asset from a snapshot of the pipeline to the path the manifest
 declares, and says which commit and date it came from. Of an asset that `chartbook.lock` locks it
 takes the newest version that passes the lock and is whole in the store, and says so where it went
-past a newer one; of any other, and where none passes, the newest version (*since 0.8.0*).
+past a newer one. Of any other, and where none passes, it takes the newest version of this commit, else of this
+branch. A commit of this branch that was amended or rebased since counts as this branch's, and that is
+said; one that a `git reset` took off does not, since that is how an experiment is moved to another branch or thrown
+away. Also said is a newer version of a commit that is not this branch's: another branch's, or one no branch has now. Only where this branch has none is another
+branch's put back (*2026-12-27; it was the newest of all, so a side branch's model came back on `main` and was
+snapshotted there*).
 It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
 whole or not at all: a file is copied beside its path under a name of that restore's own
 (`.cb-restoring-<machine>-<process>-<twelve hex digits at random>`) and put in place once all of it is there, a

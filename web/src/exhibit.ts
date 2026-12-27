@@ -41,3 +41,16 @@ export function tableDisplayKind(r: TableShown): "tex" | "file" | "md" | "previe
 export function hasSourceTab(r: TableShown): boolean {
   return r.file_kind !== "image" && r.file_kind !== "pdf";
 }
+
+/**
+ * Why a chart's own file is not on the page of a site made from a store, and what shows in its place; undefined
+ * for a chart that is not withheld.
+ */
+export function withheldWords(r: { withheld?: string; preview_file?: string }): string | undefined {
+  if (!r.withheld) return undefined;
+  const why =
+    r.withheld === "svg"
+      ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it."
+      : "This chart is drawn by scripts from the web, which a site made from a store does not run. A file with its scripts in it is shown (from Altair: chart.save(\"x.html\", inline=True)).";
+  return `${why} ${r.preview_file ? "Its preview_path is shown in its place." : "Where the chart names a preview_path (a .png), that picture is shown in its place."}`;
+}

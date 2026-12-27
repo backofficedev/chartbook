@@ -14,6 +14,8 @@ export interface CbLink {
   search?: Record<string, string>;
   part?: string;
   tooltip?: string;
+  /** Of an asset whose newest snapshot differs from the one the citing pipeline pins: that one, "d7addab (2026-12-27)" */
+  pinned?: string;
 }
 
 /** An embed's route (a CbLink) with the record it draws, and whether it stands alone in its paragraph. */
@@ -22,6 +24,8 @@ export interface CbEmbed extends CbLink {
   kind: Kind;
   /** Whether its record has anything to draw (a note has not: its picture is a link); missing means it has */
   drawable?: boolean;
+  /** Of a claim cited at an earlier snapshot (`pinned`): what it said there, which is what is drawn */
+  held?: { body?: string; values?: Record<string, any>; table?: Rec["table"] };
   /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
   block?: boolean;
 }
@@ -43,6 +47,8 @@ export interface TexCell {
 export interface TexRow {
   section: "head" | "body" | "foot";
   rule?: "top" | "mid" | "bottom" | "line" | "partial";
+  /** The columns each \\cmidrule or \\cline above the row is under, from 1, and the ends it is trimmed at ("", "l", "r", "lr") */
+  partial?: [number, number, string][];
   cells: TexCell[];
 }
 export interface TexTable {
@@ -67,17 +73,31 @@ export interface Snapshot {
   content_hash?: string;
   /** For an asset: whether this snapshot holds it */
   present?: boolean;
+  /** Of a pipeline's, in a catalog: whether its own site was built */
+  rendered?: boolean;
   /** Why this snapshot's index is not read: it was not recorded, or cannot be read here */
   no_index?: string;
   /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
   href?: string;
 }
 
+/** A version of a model, newest first in its record: which snapshot made it, the labels the pipeline gives it, and its scores */
+export interface ModelVersion {
+  version: string;
+  made_at: string;
+  commit: string;
+  labels: string[];
+  metrics: Record<string, unknown>;
+  /** The one the page is of */
+  current?: boolean;
+}
+
 export interface ReviewRecord {
   id: string;
   asset: string;
   target_hash: string;
-  scope: "value" | "definition";
+  /** pipeline: of a whole dependency at one commit, shown on the page of the pipeline that recorded it */
+  scope: "value" | "definition" | "pipeline";
   current: boolean;
   status: "fresh" | "stale" | "unbuilt" | "unmatched";
   source_path?: string;
@@ -120,7 +140,7 @@ export interface Rec {
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */
   docs_links?: Record<string, string>;
-  /** Why a chart's file is not in the site though it was found: an SVG from a store */
+  /** Why a chart's own file is not shown though it was found: "svg" from a store, or "scripts" its frame does not run (exhibit.withheldWords) */
   withheld?: string;
   /** Resolved internal cb: cross-links for this write-up */
   cb_links?: Record<string, CbLink>;
@@ -150,6 +170,8 @@ export interface Rec {
   external_script?: boolean;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
+  /** A model's versions, newest first */
+  versions?: ModelVersion[];
   /** A notebook's markdown, for the search */
   search_text?: string;
   content_hash?: string;

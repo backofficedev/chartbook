@@ -6,7 +6,7 @@ from click.testing import CliRunner
 from chartbook.claims import _plain_key, parse_csv_payload
 from chartbook.cli import main
 from chartbook.identity import ID_COMPONENT_PATTERN
-from chartbook.manifest import normalize_tags
+from chartbook.manifest import tags_as_written
 
 
 @pytest.mark.parametrize("words, code", [("São Paulo", "sao_paulo"), ("S&P 500", "s_p_500"), ("東京", "code_1"), ("Baa-Aaa", "baa-aaa"), ("Łódź", "lodz"), ("Straße", "strasse"), ("ØRE", "ore")])
@@ -35,5 +35,5 @@ def test_a_second_build_replaces_the_site_and_asks_nothing(tmp_path, monkeypatch
     assert any("Written since." in p.read_text(encoding="utf-8", errors="replace") for p in (tmp_path / "docs").rglob("*") if p.is_file())
 
 
-def test_an_apostrophe_does_not_end_a_word_of_a_tag():
-    assert normalize_tags(["driver's licences", "o'neill", "short-term funding"]) == ["Driver's Licences", "O'Neill", "Short-Term Funding"]
+def test_a_tag_is_kept_as_it_is_written():
+    assert tags_as_written(["driver's licences", "GDP", "iPhone"]) == ["driver's licences", "GDP", "iPhone"]

@@ -312,6 +312,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     try:
         pipeline = snapshots.pipeline_in(directory)
         history = snapshots.history(directory, store)
+        line = snapshots.history_line(directory)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
         unread = snapshots.unreadable_newer(store, pipeline) if pipeline else ""
@@ -326,7 +327,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     for name in missing:
         if name in parts_missing:
             holder, why = snapshots.restorable_table(
-                directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline
+                directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline, line
             )
             if isinstance(why, snapshots.CannotTell):
                 raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
@@ -336,7 +337,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
-        holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline)
+        holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline, line=line)
         if isinstance(why, snapshots.CannotTell):
             raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
         if holder is not None:
@@ -1878,7 +1879,7 @@ def run(
                     snapshots.check_store_takes_one(step.id, store)
                 except StoreNotAvailableError:
                     raise
-                except StoreError as error:
+                except (StoreError, snapshots.SnapshotError) as error:
                     raise RunError(f"{error} Nothing was built.") from None
                 except OSError:
                     pass  # a store that cannot be reached is said where the snapshot is made, as before
@@ -2282,6 +2283,15 @@ def run(
                 if noted is not None:
                     built.never_started(noted)
                 raise
+            except KeyboardInterrupt:
+                # Raised once the script has ended: what it made until then is this build's
+                if noted is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        built.stopped(noted)
+                raise
+            if noted is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    built.stopped(noted)
             # What its own code read and its manifest does not declare: only reads made from this
             # pipeline's folder, since another's manifest is not this run's to write. Said of a build
             # that fails, by its script or by what it did not write

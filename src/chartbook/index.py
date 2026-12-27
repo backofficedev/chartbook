@@ -1471,6 +1471,8 @@ def pipeline_records(
         record["dependencies"] = _dependency_records(
             dependencies, known_pipelines, locked
         )
+    if project.get("show_reviews") is False:
+        record["show_reviews"] = False  # said only where they are not to be shown: a catalog reads it from a snapshot
     record["assets"] = [a["id"] for a in assets if a["kind"] != "Series"]
     record["docs"] = _docs({"docs_path": project.get("readme") or "./README.md"}, base_dir, cache)
     site = _site_pages(project, base_dir)
@@ -1891,6 +1893,13 @@ def build_index(
     return result
 
 
+def build_site_index(manifest: dict, **options) -> dict:
+    """:func:`build_index` as a site shows it: without the reviews the site is not to show (:func:`chartbook.reviews.shown_on_sites`)."""
+    from chartbook.reviews import hide_from_site
+
+    return hide_from_site(build_index(manifest, **options), manifest)
+
+
 def _apply_published_only_projection(
     records: list[dict], extra_unpublished: Optional[set[str]] = None
 ) -> tuple[list[dict], set[str]]:
@@ -1998,7 +2007,7 @@ def published_view(index: dict) -> dict:
     for record in public["records"]:
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest
-        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_pictures")
+        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned")
         records.append(record)
         if "stores" in record:
             record["stores"] = _public_store_entries(record["stores"])
@@ -2057,7 +2066,9 @@ def _published_by_copy(index: dict) -> dict:
         for linked in record.get("links", []):
             linked.pop("path", None)
         record.pop("_notebook_text", None)
+        record.pop("_notebook_too_large", None)
         record.pop("_notebook_pictures", None)
+        record.pop("_pinned", None)
         location = record.get("location")
         if not isinstance(location, dict):
             continue

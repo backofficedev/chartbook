@@ -622,7 +622,7 @@ class TestWhatANewUserFound:
     def test_a_chart_with_a_category_still_has_one(self, pipeline_project, monkeypatch):
         _built(pipeline_project, monkeypatch)
         page = (pipeline_project / "_docs" / "cb" / "charts" / "test_pipeline.chart_0_0.md").read_text(encoding="utf-8")
-        assert 'category: "Chart Tag"\n' in page and 'tags: "Test Source"\n' in page
+        assert 'category: "chart tag"\n' in page and 'tags: "Test Source"\n' in page
         assert (pipeline_project / "docs" / "cb" / "charts" / "index" / "category" / "chart-tag.html").is_file()
 
     def test_fields_left_out_do_not_appear(self, first_pipeline, monkeypatch):
@@ -662,7 +662,7 @@ class TestWhatANewUserFound:
         page = (pipeline_project / "_docs" / "cb" / "dataframes" / "test_pipeline" / "dataframe_0.md").read_text(encoding="utf-8")
         assert "| Sources                        | Test Source" in page
         assert "| Providers                      | Test Provider" in page
-        assert "| Tags                           | Test Tag, Uppercase Tag" in page
+        assert "| Tags                           | test tag, UPPERCASE TAG" in page
 
     def test_the_glimpse_shows_the_first_rows_rounded(self, first_pipeline, monkeypatch):
         _built(first_pipeline, monkeypatch)

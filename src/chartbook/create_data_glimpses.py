@@ -531,6 +531,10 @@ def main(
         f"Found {len(declared)} declared dataframes, "
         f"{len(dataframes)} with data on disk"
     )
+    if manifest["project"]["type"] != "catalog":
+        in_a_source = sorted(name for name, entry in (manifest.get("dataframes") or {}).items() if entry.get("source") and not entry.get("path"))
+        if in_a_source:
+            print(f"  - Not among them, being tables or queries in a database: {', '.join(in_a_source)}")
     for dataframe in declared:
         if dataframe not in dataframes:
             print(

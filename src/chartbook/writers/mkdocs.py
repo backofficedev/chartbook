@@ -263,7 +263,7 @@ class MkDocsWriter(SphinxWriter):
             pages = listed + [p for p in pages if p not in listed]
         entries = []
         for page in pages:
-            title = Path(page).stem.replace("_", " ").replace("-", " ").title()
+            title = " ".join(word[:1].upper() + word[1:] for word in re.split(r"[_\-\s]+", Path(page).stem))  # "GDP_notes" is "GDP Notes"
             page_path = site_root / page if site_root else None
             if page_path is not None and page_path.is_file() and (not untrusted or escapes(page_path, site_root) is None):
                 title = _first_heading(page_path) or title

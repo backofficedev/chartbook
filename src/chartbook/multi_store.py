@@ -116,6 +116,32 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
 
 
+def stores_away_said(store, pipeline: str = "") -> str:
+    """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
+
+    With its drive not mounted, a store reads as one that holds nothing:
+    a costly output it has was made again, with no word. One that a
+    catalog lists for others and this machine never had (a coauthor's drive) says
+    nothing: it would stop every first build of such an output. Nor does
+    one that ``CHARTBOOK_STORE`` names: it is for a shell or a CI job, and is
+    not noted as seen.
+    """
+    entries = getattr(store, "entries", None)
+    if entries is None:
+        away = [str(store)] if seen_and_missing(store) else []
+    else:
+        away = [
+            f"{entry.name!r} ({entry.store})" for entry in entries
+            if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
+        ]
+    if not away:
+        return ""
+    from chartbook.config import without_credentials
+
+    named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
+    return f"whether a snapshot holds it cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+
+
 def away_said(entry) -> str:
     """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
     if not entry.reachable:
@@ -471,7 +497,11 @@ class Stores:
             if entry.read_only:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
             if not entry.reachable:
-                raise StoreUnreachableError(f"Store {entry.name!r} is unreachable: {entry.store}")
+                other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
+                raise StoreUnreachableError(
+                    f"Store {entry.name!r} is unreachable: {entry.store}"
+                    + (f". Until it is back, `chartbook snapshot --store {other}` puts a snapshot in store {other!r}" if other else "")
+                )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
         return [e.store for e in chosen]

@@ -8,6 +8,7 @@ import os
 import shutil
 import time
 from pathlib import Path
+from typing import Optional
 
 import tomli_w
 
@@ -521,33 +522,47 @@ def links_not_staged(publish_dir: Path, base_dir: Path) -> list:
     return dead
 
 
-def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -> None:
-    """Copy review files into *publish_dir*, stripping reviews targeting omitted ``publish = false`` assets."""
+def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -> list:
+    """Copy into *publish_dir* the review files, with the reviews its site can show.
+
+    None where the site is to show none (:func:`chartbook.reviews.shown_on_sites`). A review of an
+    asset that is not staged is left out. So is one of an asset whose entry is staged in part, without
+    its ``verified_by`` tests, say, or an input that is not published: a review is bound to the whole
+    entry, and would be called stale there, which it is not.
+
+    :returns: The assets of that second kind that have a review, each as ``kind/name``.
+    """
+    from chartbook import hashing
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
-    from chartbook.refs import parse_asset_ref
+    from chartbook.refs import KIND_TABLES, parse_asset_ref
 
+    review_files = reviews_mod.discover_review_files(manifest, base_dir) if reviews_mod.shown_on_sites(manifest) else []
+    if not review_files:
+        return []
     omitted = _omitted_local_assets(manifest)
     own_id = (manifest.get("project") or {}).get("id")
-    review_files = reviews_mod.discover_review_files(manifest, base_dir)
-    if not review_files:
-        return
+    staged_manifest = load_manifest(base_dir=publish_dir)
+
+    def staged_in_part(kind: str, name: str) -> bool:
+        table = KIND_TABLES.get(kind)
+        there = (staged_manifest.get(table) or {}).get(name)
+        here = (manifest.get(table) or {}).get(name)
+        if not isinstance(there, dict) or not isinstance(here, dict):
+            return False
+        try:
+            return hashing.hash_asset_spec(kind, here, base_dir) != hashing.hash_asset_spec(kind, there, publish_dir)
+        except (OSError, ValueError):
+            return True
+
     base_resolved = base_dir.resolve()
+    in_part: dict = {}
     for rf in review_files:
         try:
             rel = rf.resolve().relative_to(base_resolved)
-        except ValueError:
-            continue
-        dest = publish_dir / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not omitted:
-            shutil.copy2(rf, dest)
-            continue
-        try:
-            raw = tomlfile.read(rf)
+            items = tomlfile.read(rf).get("review")
         except (OSError, ValueError):
             continue
-        items = raw.get("review")
         if not isinstance(items, list):
             continue
         kept_items = []
@@ -555,18 +570,44 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
             if not isinstance(item, dict):
                 continue
             asset_str = item.get("asset")
-            drop = False
             if isinstance(asset_str, str) and asset_str.strip():
                 try:
                     parsed = parse_asset_ref(asset_str.strip(), require_kind=False)
-                    if (parsed.is_local or (own_id and parsed.pipeline_id == own_id)) and (parsed.kind, parsed.name) in omitted:
-                        drop = True
                 except ValueError:
-                    pass
-            if not drop:
-                kept_items.append(item)
-        if kept_items:
+                    parsed = None
+                if parsed is not None and (parsed.is_local or (own_id and parsed.pipeline_id == own_id)):
+                    asset = (parsed.kind, parsed.name)
+                    if asset in omitted:
+                        continue
+                    if asset not in in_part:
+                        in_part[asset] = staged_in_part(*asset)
+                    if in_part[asset]:
+                        continue
+            kept_items.append(item)
+        if not kept_items:
+            continue
+        dest = publish_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if len(kept_items) == len(items):
+            shutil.copy2(rf, dest)
+        else:
             dest.write_text(tomli_w.dumps({"review": kept_items}), encoding="utf-8", newline="\n")
+    return sorted(f"{kind}/{name}" for (kind, name), partly in in_part.items() if partly)
+
+
+def _name_only_staged_reviews(publish_dir: Path) -> None:
+    """Take out of the staged ``[project] reviews`` each file or pattern that nothing staged answers to: it would name what was left out."""
+    from chartbook import tomlfile
+
+    path = Path(publish_dir) / "chartbook.toml"
+    staged = tomlfile.read(path)
+    named = (staged.get("project") or {}).get("reviews")
+    if not named:
+        return
+    kept = [pattern for pattern in named if any(Path(publish_dir).glob(pattern.removeprefix("./")))]
+    if kept != named:
+        staged["project"]["reviews"] = kept
+        path.write_text(tomli_w.dumps(staged), encoding="utf-8", newline="\n")
 
 
 def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None, own_id=None) -> str:
@@ -651,8 +692,16 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
             continue
 
 
+def in_a_source(manifest: dict) -> list[str]:
+    """The published dataframes that are a table or a query in a database: nothing of them is staged, the database least of all."""
+    return sorted(
+        name for name, entry in (manifest.get("dataframes") or {}).items()
+        if isinstance(entry, dict) and entry.get("publish") is not False and entry.get("source") and not entry.get("path")
+    )
+
+
 def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
-    """Return ``{section: [published_asset_names]}`` for all 8 asset kinds."""
+    """Return ``{section: [published_asset_names]}`` for all 8 asset kinds; not those :func:`in_a_source`."""
     from chartbook.refs import KIND_TABLES
 
     summary: dict[str, list[str]] = {}
@@ -662,6 +711,9 @@ def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
             for name, entry in (manifest.get(section) or {}).items()
             if isinstance(entry, dict) and entry.get("publish") is not False
         )
+        if section == "dataframes":
+            unstaged = set(in_a_source(manifest))
+            names = [name for name in names if name not in unstaged]
         if names:
             summary[section] = names
     return summary
@@ -732,12 +784,8 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
     project = manifest.get("project")
     if isinstance(project, dict):
         project.pop("includes", None)
-        if project.get("reviews"):
-            # A review file is not staged where every review in it is of an asset that is not: it is not named either
-            project["reviews"] = [
-                pattern for pattern in project["reviews"]
-                if isinstance(pattern, str) and any(publish_dir.glob(pattern.removeprefix("./")))
-            ]
+        if not project.get("_reviews_declared"):
+            project.pop("reviews", None)  # the loader's empty list, which written out would say that there are none
         project.pop("claims", None)
         if not (isinstance(written, str) and written.strip()):
             if str(project.get("site_url", "")).lower().startswith("file:"):
@@ -758,6 +806,7 @@ def publish_pipeline(
     verbose=False,
     *,
     allow_unpublished_links: bool = False,
+    reviews_left_out: Optional[list] = None,
 ):
     """Publish a pipeline to a publish directory.
 
@@ -769,6 +818,9 @@ def publish_pipeline(
     :type verbose: bool
     :param allow_unpublished_links: If True, permit ``cb:`` hyperlinks to ``publish = false``
         assets (live embeds of ``publish = false`` assets remain hard-blocked).
+    :param reviews_left_out: If given, filled with the staged assets whose reviews are not staged,
+        since what is staged of each is not the whole entry (:func:`_stage_filtered_reviews`).
+    :returns: How many files were staged.
     """
     manifest = load_manifest(base_dir=base_dir)
     if manifest["project"]["type"] != "pipeline":
@@ -812,10 +864,14 @@ def publish_pipeline(
         publish_dir.mkdir(parents=True, exist_ok=True)
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
     staged = copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
-    _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir, degrade_links=allow_unpublished_links)
     if allow_unpublished_links:
         _degrade_staged_links(manifest, publish_dir)
+    # Last: which reviews hold of what is staged is known once it is as it will be
+    left_out = _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
+    _name_only_staged_reviews(publish_dir)
+    if reviews_left_out is not None:
+        reviews_left_out += left_out
     return staged
 
 

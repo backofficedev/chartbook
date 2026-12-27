@@ -317,6 +317,10 @@ class TestAudit24ANameTheSiteDoesNotTake:
 
     REFUSED = "Fixed Income [Repo]; Study"  # a bracket and a semicolon: no rule for a line of Python takes them
 
+    @pytest.fixture(autouse=True)
+    def _a_writer_with_a_configuration_file(self, monkeypatch):
+        monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "sphinx")  # the React writer takes any name (tests/test_site_round_17.py)
+
     def test_init_refuses_a_project_name_the_site_would_refuse_and_writes_nothing(self, tmp_path):
         from chartbook import scaffold
 

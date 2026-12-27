@@ -106,9 +106,11 @@ GitHub's runners have pipx. Where the job installs uv first, `uv tool install ch
 
 ## To keep everything in one environment
 
-Install `chartbook-cli` in the project's environment where you had `chartbook`, and change the name in `pyproject.toml` or `requirements.txt`. It brings `chartbook` at the same version, and DuckDB, pyarrow, numpy and openpyxl as 0.8.0 did, with the same limits on their versions. It does not bring pandas: list that yourself.
+Install `chartbook-cli` in the project's environment where you had `chartbook`, and change the name in `pyproject.toml` or `requirements.txt`. It brings `chartbook` at the same version, and DuckDB, pyarrow, numpy and openpyxl as 0.8.0 did. pyarrow must now be 23.0.1 or newer, where 0.8.0 took 16: if your `requirements.txt` names an older one, raise it. It does not bring pandas: list that yourself.
 
-If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back.
+An Arrow or Feather file built again with a newer pyarrow can have other bytes for the same rows, and `chartbook snapshot` then stops at the output lock. If the data is what you expect, type `chartbook lock outputs --update`. Parquet files are not affected.
+
+If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back. To go back to 0.8.0, uninstall `chartbook-cli` first, then type `pip install chartbook==0.8.0`.
 
 ## If you build sites with Sphinx or MkDocs
 
@@ -127,6 +129,12 @@ uv tool install cruft
 ```
 
 Without uv: `pipx install cruft`.
+
+## Tags, units and reviews
+
+- **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
+- **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
+- **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
 ## If a check now fails
 

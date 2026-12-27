@@ -704,7 +704,7 @@ class TestTheTemplateThatCameWithIt:
         rendered = [project, *project.rglob("*")]
         assert rendered and all(os.access(path, os.W_OK) for path in rendered if not path.is_symlink())
 
-    def test_a_refused_folder_name_prints_no_traceback(self, tmp_path):
+    def test_a_refused_answer_prints_no_traceback(self, tmp_path):
         """The template says why, and `chartbook init` what to do; cookiecutter's log of it added a traceback.
 
         In a process of its own, as `chartbook init` is: pytest's own log
@@ -719,13 +719,13 @@ class TestTheTemplateThatCameWithIt:
             "from chartbook import scaffold\n"
             "try:\n"
             "    scaffold.render(Path(sys.argv[1]), no_input=True, "
-            "answers={'project_name': 'Rates Study', 'project_slug': 'Rates Study'})\n"
+            "answers={'project_name': 'Rates Study', 'python_version': '3.9'})\n"
             "except FailedHookException:\n"
             "    print('refused')\n"
         )
         result = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         assert "refused" in result.stdout, result.stderr
-        assert "cannot be the project's folder name" in result.stdout
+        assert "'3.9' is not a Python version this template can use" in result.stdout
         assert "Traceback" not in result.stderr + result.stdout
 
     @needs_git
@@ -797,6 +797,59 @@ class TestRenderingSaysWhatWentWrong:
         assert raised.value.folder == tmp_path / "rates_study"
         assert list((tmp_path / "rates_study").iterdir()) == []
 
+    @pytest.mark.parametrize("folder", ["Rates Study", "a/b", "/abs/name", "2024_rates", "beta_𝛽", ""])
+    def test_a_folder_name_it_does_not_take_leaves_nothing(self, tmp_path, folder):
+        """`a/b` left a folder `a`, and `/abs/name` ended in a traceback."""
+        with pytest.raises(scaffold.ScaffoldError, match="cannot be the project's folder name"):
+            scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates", "project_slug": folder})
+        assert not any(tmp_path.iterdir())
+
+    @pytest.mark.parametrize("name, folder", [
+        ("What Moves the Term Premium? (Working Paper)", "what_moves_the_term_premium_working_paper"),
+        ("2024 Rates", "project_2024_rates"), ("🚀", "project"), ("Con", "project_con"), ("COM1", "project_com1"), ("Comp", "comp"), ("x" * 190, "x" * 100), ("My-Data Science", "my_data_science"), ("a/b", "a_b"),
+    ])
+    def test_the_folder_name_offered_is_one_it_takes(self, tmp_path, monkeypatch, name, folder):
+        monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")  # the other writers take fewer characters
+        assert scaffold.render(tmp_path, no_input=True, answers={"project_name": name}).project_dir.name == folder
+
+    def test_an_arrow_key_pressed_while_typing_leaves_nothing(self, tmp_path):
+        """The terminal puts `ESC [ D` in the answer, which no TOML file may hold."""
+        import tomli
+
+        project = scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates\x1b[D x", "project_slug": "r", "project_description": "a\x7f b\x1b[1;5C\nc"}).project_dir
+        said = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["project"]
+        assert (said["name"], said["description"]) == ("Rates x", "a b c")
+
+    @pytest.mark.parametrize("typed, folder, name", [("Rates\x1b[D x", "rates_x", "Rates x"), ("\x1b[D", "my_data_science_project", "My Data Science Project")])
+    def test_the_folder_offered_is_of_the_cleaned_name(self, tmp_path, monkeypatch, typed, folder, name):
+        """The second question's default is made from the first answer: it offered `rates_d_x`."""
+        import tomli
+        from cookiecutter import prompt
+
+        asks = lambda key, default, *_: typed if key == "project_name" else default  # noqa: E731
+        monkeypatch.setattr(prompt, "read_user_variable", asks)
+        monkeypatch.setattr(prompt, "read_user_yes_no", lambda key, default, *_: default)
+        monkeypatch.setattr(prompt, "read_user_choice", lambda key, options, *_: options[0])
+        project = scaffold.render(tmp_path, no_input=False).project_dir
+        assert project.name == folder and prompt.read_user_variable is asks
+        assert tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["project"]["name"] == name
+
+    @pytest.mark.parametrize("manager", ["uv", "pixi"])
+    def test_any_character_is_written_as_it_is(self, tmp_path, manager):
+        """An emoji was written as two halves, `\\ud83d\\ude80`, which no TOML reader takes; and O'Neil as `O\\u0027Neil`."""
+        import tomli
+
+        name, about, author = "Rates 𝛽 model", 'My 🚀 "own" \\ <b> & 日本', "Zoë O'Neil"
+        project = scaffold.render(tmp_path, no_input=True, answers={
+            "project_name": name, "project_slug": "beta", "project_description": about, "author_name": author, "environment_manager": manager,
+        }).project_dir
+        text = (project / "chartbook.toml").read_text(encoding="utf-8")
+        said = tomli.loads(text)["project"]
+        assert (said["name"], said["description"], said["maintainer"], said["contributors"]) == (name, about, author, [author])
+        assert "\\u" not in text and "O'Neil" in text
+        other = tomli.loads((project / ("pixi.toml" if manager == "pixi" else "pyproject.toml")).read_text(encoding="utf-8"))
+        assert next(part["description"] for part in other.values() if isinstance(part, dict) and "description" in part) == about
+
     def test_cookiecutters_log_of_a_stopped_hook_reaches_no_handler(self, tmp_path, caplog):
         """A NullHandler hid the traceback only while nothing handled the root logger; pytest's caplog does."""
         import logging
@@ -805,7 +858,7 @@ class TestRenderingSaysWhatWentWrong:
 
         with caplog.at_level(logging.DEBUG):
             with pytest.raises(FailedHookException):
-                scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study", "project_slug": "Rates Study"})
+                scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study", "python_version": "3.9"})
         assert not [record for record in caplog.records if record.name.startswith("cookiecutter")]
         assert logging.getLogger("cookiecutter").propagate is True
 

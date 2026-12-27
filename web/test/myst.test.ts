@@ -251,3 +251,10 @@ test("a price, a relative link and a later dollar are no formula", () => {
   assert.equal(text(find(p, "link")!), "margins");
   assert.equal(find(blocks("$E[x](s:t)$")[0], "inlineMath")!.value, "E[x](s:t)");
 });
+
+test("a task keeps its box in a loose list too, and struck words are struck", () => {
+  const [list] = blocks("- [x] done\n\n- [ ] to do\n\n- plain");
+  assert.deepEqual(list.children!.map((item) => (item as any).checked), [true, false, undefined]);
+  assert.deepEqual(list.children!.map((item) => text(item)), ["done", "to do", "plain"]);
+  assert.equal(text(find(blocks("a <del>struck</del> word")[0], "delete")!), "struck");
+});

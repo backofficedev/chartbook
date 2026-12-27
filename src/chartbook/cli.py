@@ -1419,7 +1419,7 @@ def publish(
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import links_not_staged, publish_pipeline, staged_asset_summary
+    from chartbook.publish import in_a_source, links_not_staged, publish_pipeline, staged_asset_summary
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1442,11 +1442,13 @@ def publish(
             # if publish_dir is a relative path, convert it to an absolute path relative to the project directory
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
+            reviews_left_out: list = []
             staged = publish_pipeline(
                 publish_dir=publish_dir,
                 base_dir=project_dir,
                 verbose=verbose,
                 allow_unpublished_links=allow_unpublished_links,
+                reviews_left_out=reviews_left_out,
             )
         summary = staged_asset_summary(manifest)
         click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
@@ -1460,6 +1462,18 @@ def publish(
                     f"notebook is published unless its entry says publish = false: write that on any you want "
                     f"to keep out."
                 )
+        unstaged = in_a_source(manifest)
+        if unstaged:
+            click.echo(
+                f"Not staged: the data of {', '.join(unstaged)}, which {'is' if len(unstaged) == 1 else 'are'} in a database. The site "
+                f"describes {'it' if len(unstaged) == 1 else 'them'} without rows. To publish the rows, have the build write a parquet file."
+            )
+        if reviews_left_out:
+            click.echo(
+                f"The reviews of {', '.join(reviews_left_out)} are not staged: each is of the whole entry, and what is "
+                f"staged of it leaves something out (its verified_by tests, or what is not published), so the site "
+                f"would call them stale."
+            )
         dead = links_not_staged(publish_dir, project_dir)
         if dead:
             click.echo(f"{len(dead)} link{'' if len(dead) == 1 else 's'} in what is staged {'names a file that is' if len(dead) == 1 else 'name files that are'} not, and will not work there:")
@@ -2141,6 +2155,19 @@ def _newest_stored(manifest):
     return store, newest
 
 
+def _index_once(taken, store) -> tuple:
+    """A snapshot's index (:func:`chartbook.snapshot.stored_index`), read once for one command: ``search`` lists the assets and then reads their texts."""
+    from chartbook import snapshot
+
+    context = click.get_current_context(silent=True)
+    if context is None:
+        return snapshot.stored_index(taken, store)
+    read = context.find_root().meta.setdefault("chartbook.indexes", {})
+    if str(taken.path) not in read:
+        read[str(taken.path)] = snapshot.stored_index(taken, store)
+    return read[str(taken.path)]
+
+
 def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
     """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
 
@@ -2183,7 +2210,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart", "Table", "Claim")):
     with reading:
         for pipeline_id, taken in newest.items():
             if taken is not None:
-                idx = snapshot.stored_index(taken, store)
+                idx = _index_once(taken, store)
                 _say_no_index(pipeline_id, taken, store, why=idx[1])
                 assets = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
             else:
@@ -2240,7 +2267,7 @@ def _ls_records(manifest, kinds=None):
                     continue
                 taken = newest[pipeline_id]
                 if taken is not None:
-                    idx = snapshot.stored_index(taken, store)
+                    idx = _index_once(taken, store)
                     _say_no_index(pipeline_id, taken, store, why=idx[1])
                     own = snapshot.stored_pipeline_record(taken, store, index_records=idx[0])
                     stored = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
@@ -2459,6 +2486,44 @@ def ls_charts(ctx, as_json):
                 click.echo(f"{pipeline_id}:chart/{chart_id}: {chart_name}")
 
 
+def _of_the_newest_snapshots(manifest, site_records: list) -> list:
+    """The records of a site built earlier that still say what a catalog's newest snapshots do, and for each pipeline snapshotted since, those of its newest snapshot's own index.
+
+    ``search`` reads its texts from the site's index, one file, and a site
+    is as old as its build: it found a claim by a number that had been
+    changed, and printed it. Only for a pipeline whose newest snapshot is
+    not the site's is the snapshot's index read from the store.
+    """
+    if manifest["project"]["type"] != "catalog":
+        return site_records
+    store, newest = _newest_stored(manifest)
+    shown = {
+        r["id"]: {(one.get("commit"), one.get("made_at")) for one in (r.get("snapshots") or [])[:1] if isinstance(one, dict)}
+        for r in site_records if r.get("kind") == "Pipeline" and isinstance(r.get("id"), str)
+    }
+    since = {
+        pipeline_id: taken for pipeline_id, taken in newest.items()
+        if taken is not None and (taken.commit, taken.made_at) not in shown.get(pipeline_id, set())
+    }
+    if not since:
+        return site_records
+    kept = [r for r in site_records if (r.get("id") if r.get("kind") == "Pipeline" else r.get("pipeline")) not in since]
+    with store.reading() if store is not None else contextlib.nullcontext():
+        for pipeline_id, taken in since.items():
+            own = [r for r in _index_once(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+            kept += [_of_plain_types(r) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+    return kept
+
+
+def _of_plain_types(record: dict) -> dict:
+    """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": list, "tags": list, "location": dict}
+    kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
+    if "tags" in kept:
+        kept["tags"] = [tag for tag in kept["tags"] if isinstance(tag, str)]
+    return kept
+
+
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     import json
@@ -2475,6 +2540,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     continue
                 rec = by_id.get(f"{pipeline_id}:{kind}/{name}")
                 if rec is not None:
+                    # As the manifest has it now, before anything a site built earlier says
+                    for field, key in (("body", "body"), ("docs_text", "docs")):
+                        if isinstance(entry.get(key), str) and entry[key].strip():
+                            rec[field] = entry[key]
                     if not rec.get("tags"):
                         tags = list(entry.get("tags") or entry.get("topic_tags") or [])
                         if tags:
@@ -2497,10 +2566,13 @@ def _search_records_from_manifest(manifest, base_dir=None):
         from chartbook.refs import parse_asset_ref
 
         index_file = Path(base_dir) / "docs" / "index.json"
-        if index_file.is_file():
+        site_records = []
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            site_records = json.loads(index_file.read_text(encoding="utf-8")).get("records") or []
+        site_records = _of_the_newest_snapshots(manifest, [r for r in site_records if isinstance(r, dict)])
+        if site_records:
             try:
-                idx = json.loads(index_file.read_text(encoding="utf-8"))
-                for entry in idx.get("records") or []:
+                for entry in site_records:
                     eid = entry.get("id")
                     if not eid:
                         continue
@@ -2574,11 +2646,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
     Examples:
         chartbook search "capex" --type claim
         chartbook search --type data --pipeline edgar_fundamentals
-        chartbook search "cpi inflation" --tag macro --json
+        chartbook search "cpi inflation" --tag Macro --json
     """
     from pathlib import Path
     from chartbook.manifest import load_manifest
-    from chartbook.search import search_records
+    from chartbook.search import search_records, tags_in_other_capitals
 
     if project_dir is not None:
         base_dir = Path(resolve_project_dir(project_dir))
@@ -2591,7 +2663,17 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
         manifest, catalog_path = _load_catalog_for_cli(catalog)
         base_dir = catalog_path.parent
 
+    from chartbook.search import _KIND_ALIASES, normalize_kind
+
+    unknown = [kind for kind in kinds if normalize_kind(kind) not in set(_KIND_ALIASES.values())]
+    if unknown:
+        raise click.UsageError(
+            f"There is no type {unknown[0]!r}. The types are: chart, data (or dataframe), note, note_collection, table, claim, model, "
+            f"notebook, file, pipeline."
+        )
     records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    from chartbook.identity import plain_line
+
     res = search_records(
         records,
         query=query,
@@ -2602,6 +2684,10 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
     )
     items = res["items"]
     shown = items if limit <= 0 else items[:limit]
+    for tag, found in tags_in_other_capitals(records, tags).items():
+        there = any(tag == str(t).strip() for record in records for t in (record.get("tags") or []))
+        said = f"These are the assets with the tag {tag!r}. There is also" if there else f"No asset has the tag {tag!r}. There is"
+        click.echo(f"{said} {' and '.join(repr(t) for t in found)}: a tag's capitals count.", err=True)
 
     if as_json:
         _echo_json(
@@ -2629,11 +2715,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
 
     for rec in shown:
         badge = click.style(f"[{rec['kind']}]", fg="cyan")
-        name = click.style(rec["name"] or rec["id"], bold=True)
-        rid = click.style(rec["id"], dim=True)
+        name = click.style(plain_line(rec["name"] or rec["id"]), bold=True)  # a store's words can hold a terminal's codes
+        rid = click.style(plain_line(rec["id"]), dim=True)
         click.echo(f"  {badge} {name}  {rid}")
-        detail = rec.get("snippet") or rec.get("description") or ""
-        tag_str = " ".join(f"#{t}" for t in (rec.get("tags") or [])[:4])
+        detail = plain_line(rec.get("snippet") or rec.get("description") or "")
+        tag_str = plain_line(" ".join(f"#{t}" for t in (rec.get("tags") or [])[:4]))
         if detail or tag_str:
             line = detail[:140] + ("…" if len(detail) > 140 else "")
             if tag_str:
@@ -2910,6 +2996,7 @@ def catalog_init(title):
     pipeline enters it when its owner runs `chartbook snapshot`; other
     stores join it with `chartbook store add`.
     """
+    from chartbook.check import site_writer
     from chartbook.conf_validation import SiteConfig
     from chartbook.config import create_global_catalog, get_global_catalog_path, said_catalog_made
     from chartbook.errors import ValidationError
@@ -2917,7 +3004,7 @@ def catalog_init(title):
     # The title is the site's name, which is written into its configuration: one a build would
     # refuse is refused here, with the same rule, and not after a catalog was made that cannot be built
     try:
-        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme")
+        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme", writer=site_writer())
     except ValidationError as error:
         raise click.BadParameter(f"{error}: {title!r}. {error.hint}", param_hint="'--title'") from None
 
@@ -5523,6 +5610,15 @@ def _has_script(project_dir, script):
     return any(script in step.scripts for step in steps if step.source == "asked")
 
 
+#: Why a newer snapshot is left the newest (chartbook.snapshot._newer_than), as a line says of its commit
+_LEFT_THE_NEWEST = {
+    "follows": "a later commit",
+    "main": "a commit of the main branch, which this folder is not on",
+    "unknown": "a commit this clone does not have (`git fetch` may bring it)",
+    "ahead": "by a clock that is ahead of this computer's",
+}
+
+
 def _echo_snapshot(report, upstream=False):
     """Print what making a snapshot did."""
     taken = report.snapshot
@@ -5561,6 +5657,19 @@ def _echo_snapshot(report, upstream=False):
             f"  The same files as the snapshot made {_when(holed.made_at)} ({holed.path.parent.parent.name}), which "
             f"lacks {_printable(files[0])}{more} in the store{there}: this one is whole, and that one is left as it is."
         )
+    newer = getattr(report, "newer", None)
+    if newer is not None and report.made and not report.newer_why:
+        click.echo(
+            f"  The same files as an earlier snapshot of this commit. The newest was one of {newer.commit[:7]}, made "
+            f"{_when(newer.made_at)}: this one is made so that what depends on {taken.pipeline} gets these files again."
+        )
+    elif newer is not None and report.made and report.newer_why != "ahead":
+        # Asked for by --complete, or for what the one before lacks, in a folder that is behind
+        click.echo(
+            f"  This is the newest snapshot now, and what depends on {taken.pipeline} gets it. The newest was one of "
+            f"{newer.commit[:7]}, made {_when(newer.made_at)}, {_LEFT_THE_NEWEST[report.newer_why]}. "
+            f"`chartbook snapshot` there puts that one first again."
+        )
     if getattr(report, "rows_said", None):
         # Each dataframe whose file changed, beside the snapshot before this one
         # Named by its commit too: the one before may be of another branch, and its rows are then another's
@@ -5597,6 +5706,18 @@ def _echo_snapshot(report, upstream=False):
         click.echo(
             f"No new snapshot: the same bytes and the same pins as the one made {_when(taken.made_at)}."
         )
+        if newer is not None:
+            # Not the newest, which is what a pipeline that depends on this one gets: said, or its owner would
+            # take these files for what is read
+            click.echo(
+                f"  The newest snapshot is of {newer.commit[:7]}, {_LEFT_THE_NEWEST[report.newer_why]}, made "
+                f"{_when(newer.made_at)}: that is the one a pipeline that depends on this one gets."
+            )
+            if report.newer_why != "ahead":
+                click.echo(
+                    "  To have them get these files instead, make a new commit (`git commit --allow-empty` will do) and "
+                    "`chartbook run --snapshot`."
+                )
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
@@ -7566,12 +7687,17 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
             click.echo(line)
         for one in plans:
             by_asset: dict = {}
+            gone = {(version.pipeline, version.name) for version in one.plan.kept_versions if version.gone}
             for version in one.plan.kept_versions:
                 by_asset.setdefault((version.pipeline, version.name), {})[version.content_hash] = version.size_bytes
             for (pipeline, name), versions in sorted(by_asset.items()):
                 click.echo(
                     f"  `keep = true` keeps {_counted(len(versions), 'version')} of {_printable(pipeline)}:{_printable(name)} "
                     f"in {one.entry.name}, {_format_bytes(sum(versions.values()))}"
+                    + (
+                        ". It was renamed or taken out of chartbook.toml since; to let them go, put its entry back without `keep`, "
+                        "make a snapshot (`chartbook snapshot --as-is`: nothing builds it any more), and take it out again" if (pipeline, name) in gone else ""
+                    )
                 )
 
     for one in plans:
@@ -9576,9 +9702,11 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
     with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
         results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
+        old_values: list = []
         macro_problems = claims_mod.check_tex_macros(
-            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs
+            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs, stale=old_values
         ) if macro_manifest is not None else []
+        macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
     writing = {Path(a).resolve() for a in appendices}
     for note in tex_notes:
@@ -9666,7 +9794,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
                 rel = str(m.file)
             click.echo(f"FAIL {rel}:{m.line}: {m.written}: {m.message}")
         if macro_problems:
-            click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart name(s) name nothing.", err=True)
+            click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart use(s) that name nothing, or print an old value.", err=True)
         if not failures:
             unchecked = sum(1 for r in results if r.unchecked)
             whys = sorted({r.unchecked_why or "not pinned yet" for r in results if r.unchecked})

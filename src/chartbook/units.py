@@ -249,6 +249,8 @@ def _parse_numerator(raw: str) -> Optional[tuple[str, str, int, int, Optional[st
         )
 
     lowered = re.sub(r"\s+", " ", stripped).lower()
+    if stripped == "mWh":
+        return None  # a milliwatt-hour, not the megawatt-hour of "MWh" or "mwh": kept as a label
     if lowered in _BUILTIN_NUMERATORS:
         canon, dim, num, den, display = _BUILTIN_NUMERATORS[lowered]
         return canon, dim, num, den, None, display
@@ -454,8 +456,13 @@ def convert(
     dst = parse_unit(to_unit) if isinstance(to_unit, str) else to_unit
 
     if src.custom or dst.custom:
-        if src.custom and dst.custom and src.canonical.lower() == dst.canonical.lower():
+        if src.custom and dst.custom and src.canonical == dst.canonical:
             return _to_fraction(value)
+        if src.canonical.lower() == dst.canonical.lower():
+            raise UnitError(
+                f"{src.canonical!r} and {dst.canonical!r} differ in their capitals, which can be two units (MW and mW), "
+                f"so nothing converts between them. If they are one, write both the same way."
+            )
         if not src.custom:
             colon = " (a scaled currency is written with a colon, e.g. 'USD:B')" if "_" in dst.canonical else ""
             raise UnitError(

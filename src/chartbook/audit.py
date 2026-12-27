@@ -958,6 +958,40 @@ def _reviewer_of(review: Mapping[str, Any]) -> str:
     return "review:" + str(review.get("id") or id(review))
 
 
+def _reviewed_at(review: Mapping[str, Any]) -> str:
+    return str((review.get("fields") or {}).get("reviewed_at") or "")
+
+
+def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
+    """*revs* without each current one whose reviewer has since given the same thing another ``verdict``.
+
+    Who approves a number and later rejects it does not vouch for it, and
+    the approval's file is still there. A later review of the whole
+    dependency speaks for each of its assets; one of an asset also takes
+    its reviewer's word back for that asset where they had vouched for the
+    whole. Two reviews with one verdict, in two roles say, both stand.
+    """
+    from chartbook.reviews import PIPELINE_SCOPE
+
+    def role(review) -> object:
+        return (review.get("fields") or {}).get("role")
+
+    def withdrawn(earlier, position: int) -> bool:
+        verdict = (earlier.get("fields") or {}).get("verdict")
+        scope = earlier.get("scope", "value")
+        return any(
+            _reviewer_of(later) == _reviewer_of(earlier)
+            and (_reviewed_at(later), at) > (_reviewed_at(earlier), position)
+            # In another role they speak of something else: replicated as a replicator, approved as an editor
+            and (role(later) == role(earlier) or None in (role(later), role(earlier)))
+            and later.get("scope", "value") in ((scope, PIPELINE_SCOPE) if scope != PIPELINE_SCOPE else (later.get("scope", "value"),))
+            and (later.get("fields") or {}).get("verdict") not in (None, verdict)
+            for at, later in enumerate(revs) if later.get("current") and later is not earlier
+        )
+
+    return [r for position, r in enumerate(revs) if not withdrawn(r, position)]
+
+
 def evaluate_review_policies(
     records: Sequence[Mapping[str, Any]],
     policy: Optional[Mapping[str, Any]],
@@ -1011,7 +1045,7 @@ def evaluate_review_policies(
             owner = aid.rpartition(":")[0]
             covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE]
             matched = [
-                r for r in [*reviews_by_asset.get(aid, ()), *covering]
+                r for r in _without_withdrawn([*reviews_by_asset.get(aid, ()), *covering])
                 if reviews_mod.match_review_rule(r, rule)
             ]
             # min_count counts people: two reviews by one reviewer are one (a review with no
@@ -1993,9 +2027,21 @@ def impact_analysis(
 
     # An asset of this project that it does not declare depends on nothing: never "nothing depends on it",
     # which a typo would be told as safe to change
-    if is_pipeline and parse_asset_ref(asset_ref).is_local and canon_source not in records_by_id and canon_source not in rev_edges:
+    whose = canon_source.rpartition(":")[0]
+    if is_pipeline and canon_source not in records_by_id and canon_source not in rev_edges and canon_source not in pinned_recs:
         import difflib
 
+        if whose != root_id:
+            # Another pipeline's, by the same rule: one this project does not pin cannot be told about here
+            of_it = [ref for ref in pinned_recs if ref.rpartition(":")[0] == whose]
+            if not of_it and whose in (manifest.get("dependencies") or {}):
+                raise ValueError(f"{command}: nothing of {whose} is pinned yet. Run `chartbook lock inputs` first.")
+            close = difflib.get_close_matches(canon_source, of_it, n=1)
+            raise ValueError(
+                f"{command}: {asset_ref!r} ({_shown(canon_source)}) is not an asset "
+                + (f"chartbook.lock pins from {whose}" if of_it else f"of a pipeline that {root_id} depends on")
+                + (f"; did you mean {_shown(close[0])!r}?" if close else ".")
+            )
         close = difflib.get_close_matches(canon_source, list(records_by_id), n=1)
         # Suggested as it is typed here: a local reference that names its kind (dataframe/yields)
         suggestion = None
@@ -2049,18 +2095,19 @@ def impact_analysis(
                 canon_source, *impacted_claims,
                 *(a["id"] for a in impacted_assets if a.get("kind") == "Table" and a.get("via") != "cb_link"),
             }
-            for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
+            # And a chart the paper shows (\cbchart), where it or what it is drawn from is what changes
+            watched |= {a["id"] for a in impacted_assets if a.get("kind") == "Chart" and a.get("via") != "cb_link"}
+            cited = [
+                (hit.file, hit.line, f"\\cbcheck{{{hit.written}}}{{{hit.raw_ref}}}", hit.raw_ref, hit.written)
+                for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True) if hit.raw_ref
+            ]
+            cited += [(file, line, macro, ref, "") for file, line, macro, ref in claims_mod.tex_macros(tex_files, base)]
+            for file, line, macro, ref, written in sorted(cited, key=lambda one: (str(one[0]), one[1])):
                 try:
-                    href = parse_asset_ref(hit.raw_ref, require_kind=True)
-                    if href.kind not in ("claim", "table"):
+                    href = parse_asset_ref(ref, require_kind=True)
+                    if href.kind not in ("claim", "table", "chart"):
                         continue
-                    whole_ref = AssetRef(
-                        registry=href.registry,
-                        scope=href.scope,
-                        pipeline=href.pipeline,
-                        kind=href.kind,
-                        name=href.name,
-                    )
+                    whole_ref = AssetRef(registry=href.registry, scope=href.scope, pipeline=href.pipeline, kind=href.kind, name=href.name)
                     h_canon = (
                         str(whole_ref.in_pipeline(root_id))
                         if whole_ref.is_local
@@ -2072,18 +2119,10 @@ def impact_analysis(
                     continue
                 if h_canon in watched:
                     try:
-                        rel_tex = hit.file.resolve().relative_to(base).as_posix()
+                        rel_tex = file.resolve().relative_to(base).as_posix()
                     except ValueError:
-                        rel_tex = str(hit.file)
-                    impacted_tex.append(
-                        {
-                            "file": rel_tex,
-                            "line": hit.line,
-                            "written": hit.written,
-                            "ref": hit.raw_ref,
-                            "claim": h_canon,
-                        }
-                    )
+                        rel_tex = str(file)
+                    impacted_tex.append({"file": rel_tex, "line": line, "macro": macro, "written": written, "ref": ref, "claim": h_canon})
 
     return ImpactReport(
         source=canon_source,
@@ -2107,15 +2146,13 @@ def _short_hash(h: Optional[str]) -> str:
 
 
 def _by_reviewer(revs: Sequence[Mapping[str, Any]]) -> list:
-    """*revs* with one review per reviewer (:func:`_reviewer_of`), the first: a person is counted and named once."""
-    seen: set = set()
-    kept = []
+    """*revs* with one review per reviewer (:func:`_reviewer_of`), their latest: a person is counted and named once, with what they said last."""
+    kept: dict = {}
     for r in revs:
         who = _reviewer_of(r)
-        if who not in seen:
-            seen.add(who)
-            kept.append(r)
-    return kept
+        if who not in kept or _reviewed_at(r) >= _reviewed_at(kept[who]):
+            kept[who] = r  # in the place of the first
+    return list(kept.values())
 
 
 def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
@@ -2123,8 +2160,9 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
     for r in _by_reviewer(revs):
         f = r.get("fields") or {}
         who = f.get("reviewer") or "reviewer"
-        role = f.get("role")
-        parts.append(f"{who} ({role})" if role else str(who))
+        # What they concluded, or "Bob" would read as an approval where Bob rejected it
+        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)]
+        parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
 
@@ -2290,7 +2328,7 @@ def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
     lines = [f"Downstream impact of {_shown(report.source)}:"]
     if not report.impacted_assets and not report.impacted_tex:
-        lines.append("  No downstream assets, claims, or LaTeX \\cbcheck references depend on it.")
+        lines.append("  No downstream assets, claims, or citations in the LaTeX paper depend on it.")
         return "\n".join(lines)
     if report.impacted_assets:
         lines.append(f"  Assets ({len(report.impacted_assets)}):")
@@ -2299,9 +2337,9 @@ def format_impact_report(report: ImpactReport) -> str:
             shown = item["id"] if item["kind"] == "Pipeline" else _shown(item["id"])
             lines.append(f"    - {item['kind']} {shown} (via {item['via']}, depth {item['depth']})")
     if report.impacted_tex:
-        lines.append(f"  LaTeX \\cbcheck hits ({len(report.impacted_tex)}):")
+        lines.append(f"  LaTeX citations ({len(report.impacted_tex)}):")
         for hit in report.impacted_tex:
-            lines.append(f"    - {hit['file']}:{hit['line']}: \\cbcheck{{{hit['written']}}}{{{hit['ref']}}}")
+            lines.append(f"    - {hit['file']}:{hit['line']}: {hit['macro']}")
     if report.depth_capped:
         lines.append(f"  (Traversal capped at depth {DEEPEST}.)")
     return "\n".join(lines)

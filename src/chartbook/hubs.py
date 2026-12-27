@@ -22,6 +22,7 @@ import re
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
+from chartbook.reviews import PIPELINE_SCOPE
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -104,10 +105,27 @@ _HUB_KINDS = {
 }
 
 
+#: What a link to a value of a claim or table reads of its record (:func:`chartbook.writers.values.part_title`), and an embed draws
+_PINNED_FIELDS = ("values", "table", "body", "content_hash")
+
+
+def _pins(pipelines) -> set:
+    """Each snapshot a pipeline of the catalog pins of another: its ID, commit and time made (None where the pin names none)."""
+    pins = set()
+    for pipeline in pipelines:
+        for dep in pipeline.get("dependencies") or []:
+            location = dep.get("location") if isinstance(dep, dict) else None
+            if isinstance(location, dict) and all(isinstance(v, str) for v in (dep.get("id"), location.get("commit"))):
+                moment = dep.get("snapshot")
+                pins.add((dep["id"], location["commit"], moment if isinstance(moment, str) else None))
+    return pins
+
+
 def enrich(records, stores, notes=None, *, unpublished_out=None):
     found, unreadable = snapshot.readable_snapshots(stores)
     whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
+    pins = _pins(pipelines)
     for pipeline in pipelines:
         versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
@@ -121,6 +139,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 readme = _write_up(own, taken, stores)
                 if readme:
                     pipeline["write_up"] = readme
+                if own.get("show_reviews") is False:
+                    pipeline["show_reviews"] = False  # as its newest snapshot says, for the older ones too
                 break
         # Why a snapshot's index gave no records, where it has none that can be read: such a snapshot
         # still holds what its own record lists, and nothing here says an asset of it is gone
@@ -158,7 +178,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
-                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
+                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)}, snapshots=True)
                 # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
                 listing["changes"] = sum(kind in _HUB_KINDS for kind in kinds)
@@ -202,7 +222,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
                     try:
-                        diff = indexdiff.diff({"records": before}, {"records": [own]})
+                        diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
                         entry["changes"] = indexdiff.format_diff(diff)
                         # Whether this snapshot's record of the asset differs from the one before, and how, in a
                         # reviewer's words: a history lists the changes, and counts the snapshots that made none
@@ -230,6 +250,24 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             write_up = _write_up(latest, history[0][0], stores)
             if write_up:
                 hub["write_up"] = write_up
+            # What it said in each snapshot that another pipeline pins: a citation there is of that value, not the newest.
+            # Of one in which it was not published, that alone
+            pinned = {}
+            for taken, record, _ in history[1:]:
+                if (pipeline["id"], taken.commit, taken.made_at) not in pins and (pipeline["id"], taken.commit, None) not in pins:
+                    continue
+                if record.get("publish") is False:
+                    said = {"unpublished": True}
+                elif latest["kind"] in ("Claim", "Table"):
+                    said, now = ({k: kept_for_a_page(r[k]) for k in _PINNED_FIELDS if k in r} for r in (record, latest))
+                    said["same"] = said == now
+                else:
+                    continue
+                for entry in hub["snapshots"]:
+                    if (entry["commit"], entry["made_at"]) == (taken.commit, taken.made_at):
+                        pinned[entry["name"]] = said
+            if pinned:
+                hub["_pinned"] = pinned
             if history[0][0] is not versions[0]:
                 # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
@@ -278,9 +316,15 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if is_nb:
                 if latest["kind"] == "Note":
                     hub["format"] = "notebook"
-                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), 8_000_000)
+                from chartbook.writers.react import MAX_DATA_BYTES
+
+                # As much as the pipeline's own site shows of one
+                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), MAX_DATA_BYTES)
                 if not nb_text and isinstance(loc_path, str):
-                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, 8_000_000)
+                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, MAX_DATA_BYTES)
+                size = latest.get("size_bytes")
+                if not nb_text and type(size) is int and MAX_DATA_BYTES < size < BIGGEST:
+                    hub["_notebook_too_large"] = size
                 if nb_text:
                     hub["_notebook_text"] = nb_text
                     moment = (history[0][0].commit, history[0][0].made_at)
@@ -338,7 +382,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 or rid.count(":") != 1
                 or not isinstance(asset, str)
                 or not isinstance(target_hash, str)
-                or scope not in ("value", "definition")
+                or scope not in ("value", "definition", PIPELINE_SCOPE)
+                or (scope == PIPELINE_SCOPE and in_the_catalog(asset) not in named_as.values())
             ):
                 continue
             resolved_asset = plain_line(in_the_catalog(asset), 300)

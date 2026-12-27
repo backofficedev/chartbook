@@ -266,7 +266,9 @@ def toc_children(pages: dict, notebooks: Optional[dict] = None) -> dict:
 
 
 def _humane(folder: str) -> str:
-    return " / ".join(part.replace("_", " ").replace("-", " ").strip().capitalize() for part in folder.split("/"))
+    # The first letter alone: "GDP_notes" is "GDP notes", where str.capitalize gives "Gdp notes"
+    words = (part.replace("_", " ").replace("-", " ").strip() for part in folder.split("/"))
+    return " / ".join(part[:1].upper() + part[1:] for part in words)
 
 
 def notebook_names(pipeline_slug: str, notebooks: Iterable[tuple], site_folder: Optional[str]) -> dict:

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellText, columnHead, fmtNum, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+import { cellText, columnHead, fmtNum, fmtScore, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
 
 test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
   const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
@@ -89,4 +89,10 @@ test("an embedded rows table heads a column with its unit, as the table's page d
 test("a year or a ZIP code is no amount: only a value with a unit has its thousands grouped", () => {
   assert.deepEqual([fmtNum(2012), fmtNum(60601), fmtNum(1234567, true)], ["2012", "60601", "1,234,567"]);
   assert.equal(valueRows({ sales: { value: 1234567, unit: "USD", n: 5400, se: 45000 }, year: 2012 }).map((r) => [r.value, ...r.details].join(" ")).join("; "), "1,234,567 SE 45,000 n = 5,400; 2012");
+});
+
+test("a model's scores are all written one way, and a word or a yes is shown", () => {
+  assert.deepEqual([25.0, 20.73, 7741, 0.123456, -0.5, 0].map(fmtScore), ["25", "20.73", "7,741", "0.1235", "-0.5", "0"]);
+  assert.equal(fmtScore(0.0000123456), "0.00001235");
+  assert.deepEqual([true, false, "OLS"].map(fmtScore), ["true", "false", "OLS"]);
 });

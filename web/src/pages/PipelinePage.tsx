@@ -1,10 +1,15 @@
+import { fmtScore } from "../claimValues";
+import { hasLineage } from "../lineageScale";
 import { counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, site, tableMeta, type Rec } from "../data";
+import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, records, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
+import { ReviewTimeline } from "../components/Reviews";
+import { Upstream } from "../components/Upstream";
+import { Words } from "../components/Words";
 import { navOf, SiteNav } from "../components/SiteNav";
 import { groupOf, navOrder, pageTitle } from "../sitePages";
 import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag, usePaged } from "../components/ui";
@@ -17,7 +22,7 @@ function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string })
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-medium text-ink">{r.name}</span>
-        <span className="block truncate text-[12.5px] text-ink-3">{r.description}</span>
+        <span className="block truncate text-[12.5px] text-ink-3">{r.description && <Words text={r.description} />}</span>
       </span>
       {meta && <span className="tnum hidden shrink-0 text-[12.5px] text-ink-3 sm:block">{meta}</span>}
     </RecLink>
@@ -167,6 +172,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
             <div className="space-y-12">
               {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
               {p.front_text && <Markdown text={p.front_text} links={p.front_links} cbLinks={p.front_cb_links} cbEmbeds={p.front_cb_embeds} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
+              {!orderedKinds.length && !p.front_text && <Empty>This pipeline declares no data, charts or other assets yet.</Empty>}
               {orderedKinds.map((kind) => {
                 const list = byKind.get(kind) ?? [];
                 if (!list.length) return null;
@@ -210,7 +216,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   if (kind === "Dataframe") return [Database, r.row_count != null ? `${fmtInt(r.row_count)} rows × ${r.column_count ?? r.columns?.length}` : r.location?.kind];
                   if (kind === "Table") return [Table2, tableMeta(r)];
                   if (kind === "File") return [FolderOpen, r.file_count != null ? counted(r.file_count, "file") : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
-                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${r.metrics.rmse.toFixed(3)}` : undefined];
+                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${fmtScore(r.metrics.rmse)}` : undefined];
                   if (kind === "Notebook") return [BookOpen, r.cell_count ? `${r.cell_count} cells` : undefined];
                   return [Layers, r.location?.kind];
                 };
@@ -226,12 +232,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   </section>
                 );
               })}
-              <section>
-                <SectionTitle>Lineage</SectionTitle>
-                <Card className="p-5">
-                  <Lineage only={p.id} key={p.id} />
-                </Card>
-              </section>
+              <ReviewTimeline reviews={p.reviews} />
             </div>
           )}
           {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} cbEmbeds={p.cb_embeds} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
@@ -299,7 +300,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   return (
                     <li key={d.id} className="rounded-lg border border-line bg-surface p-3">
                       <div className="text-[12px] text-ink-3">Reads from</div>
-                      {up ? <RecLink r={up} className="font-medium text-ink hover:underline" /> : <span className="font-mono">{d.id}</span>}
+                      {up ? <RecLink r={up} className="font-medium text-ink hover:underline" /> : <Upstream id={d.id} />}
                       <div className="mt-1 font-mono text-[11.5px] text-ink-3">pinned at {d.location?.commit?.slice(0, 7)}</div>
                     </li>
                   );
@@ -315,6 +316,16 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           )}
         </aside>
       </div>
+
+      {/* below both columns: a drawing of several steps needs the page's whole width */}
+      {tab === "overview" && hasLineage(records, p.id, site.mode === "catalog") && (
+        <section className="mt-12">
+          <SectionTitle>Lineage</SectionTitle>
+          <Card className="p-5">
+            <Lineage only={p.id} key={p.id} />
+          </Card>
+        </section>
+      )}
     </>
   );
 }

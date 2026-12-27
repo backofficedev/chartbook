@@ -29,3 +29,10 @@ test("a click that changes nothing does not hide the address somebody goes to ne
   assert.equal(b.came({ q: "plainer" }), false);
   assert.equal(b.came({ q: "plain" }), true);
 });
+
+test("a list keeps any filter of its own in the address by the same rules", () => {
+  const a = new Addresses({ q: "yield", sort: undefined });
+  a.wrote({ sort: "-rows", q: "yield" });
+  assert.equal(a.came({ q: "yield", sort: "-rows", pipeline: undefined }), false, "the order of the names and an empty one say nothing");
+  assert.equal(a.came({ q: "yield" }), true, "Back");
+});

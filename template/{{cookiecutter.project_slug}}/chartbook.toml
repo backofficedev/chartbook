@@ -1,8 +1,8 @@
 [project]
-name = {{ cookiecutter.project_name | tojson }}
-description = {{ cookiecutter.project_description | tojson }}
-maintainer = {{ cookiecutter.author_name | tojson }}
-contributors = [{{ cookiecutter.author_name | tojson }}]
+name = "{{ cookiecutter.project_name | replace('\\', '\\\\') | replace('"', '\\"') }}"
+description = "{{ cookiecutter.project_description | replace('\\', '\\\\') | replace('"', '\\"') }}"
+maintainer = "{{ cookiecutter.author_name | replace('\\', '\\\\') | replace('"', '\\"') }}"
+contributors = ["{{ cookiecutter.author_name | replace('\\', '\\\\') | replace('"', '\\"') }}"]
 os_compatibility = ["Windows", "Linux", "macOS"]
 # The ChartBook this project needs: an older one stops, and says how to upgrade
 requires_chartbook = ">={{ cookiecutter._chartbook_version }}"

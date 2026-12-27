@@ -106,8 +106,8 @@ class TestDiff:
             },
         )
         assert change.words == [
-            "1 new version(s)",
-            "1 version(s) gone",
+            "new version",
+            "a version gone",
             "labels moved",
             "out of date",
             "scores changed",
@@ -237,4 +237,4 @@ def test_a_field_of_another_shape_is_a_change_not_a_traceback(tmp_path):
         result = CliRunner().invoke(main, ["index", "diff", str(tmp_path / "before.json"), str(tmp_path / "after.json"), *args])
         assert result.exit_code == 0 and result.exception is None, result.output
     words = indexdiff.diff(before, after).changed[0].words
-    assert "1 new version(s)" in words and "date range moved" in words and "pins moved" in words
+    assert "new version" in words and "date range moved" in words and "pins moved" in words

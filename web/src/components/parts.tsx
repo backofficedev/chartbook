@@ -1,10 +1,11 @@
 import { isGone } from "../gone";
-import { counted, yearOf } from "../text";
+import { counted, dotted, upstreamWords } from "../text";
+import { yearTicks } from "../coverage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
-import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../lineageScale";
+import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, nodeWidth } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { folded } from "../search";
 import { changeWords } from "../snapshotWords";
@@ -77,8 +78,7 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
-                {s.row_count != null && <>{counted(s.row_count, "row")}</>}
-                {s.last && <> · through {fmtDate(s.last)}</>}
+                {dotted([s.row_count != null && counted(s.row_count, "row"), s.last && `through ${fmtDate(s.last)}`])}
               </div>
             )}
           </div>
@@ -95,16 +95,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
   const [all, setAll] = useState(false);
   const LIMIT = 14;
   const shown = all ? cov.columns : cov.columns.slice(0, LIMIT);
-  const y0 = yearOf(cov.from);
-  const y1 = yearOf(cov.to);
-  const ticks = useMemo(() => {
-    const span = y1 - y0;
-    const step = span > 40 ? 10 : span > 15 ? 5 : span > 6 ? 2 : 1;
-    const out: number[] = [];
-    for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) out.push(y);
-    return out;
-  }, [y0, y1]);
-  const pos = (y: number) => ((y - y0) / (y1 - y0 || 1)) * 100;
+  const ticks = useMemo(() => yearTicks(cov.from, cov.to), [cov.from, cov.to]);
   return (
     <div>
       <div className="space-y-[3px]">
@@ -139,10 +130,14 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
             </button>
           )}
         </div>
-        <div className="tnum relative h-4 text-[11px] text-ink-3">
-          {ticks.map((t) => (
-            <span key={t} className={cx("absolute -translate-x-1/2", ticks.length > 5 && (t / (ticks[1] - ticks[0])) % 2 !== 0 && "max-xl:hidden")} style={{ left: `${pos(t)}%` }}>
-              {t}
+        {/* each year under its 1 January; one at either end of the bars is written inside them, never past the card's edge */}
+        <div className="tnum relative h-6 text-[11px] text-ink-3">
+          {ticks.map((t, i) => (
+            <span key={t.year} className={cx("absolute top-0", ticks.length > 5 && i % 2 !== 0 && "max-xl:hidden")} style={{ left: `${t.at * 100}%` }}>
+              <span aria-hidden className="absolute left-0 top-0 h-1.5 w-px bg-line-strong" />
+              <span className="absolute top-2" style={{ left: 0, transform: `translateX(${t.at < 0.04 ? "0" : t.at > 0.96 ? "-100%" : "-50%"})` }}>
+                {t.year}
+              </span>
             </span>
           ))}
         </div>
@@ -169,14 +164,8 @@ const BY_PIPELINE = site.mode === "catalog";
 const ASSET_KINDS = new Set(["Dataframe", "Table", "Claim", "Chart", "Model"]);
 
 function parseExternalRef(id: string): { label: string; sub: string } {
-  const colon = id.indexOf(":");
-  if (colon < 0) return { label: id, sub: "Upstream" };
-  const pipe = id.slice(0, colon);
-  const rest = id.slice(colon + 1);
-  const slash = rest.indexOf("/");
-  const kind = slash >= 0 ? rest.slice(0, slash) : "asset";
-  const name = slash >= 0 ? rest.slice(slash + 1) : rest;
-  return { label: name, sub: `${kind} · ${pipe}` };
+  const { name, from, kind } = upstreamWords(id);
+  return { label: name, sub: dotted([kind, from]) };
 }
 
 function fuzzyScore(query: string, target: string): number {
@@ -489,7 +478,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const COL_GAP = 68;
   const PAD_X = 24;
   const numLayers = Math.max(1, layers.length);
-  const NODE_W = numLayers <= 3 ? Math.min(250, (w - PAD_X * 2 - COL_GAP * (numLayers - 1)) / numLayers) : 228;
+  const NODE_W = nodeWidth(w, numLayers, COL_GAP, PAD_X);
   const STEP = NODE_H + ROW_GAP;
   const canvasW = Math.max(w, PAD_X * 2 + numLayers * NODE_W + Math.max(0, numLayers - 1) * COL_GAP);
   const colX = (l: number) =>
@@ -591,7 +580,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line pb-3 text-[12.5px] text-ink-2">
+      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line pb-3 text-[12.5px] text-ink-2 empty:hidden">
         {!focus && (
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
@@ -673,7 +662,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
             aria-label="Filter by pipeline"
             value={pipelineFilter ?? ""}
             onChange={(e) => applyPipelineScope(e.target.value || null)}
-            className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink focus:border-line-strong focus:outline-none"
+            className="min-w-0 max-w-full truncate rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink sm:max-w-sm focus:border-line-strong focus:outline-none"
           >
             <option value="">All pipelines</option>
             {pipelines.map((p) => (
@@ -787,7 +776,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
         )}
       </div>
 
-      <div ref={wrap} className="overflow-x-auto scrollbar-thin">
+      <div ref={wrap} className="cb-lineage overflow-x-auto scrollbar-thin">
         <div className="relative" style={{ width: canvasW, height: H + 72 }}>
           <svg className="absolute inset-0" width={canvasW} height={H} aria-hidden>
             {edges.map(([a, b]) => {
@@ -993,7 +982,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
             </span>
           )}
         </div>
-        <span className="ml-auto text-[10.5px] text-ink-3/80">
+        <span className="ml-auto text-[10.5px] text-ink-3/80 print:hidden">
           {inPipelineView
             ? "Hover to preview · Click to open · Inspect assets to drill down"
             : focus

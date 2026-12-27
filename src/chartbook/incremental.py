@@ -333,6 +333,8 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
     :param options: Build options that alter generated pages.
     :returns: A hex digest.
     """
+    from chartbook.reviews import shown_on_sites
+
     digest = hashlib.sha256()
     digest.update(
         json.dumps(
@@ -344,6 +346,7 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
                 # The look, from the settings: the writer, another theme's files laid over
                 # the classic ones, the accent colour
                 "look": site_look_of(manifest),
+                "reviews": shown_on_sites(manifest),
                 "enable_data_download": bool(
                     manifest["project"].get("enable_data_download", False)
                 ),

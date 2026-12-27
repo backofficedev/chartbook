@@ -1060,6 +1060,15 @@ def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline
             copied.write_text(again, encoding="utf-8", newline="\n")
 
 
+def older_of(ids: list, index: dict) -> str:
+    """Of pipelines an index shows, the one whose newest snapshot is the oldest: of two that cannot both be shown, the one to leave out."""
+    made = {
+        record["id"]: max((str(one.get("made_at") or "") for one in record.get("snapshots") or ()), default="")
+        for record in index.get("records", []) if record.get("kind") == "Pipeline" and record.get("id") in ids
+    }
+    return min(sorted(ids), key=lambda one: made.get(one, ""))
+
+
 def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None:
     """Stop a site two pipelines, or two charts, would share a page of.
 
@@ -1088,8 +1097,8 @@ def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> N
             first, second = sorted(set(ids))[:2]
             raise ValueError(
                 f"Pipelines {first!r} and {second!r} would share one set of pages ({page}): the site writes a "
-                f"'/' in an ID as '--', and a page's name is the same file in other letter case on macOS and Windows. Give one of them another ID with [project] id, or leave one out of the "
-                f"catalog (`chartbook catalog disable`)."
+                f"'/' in an ID as '--', and a page's name is the same file in other letter case on macOS and Windows. Leave out the one whose snapshots are "
+                f"older (`chartbook catalog disable {older_of([first, second], index)}`), or give one of them another ID with [project] id."
             )
     for page, found in sorted(charts.items()):
         ids = [chart for _, chart in found]
@@ -1148,7 +1157,7 @@ def write_site(
     apply_code_change_times(manifest, known=code_times)
     if built_index is None:
         cache = hash_cache if hash_cache is not None else hashing.HashCache(docs_build_dir / hashing.CACHE_FILE)
-        built_index = index_module.build_index(
+        built_index = index_module.build_site_index(
             manifest,
             cache=cache,
             skip_pipelines=skip_pipelines or (),

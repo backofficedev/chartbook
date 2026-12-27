@@ -582,7 +582,7 @@ class TestEveryPinHoldsTheSameTable:
             assert results[f"acme/paper:table/{name}"]["content_hash"] == full[f"acme/paper:table/{name}"]["content_hash"]
 
     def test_tags_give_the_index_the_hashes_a_snapshot_and_a_pin_give(self, work, shown, store):
-        """The manifest check writes tags in Title Case; a snapshot and a pin read them raw. Reviews bind to the index's hashes."""
+        """A tag is kept as written and hashed in Title Case, whoever reads it: the index, a snapshot or a pin. Reviews bind to the index's hashes."""
         record = next(r for r in index.build_index(load_manifest(shown))["records"] if r["id"].endswith("table/t"))
         taken = snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False).snapshot
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
@@ -598,7 +598,7 @@ class TestEveryPinHoldsTheSameTable:
     def test_a_pinned_table_keeps_its_description_and_tags(self, work, shown, store, dependency):
         """Its name, description and tags ride in its record, beside the bundle: never in definition.json, whose hash they would move."""
         taken = snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False).snapshot
-        assert (taken.assets["table/t"]["description"], taken.assets["table/t"]["tags"]) == ("Table 2", ["Rates", "Short Term"])
+        assert (taken.assets["table/t"]["description"], taken.assets["table/t"]["tags"]) == ("Table 2", ["rates", "short term"])
         reader = _reader(work, dependency, of="acme/shown")
         lock.pin(reader, store)
         document = json.loads((reader / "chartbook.lock").read_text(encoding="utf-8"))
@@ -606,7 +606,7 @@ class TestEveryPinHoldsTheSameTable:
         pinned = lock.read_lock(reader).assets["acme/shown:table/t"]
         assert (pinned["spec_hash"], pinned["content_hash"]) == (taken.assets["table/t"]["spec_hash"], taken.assets["table/t"]["content_hash"])
         meta = tables.load("acme/shown:table/t", project_dir=reader).meta
-        assert (meta["name"], meta["description"], meta["tags"]) == ("t", "Table 2", ["Rates", "Short Term"])
+        assert (meta["name"], meta["description"], meta["tags"]) == ("t", "Table 2", ["rates", "short term"])
 
     def test_a_retitled_table_keeps_its_hashes(self, shown):
         before = hashing.hash_table(load_manifest(shown)["tables"]["t"], shown)

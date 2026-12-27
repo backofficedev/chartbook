@@ -411,6 +411,14 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def _names_apart_by_capitals(names) -> list[list[str]]:
+    """The groups of names that are one name but for their capitals: ``[["Beta", "beta"]]``."""
+    groups: dict = {}
+    for name in names:
+        groups.setdefault(str(name).casefold(), []).append(str(name))
+    return [group for group in groups.values() if len(group) > 1]
+
+
 def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
     """Warn of a dataframe whose parquet file has the column pandas makes of an index, or a level of one, with no name.
 
@@ -424,6 +432,9 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
     out. A file that is not built, or cannot be read, is passed over:
     other checks say that. So is every file when *skip_outputs* is set: a
     check that is not to look at what a build writes opens none of it.
+
+    Columns that differ only in their capitals are said from the same look
+    at the file: DuckDB takes ``beta`` for ``Beta`` and says nothing.
     """
     from chartbook import formats, rowhash
 
@@ -441,8 +452,18 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
                     os.path.normpath(os.path.join(pipeline_dir, path)), reading.get("format"), reading.get("read_options")
                 )
                 found = rowhash.index_columns_of(table)
+                alike = _names_apart_by_capitals(table.schema().names())
             except Exception:  # noqa: BLE001 - whatever a file that is no table raises: said elsewhere
                 continue
+            if alike:
+                warnings.warn(
+                    f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] has columns whose names differ only in capitals: "
+                    f"{'; '.join(', '.join(repr(column) for column in group) for group in alike[:5])}. ChartBook and polars keep "
+                    f"them apart, but SQL (`data.sql`, DuckDB) does not: a query for one may be given the other, with no error. "
+                    f"Rename one of them.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if found:
                 warnings.warn(
                     f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] path: {rowhash.index_column_said(found)}.",
@@ -1316,15 +1337,28 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
 SITE_TEXT_KEYS = ("name", "maintainer", "copyright")
 
 
+def site_writer() -> str:
+    """The writer a build here would use; the default where the settings name none ChartBook has, which the check says itself."""
+    from chartbook.config import get_site_look
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said where the look is checked
+            return get_site_look()["writer"]
+    except ValueError:
+        return "react"
+
+
 def site_text_refused(project: dict) -> list:
-    """The ``[project]`` values the site's configuration does not take: each key, with the error `chartbook docs build` stops on.
+    """The ``[project]`` values this user's site writer does not take: each key, with the error `chartbook docs build` stops on.
 
     ``name``, ``maintainer`` and ``copyright`` are written into the site's
     configuration, and the docs build validates them first
     (:func:`chartbook.conf_validation.validate_conf_py_values`). That
     function is asked here, one key at a time, so that every one of them
     is named, and so that what is said is the rule the build applies,
-    whatever it becomes. A key that is not there, or not a string (which
+    whatever it becomes: the Sphinx and MkDocs writers put the values in a
+    configuration file, and the React writer does not. A key that is not there, or not a string (which
     loading the manifest refuses), is passed over.
 
     :param project: A ``[project]`` table, or values that are to become one.
@@ -1333,13 +1367,14 @@ def site_text_refused(project: dict) -> list:
     from chartbook.conf_validation import validate_conf_py_values
     from chartbook.errors import ValidationError
 
+    writer = site_writer()
     refused = []
     for key in SITE_TEXT_KEYS:
         value = project.get(key)
         if not isinstance(value, str) or not value:
             continue
         try:
-            validate_conf_py_values({"project": {key: value}}, "pipeline")
+            validate_conf_py_values({"project": {key: value}}, "pipeline", writer)
         except ValidationError as error:
             refused.append((key, error))
     return refused
@@ -1404,7 +1439,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     environment or the user's settings that ChartBook cannot use stops every build
     (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
     """
-    from chartbook.config import get_global_settings_path, get_site_look
+    from chartbook.config import get_global_settings_path, get_site_look, get_site_show_reviews
     from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
 
     problems = []
@@ -1432,6 +1467,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
             )
     try:
         get_site_look()
+        get_site_show_reviews()
     except ValueError as error:
         problems.append(_site_setting_problem(str(error)))
     return problems
@@ -2247,6 +2283,29 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                     )
 
 
+def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
+    """Say which tags of a pipeline differ only in their capitals: they are two tags, which is seldom meant."""
+    from chartbook.refs import KIND_TABLES
+
+    for pipeline_id in get_pipeline_dirs(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        spelled: dict = {}  # each tag, by its letters alone, and the first asset that has it
+        for kind, table in KIND_TABLES.items():
+            for name, entry in (pipeline_manifest.get(table) or {}).items():
+                for tag in (entry.get("tags") or []) if isinstance(entry, dict) else []:
+                    if isinstance(tag, str):
+                        spelled.setdefault(tag.casefold(), {}).setdefault(tag, f"{kind}/{name}")
+        for ways in spelled.values():
+            if len(ways) > 1:
+                said = " and ".join(f"{tag!r} ({asset})" for tag, asset in ways.items())
+                warnings.warn(
+                    f"{_manifest_file(manifest, pipeline_id, base_dir)}: the tags {said} differ only in their capitals, "
+                    f"so they are {len(ways)} tags, each with its own list. Write them one way if they are one.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
 
@@ -2998,8 +3057,16 @@ def check_claims(
             tex_files = []
         if tex_files:
             # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
-            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm):
+            old_values: list = []
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values):
                 problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
+            for said in old_values:
+                # A warning here, since `chartbook run` checks before the build that writes the file again;
+                # `claims check-tex` and `audit --check`, which are of the paper as it is, fail on it
+                if tex_warnings:
+                    warnings.warn(f"{display_path(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
+                else:
+                    problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
@@ -3144,6 +3211,7 @@ def run_checks(
 def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
     """The body of :func:`run_checks`."""
     warn_of_picture_files(manifest, base_dir)
+    warn_of_tags_alike(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

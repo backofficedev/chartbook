@@ -28,12 +28,16 @@ class SiteConfig:
         author: Author name (alphanumeric, spaces, basic punctuation).
         copyright: Copyright text (alphanumeric, spaces, basic punctuation).
         sphinx_theme: Sphinx theme name (must be from allowed list).
+        writer: The site writer the values are for. ``react`` writes no
+            conf.py: it keeps the values as data and shows them as text, so
+            any character that prints is allowed.
     """
 
     title: str
     author: str
     copyright: str
     sphinx_theme: str
+    writer: str = "sphinx"
 
     # Maps SiteConfig attribute -> the chartbook.toml key it comes from,
     # used in validation error messages.
@@ -153,6 +157,17 @@ class SiteConfig:
         if not value.strip():
             return
 
+        if self.writer == "react":
+            hidden = next((c for c in value if not c.isprintable()), "")
+            if hidden:
+                raise ValidationError(
+                    message="Field contains invalid characters",
+                    field_name=toml_key,
+                    invalid_value=value,
+                    hint=f"It holds a character that does not show, {hidden!r}: take it out.",
+                )
+            return
+
         unsafe = self.first_unsafe(value)
         if unsafe:
             raise ValidationError(
@@ -161,9 +176,10 @@ class SiteConfig:
                 invalid_value=value,
                 hint=(
                     "Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&:' "
-                    "and the copyright sign © are allowed: the value is written into the site's configuration. "
+                    f"and the copyright sign © are allowed: the {self.writer} writer writes the value into its site's configuration. "
                     f"The first character that is not is {unsafe!r}: take it out, or write it another way "
-                    "(a hyphen for brackets or parentheses, say)."
+                    "(a hyphen for brackets or parentheses, say). The react writer, the default, takes any character "
+                    "(CHARTBOOK_SITE_WRITER, or writer under [site] in ~/.chartbook/settings.toml)."
                 ),
             )
 
@@ -183,13 +199,15 @@ class SiteConfig:
             )
 
     @classmethod
-    def from_manifest(cls, manifest: dict, pipeline_theme: str) -> SiteConfig:
+    def from_manifest(cls, manifest: dict, pipeline_theme: str, writer: str = "sphinx") -> SiteConfig:
         """Create a validated SiteConfig from manifest dictionary.
 
         :param manifest: The manifest dictionary from chartbook.toml.
         :type manifest: dict
         :param pipeline_theme: Either "catalog" or "pipeline".
         :type pipeline_theme: str
+        :param writer: The site writer the values are for.
+        :type writer: str
         :returns: Validated SiteConfig instance.
         :rtype: SiteConfig
         :raises ValidationError: If any value fails validation.
@@ -215,10 +233,11 @@ class SiteConfig:
             author=project.get("maintainer", ""),
             copyright=project.get("copyright") or str(datetime.now().year),
             sphinx_theme=sphinx_theme,
+            writer=writer,
         )
 
 
-def validate_conf_py_values(manifest: dict, pipeline_theme: str) -> SiteConfig:
+def validate_conf_py_values(manifest: dict, pipeline_theme: str, writer: str = "sphinx") -> SiteConfig:
     """Validate configuration values intended for conf.py template.
 
     This is the main entry point for validation. It ensures all values
@@ -228,11 +247,14 @@ def validate_conf_py_values(manifest: dict, pipeline_theme: str) -> SiteConfig:
     :type manifest: dict
     :param pipeline_theme: Either "catalog" or "pipeline".
     :type pipeline_theme: str
+    :param writer: The site writer the values are for: ``react`` puts none in a
+        conf.py, and takes any one line of printed characters.
+    :type writer: str
     :returns: Validated SiteConfig instance with all values safe for templating.
     :rtype: SiteConfig
     :raises ValidationError: If any value fails security validation.
     """
-    return SiteConfig.from_manifest(manifest, pipeline_theme)
+    return SiteConfig.from_manifest(manifest, pipeline_theme, writer)
 
 
 #: The manifest's tables of assets, each entry of which may say ``publish = false``

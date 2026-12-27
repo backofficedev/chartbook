@@ -58,7 +58,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 SCHEMA = "chartbook/built/v1"
 
@@ -132,6 +132,11 @@ class Building:
             with those links' IDs (:func:`_linked_before`).
         outputs_before: What the finished note before this build says of
             each built file, to tell whether this build makes it again.
+        at_start: Each built file that was there when the build began, as
+            :func:`_identity` tells it, where a link is or was read: one
+            that is the same afterwards was not written by this build.
+        absent: Of *inherited*, those not on disk when a build that reads
+            no link began (:func:`stopped`).
     """
 
     directory: Path
@@ -146,6 +151,8 @@ class Building:
     links: tuple = ()
     inherited: dict = field(default_factory=dict)
     outputs_before: dict = field(default_factory=dict)
+    at_start: dict = field(default_factory=dict)
+    absent: tuple = ()
 
 
 def folder() -> Path:
@@ -651,7 +658,11 @@ def _linked_before(directory: Path, earlier: dict) -> dict:
     """
     found: dict = {}
     marked = earlier.get("linked_outputs")
+    made = earlier.get("made") if isinstance(earlier.get("made"), dict) else {}
     for name, ids in (marked.items() if isinstance(marked, dict) else ()):
+        with contextlib.suppress(OSError):
+            if name in made and made[name] == _identity(directory / name):
+                continue  # it was deleted, and the build after that, which read no link, made it before it failed
         if isinstance(ids, list) and ids:
             found[str(name)] = sorted({str(one) for one in ids})
     ids = earlier.get("links")
@@ -660,9 +671,68 @@ def _linked_before(directory: Path, earlier: dict) -> dict:
             there = built_files(directory)
         except (OSError, ValueError):
             there = {}
-        for name in there:
+        at_start = earlier.get("at_start") if isinstance(earlier.get("at_start"), dict) else {}
+        back = earlier.get("put_back") if isinstance(earlier.get("put_back"), dict) else {}
+        for name, path in there.items():
+            with contextlib.suppress(OSError):
+                now = _identity(path)
+                if back.get(name) == now or (TELLS_A_REWRITE and at_start.get(name) == now):
+                    continue  # as `chartbook restore` put it back since; or as it was when that build began
             found[name] = sorted({*found.get(name, []), *(str(one) for one in ids)})
     return found
+
+
+def before_a_restore(directory: Union[str, Path]) -> Optional[set]:
+    """The built files a folder has, where a linked build's mark may be on any that is put back; None where there is no such mark to take off."""
+    note = read(directory)
+    if not isinstance(note, dict) or not (note.get("links") or note.get("linked_outputs")):
+        return None
+    try:
+        return set(built_files(Path(directory)))
+    except (OSError, ValueError):
+        return None
+
+
+def after_a_restore(directory: Union[str, Path], had: Optional[set], placed: Iterable[str]) -> None:
+    """Take a linked build's mark off each file that ``chartbook restore`` put back: it is a snapshot's, whatever a build left at its path before.
+
+    :param had: What :func:`before_a_restore` gave.
+    :param placed: The declared paths of what was put back, a file's, a
+        folder's or a glob's: a build that runs meanwhile writes others.
+    """
+    from fnmatch import fnmatch
+
+    paths = [os.path.normpath(path).replace(os.sep, "/") for path in placed]
+    note = read(directory) if had is not None and paths else None
+    if not isinstance(note, dict):
+        return
+    put = {}
+    try:
+        for name, path in built_files(Path(directory)).items():
+            if name not in had and any(name == one or name.startswith(one + "/") or fnmatch(name, one) for one in paths):
+                put[name] = _identity(path)
+    except (OSError, ValueError):
+        return
+    if not put:
+        return
+    marked = note.get("linked_outputs")
+    if isinstance(marked, dict):
+        note["linked_outputs"] = {name: ids for name, ids in marked.items() if name not in put}
+    if note.get("state") != "built":
+        note["put_back"] = {**(note.get("put_back") if isinstance(note.get("put_back"), dict) else {}), **put}
+    with contextlib.suppress(OSError):
+        _write(note_path(directory), note)
+
+
+#: Whether a file's times and ID tell that it was written again, whatever time it was given: not on Windows, where st_ctime
+#: is when it was made, and a rewrite in place that keeps its time leaves nothing changed
+TELLS_A_REWRITE = os.name != "nt"
+
+
+def _identity(path: Path) -> dict:
+    """What tells a file from the same path written again: its size, its times and its inode, as git's index has them. A copy that keeps the time of last change (``cp -p``) writes a new status time."""
+    stat = path.stat()
+    return {"size": stat.st_size, "time": stat.st_mtime_ns, "ctime": stat.st_ctime_ns, "inode": stat.st_ino}
 
 
 def _made_again(path: Path, stat: os.stat_result, before: Optional[dict], began: int) -> Optional[bool]:
@@ -738,6 +808,11 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
         inherited=_linked_before(directory, earlier),
         outputs_before=earlier["outputs"] if earlier.get("state") == "built" and isinstance(earlier.get("outputs"), dict) else {},
     )
+    if building.links or building.inherited:
+        with contextlib.suppress(OSError, ValueError):
+            for name, path in built_files(directory).items():
+                with contextlib.suppress(OSError):
+                    building.at_start[name] = _identity(path)
     from chartbook.lock import LOCK_FILE
 
     for name, path in sorted(source.items()):
@@ -750,11 +825,33 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
             )
         except OSError:
             continue  # gone since it was listed: not what the build runs on
+    if building.inherited and not building.links:
+        building.absent = tuple(sorted(name for name in building.inherited if not os.path.lexists(directory / name)))
     try:
-        _write(note_path(directory), _note(building, "building"))
+        _write(note_path(directory), _note(building, "building", **({"at_start": building.at_start} if building.links else {})))
     except OSError:
         building.kept = False
     return building
+
+
+def stopped(building: Building) -> None:
+    """Note, when a build's script has ended and before anything else is asked of it, which files that a linked build had made, and that were deleted, it made anew.
+
+    As they are now: one written later by hand, while a link was in place
+    again, is not this build's. A build that is killed notes nothing, and
+    each stays marked.
+    """
+    made = {}
+    for name in building.absent:
+        with contextlib.suppress(OSError):
+            made[name] = _identity(building.directory / name)
+    if not made or not building.kept:
+        return
+    path = note_path(building.directory)
+    on_disk = _read(path) or {}
+    if on_disk.get("state") == "building" and on_disk.get("token") == building.token:
+        with contextlib.suppress(OSError):
+            _write(path, _note(building, "building", made=made))
 
 
 def never_started(building: Building) -> None:
@@ -829,6 +926,13 @@ def finished(building: Building) -> dict:
             stat = path.stat()
             outputs[name] = {"size": stat.st_size, "time": int(stat.st_mtime)}
             again = _made_again(path, stat, building.outputs_before.get(name), building.hashed_at)
+            if TELLS_A_REWRITE and (building.links or building.inherited):
+                if building.at_start.get(name) == _identity(path):
+                    again = False  # not written since this build began, though that was in the second it was written in
+                elif again is False:
+                    again = None  # written since, or not there then, and given the time it had (cp -p)
+            if name in building.absent:
+                again = True  # deleted before this build, which made it, whatever time it gave it (shutil.copy2)
             if building.links and again is not False:
                 marked[name] = list(building.links)  # made by this build, which read a link; or it may have been
             elif name in building.inherited and again is not True:

@@ -18,7 +18,7 @@ for (const page of ["TablesPage", "NotesPage", "ClaimsPage"]) {
   test(`${page} is paged and filtered, its hooks before any return`, () => {
     const text = body(page);
     const paged = text.indexOf("usePaged(");
-    const filter = text.indexOf("useState(");
+    const filter = text.indexOf("useListView(");
     assert.ok(paged > 0 && filter > 0, page);
     // the first return of the function itself (two spaces in), not one inside a useMemo
     const firstReturn = text.indexOf("\n  return ");

@@ -75,6 +75,8 @@ PROJECT_DEFAULTS = {
     # Where data.scratch() puts throwaway files: _data/_scratch by default
     "scratch": "",
     "enable_data_download": False,
+    # Whether sites show the reviews recorded of this pipeline's assets (a catalog's: of every pipeline in it)
+    "show_reviews": True,
     # Lock this pipeline's own file-backed dataframes in chartbook.lock outputs by default
     "lock_outputs": True,
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
@@ -132,7 +134,7 @@ def _is_look_table(table) -> bool:
     or ``accent_color`` is the lines a build said to put in the settings, put here instead, and is
     told so when a build asks (:func:`_site_keys_said`), not taken for v1.
     """
-    return isinstance(table, dict) and bool(table) and set(table) <= set(SITE_KEYS)
+    return isinstance(table, dict) and bool(table) and set(table) <= {*SITE_KEYS, "show_reviews"}
 
 
 class RequiresChartbookError(ValueError):
@@ -774,27 +776,16 @@ def validate_os_compatibility(value, where: str = "[project]") -> list:
     return value
 
 
-def normalize_tags(tags: list, where: str = "") -> list:
-    """Normalize a list of tags to Title Case.
+def tags_as_written(tags: list, where: str = "") -> list:
+    """The tags of an entry, each as it is written: ``GDP`` and ``Gdp`` are two tags.
 
-    :param tags: List of tag strings to normalize
     :param where: The table the tags are in, for the message when they are
         not a list.
-    :returns: List of tags in Title Case
     :raises ValueError: If *tags* is not a list of strings: a bare string
         is not read as one tag, since its letters would become the tags.
-
-    Examples
-    --------
-
-    ```python
-    normalize_tags(['short term funding', 'REPO', 'Monetary Policy'])
-    # Output: ['Short Term Funding', 'Repo', 'Monetary Policy']
-    ```
     """
     _require_list_of_strings(tags, where, "tags", '["Rates", "Treasury"]')
-    # str.title takes an apostrophe for the end of a word: "driver's" became "Driver'S"
-    return [re.sub(r"(?<=\w)(['\u2019])(S|T|D|M|Re|Ve|Ll)\b", lambda m: m[0].lower(), tag.title()) for tag in tags]
+    return list(tags)
 
 
 def validate_doc_fields(
@@ -1546,7 +1537,7 @@ def validate_models(manifest: dict, base_dir: Path, source_map: Optional[dict] =
                 f"{where} has both docs_path and docs. Only one is allowed."
             )
         if "tags" in entry:
-            entry["tags"] = normalize_tags(entry["tags"], where=where)
+            entry["tags"] = tags_as_written(entry["tags"], where=where)
         if "aliases" in entry:
             entry["aliases"] = validate_aliases(entry["aliases"], where)
     return models
@@ -1588,7 +1579,7 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
         entry["_resolved_path"] = Path(os.path.normpath(Path(base_dir) / declared_path))
         entry["_is_glob"] = is_glob_pattern(declared_path)
         if "tags" in entry:
-            entry["tags"] = normalize_tags(entry["tags"])
+            entry["tags"] = tags_as_written(entry["tags"])
     return entries
 
 
@@ -1605,7 +1596,7 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     project_raw = raw_manifest.get("project") or {}
     found = [key for key in SITE_KEYS if key in project_raw]
     site_raw = raw_manifest.get("site")
-    in_site = [key for key in SITE_KEYS if key in site_raw] if _is_look_table(site_raw) else []
+    in_site = [key for key in (*SITE_KEYS, "show_reviews") if key in site_raw] if _is_look_table(site_raw) else []
     if not found and not in_site:
         return None
     from chartbook.config import get_global_settings_path, stored_version_build
@@ -1624,6 +1615,8 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     if in_site:
         # [site] itself, as the settings have it, put in a project's file
         said.append("[site] belongs in the settings, not in a project; remove the table from this file")
+        if "show_reviews" in in_site:
+            said.append("For this project alone, write show_reviews under [project]")
     # Each key once, [project]'s first, as the settings would have it
     lines = {key: project_raw[key] for key in found}
     clash = [key for key in in_site if key in lines and site_raw[key] != lines[key]]
@@ -1635,7 +1628,10 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     from chartbook.config import _site_value_fault
 
     def _line(key, value):
-        fault = _site_value_fault(key, value.strip()) if isinstance(value, str) else "must be a string."
+        if key == "show_reviews":
+            fault = "" if isinstance(value, bool) else "must be true or false."
+        else:
+            fault = _site_value_fault(key, value.strip()) if isinstance(value, str) else "must be a string."
         return f"    {key} = {_toml_text(value)}" + (f"  # {fault.rstrip('.')}: change it" if fault else "")
 
     text = "\n".join(_line(key, value) for key, value in lines.items())
@@ -2703,7 +2699,7 @@ def _load_pipeline_manifest(raw_manifest):
                 if title:
                     nb_manifest["name"] = title
         if "tags" in nb_manifest:
-            nb_manifest["tags"] = normalize_tags(nb_manifest["tags"])
+            nb_manifest["tags"] = tags_as_written(nb_manifest["tags"])
 
     source_last_modified_date = find_latest_source_modification(base_dir)
     manifest["source_last_modified_date"] = source_last_modified_date.strftime(
@@ -2725,7 +2721,7 @@ def _load_pipeline_manifest(raw_manifest):
                 if title:
                     note_manifest["name"] = title
             if "tags" in note_manifest:
-                note_manifest["tags"] = normalize_tags(note_manifest["tags"])
+                note_manifest["tags"] = tags_as_written(note_manifest["tags"])
 
     try:
         manifest["sources"] = validate_sources(raw_manifest.get("sources"), base_dir)
@@ -2759,7 +2755,10 @@ def _load_pipeline_manifest(raw_manifest):
             Path(os.path.normpath(base_dir / raw_parquet_path)) if raw_parquet_path else None
         )
         if "tags" in dataframe_manifest:
-            dataframe_manifest["tags"] = normalize_tags(dataframe_manifest["tags"])
+            dataframe_manifest["tags"] = tags_as_written(dataframe_manifest["tags"])
+        date_col = dataframe_manifest.get("date_col")
+        if date_col is not None and not isinstance(date_col, str):
+            raise ValueError(f"{src}: [dataframes.{dataframe_id}] date_col must be the name of one column, e.g. date_col = \"date\".")
         try:
             doc_mode, doc_value = validate_doc_fields(dataframe_manifest, "dataframe", dataframe_id)
         except ValueError as error:
@@ -2777,7 +2776,7 @@ def _load_pipeline_manifest(raw_manifest):
         chart_manifest = manifest["charts"][chart_id]
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
         if "tags" in chart_manifest:
-            chart_manifest["tags"] = normalize_tags(chart_manifest["tags"])
+            chart_manifest["tags"] = tags_as_written(chart_manifest["tags"])
         if "preview_path" in chart_manifest and chart_manifest["preview_path"] is not None:
             if not isinstance(chart_manifest["preview_path"], str) or not chart_manifest["preview_path"].strip():
                 raise ValueError(f"{src}: [charts.{chart_id}]: 'preview_path' must be a non-empty relative path.")
@@ -3358,7 +3357,7 @@ def validate_tables(
         )
 
         if "tags" in entry:
-            entry["tags"] = normalize_tags(entry["tags"], where=where)
+            entry["tags"] = tags_as_written(entry["tags"], where=where)
 
     return tables_map
 
@@ -3461,7 +3460,7 @@ def validate_claims(
             )
 
         if "tags" in entry:
-            entry["tags"] = normalize_tags(entry["tags"], where=where)
+            entry["tags"] = tags_as_written(entry["tags"], where=where)
 
     return claims_table
 

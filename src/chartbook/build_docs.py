@@ -565,7 +565,7 @@ def generate_docs(
     # Load configuration
     manifest = load_manifest(project_dir)
     # The look, read once: a manifest that sets its own stops the build here, before anything else
-    site_look_of(manifest)
+    site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]
     if all_versions and pipeline_theme != "catalog":
         raise ValueError(
@@ -578,7 +578,7 @@ def generate_docs(
     # The site's name, maintainer and copyright line are written into its configuration. One that a
     # build refuses is said now: a catalog otherwise built the site of every version first
     try:
-        validate_conf_py_values(manifest, pipeline_theme)
+        validate_conf_py_values(manifest, pipeline_theme, site_writer)
     except ValidationError as e:
         handle_validation_error(e, config_path=_manifest_file(project_dir))
 
@@ -712,7 +712,7 @@ def generate_docs(
         code_times = apply_code_change_times(manifest)
         mark_own(_docs_dir)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         rendered = _write_sphinx_project(
             manifest=manifest,
@@ -778,6 +778,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
     import click
 
     from chartbook import versions
+    from chartbook.reviews import shown_on_sites
 
     # Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a
     # disk that ignores case has one file for both. Said, since the pages cannot say it themselves
@@ -790,9 +791,8 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
             click.echo(
                 click.style("warning: ", fg="yellow")
                 + f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
-                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "
-                f"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "
-                f"one out: `chartbook catalog disable {sorted(ids)[0]}`.",
+                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so a catalog cannot show "
+                f"both. Leave out the one whose snapshots are older: `chartbook catalog disable {sitefiles.older_of(ids, built)}`.",
                 err=True,
             )
 
@@ -801,6 +801,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         store=manifest.get("stores"),
         into=into,
         all_versions=bool(manifest.get("all_versions")),
+        show_reviews=shown_on_sites(manifest),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         progress=lambda line: click.echo(line, err=True),
     )
@@ -813,6 +814,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
     import click
 
     from chartbook import versions
+    from chartbook.reviews import shown_on_sites
 
     versions.add_to_site(
         built,
@@ -821,6 +823,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         rendered_by_moment=rendered,
         react=site_look_of(manifest)["writer"] == "react",
+        show_reviews=shown_on_sites(manifest),
     )
 
 
@@ -979,7 +982,7 @@ def _generate_docs_mkdocs(
         pages_dir = _docs_dir / mkdocs_writer.PAGES_DIR
         pages_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         _retrieve_correct_docs_src_dir(temp_docs_src_dir, manifest, project_dir, pipeline_theme)
         generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built)
@@ -1022,7 +1025,7 @@ def _generate_docs_mkdocs(
                 pass
         _warn_about_sphinx_syntax_in_site_pages(built, pages_dir)
         try:
-            site_config = validate_conf_py_values(manifest, pipeline_theme)
+            site_config = validate_conf_py_values(manifest, pipeline_theme, "mkdocs")
         except ValidationError as e:
             handle_validation_error(e, config_path=_manifest_file(project_dir))
         writer = mkdocs_writer.MkDocsWriter(built, theme=pipeline_theme, docs_src_dir=temp_docs_src_dir)
@@ -1102,9 +1105,10 @@ def _generate_docs_react(
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
     html_dir = _docs_dir / "_build" / "html"
+    from chartbook.reviews import shown_on_sites
     from chartbook.versions import fingerprint
 
-    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "shell": _shell_mark(react.shell_path())}
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "reviews": shown_on_sites(manifest), "shell": _shell_mark(react.shell_path())}
     fresh = True
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
@@ -1122,11 +1126,11 @@ def _generate_docs_react(
             shutil.rmtree(html_dir, ignore_errors=True)
         html_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built)
         try:
-            validate_conf_py_values(manifest, pipeline_theme)
+            validate_conf_py_values(manifest, pipeline_theme, "react")
         except ValidationError as e:
             handle_validation_error(e, config_path=_manifest_file(project_dir))
         rendered = _render_versions(manifest, built, (html_dir, output_dir))
@@ -1377,12 +1381,17 @@ def _write_index(
     if cache is None:
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
     if built is None:
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines)
     # An index that differs only in when it was generated is left alone, so
     # a build that changes nothing writes nothing.
     if _docs_dir.is_dir():
         cache.save()
-        index.write_index(built, _docs_dir / index.INDEX_FILE, only_if_changed=True)
+        # Without the notebooks' text, which nothing reads from here: with ten of 30 MB, the comparison took 4.7 GB
+        bare = {**built, "records": [
+            {key: value for key, value in record.items() if key != "_notebook_text"} if "_notebook_text" in record else record
+            for record in built.get("records", [])
+        ]}
+        index.write_index(bare, _docs_dir / index.INDEX_FILE, only_if_changed=True)
     index.write_index(
         index.published(built), output_dir / index.INDEX_FILE, only_if_changed=True
     )
@@ -1508,7 +1517,7 @@ def _generate_docs_incremental(
     # read other pipelines' records, so whether its pages can be reused
     # depends on what those panels would say as well as on its own files
     cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-    built = index.build_index(
+    built = index.build_site_index(
         manifest,
         cache=cache,
         skip_pipelines=skip_pipelines,

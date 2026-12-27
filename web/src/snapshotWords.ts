@@ -37,3 +37,39 @@ export function reviewStatusLabel(rev: { current?: boolean; status?: string }): 
   if (rev.status === "unbuilt" || rev.status === "unmatched") return rev.status;
   return "stale";
 }
+
+/** A review's verdict as words: "changes_requested" is "Changes requested". */
+export function verdictWords(verdict: string | undefined): string {
+  const said = (verdict ?? "").replace(/_/g, " ").trim();
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : "Reviewed";
+}
+
+const APPROVES = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)/;
+const REFUSES = /^(reject(ed)?|refus(e|ed)|fail(ed)?|disapproved?|denied|refuted|wrong|incorrect|not (approved|accepted|verified|cleared))( |$)/;
+const ASKS = /^((minor |major |more |some )?(changes?|revisions?|corrections?|work)( (requested|required|needed))?|request(ed|s)? changes|needs .*|revise( .*)?|approved with (changes|conditions|comments).*|conditional(ly)?.*|questioned|disputed|on hold)$/;
+
+/**
+ * What a verdict amounts to, by its words: an approval (good), changes asked for (warn), a refusal (bad), or none of
+ * these. A verdict is the reviewer's own word: one this does not know has no colour, never the approval's.
+ */
+export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad" | "neutral" {
+  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim();
+  if (ASKS.test(said)) return "warn";
+  if (REFUSES.test(said)) return "bad";
+  return APPROVES.test(said) ? "good" : "neutral";
+}
+
+type Reviewed = { scope?: string; current?: boolean; fields?: Record<string, any> };
+
+/** The newest review of a record that gives a verdict: a review of another whole pipeline is not of this record. */
+export function latestVerdict(reviews: Reviewed[] | undefined) {
+  const said = (r: Reviewed, k: string) => (typeof r.fields?.[k] === "string" && r.fields[k].trim() ? (r.fields[k] as string) : undefined);
+  const at = (r: Reviewed) => Date.parse(said(r, "reviewed_at") ?? "") || 0;
+  const last = (reviews ?? []).filter((r) => r.scope !== "pipeline" && said(r, "verdict")).sort((a, b) => at(b) - at(a))[0];
+  return last && { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer: said(last, "reviewer"), at: said(last, "reviewed_at"), current: Boolean(last.current) };
+}
+
+/** The commit a review of a whole dependency is of: its target is "commit:<hash>@<the snapshot's time>". */
+export function reviewedCommit(targetHash: string | undefined): string | undefined {
+  return /^commit:([0-9a-f]{7,40})/.exec(targetHash ?? "")?.[1].slice(0, 7);
+}

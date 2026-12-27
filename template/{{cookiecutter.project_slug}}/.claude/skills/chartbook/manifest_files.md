@@ -64,6 +64,7 @@ All keys are optional:
 | `lock_outputs` | bool: whether `chartbook run` auto-locks this pipeline's own file-backed dataframes in `chartbook.lock`'s `outputs` half (even when `false`, per-asset `lock_output = true`/`"bytes"` and `[policy.locks] require_outputs = true` still apply) | `true` |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
+| `show_reviews` | bool: whether sites show the reviews of this pipeline's assets (in a `catalog.toml`: of every pipeline in the catalog) | `true` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
 `writer`, `theme` and `accent_color` are not keys of a project: a manifest that has one stops a build of its site

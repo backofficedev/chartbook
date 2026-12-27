@@ -109,8 +109,36 @@ test("an accent is not needed, and one typed is not in the way", () => {
   assert.equal(folded("हिन्दी が"), "हिन्दी が"); // a vowel sign is not an accent
 });
 
-test("the words around a match keep a formula as written, and a link with no words says what it names", () => {
+test("the words around a match say where a formula is, and a link with no words says what it names", () => {
   const r = { type: "chart", id: "p/a", name: "a", body: "The **margin** is $x_{i}^{*} = a_b$ in [](cb:chart/margins), from $5 to $6." } as never;
   const s = snippet(r, folded("margin is"))!;
-  assert.equal(s.before + s.match + s.after, "The margin is $x_{i}^{*} = a_b$ in margins, from $5 to $6.");
+  assert.equal(s.before + s.match + s.after, "The margin is [formula] in margins, from $5 to $6.");
+});
+
+test("words found only in a link's address show the link's words, never its Markdown", () => {
+  const r = { kind: "Note", id: "a:note/n", name: "n", docs_text: "Across [80,227](cb:acme/rates:claim/migration#n) county-years it holds." } as any;
+  assert.deepEqual(snippet(r, "migration"), { before: "Across ", match: "80,227", after: " county-years it holds." });
+});
+
+test("a dataset is found by a column's name, and the column is said", () => {
+  const panel = rec({ id: "p:data/characteristics", name: "Characteristics", columns: [{ name: "permno" }, { name: "mom_12_2" }, { name: "mom_12_2_adjusted" }, { dtype: "f64" }] });
+  const other = rec({ id: "p:data/other", name: "Other", columns: "none", docs_text: "" });
+  const [found, ...rest] = search([other, panel], "mom_12_2");
+  assert.equal(rest.length, 0);
+  assert.equal(found.id, "p:data/characteristics");
+  assert.equal(found._column?.name, "mom_12_2");
+  assert.equal(advancedSearch([other, panel], { query: "MOM_12_2" }).items[0]?.id, "p:data/characteristics");
+});
+
+test("a name comes before a column of the same word", () => {
+  const named = rec({ id: "named", name: "Permno" });
+  const column = rec({ id: "column", name: "Panel", columns: [{ name: "permno" }] });
+  assert.deepEqual(search([column, named], "permno").map((r) => r.id), ["named", "column"]);
+});
+
+test("a hundred datasets of five hundred columns are searched at once", () => {
+  const many = Array.from({ length: 130 }, (_, i) => rec({ id: `d${i}`, name: `Set ${i}`, columns: Array.from({ length: 500 }, (_, j) => ({ name: `c_${i}_${j}` })) }));
+  const start = performance.now();
+  assert.equal(search(many, "c_77_499")[0].id, "d77");
+  assert.ok(performance.now() - start < 1000);
 });

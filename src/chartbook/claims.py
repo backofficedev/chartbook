@@ -2490,9 +2490,38 @@ def _blank_tex_non_code(text: str) -> str:
     return "".join(out)
 
 
+def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path]) -> list[tuple[Path, int, str, str]]:
+    """Each ``\\cbval``, ``\\cbtable`` and ``\\cbchart`` of the paper's files and of those they read in: the file, the line, what is written, and the asset it names (``claim/fit``, ``table/t2``).
+
+    The file ``chartbook export tex`` writes is passed over, and so is a
+    macro in another's definition, which names nothing yet.
+    """
+    from chartbook.texir import unescape_ref
+
+    files: list[Path] = []
+    scan_tex_cbchecks(tex_paths, root_dir=Path(project_dir).resolve(), read=files)
+    found: list[tuple[Path, int, str, str]] = []
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if text.startswith("% Written by `chartbook export tex`"):
+            continue
+        text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
+        for number, line in enumerate(text.split("\n"), start=1):
+            for value in _CBVAL_AT.finditer(line):
+                if not _TEX_PARAMETER.search(value.group(1)):
+                    found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
+            for exhibit in _EXHIBIT_AT.finditer(line):
+                if not _TEX_PARAMETER.search(exhibit.group(2)):
+                    found.append((path, number, exhibit.group(0), f"{exhibit.group(1)}/{exhibit.group(2).strip()}"))
+    return found
+
+
 def check_tex_macros(
     tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any],
-    *, follow_inputs: bool = True,
+    *, follow_inputs: bool = True, stale: Optional[list] = None,
 ) -> list[TexMacroProblem]:
     """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files, and of those they read in.
 
@@ -2500,6 +2529,11 @@ def check_tex_macros(
     one this pipeline declares, with a file LaTeX includes (as ``chartbook
     export tex`` writes it). Otherwise only pdflatex would say so. The file
     ``chartbook export tex`` writes is passed over.
+
+    :param stale: Given a list, it is added each ``\\cbval`` whose value in
+        that file is not the claim's or table's now: the paper prints the
+        file's. It is often git-ignored, so a ``git pull`` brings the new
+        claim and not the file. A paper that reads in no such file yet has none.
     """
     from chartbook import export_tex
     from chartbook.texir import unescape_ref
@@ -2509,6 +2543,12 @@ def check_tex_macros(
     loaded: dict[str, Any] = {}
     files: list[Path] = []
     scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs, read=files)
+    exported: dict[Path, list[str]] = {}
+    if stale is not None:
+        for path in files:
+            if export_tex._is_an_export(path):
+                with contextlib.suppress(OSError):
+                    exported[path] = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for path in files:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -2525,6 +2565,10 @@ def check_tex_macros(
                 said = _cbval_problem(ref_text, part, base_dir, loaded)
                 if said:
                     problems.append(TexMacroProblem(path, number, found.group(0), said, "cbval", f"{ref_text}#{part}"))
+                elif exported and loaded.get(ref_text) is not None:
+                    said = _old_in_the_export(ref_text, part, loaded[ref_text], exported, base_dir)
+                    if said:
+                        stale.append(TexMacroProblem(path, number, found.group(0), said, "cbval", f"{ref_text}#{part}"))
             for found in _EXHIBIT_AT.finditer(line):
                 if _TEX_PARAMETER.search(found.group(2)):
                     continue
@@ -2554,6 +2598,29 @@ def check_tex_macros(
                         )
                     problems.append(TexMacroProblem(path, number, found.group(0), f"{kind}/{name}: {why}", macro, named))
     return problems
+
+
+def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Path, list[str]], base_dir: Path) -> Optional[str]:
+    """What to say of a ``\\cbval`` whose value, in every file of ``chartbook export tex`` the paper reads in, is not what the asset holds now; None where one has it."""
+    from chartbook import export_tex
+
+    now = next((export_tex.render_value(value) for name, value in export_tex.iter_parts(data) if name == part), None)
+    if now is None:
+        return None
+    begins = r"\expandafter\def" + export_tex._csname("cb@val@", ref_text, part) + "{"
+    said = None
+    for path, lines in exported.items():
+        # As TeX reads it, the last definition is the one the paper prints
+        old = next((line[len(begins):].removesuffix("}") for line in reversed(lines) if line.startswith(begins)), None)
+        if old == now:
+            return None
+        try:
+            name = path.relative_to(base_dir).as_posix()
+        except ValueError:
+            name = str(path)
+        has = f"gives {old}, and" if old is not None else "does not have it, and"
+        said = said or f"{name} {has} it is {now} now. The build, or `chartbook export tex`, writes that file again"
+    return said
 
 
 def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:
