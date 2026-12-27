@@ -2,6 +2,7 @@
 // the per-chart and per-notebook files it loads when a page opens. The shapes
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
+import { isGone } from "./gone";
 import { counted, localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
@@ -216,9 +217,12 @@ declare global {
 }
 
 export const site: Site = window.__CHARTBOOK__;
-export const records = site.records;
-export const byId = new Map(records.map((r) => [r.id, r]));
-export const byKey = new Map(records.map((r) => [r.key, r]));
+/** The commit this whole site is of, where a catalog keeps it as an earlier snapshot's (chartbook.versions writes it in the line at the top). */
+export const earlierCommit = document.querySelector<HTMLElement>("[data-earlier]")?.dataset.earlier;
+/** What the newest snapshots hold: every list, count, search and drawing. What a pipeline no longer has keeps its page, by its address. */
+export const records = site.records.filter((r) => !isGone(r));
+export const byId = new Map(site.records.map((r) => [r.id, r]));
+export const byKey = new Map(site.records.map((r) => [r.key, r]));
 export const ofKind = (k: Kind) => records.filter((r) => r.kind === k);
 
 export const pipelines = ofKind("Pipeline");
@@ -267,7 +271,7 @@ export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
   };
 }
 export function recordAt(pipe: string, name: string, kind: Kind) {
-  return records.find((r) => r.kind === kind && pipeKey(r.id) === pipe && shortName(r.id) === name);
+  return site.records.find((r) => r.kind === kind && pipeKey(r.id) === pipe && shortName(r.id) === name);
 }
 
 // ---- lineage --------------------------------------------------------------
@@ -282,13 +286,15 @@ for (const r of records) {
 }
 // each pipeline's assets, grouped once: the records do not change while the page is open
 const assetsByPipeline = new Map<string, Rec[]>();
-for (const r of records) {
+for (const r of site.records) {
   if (typeof r.pipeline !== "string") continue;
   const list = assetsByPipeline.get(r.pipeline);
   if (list) list.push(r);
   else assetsByPipeline.set(r.pipeline, [r]);
 }
-export const assetsOf = (p: Rec): Rec[] => assetsByPipeline.get(p.id) ?? [];
+export const assetsOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter((r) => !isGone(r));
+/** What a pipeline made once and its newest snapshot does not have: its pages stay, and its Snapshots tab leads to them. */
+export const goneOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter(isGone);
 
 let feed: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] | undefined;
 
@@ -298,7 +304,8 @@ export function activity() {
   const out: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] = [];
   for (const p of pipelines) {
     const changedIn = new Map<string, Rec[]>();
-    for (const a of assetsOf(p))
+    // what the pipeline no longer has too: its older snapshots changed it
+    for (const a of assetsByPipeline.get(p.id) ?? [])
       for (const x of a.snapshots ?? [])
         if (x.changed) {
           const list = changedIn.get(x.name) ?? [];

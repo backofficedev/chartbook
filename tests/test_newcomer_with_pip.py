@@ -144,6 +144,33 @@ def test_a_gitignore_that_a_refusal_asked_for_is_no_reason_to_build_again(walks)
     assert built._differences(walks, note)[0] == []
 
 
+def test_a_log_the_build_writes_can_be_ignored_after_it(walks):
+    """The run says to take such a file out of git's view, and the snapshot after that was refused for it."""
+    _write(walks, 'build = "echo built"', 'build = "echo built >> build.log"')
+    (walks / "build.log").write_text("begun\n", encoding="utf-8", newline="\n")
+    (walks / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    said = []
+    assert run.run(walks, "build", echo=said.append).exit_code == 0
+    assert any("changed source files: build.log" in line for line in said)
+    _git(walks, "rm", "-q", "--cached", "build.log")
+    (walks / ".gitignore").write_text("/_data/\nbuild.log\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == []
+
+
+def test_the_files_of_a_refusal_are_named_from_the_pipelines_folder(walks):
+    sub = walks / "sub"
+    sub.mkdir()
+    for name in ("chartbook.toml", "_data"):
+        (walks / name).rename(sub / name)
+    _git(walks, "add", "sub/chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError) as refused:
+        require_committed(sub, "walks")
+    assert "\n  ?? _data/walks.csv" in str(refused.value) and "sub/" not in str(refused.value), refused.value
+
+
 def test_a_store_that_is_not_there_is_said_to_a_script(tmp_path, monkeypatch):
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError
@@ -221,3 +248,169 @@ def test_the_steps_for_a_mac_name_the_python_it_has():
     for page in ("docs_src/getting-started.md", "template/{{cookiecutter.project_slug}}/README.md"):
         lines = (top / page).read_text(encoding="utf-8").splitlines()
         assert "python3 -m venv .venv" in lines and "python -m venv .venv" not in lines, page
+
+
+def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
+    (walks / "notes").mkdir()
+    (walks / "_output").mkdir()
+    for name in ("weekday.svg", "weekday.png", "district.png", "hidden.png"):
+        (walks / "_output" / name).write_text("<svg/>", encoding="utf-8")
+    note = walks / "notes" / "found.md"
+    note.write_text("# Found\n\n![Weekday](../_output/weekday.svg)\n", encoding="utf-8", newline="\n")
+    _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[notes.found]\npath = "notes/found.md"\n')
+    said = " ".join(_check(walks).replace("\\", "/").split())
+    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "with NAME a chart you declare" in said, said
+    assert "A catalog shows no .svg" in said
+    with open(walks / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
+        f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n\n[charts.area]\npath = "_output/district.png"\n\n[charts.hidden]\npath = "_output/hidden.png"\npublish = false\n')
+    said = " ".join(_check(walks).split())
+    assert "write `![Caption](cb:chart/by_day)` for _output/weekday.svg. A catalog shows no .svg: give that chart a `preview_path`" in said, said
+    lines = []
+    run.run(walks, "build", echo=lines.append)
+    assert any("shows _output/weekday.svg as a picture file" in line for line in lines), lines
+    _write(walks, 'path = "./_output/weekday.svg"', 'path = "./_output/weekday.svg"\npreview_path = "_output/weekday.png"')
+    note.write_text("# Found\n\n![W](../_output/weekday.svg) ![D](../_output/district.png) ![H](../_output/hidden.png)\n", encoding="utf-8", newline="\n")
+    said = " ".join(_check(walks).split())
+    assert "no .svg" not in said and "cb:chart/area)` for _output/district.png; `" in said and "for the others, `![Caption](cb:chart/NAME)`" in said and "cb:chart/hidden" not in said, said
+    note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n\n[the picture](../_output/district.png)\n", encoding="utf-8", newline="\n")
+    assert "picture file" not in _check(walks)
+
+
+def test_a_site_committed_to_git_is_not_what_a_build_was_made_from(walks):
+    (walks / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+    (walks / "docs").mkdir()
+    (walks / "docs" / "guide.md").write_text("mine\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (walks / "docs" / "guide.md").write_text("mine, again\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]  # a folder of one's own is source
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    from chartbook.incremental import write_site_list
+
+    (walks / "docs" / "assets").mkdir()
+    (walks / "docs" / ".chartbook-built").write_text("", encoding="utf-8")
+    for name in ("index.html", "assets/a.js"):
+        (walks / "docs" / name).write_text("x\n", encoding="utf-8", newline="\n")
+    write_site_list(walks / "docs", walks, ["index.html", "assets/a.js"])
+    assert built._differences(walks, built.read(walks))[0] == []
+    # A file of one's own beside the site is held to what the build read, as anywhere
+    (walks / "docs" / "guide.md").write_text("other data\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]
+
+
+def test_a_site_that_a_build_begins_to_list_is_not_source_after_it(walks):
+    """A site an earlier version built was source when the build began, and its list came with the build."""
+    from chartbook.incremental import SITE_LIST, write_site_list
+
+    (walks / ".gitignore").write_text(f"/_data/\n{SITE_LIST}\n", encoding="utf-8", newline="\n")
+    (walks / "docs").mkdir()
+    (walks / "docs" / "index.html").write_text("0.8.0\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (walks / "docs" / "index.html").write_text("0.9.0\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/index.html"]
+    write_site_list(walks / "docs", walks, ["index.html"])  # which git ignores here: it is read all the same
+    assert built._differences(walks, built.read(walks))[0] == []
+
+
+@pytest.mark.parametrize("project, remote, own, others", [
+    ('name = "Homework 3"', "ann/hw_a", ["Homework 3 | ann/hw_a"], ["Homework 3 | bob/hw_b", "Homework 3", ""]),
+    ('name = "Returns/Yields"', "ann/hw_a", ["Returns/Yields | ann/hw_a"], ["Returns/Yields | bob/hw_b", "Returns/Yields"]),
+    ('name = "CRSP"\nid = "acme/crsp"', "acme/all", ["acme/crsp | CRSP | acme/all"], ["acme/fed | CRSP | acme/all", "CRSP"]),
+    ('name = "T"\nid = "a4"', "", ["a4 | T"], ["b4 | T", "T"]),
+    ('name = "T"', "", ["T"], ["b4 | T", "T | bob/t", ""]),
+    ("", "", [""], ["Another"]),
+])
+def test_whose_a_site_is_goes_by_the_id_where_there_is_one(tmp_path, project, remote, own, others):
+    folder = tmp_path / "p"
+    folder.mkdir()
+    _git(folder, "init", "-q")
+    if remote:
+        _git(folder, "remote", "add", "origin", f"https://github.com/{remote}.git")
+    (folder / "chartbook.toml").write_text(f'[project]\ntype = "pipeline"\n{project}\n', encoding="utf-8", newline="\n")
+    from chartbook.incremental import _project_names
+
+    assert " | ".join(_project_names(folder)) == own[0]  # what a build of it writes
+    assert all(built._is_this_projects(folder, name) for name in own)
+    assert not [name for name in others if built._is_this_projects(folder, name)]
+
+
+def test_an_earlier_versions_script_that_its_upgrade_removed_is_not_missed(walks):
+    from chartbook.incremental import write_site_list
+
+    (walks / "docs" / "assets").mkdir(parents=True)
+    for name in ("index.html", "assets/index-D3pU-zg_.js", "assets/mine.js"):
+        (walks / "docs" / name).write_text("0.8.0\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    for name in ("index-D3pU-zg_.js", "mine.js"):
+        (walks / "docs" / "assets" / name).unlink()
+    write_site_list(walks / "docs", walks, ["index.html", "assets/index-Cixstzeh.js"])
+    assert built._differences(walks, built.read(walks))[0] == ["docs/assets/mine.js (gone)"]
+
+
+def test_the_site_of_another_project_is_source(walks, tmp_path):
+    """A build may read another project's `index.json`, copied in with the list its site has."""
+    from chartbook.incremental import write_site_list
+
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "chartbook.toml").write_text('[project]\ntype = "pipeline"\nid = "acme/other"\nname = "Other"\n', encoding="utf-8")
+    site = walks / "inputs" / "site"
+    site.mkdir(parents=True)
+    (site / "index.json").write_text("1\n", encoding="utf-8", newline="\n")
+    write_site_list(site, other, ["index.json"])
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (site / "index.json").write_text("2\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["inputs/site/index.json"]
+
+
+def test_a_file_in_conflict_was_not_rewritten_by_the_build(walks):
+    from chartbook.snapshot import Code, _results_the_build_wrote
+
+    _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[tables.t]\npath = "tables/t.tex"\n')
+    code = Code.__new__(Code)
+    object.__setattr__(code, "subdirectory", "")
+    assert _results_the_build_wrote(walks, code, [" M tables/t.tex"]) == ["tables/t.tex"]
+    assert _results_the_build_wrote(walks, code, ["UU tables/t.tex"]) == []
+
+
+def test_a_catalogs_site_stays_when_its_store_is_away(tmp_path, monkeypatch):
+    from chartbook import config
+
+    home = tmp_path / "book"
+    (home / "docs").mkdir(parents=True)
+    (home / "docs" / "index.html").write_text("the good one", encoding="utf-8")
+    (home / "catalog.toml").write_text(
+        f'[project]\ntype = "catalog"\nname = "C"\n\n[stores.class]\nurl = "{(tmp_path / "gone" / "store").as_posix()}"\npipelines = ["walks"]\n',
+        encoding="utf-8", newline="\n",
+    )
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+    result = CliRunner().invoke(main, ["catalog", "build"])
+    assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
+    # A store of one's own that holds nothing yet shows no pipeline either
+    (home / "mine").mkdir()
+    listed = (home / "catalog.toml").read_text(encoding="utf-8")
+    (home / "catalog.toml").write_text(
+        listed.replace("[stores.class]", f'[stores.mine]\nurl = "{(home / "mine").as_posix()}"\n\n[stores.class]'), encoding="utf-8", newline="\n",
+    )
+    result = CliRunner().invoke(main, ["catalog", "build"])
+    assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
+    assert (home / "docs" / "index.html").read_text(encoding="utf-8") == "the good one"
+
+
+@pytest.mark.parametrize("text, picture", [
+    ("![A](b.png)", True), ("![A [x]](b.png)", True), ("![A](\nb.png)", True), ("![A](<b.png>)", True), ("![A][p]\n\n[p]: b.png", True), ("![p]\n\n[p]: b.png", True),
+    ("<img alt='x' src='b.png'>", True), ("```{figure} b.png\n```", True),
+    ("[A](b.png)", False), ("![A](cb:chart/a) and [the raw file](b.png)", False), ("[p]\n\n[p]: b.png", False), ("<a href='b.png'>A</a>", False),
+])
+def test_a_picture_is_told_from_a_link_to_one(text, picture):
+    from chartbook.check import _is_a_picture
+
+    assert _is_a_picture(text, text.index("b.png")) is picture

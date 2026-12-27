@@ -145,7 +145,7 @@ class _Main(_Group):
 
     def parse_args(self, ctx, args):
         if args and args[0] == "build" and not ctx.resilient_parsing:
-            raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the build script, which renders the site; `chartbook docs build` renders it alone.", ctx)
+            raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the project's build script; `chartbook docs build` renders its site.", ctx)
         if args and args[0] == "pin" and not ctx.resilient_parsing:
             from chartbook import missing
 
@@ -1412,7 +1412,7 @@ def publish(
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import publish_pipeline, staged_asset_summary
+    from chartbook.publish import links_not_staged, publish_pipeline, staged_asset_summary
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1453,6 +1453,13 @@ def publish(
                     f"notebook is published unless its entry says publish = false: write that on any you want "
                     f"to keep out."
                 )
+        dead = links_not_staged(publish_dir, project_dir)
+        if dead:
+            click.echo(f"{len(dead)} link{'' if len(dead) == 1 else 's'} in what is staged {'names a file that is' if len(dead) == 1 else 'name files that are'} not, and will not work there:")
+            for page, target in dead[:10]:
+                click.echo(f"  {page}: {_printable(target)}")
+            if len(dead) > 10:
+                click.echo(f"  and {len(dead) - 10} more")
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -3063,6 +3070,46 @@ def catalog_enable(pipeline_id, catalog_path):
     _set_pipeline_disabled(pipeline_id, catalog_path, disabled=False)
 
 
+def _refuse_an_empty_site(catalog_path, site):
+    """Stop where the stores with snapshots are away and the site there shows pipelines: an empty one would take its place."""
+    import json
+
+    from chartbook.multi_store import Stores, away_said
+    from chartbook.store import StoreError
+
+    if catalog_path.name != "catalog.toml":
+        return  # the settings name a pipeline: its site is of its own folder
+    try:
+        entries = Stores.configured().entries
+    except (ValueError, OSError):
+        return  # said by what reads the stores
+    away = [entry for entry in entries if entry.away]
+
+    def holds_any(entry) -> bool:
+        try:
+            return bool(entry.store.all_snapshot_files())
+        except (StoreError, OSError):
+            return False
+
+    # One's own store with nothing in it yet, beside the shared one that is away, shows no pipeline either
+    if not away or any(not entry.away and holds_any(entry) for entry in entries):
+        return
+    try:
+        records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
+        if not any(isinstance(record, dict) and record.get("kind") == "Pipeline" for record in records):
+            return  # nothing in it to lose
+    except (OSError, ValueError, AttributeError):
+        if not (site / "index.html").is_file():
+            return
+    said = "; ".join(away_said(entry) for entry in away)
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"{said}. The site there is as it was. Build it again once {'the store' if len(away) == 1 else 'one of them'} can be read.",
+        err=True,
+    )
+    raise SystemExit(1)
+
+
 @catalog.command("build")
 @click.option(
     "-f",
@@ -3165,6 +3212,8 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     untrusted = _require_trust_to_render(project_dir)
 
     _one_build_at_a_time(_docs_dir, watch)
+
+    _refuse_an_empty_site(catalog_path, output_dir)
 
     # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
     # the build stops. This command has no option that names another, so the advice is where they are
@@ -4550,6 +4599,8 @@ class _StoredIds:
     def __init__(self, project_dir):
         self.project_dir = project_dir
         self._store = self._ids = None
+        #: Whether a snapshot is there that cannot be read, whose pipeline is not among :attr:`ids`
+        self.unread = False
 
     def _stores(self):
         if self._store is None:
@@ -4570,7 +4621,8 @@ class _StoredIds:
     def ids(self) -> list:
         if self._ids is None:
             from chartbook.snapshot import readable_snapshots
-            self._ids = sorted({taken.pipeline for taken in readable_snapshots(self._stores())[0]})
+            found, unreadable = readable_snapshots(self._stores())
+            self._ids, self.unread = sorted({taken.pipeline for taken in found}), bool(unreadable)
         return self._ids
 
 
@@ -4588,7 +4640,7 @@ def _bare_name_in_stores(name, stored, itself):
         # The one it names among those read may not be the only one
         raise ValueError(
             f"Which pipeline {name} names cannot be told while {', '.join(stored.unreachable)} cannot be "
-            f"read: add it by its ID (`chartbook add SCOPE/{name}`), or once every store can be read. "
+            f"read: do it once every store can be read, or give its whole ID where that has a scope (SCOPE/{name}). "
             f"Nothing was written."
         )
     others = [i for i in stored.ids if i != itself]  # never itself, when another has the name too
@@ -4631,6 +4683,8 @@ def _unpinnable_bare_name(declared, name, stored):
     named = entry.get("id", name)
     if not isinstance(named, str) or "/" in named or named in stored.ids:
         return None
+    if stored.unreachable:
+        return None  # it may be in one of those: deleted on this advice, its pin was lost
     return f"a bare ID the store at {stored.where} has no snapshot of, so it cannot be pinned"
 
 
@@ -4822,6 +4876,14 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
         if not refused:
             click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
+            try:
+                nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
+            except (StoreError, OSError, ValueError):
+                nowhere = False  # a store that cannot be read: said by the pin
+            if nowhere:
+                # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
+                held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
+                click.echo(f"No store has a snapshot of {pipeline} ({held}). If that is not the ID you meant, delete the line and add the right one.", err=True)
 
 
 @main.command()
@@ -9954,6 +10016,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     read from the folder the command is typed in, and written to the
     catalog absolute; one that begins with ~ is written as typed.
     """
+    import os
+
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
@@ -9967,8 +10031,6 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         if store_kind(typed) == "folder" and not typed.lower().startswith("file://") and not typed.startswith("~") and not Path(typed).is_absolute():
             # A relative folder typed here is the working directory's, as any path typed at a command is, and
             # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
-            import os
-
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore
@@ -10008,6 +10070,13 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     click.echo(f"Added {name} to {path}")
     for line in said:
         click.echo(line)
+    alone = os.environ.get("CHARTBOOK_STORE", "").strip()
+    try:
+        in_use = bool(alone) and str(store_for_url(alone)) == str(candidate)
+    except (ValueError, StoreError, OSError):
+        in_use = False
+    if alone and not in_use:
+        click.echo("CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.", err=True)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)
 
@@ -10143,7 +10212,7 @@ def _store_selection(command, all_stores=False):
                     return
                 raise SystemExit(1)
             else:
-                raise click.ClickException("Select a store with --store NAME")
+                raise click.ClickException(f"Select a store with --store NAME: {', '.join(entry.name for entry in configured.entries)}")
         else:
             entries = configured.entries
         failures, away = [], []

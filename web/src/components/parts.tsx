@@ -1,3 +1,4 @@
+import { isGone } from "../gone";
 import { counted, yearOf } from "../text";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
@@ -140,7 +141,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
         </div>
         <div className="tnum relative h-4 text-[11px] text-ink-3">
           {ticks.map((t) => (
-            <span key={t} className="absolute -translate-x-1/2" style={{ left: `${pos(t)}%` }}>
+            <span key={t} className={cx("absolute -translate-x-1/2", ticks.length > 5 && (t / (ticks[1] - ticks[0])) % 2 !== 0 && "max-xl:hidden")} style={{ left: `${pos(t)}%` }}>
               {t}
             </span>
           ))}
@@ -285,12 +286,16 @@ function buildLineageGraph(
     }
   };
 
-  for (const r of records) {
+  const focused = activeFocusId ? byId.get(activeFocusId) : undefined;
+  for (const r of focused && isGone(focused) ? [...records, focused] : records) {
     if (!ASSET_KINDS.has(r.kind)) continue;
-    const sub = r.kind === "Dataframe" ? "Data" : r.kind;
+    const sub = isGone(r) ? "No longer made" : r.kind === "Dataframe" ? "Data" : r.kind;
     allNodes.set(r.id, { id: r.id, label: r.name, sub, rec: r, color: pipelineColor(r.pipeline) });
     for (const i of r.inputs ?? []) {
-      if (byId.has(i)) {
+      const input = byId.get(i);
+      if (input) {
+        // read still, and no longer made: in no list, and drawn for what reads it
+        if (isGone(input) && !allNodes.has(i)) allNodes.set(i, { id: i, label: input.name, sub: "No longer made", rec: input, color: pipelineColor(input.pipeline) });
         pushEdge(i, r.id);
       } else if (!BY_PIPELINE) {
         if (!allNodes.has(i)) {

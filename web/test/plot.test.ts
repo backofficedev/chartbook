@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { themeFigure } from "../src/plotTheme.ts";
+import { plainTitle, themeFigure } from "../src/plotTheme.ts";
 
 const PALETTE = {
   ink: "#0a0a0a",
@@ -95,4 +95,18 @@ test("preserves bubble marker size arrays, string axis titles, and heatmap/hbar 
     PALETTE,
   );
   assert.equal(hbar.layout.hovermode, undefined);
+});
+
+test("bars that plotly.py 5 stacks are not set side by side", () => {
+  const bar = { type: "bar", x: [1], y: [2], alignmentgroup: "True" };
+  const figure = (barmode: string) => ({ data: [{ ...bar, offsetgroup: "A" }, { ...bar, offsetgroup: "B" }], layout: { barmode } });
+  for (const mode of ["relative", "stack"]) assert.ok(themeFigure(figure(mode), false, PALETTE).data.every((t: any) => !("offsetgroup" in t)));
+  assert.deepEqual(themeFigure(figure("group"), false, PALETTE).data.map((t: any) => t.offsetgroup), ["A", "B"]);
+});
+
+test("a figure's own title is given as words", () => {
+  assert.equal(plainTitle({ text: "<b>All stations</b><br>by day" }), "All stations by day");
+  assert.equal(plainTitle("a < b, c > d"), "a < b, c > d");
+  assert.equal(plainTitle("Bikes &amp; rain"), "Bikes & rain");
+  for (const none of [undefined, null, {}, { text: 3 }]) assert.equal(plainTitle(none), "");
 });

@@ -18,6 +18,7 @@ import functools
 import glob
 import math
 import os
+import posixpath
 import re
 import warnings
 from dataclasses import dataclass, replace
@@ -847,10 +848,23 @@ def _pinned_asset_names(pipeline_dir: Path, key: str) -> Optional[set[str]]:
         locked = lock.read_lock(pipeline_dir)
     except lock.LockError:
         return None
-    if locked is None or not any(listed.get("id") == key for listed in locked.dependencies):
-        return None
+    listed = next((listed for listed in locked.dependencies if listed.get("id") == key), None) if locked is not None else None
     prefix = f"{key}:"
-    return {asset_id[len(prefix):] for asset_id in locked.assets if asset_id.startswith(prefix)}
+    pinned = {asset_id: record for asset_id, record in locked.assets.items() if asset_id.startswith(prefix)} if listed is not None else {}
+    if listed is None or not lock.holds_a_pin(listed, pinned):
+        return None  # listed and not pinned: no store had a snapshot of it yet
+    return {asset_id[len(prefix):] for asset_id in pinned}
+
+
+def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
+    """The folder that ``chartbook link`` has reads of a dependency follow, whose pin is then not in use; None where it is not linked."""
+    from chartbook import links
+
+    try:
+        link = links.link_of(pipeline_dir, key)
+    except (ValueError, OSError):
+        return None  # said by what reads the links
+    return Path(link[1]) if link else None
 
 
 def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
@@ -1626,13 +1640,19 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                         )
                     except (KeyError, ValueError):
                         continue
-                    directory = location.path
+                    # One that is linked is read in the folder the link names, whatever its entry says
+                    linked = _linked_dir(pipeline_dir, location.id) if location.found_in == "dependencies" else None
+                    directory = linked or location.path
                     if directory is None and location.found_in == "dependencies":
                         # A git dependency: its checkout, if it has been fetched
                         directory = _dependency_dir(
                             pipeline_dir, location.id, dependencies[location.id]
                         )
                     if directory is None:
+                        # Named by its ID alone: the lockfile holds what its pinned snapshot has, of the kinds it locks
+                        said = _not_pinned_said(pipeline_dir, location.id, dependencies.get(location.id), reference)
+                        if said:
+                            problems.append(Problem(src_toml, f"{section}.{asset_id}", "depends_on", said))
                         continue
                     try:
                         dep_table = KIND_TABLES[reference.kind]
@@ -1652,6 +1672,42 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                             )
                         )
     return problems
+
+
+def _not_pinned_said(pipeline_dir: Path, key: str, entry: Any, reference) -> str:
+    """Why a ``depends_on`` names nothing the snapshot pinned of a dependency has; empty where it does, or where that cannot be told.
+
+    Told of the kinds a lockfile always holds (:data:`chartbook.lock.LOCKED_KINDS`):
+    a chart or a note is in it only where its owner says so. A dependency
+    read in ``results`` mode has its claims and tables pinned, and no dataframe.
+    """
+    from chartbook.lock import LOCKED_KINDS
+    from chartbook.refs import KIND_TABLES
+
+    if reference.kind not in LOCKED_KINDS or (isinstance(entry, dict) and entry.get("mode") and reference.kind != "claim"):
+        return ""
+    pinned = _pinned_asset_names(pipeline_dir, key)
+    if pinned is None or (reference.kind != "claim" and _pinned_in_results_mode(pipeline_dir, key)):
+        return ""
+    prefix = "" if reference.kind == "dataframe" else f"{reference.kind}/"
+    names = sorted(name[len(prefix):] for name in pinned if name.startswith(prefix) and (prefix or "/" not in name))
+    if reference.name.partition("@")[0] in {name.partition("@")[0] for name in names}:
+        return ""
+    return (
+        f"{reference.explicit_str()!r} names a {reference.kind} that the snapshot of {key!r} pinned in chartbook.lock does not "
+        f"have. Its {KIND_TABLES[reference.kind]} are: {', '.join(names) or '(none)'}. If a newer snapshot has it: chartbook lock inputs --update {key}"
+    )
+
+
+def _pinned_in_results_mode(pipeline_dir: Path, key: str) -> bool:
+    """Whether the pin in the lockfile was made with ``mode = "results"``, whatever the manifest says now: it holds no dataframe or model."""
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return False
+    return locked is not None and any(listed.get("id") == key and listed.get("mode") for listed in locked.dependencies)
 
 
 #: Backward-compatible alias for :func:`check_depends_on_lineage`.
@@ -1677,6 +1733,8 @@ def parse_expiration(value: Any) -> Optional[date]:
         text = value.strip()
         if text.lower() in NO_EXPIRATION_VALUES:
             return None
+        if not re.match(r"\d{4}-\d{2}-\d{2}", text):  # `20301231`, which Python reads from 3.11 on
+            raise ValueError(f"{text!r} is not YYYY-MM-DD")
         try:
             return date.fromisoformat(text)
         except ValueError:
@@ -2114,6 +2172,81 @@ def check_series_bounds(
     return problems
 
 
+def _is_a_picture(text: str, start: int) -> bool:
+    """Whether the link of a write-up that begins at *start* is of a picture shown there, and not of one linked to."""
+    before = text[:start].rstrip().removesuffix("<").rstrip()
+    if before.endswith("]("):
+        depth, at = 0, len(before) - 2
+        while at >= 0:
+            depth += {"]": 1, "[": -1}.get(before[at], 0)
+            if depth == 0:
+                return before[max(at - 1, 0)] == "!"
+            at -= 1
+        return False
+    label = re.search(r"\[([^\]\n]+)\]:$", before)
+    if label:
+        named = re.escape(label[1])
+        return re.search(rf"!\[[^\]]*\]\[{named}\]|!\[{named}\](?![(\[:])", text) is not None
+    return re.search(r"<img\b[^<>]*$|\{(?:image|figure)\}$", before) is not None
+
+
+def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
+    """Say which pictures of the notes and write-ups only the project's own site shows: a catalog has their words alone.
+
+    A catalog shows the text of a snapshot, and takes no file that it names
+    (:mod:`chartbook.writers.stored`). A chart it cites is shown.
+    """
+    from chartbook.resolve import ASSET_TABLES
+    from chartbook.sitefiles import markdown_pictures
+    from chartbook.writers.react import link_spans
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        declared = {}
+        for name, entry in (pipeline_manifest.get("charts") or {}).items():
+            if not isinstance(entry, dict) or entry.get("publish") is False:
+                continue  # one that is not published can be embedded nowhere
+            for field in ("path", "preview_path"):
+                if isinstance(entry.get(field), str):
+                    declared.setdefault(posixpath.normpath(entry[field].replace("\\", "/")), (name, entry))
+        for table in ASSET_TABLES:
+            for entry in (pipeline_manifest.get(table) or {}).values():
+                if not isinstance(entry, dict) or entry.get("publish") is False:
+                    continue
+                for field in ("docs_path", "path") if table == "notes" else ("docs_path",):
+                    written = entry.get(field)
+                    if not isinstance(written, str) or not written.lower().endswith(".md"):
+                        continue
+                    file = Path(pipeline_dir) / written
+                    try:
+                        text = file.read_text(encoding="utf-8")
+                        named = markdown_pictures([text], file, Path(pipeline_dir))
+                    except (OSError, ValueError):
+                        continue
+                    pictures = {target for start, _, target in link_spans(text) if _is_a_picture(text, start)}  # and not a plain link to one
+                    shown = sorted({Path(picture).as_posix() for target, picture in named.items() if target in pictures})
+                    if not shown:
+                        continue
+                    ways = [f"`![Caption](cb:chart/{declared[picture][0]})` for {picture}" for picture in shown if picture in declared]
+                    if len(ways) < len(shown):
+                        ways.append(f"{'for the others, ' if ways else ''}`![Caption](cb:chart/NAME)`, with NAME a chart you declare under [charts]")
+                    # A catalog shows no .svg, which can hold a script
+                    svg = any(
+                        picture.lower().endswith(".svg")
+                        and not str(declared.get(picture, ("", {}))[1].get("preview_path") or ".svg").lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))
+                        for picture in shown
+                    )
+                    warnings.warn(
+                        f"{display_path(file, base_dir)} shows {', '.join(shown[:3])}{f' and {len(shown) - 3} more' if len(shown) > 3 else ''} as a "
+                        f"picture file. This project's own site shows it, and a catalog only its caption. For both, write "
+                        + "; ".join(ways[:3])
+                        + (". A catalog shows no .svg: give that chart a `preview_path` that is a .png" if svg else "")
+                        + ".",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+
+
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
 
@@ -2283,7 +2416,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                             dep_entry, dep_key = dv, dk
                             break
                 if isinstance(dep_entry, dict):
-                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry)
+                    dep_dir = _linked_dir(pipeline_dirs[pipeline_id], dep_key) or _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry)
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name
@@ -3010,6 +3143,7 @@ def run_checks(
 
 def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
     """The body of :func:`run_checks`."""
+    warn_of_picture_files(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

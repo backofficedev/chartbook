@@ -1,3 +1,5 @@
+import { decodeReferences } from "./search.ts";
+
 export type PlotFigure = { data: any[]; layout: any };
 
 export type PlotPalette = {
@@ -16,14 +18,28 @@ function alpha(hex: string, a: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
+/** A figure's own title as words, for a page that has no other name for it: Plotly's `<b>` and `<br>` are not text. */
+export function plainTitle(title: unknown): string {
+  const text = typeof title === "string" ? title : (title as { text?: unknown } | null | undefined)?.text;
+  if (typeof text !== "string") return "";
+  const words = text.replace(/<br\s*\/?>/gi, " ").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s+/g, " ").trim();
+  return decodeReferences(words);
+}
+
 /** The author's figure, in the site's type, grid and hues. The data are untouched. */
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
 
+  // plotly.py 5 gives each trace of a stacked figure an offsetgroup of its own, by which this plotly.js sets them side by side
+  const stacked = ["relative", "stack"].includes(fig.layout?.barmode);
   let slot = 0;
   const data = fig.data.map((t) => {
     const c = series[slot++ % series.length];
     const out = { ...t };
+    if (stacked && t.alignmentgroup === "True") {
+      delete out.offsetgroup;
+      delete out.alignmentgroup;
+    }
     const type = t.type ?? "scatter";
     if (type === "bar") {
       out.marker = { ...t.marker, color: c, line: { width: 0 } };

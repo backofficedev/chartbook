@@ -58,6 +58,45 @@ class TestPublishFromAnotherDirectory:
         assert (publish_dir / "notebooks" / "explore.ipynb").is_file()
         assert not (publish_dir / "notebooks" / "scratch.ipynb").exists()
         _is_the_revised_manifest(publish_dir / "chartbook.toml", project)
+        # Published again after its site was built in it: the site goes, and the domain it is hosted at stays
+        (publish_dir / "docs").mkdir()
+        for name in ("CNAME", "index.html"):
+            (publish_dir / "docs" / name).write_text(name, encoding="utf-8")
+        publish_pipeline(publish_dir=publish_dir, base_dir=project)
+        assert [entry.name for entry in (publish_dir / "docs").iterdir()] == ["CNAME"]
+
+    def test_what_is_staged_keeps_its_times_and_dead_links_are_said(self, tmp_path):
+        """Found by a tester: every dataset of a published site was "updated just now"."""
+        import os
+
+        project = _project_with_notebooks(tmp_path)
+        (project / "src").mkdir(exist_ok=True)
+        (project / "src" / "fit.py").write_text("", encoding="utf-8")
+        (project / "README.md").write_text("[the script](src/fit.py) [the book](notebooks/explore.ipynb) [none](nope.py) <https://example.org>\n", encoding="utf-8")
+        data = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["dataframes"]["dataframe_0"]["path"]
+        os.utime(project / data, (1_709_290_800, 1_709_290_800))
+        out = tmp_path / "staged"
+        result = CliRunner().invoke(main, ["publish", "--project-dir", str(project), "--publish-dir", str(out)])
+        assert result.exit_code == 0, result.output
+        assert int((out / "rates" / data).stat().st_mtime) == 1_709_290_800
+        assert "1 link in what is staged names a file that is not, and will not work there:\n  README.md: src/fit.py" in result.output, result.output
+        assert "Notebooks staged (1): explore." in result.output
+
+    def test_a_review_of_what_is_not_published_is_not_staged_however_it_names_it(self, tmp_path):
+        project = _project_with_notebooks(tmp_path)
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["reviews"] = ["./reviews/shown.toml", "reviews/hidden.toml"]
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        (project / "reviews").mkdir()
+        own = manifest["project"].get("id") or "rates"
+        for file, assets in (("shown", ["dataframe/dataframe_0", f"{own}:notebook/scratch"]), ("hidden", ["notebook/scratch", f"{own}:notebook/scratch"])):
+            (project / "reviews" / f"{file}.toml").write_text("".join(f'[[review]]\nasset = "{asset}"\n\n' for asset in assets), encoding="utf-8")
+        out = tmp_path / "staged"
+        publish_pipeline(publish_dir=out, base_dir=project)
+        assert [one["asset"] for one in tomli.loads((out / "reviews" / "shown.toml").read_text(encoding="utf-8"))["review"]] == ["dataframe/dataframe_0"]
+        # The other file has nothing left in it, and a manifest that named it would be refused
+        assert not (out / "reviews" / "hidden.toml").exists()
+        assert tomli.loads((out / "chartbook.toml").read_text(encoding="utf-8"))["project"]["reviews"] == ["./reviews/shown.toml"]
 
     def test_the_command_takes_its_project_dir_from_anywhere(self, tmp_path, monkeypatch):
         project = _project_with_notebooks(tmp_path)

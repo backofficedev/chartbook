@@ -133,6 +133,9 @@ class TestTheMove:
         assert result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
         assert result.output.splitlines()[-1].endswith(". To put it back: chartbook store gc --undo")
         assert not folder.exists()
+        # What reads that snapshot is told where it is, and not to build it again
+        assert store.in_trash("acme/rates", first.commit) and store.in_trash("acme/rates", first.commit[:7])
+        assert not store.in_trash("acme/rates", second.commit) and not store.in_trash("acme/other", first.commit)
         (run,) = _runs(store)
         held = _in_run(run)
         # Each thing at its path under the store's top, bytes and all, and no CLEARED.txt: the run wrote that one. The
@@ -154,7 +157,7 @@ class TestTheMove:
         assert undone.exit_code == 0, undone.output
         assert undone.output.startswith("Put back the gc of ") and undone.output.endswith(" UTC: 1 snapshot, in default.\n")
         assert _tree(store.root) == before
-        assert _runs(store) == []
+        assert _runs(store) == [] and not store.in_trash("acme/rates", first.commit)
         assert {taken.path for taken in snapshot.readable_snapshots(FolderStore(store.root))[0]} == {first.path, second.path}
         assert FolderStore(store.root).verify() == []
 

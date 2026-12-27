@@ -66,6 +66,9 @@ function own(links: Record<string, string> | undefined, key: string): string | u
   return typeof to === "string" ? to : undefined;
 }
 
+/** Whether the writer made a link one to a page of this site, and not to a file of it. */
+const isPage = (to: string) => to.startsWith("page:") || to.startsWith("asset:");
+
 function linked(url: string | undefined, n: MystNode, links?: Record<string, string>) {
   if (!links) return undefined;
   for (const u of [n.urlSource, url]) {
@@ -107,7 +110,7 @@ function htmlWithLinks(raw: string, links?: Record<string, string>, untrusted?: 
     for (const attr of ["src", "href"]) {
       const v = el.getAttribute(attr);
       const to = v != null ? own(links, v) : undefined;
-      if (to !== undefined && !to.startsWith("page:")) el.setAttribute(attr, to);
+      if (to !== undefined && !isPage(to)) el.setAttribute(attr, to);
     }
   }
   return doc.body.innerHTML;
@@ -384,6 +387,17 @@ function Node({ n }: { n: MystNode }): ReactNode {
               {n.children?.length ? <Kids n={n} /> : pages?.[to.slice(5)] !== undefined ? pageTitle(to.slice(5), pages[to.slice(5)]) : n.url}
             </PageLink>
           );
+        if (to?.startsWith("asset:")) {
+          // the file of a notebook or a note has a page here; another Markdown file has none
+          const [kind, name] = to.slice(6).split("/");
+          return kind && name && pipe ? (
+            <Link to={`/p/$pipe/${kind}/$name` as any} params={{ pipe, name } as any} title={n.title}>
+              <LinkText n={n} />
+            </Link>
+          ) : (
+            <LinkText n={n} />
+          );
+        }
         if (to !== undefined)
           return (
             <a href={to} title={n.title} target="_blank" rel="noreferrer">
@@ -458,7 +472,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
           return <em>{n.alt || n.url}</em>;
         }
         const to = linked(n.url, n, links);
-        const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
+        const src = to !== undefined && !isPage(to) ? to : safeUrl(n.url);
         // a site laid out from a store fetches nothing from elsewhere: a picture at a web address is said by its words
         if (isUntrusted && isRemote(src)) return <em>(picture: {n.alt || n.title || "not shown"})</em>;
         return <img src={src} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;

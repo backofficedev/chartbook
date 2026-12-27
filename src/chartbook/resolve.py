@@ -1193,11 +1193,12 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             )
         # A build of yours stands in only where the store does not have the snapshot pinned
         build = "" if locks.has_named(listed, _snapshots_in(store), _folder_of(dependency)) else locks.build_it_said(listed, _folder_of(dependency))
+        binned = locks.in_trash_said(store, pipeline, str((listed.get("location") or {}).get("commit") or ""))
         raise AssetNotPinnedError(
             asset_id,
             "not_in_store",
             f"{asset_id!r} is pinned at {content_hash}, and the store at "
-            f"{store} does not have it. In a store shared through a synced folder, "
+            f"{store} does not have it. {f'{binned} ' if binned else ''}In a store shared through a synced folder, "
             f"the likeliest cause is a sync that has not finished: wait for it, and "
             f"read again. Otherwise run `chartbook lock inputs` in {manifest_dir}: it puts it "
             f"back if it can, and says what to do if it cannot."

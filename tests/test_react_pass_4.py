@@ -94,7 +94,7 @@ def test_version_back_link_has_dark_mode_and_catalog_home(tmp_path):
     taken = SimpleNamespace(name="abc1234-20260101T000000Z", commit="abc1234", made_at="2026-01-01T00:00:00Z")
     _lead_back(site, tmp_path, "acme/p", taken, True, react=True)
     text = page.read_text(encoding="utf-8")
-    assert "data-theme='dark'" in text
+    assert "data-theme='dark'" in text and "data-earlier" not in text
     assert "../../../index.html" in text
     assert "All pipelines" in text
 

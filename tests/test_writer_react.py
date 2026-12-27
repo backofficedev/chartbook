@@ -621,12 +621,15 @@ class TestWhatTheSphinxSitesHad:
             (project / name).parent.mkdir(parents=True, exist_ok=True)
             (project / name).write_bytes(b"\x89PNG" if name.endswith(".png") else b"a,b\n")
         (project.parent / "elsewhere.png").write_bytes(b"\x89PNG")
+        (project / "notes" / "found.md").write_text("# Found\n", encoding="utf-8", newline="\n")
+        with open(project / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+            manifest.write('\n[notes.found]\npath = "notes/found.md"\n')
         (project / "site" / "method.md").write_text("# Method\n\n![](figs/s.png)\n", encoding="utf-8", newline="\n")
         (project / "README.md").write_text(
             "# T\n\n![a picture](figures/a.png)\n\n<img src=\"figures/b.png\" width=\"200\">\n\n"
             "[the method](site/method.md) and [a table](data/x.csv#top).\n\n"
             "[secret](.env) [outside](../elsewhere.png) [web](https://example.com/a.png) "
-            "[missing](figures/none.png) [a note](notes/other.md)\n",
+            "[missing](figures/none.png) [a note](notes/other.md) [found](./notes/found.md)\n",
             encoding="utf-8", newline="\n",
         )
         write_up = project / "docs_src" / "dataframes" / "dataframe_0.md"
@@ -640,8 +643,10 @@ class TestWhatTheSphinxSitesHad:
         assert links["data/x.csv#top"] == "_files/test_pipeline/data/x.csv#top"
         assert (out / "_files" / "test_pipeline" / "figures" / "a.png").read_bytes() == b"\x89PNG"
         # never a hidden file, one outside the pipeline's folder, one not there, a web link, or a Markdown file no page shows
-        for kept_as_written in (".env", "../elsewhere.png", "figures/none.png", "https://example.com/a.png", "notes/other.md"):
+        for kept_as_written in (".env", "../elsewhere.png", "figures/none.png", "https://example.com/a.png"):
             assert kept_as_written not in links
+        assert links["notes/other.md"] == "asset:"  # no page of it: its words alone, where a link would fail
+        assert links["./notes/found.md"] == "asset:note/found"  # a declared note's file: its page
         assert not (out / "_files" / "test_pipeline" / ".env").exists()
         assert links["site/method.md"] == "page:method.md"  # the pipeline's own site page: its tab
         assert pipeline["page_links"]["method.md"] == {"figs/s.png": "_files/test_pipeline/site/figs/s.png"}

@@ -12,6 +12,7 @@ import type { Glued } from "../sitePages";
 import { EmbedsDrawnContext, LinksContext, Markdown, MystTree } from "../components/Myst";
 import { drawnEmbeds } from "../embedBudget";
 import { Plot } from "../components/Plot";
+import { plainTitle } from "../plotTheme";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
 import { AssetCrumbs, Eyebrow, Freshness, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
@@ -164,6 +165,7 @@ function Output({ o }: { o: Out }) {
     case "plotly":
       return (
         <Card className="p-4">
+          {plainTitle(o.v?.layout?.title) && <div className="mb-2 text-[14px] font-medium text-ink">{plainTitle(o.v?.layout?.title)}</div>}
           <Plot figure={o.v} height={380} compact />
         </Card>
       );

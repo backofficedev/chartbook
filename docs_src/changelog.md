@@ -29,6 +29,33 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Advice that led a newcomer wrong:** `run --check` of a dataframe whose `path` is misspelled no longer offers to take it out of `chartbook.lock`, and names a `date_col` that the data does not have. The refusal of a snapshot says to put the files that the build makes in `.gitignore`, where it said that everything must be committed.
 - **In a catalog's site,** the `+4→` buttons of the lineage graph can be clicked with a mouse, a dataframe in a notebook is readable in dark mode, the filter of a list looks at tags too, and `site.js` no longer holds the folders of your stores.
 - `data.load()` in a plain script says which store could not be reached, where that may be why the data is not found.
+- **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
+- The Versions tab names the columns that a snapshot added or took away.
+- Stacked bars and histograms that plotly.py 5 made are drawn stacked in a notebook's page. They were set side by side.
+- `chartbook run` says which pictures of a note a catalog will not show: those written as a file and not as `cb:chart/NAME`. They were missing there, and nothing said so.
+- The title of a Plotly figure in a notebook is shown, and the preview of a dataframe with no `date_col` no longer calls its last rows the newest.
+- Where a project reads one that has no `origin` in git, the steps to build that one say what to name its folder. Built in a clone of another name it was another pipeline, and the same steps were printed again.
+- **A project that `chartbook init` makes with uv can use Python 3.14.** Its `pyproject.toml` named exact versions of matplotlib, pandas and others that have none for 3.14, and `chartbook run` ended in a compiler's log. It gives the lowest versions now, as `requirements.txt` did, and `uv.lock` holds the exact ones. With CRSP data it is 3.13 at the latest, since the `wrds` package needs an earlier pandas. An answer that is not a Python version is refused before anything is made.
+- Where a project's DuckDB is newer than ChartBook's and wrote a file ChartBook cannot read, `chartbook snapshot` gives the command that mends it. DuckDB 2 needs Python 3.11, so a `chartbook-cli` on Python 3.10 needs a newer Python.
+- `chartbook[sql]` and `chartbook-cli` need pyarrow 23.0.1 or later (was 16): with an earlier one, `data.sql()` over text in an Arrow file failed or crashed Python.
+- On Python 3.10, the small picture of a chart with dates from pandas has its points where the dates are, and `license_expiration` is `YYYY-MM-DD` on every Python.
+- **A link in a README or a write-up to the file of a declared notebook or note opens its page.** It was a 404 in a published site and in a catalog.
+- **A site committed to git is no reason to build again.** `chartbook snapshot` counted the files that ChartBook wrote in `docs/` as what the pipeline was built from, and each `chartbook docs build` writes them again. Your own files there still count, and so does another project's site that you copied in.
+- `chartbook catalog build` stops where the catalog's stores cannot be reached, and leaves the site there as it was. It put an empty one in its place.
+- `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
+- `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
+- The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
+- **`chartbook publish` keeps the dates of the data.** A published site gave each dataset the time of publishing as "Updated". `publish` also names the links to files that are not staged, and leaves out a review of an unpublished asset that names it by its whole ID.
+- **`lock outputs` and `snapshot` say when a `keep = true` output did not change and what it is made from did.** Nothing said that such an output was still made from the earlier data.
+- `chartbook audit` calls a value review stale where the claim has changed since. It said that the claim was never reviewed.
+- **Where a snapshot that a project reads is in the store's trash, `chartbook run` says so**, and so do `lock --check`, `lock inputs --update` and `data.load`, with `chartbook store gc --undo` or whose store it is. They said to build it again, or to wait for a sync.
+- **An interactive chart that a site draws no longer has Plotly's button that uploads the chart, with its data, to Plotly's servers.** 0.8.0's sites have it: build them again. A chart shown as its own HTML file is as its script wrote it; `config={"showSendToCloud": False}` in `write_html` takes the button out there.
+- **`run --check` reports a `depends_on` that names a dataframe, model or claim that the pinned snapshot does not have**, for a dependency named by its ID. It passed, and the catalog drew the lineage from an asset that was gone.
+- An earlier snapshot's own site says that its "Use it" code reads the newest snapshot, and gives the lines that read this one.
+- A pipeline's Snapshots tab leads to the pages of what it no longer makes.
+- `chartbook add` of an ID that no store has a snapshot of says so, with the IDs the stores hold. A slip was written into `chartbook.toml` and only the next run said that something was missing.
+- `chartbook store add` says when `CHARTBOOK_STORE` is set, since commands then use that store alone. A command run in a folder with no `chartbook.toml` says where to go.
+- `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed
 

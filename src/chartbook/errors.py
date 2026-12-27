@@ -655,7 +655,7 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
-    return said
+    return f"{said} Go to your project's folder, or begin a project with `chartbook init`."
 
 
 #: For each kind of missing file: what it is, in words, and the manifest table and key that name it.

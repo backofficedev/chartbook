@@ -326,6 +326,20 @@ def _short(value) -> str:
     return json.dumps(value, default=str, ensure_ascii=False)
 
 
+def column_words(change) -> list[str]:
+    """The columns a change adds and takes away, by name, as one line of a history says them."""
+    if "columns" not in change.fields:
+        return []
+    before, after = (_column_names(v) for v in change.fields["columns"])
+    new, gone = [c for c in after if c not in before], [c for c in before if c not in after]
+
+    def named(columns, word):
+        more = f" and {len(columns) - 5} more" if len(columns) > 5 else ""
+        return [f"{word} {', '.join(columns[:5])}{more}"] if columns else []
+
+    return named(new, "new columns" if len(new) > 1 else "new column") + named(gone, "columns gone:" if len(gone) > 1 else "column gone:")
+
+
 def _column_names(columns) -> list[str]:
     return [c["name"] for c in _items(columns) if isinstance(c, dict) and isinstance(c.get("name"), str)]
 

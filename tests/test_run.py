@@ -597,7 +597,7 @@ class TestRunThenSnapshot:
         with pytest.raises(RunError) as e:
             run.run(work / "upstream", echo=_quiet, snapshot=True)
         assert "upstream has changes that are not committed:" in str(e.value)
-        assert "?? upstream/pull.py" in str(e.value)
+        assert "?? pull.py" in str(e.value)
         assert str(e.value).endswith("Nothing was built.")
         assert not (work / "upstream_runs.log").exists()
 
@@ -657,7 +657,7 @@ class TestRunThenSnapshot:
             "tracked ones, and add them to .gitignore; then `chartbook run --snapshot` again"
         )
         assert "upstream: its build left files that are not committed:" in said
-        assert "   M upstream/x.parquet" in said
+        assert "   M x.parquet" in said
         assert snapshot.newest_for(directory)[0] is None
 
     def test_a_snapshot_is_of_what_build_makes(self, work):

@@ -93,6 +93,7 @@ import os
 import posixpath
 import platform
 import re
+import sys
 import subprocess
 import unicodedata
 import warnings
@@ -123,7 +124,7 @@ from chartbook.manifest import (
     read_merged_manifest_with_files,
     resolve_project_type,
 )
-from chartbook.refs import KIND_TABLES, AssetRef
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
     OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts,
@@ -1329,9 +1330,14 @@ def _said_unread(pipeline: str, unread: list) -> str:
         f"A snapshot holds a table or a query's rows as a file, and would have none for {'it' if one else 'them'}: "
         f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
     )
+    from chartbook._installs import install_line
+
+    newer = f"upgrade ChartBook's (`{install_line(upgrade=True)}`)"
+    if sys.version_info < (3, 11) and "uv tool" in newer:
+        newer = "give ChartBook a newer Python, since DuckDB 2 needs 3.11 (`uv tool upgrade --python 3.13 chartbook-cli`)"
     lines.append(
         f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where a "
-        f"newer DuckDB than ChartBook's ({duckdb.__version__}) wrote the file, upgrade ChartBook's, or have the build "
+        f"newer DuckDB than ChartBook's ({duckdb.__version__}) wrote the file, {newer}, or have the build "
         f"write the table as parquet too and declare that. Where the table or the query is at fault, put it right, or "
         f"take the dataframe out of chartbook.toml; then build, commit, and snapshot again."
     )
@@ -2552,6 +2558,40 @@ def keeps_of(raw: dict) -> set[str]:
     return _marked(raw, "keep")
 
 
+def kept_from_what_moved(raw: dict, moved: set) -> list[tuple[str, list[str]]]:
+    """The kept assets that did not change while something they are made from did: ``[("bootstrap", ["monthly"])]``.
+
+    A build tool does not make a kept output again while its file is
+    there, whatever became of its inputs. It may be right as it is, and
+    only a person can say, so it is said and refused by nothing.
+
+    :param moved: What changed, by reference within the pipeline (``{"monthly", "model/m"}``).
+    """
+    found = []
+    for name in sorted(keeps_of(raw) - moved):
+        ref = parse_asset_ref(name)
+        entry = (raw.get(KIND_TABLES[ref.kind]) or {}).get(ref.name) or {}
+        made_from = set()
+        for written in entry.get("depends_on") if isinstance(entry.get("depends_on"), list) else ():
+            try:
+                source = parse_asset_ref(str(written).strip())
+            except ValueError:
+                continue
+            if source.is_local:
+                made_from.add(str(AssetRef(kind=source.kind, name=source.name)))
+        if made_from & moved:
+            found.append((name, sorted(made_from & moved)))
+    return found
+
+
+def kept_said(sources: list) -> str:
+    """What is said of a kept asset beside what it is made from, which changed (:func:`kept_from_what_moved`)."""
+    return (
+        f"kept as it was, while {' and '.join(sources)}, which it is made from, changed. "
+        f"If it is to change too, delete its file and run `chartbook run`"
+    )
+
+
 def locks_of(raw: dict) -> set[str]:
     """The assets a manifest marks ``lock = true``, by their reference within the pipeline.
 
@@ -3610,7 +3650,7 @@ def require_committed(
                 f"{pipeline} has changes that are not committed: the build rewrote {', '.join(rewritten)}. "
                 f"Review the diff (`git diff`) and commit, then snapshot."
             )
-        shown = "\n".join(f"  {line}" for line in changes[:10])
+        shown = "\n".join(f"  {line}" for line in from_the_folder(changes, code)[:10])
         more = f"\n  and {len(changes) - 10} more" if len(changes) > 10 else ""
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
@@ -3654,7 +3694,7 @@ def _results_the_build_wrote(directory: Union[str, Path], code: Code, changes: l
     for line in changes:
         path = line[3:].split(" -> ")[-1]
         local = path[len(prefix):] if prefix and path.startswith(prefix) else path
-        if line[:2] != "??" and local in declared:
+        if line[:2] not in ("??", "UU", "AA", "DD", "AU", "UA", "DU", "UD") and local in declared:  # not in a merge's conflict
             found.append(local)
     return found
 
@@ -3729,6 +3769,12 @@ def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list
     return {prefix + file: _for_gitignore(f"{file.split('/')[0]}/") if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
 
 
+def from_the_folder(changes: list, code: Code) -> list:
+    """Git's status lines with each path from the pipeline's folder, where a person types it, and not from the repository's top."""
+    within = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+    return [f"{line[:3]}{' -> '.join(path.removeprefix(within) for path in line[3:].split(' -> '))}" for line in changes]
+
+
 def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
     """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them.
 
@@ -3744,7 +3790,7 @@ def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
     if ignore:
         shown = ", ".join(f"`{line}`" for line in ignore[:8]) + (f" and {len(ignore) - 8} more" if len(ignore) > 8 else "")
         said = (
-            f" First commit any of these that you made by hand (`git add FILE`, then `git commit`). The rest is what your build "
+            f" First commit any of these that you made by hand (`git add FILE`, then `git commit FILE`). The rest is what your build "
             f"writes, which git should not hold: for that, write {shown} in the .gitignore beside chartbook.toml, a line each, "
             f"and commit it."
         )
@@ -5119,6 +5165,17 @@ def _rows_since(directory: Path, taken: Snapshot, store: Store, put_from: Option
         what = standins.since(before.assets[name], record, taken, store, read=read, at_hand=_at_hand((put_from or {}).get(name)))
         if what:
             told.append((record["id"], what))
+    try:
+        moved = {
+            name for name, record in taken.assets.items()
+            if name in before.assets and record.get("content_hash") != before.assets[name].get("content_hash")
+            and not (record.get("rows") and record["rows"] == before.assets[name].get("rows"))  # the same rows, in other bytes
+        }
+        for name, sources in kept_from_what_moved(read_merged_manifest(directory)[0], moved) if moved else ():
+            if name in taken.assets and name in before.assets:
+                told.append((taken.assets[name]["id"], kept_said(sources)))
+    except (OSError, ValueError):
+        pass  # a manifest that cannot be read is said by what reads it
     return (before, told) if told else (None, [])
 
 
@@ -7451,7 +7508,6 @@ def stored_assets(
     none of them: a snapshot with no index still holds what it holds.
     """
     from chartbook.identity import plain_line
-    from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
     records, why = index_records if index_records is not None else stored_index(taken, store)

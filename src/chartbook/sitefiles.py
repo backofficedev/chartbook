@@ -441,7 +441,8 @@ def plotly_html(figure: dict, element_id: str) -> str:
     height = layout.get("height")
     if not (isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and 0 < height < 100_000):
         height = 450
-    config = {"responsive": True, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
+    # Without Plotly's button that uploads the chart, with its data, to its servers, unless the figure asks for it
+    config = {"responsive": True, "showSendToCloud": False, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
     frames = figure.get("frames") if isinstance(figure.get("frames"), list) else []
     source = "https://cdn.plot.ly/plotly-4.3.1.min.js"
     then = f".then(function () {{ return Plotly.addFrames({as_script(element_id)}, {as_script(frames)}); }})" if frames else ""

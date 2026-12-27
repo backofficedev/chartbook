@@ -414,7 +414,7 @@ def task_compile_latex_docs():
         def say_latex_not_found():
             print(
                 "latexmk was not found, so the reports in ./reports are not compiled. "
-                "Install TeX Live (https://tug.org/texlive/), then run `doit compile_latex_docs`.",
+                "Install TeX Live (https://tug.org/texlive/), then run `{% if cookiecutter.environment_manager == 'uv' %}uv run {% endif %}doit compile_latex_docs`.",
                 file=sys.stderr,
             )
 

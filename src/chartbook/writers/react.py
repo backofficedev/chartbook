@@ -305,6 +305,8 @@ def _number(x) -> Optional[float]:
         return x if math.isfinite(x) else None
     if isinstance(x, str):
         try:
+            # Python 3.10 reads a fraction of 3 or 6 digits alone, and pandas writes 9
+            x = re.sub(r"\.(\d+)", lambda found: "." + found[1][:6].ljust(6, "0"), x, count=1)
             return datetime.fromisoformat(x.replace("Z", "").replace(" ", "T")).timestamp()
         except ValueError:
             return None
@@ -1261,13 +1263,14 @@ class ReactWriter(SphinxWriter):
         """What a write-up's relative links and pictures become in this site, by the link as written.
 
         A link to one of the pipeline's own site pages becomes ``page:<its
-        path>``, which the shell opens as the page's tab. Any other file the
+        path>``, which the shell opens as the page's tab. One to the file of a
+        declared notebook or note becomes ``asset:<kind>/<name>``, its page. Any other file the
         link names, inside the pipeline's folder, is copied to
         ``_files/<pipeline>/<its path in the folder>`` and linked there, so
         that ``![](figures/a.png)`` shows its picture. A file outside the
         pipeline's folder, a hidden one (``.env``), a Markdown file that is
         no site page, and one over ``size_threshold`` is not copied: its
-        link is left as written. A site laid out from a store
+        link is left as written. In a write-up, one to a Markdown file that is no page is its words alone. A site laid out from a store
         (``untrusted_source()``) copies pictures only.
 
         :param targets: The links, when the caller has them already (a notebook's); else read from *text*.
@@ -1285,6 +1288,11 @@ class ReactWriter(SphinxWriter):
             return {}
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
+        assets = {}
+        for asset in self.records.values() if targets is None else ():
+            named = (asset.get("location") or {}).get("path")
+            if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
+                assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
         links = {}
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
@@ -1306,7 +1314,14 @@ class ReactWriter(SphinxWriter):
                 if page in pages and page.endswith(".md"):
                     links[written] = links[target] = "page:" + page
                     continue
-            if any(part.startswith(".") for part in relative.parts) or source.suffix.lower() == ".md":
+            if relative.as_posix() in assets:
+                links[written] = links[target] = assets[relative.as_posix()]
+                continue
+            if any(part.startswith(".") for part in relative.parts):
+                continue
+            if source.suffix.lower() == ".md":
+                if targets is None and source.is_file():
+                    links[written] = links[target] = "asset:"  # no page of this site: a link would only fail
                 continue
             if untrusted_source() and source.suffix.lower() not in UNTRUSTED_SITE_FILES:
                 continue

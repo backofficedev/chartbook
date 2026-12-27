@@ -26,6 +26,19 @@ def test_store_add_preserves_comments_and_discovers_snapshots(tmp_path, monkeypa
     assert tomli.loads(path.read_text())["stores"]["shared"]["read_only"] is True
 
 
+def test_store_add_says_that_the_variable_is_what_is_used(tmp_path, monkeypatch):
+    path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+    (tmp_path / "shared").mkdir()
+    add = ["store", "add", "shared", str(tmp_path / "shared"), "--catalog", str(path)]
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "other"))
+    said = CliRunner().invoke(main, add)
+    assert said.exit_code == 0 and "CHARTBOOK_STORE is set, so commands here use that store alone" in said.output, said.output
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "shared"))
+    assert "CHARTBOOK_STORE" not in CliRunner().invoke(main, [word if word != "shared" else "same" for word in add]).output
+    monkeypatch.delenv("CHARTBOOK_STORE")
+    assert "CHARTBOOK_STORE" not in CliRunner().invoke(main, [word if word != "shared" else "again" for word in add]).output
+
+
 def test_store_remove_leaves_files_and_comments(tmp_path, monkeypatch):
     shared = tmp_path / "shared"
     shared.mkdir()

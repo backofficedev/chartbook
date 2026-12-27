@@ -1,8 +1,9 @@
+import { isGone } from "../gone";
 import { counted, paramText, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -81,7 +82,18 @@ export function Eyebrow({ r }: { r: Rec }) {
       <PipelineChip r={r} />
       <span className="text-line-strong">/</span>
       <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{r.id.split(":")[1]}</span>
+      {isGone(r) && <LastIn r={r} />}
     </>
+  );
+}
+
+/** Of what a pipeline made once and its newest snapshot does not have: which snapshot had it last. */
+function LastIn({ r }: { r: Rec }) {
+  const last = r.snapshots?.find((s) => s.present !== false);
+  return (
+    <span className="basis-full text-[13px] text-warn">
+      No longer in this pipeline{last ? `: last in the snapshot of ${fmtDate(last.made_at)} (${last.commit.slice(0, 7)})` : ""}.
+    </span>
   );
 }
 
@@ -237,7 +249,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
@@ -409,7 +421,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Dataframe");
   // a link to a column (cb:df#rate) opens the columns, with its row marked
   const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
-  const asked = DATA_TABS.find((t) => t === search?.tab);
+  const asked = DATA_TABS.find((t) => t === search?.tab && !(t === "use" && r && isGone(r)));
   const activePart = paramText(search?.part);
   const again = useFollowedAgain();
   const [tab, show] = useState<DataTab>(asked ?? "overview");
@@ -458,7 +470,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           { id: "overview", label: "Overview" },
           { id: "columns", label: "Columns", count: cols.length },
           { id: "preview", label: "Preview" },
-          { id: "use", label: "Use it" },
+          ...(isGone(r) ? [] : [{ id: "use" as const, label: "Use it" }]),
           { id: "versions", label: "Versions", count: r.snapshots?.length },
         ]}
       />
@@ -606,7 +618,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         (r.preview ? (
           <Card className="overflow-hidden">
             <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
-              The newest {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
+              The {r.date_col ? "newest" : "last"} {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
             </div>
             <div className="overflow-x-auto scrollbar-thin">
               <table className="tnum w-full text-[12.5px]">
@@ -644,11 +656,20 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           )
         ))}
 
-      {tab === "use" && (
+      {tab === "use" && !isGone(r) && (
         <div className="max-w-3xl space-y-6">
           <p className="text-[14.5px] leading-relaxed text-ink-2">
             Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
           </p>
+          {earlierCommit && (
+            <>
+              <p className="text-[14.5px] leading-relaxed text-ink-2">
+                This page is of an earlier snapshot, and the code below reads the newest unless your project pins another. To read this one, put its
+                commit in your project's chartbook.toml, then run <code>chartbook lock inputs --update</code>.
+              </p>
+              <CodeBlock title="chartbook.toml" code={`[dependencies]\n"${r.id.split(":")[0]}" = { commit = "${earlierCommit}" }`} />
+            </>
+          )}
           <CodeBlock
             title="Python"
             code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.lock\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
@@ -840,11 +861,15 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
 }
 
 function CitedBy({ r }: { r: Rec }) {
-  const cites = r.cited_by ?? [];
+  // a note that is no longer there cites nothing that is
+  const cites = (r.cited_by ?? []).filter((id) => {
+    const by = byId.get(id);
+    return isGone(r) || !by || !isGone(by);
+  });
   if (!cites.length) return null;
   return (
     <div>
-      <SectionTitle>Cited by</SectionTitle>
+      <SectionTitle>{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
       <ul className="space-y-1.5 text-[13px]">
         {cites.map((id) => {
           const target = byId.get(id);

@@ -245,6 +245,10 @@ class TestFrozen:
             return replace(source, target, *args, **kwargs)
 
         monkeypatch.setattr(store_module, "replace_when_let", full)
+        # Nothing new to pin, so the lockfile was not written, and that is what is said
+        with pytest.raises(lock.LockError, match="The store's note of .*No space left.*The lockfile is as it was; `chartbook lock inputs` again"):
+            pin_from_snapshots(downstream, store)
+        (downstream / lock.LOCK_FILE).unlink()
         with pytest.raises(lock.LockError, match="was written, and the store's note.*No space left"):
             pin_from_snapshots(downstream, store)
         assert not list((store.root / "_chartbook" / "roots").glob("*.tmp"))

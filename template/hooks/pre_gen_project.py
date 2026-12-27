@@ -34,4 +34,21 @@ if include_r_scripts.lower() in ("y", "yes", "true", "1") and environment_manage
     print("Please choose 'conda' or 'pixi' as your environment manager.")
     sys.exit(1)
 
+# A version Python has, that ChartBook runs on and that the environment's packages are made for
+python_version = {{ cookiecutter.python_version | tojson }}
+minor = re.match(r"^3\.(\d+)$", python_version)
+if not minor or int(minor[1]) < 10:
+    print(f"ERROR: '{python_version}' is not a Python version this template can use. Type two numbers, such as 3.12: 3.10 or later.")
+    print("Nothing was created.")
+    sys.exit(1)
+if int(minor[1]) > 13 and environment_manager in ("conda", "pixi"):
+    print(f"ERROR: the versions of the packages that the {environment_manager} environment names are not made for Python {python_version}.")
+    print("Nothing was created. Choose Python 3.13 or earlier, or uv or pip.")
+    sys.exit(1)
+wants_crsp = "{{ cookiecutter.include_crsp_stock }}" == "True" or "{{ cookiecutter.include_crsp_compustat }}" == "True"
+if int(minor[1]) > 13 and wants_crsp:
+    print(f"ERROR: the `wrds` package, which reads CRSP, needs a pandas that is not made for Python {python_version}.")
+    print("Nothing was created. Choose Python 3.13 or earlier, or leave out the CRSP data.")
+    sys.exit(1)
+
 print(f"Creating project: {project_slug}")

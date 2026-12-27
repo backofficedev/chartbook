@@ -179,6 +179,10 @@ class Listing:
         top: The top of the pipeline's own git repository, if it is in one.
         away: The names of the catalog's stores that could not be reached,
             each of which may have what is not found.
+        in_trash: Those of the lines whose snapshot ``store gc`` moved to
+            a store's trash, where it still is.
+        in_theirs: The same, where that store is another person's: each
+            line with the store's owner, who alone can put it back.
     """
 
     root: str
@@ -188,6 +192,8 @@ class Listing:
     stores: list[str] = field(default_factory=list)
     top: Optional[Path] = None
     away: list[str] = field(default_factory=list)
+    in_trash: list = field(default_factory=list)
+    in_theirs: list = field(default_factory=list)
 
 
 @dataclass
@@ -923,6 +929,12 @@ def find(
             return sorted(set(reads)), untold, builds
 
         visit(_Place(directory, directory, str(directory / MANIFEST_NAME)))
+    for line in listing.wanted:
+        owner = lock.whose_trash(looked_in, line.pipeline, line.commit or "")
+        if owner:
+            listing.in_theirs.append((line, owner))
+        elif owner is not None:
+            listing.in_trash.append(line)
     return listing
 
 
@@ -1301,6 +1313,17 @@ def said(
         else "Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.",
         "",
     ]
+    for line, owner in reversed(listing.in_theirs[:5]):
+        lines[1:1] = [
+            f"`chartbook store gc` moved the snapshot of {_plain(line.pipeline)} at {line.commit[:7]} to the trash of a store of {_plain(owner)}, "
+            f"who alone can put it back, with `chartbook store gc --undo`. What follows builds it anew."
+        ]
+    if listing.in_trash:
+        shown = ", ".join(f"{_plain(line.pipeline)} at {line.commit[:7]}" for line in listing.in_trash[:5])
+        lines[1:1] = [
+            f"`chartbook store gc` moved {'the snapshot' if len(listing.in_trash) == 1 else 'snapshots'} of {shown} to the store's trash. "
+            f"To put back what the last gc moved: `chartbook store gc --undo`. Then run this again. What follows builds it anew."
+        ]
     #: What the commands above a line have made or moved: clones, worktrees, and repositories now on another commit
     cloned: dict = {}
     worktrees: dict = {}
@@ -1493,6 +1516,10 @@ def said(
             # In the folder of it within its repository, where the snapshot records one: at the clone's top there
             # is no chartbook.toml of it
             within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""
+            # Such an ID comes from the folder's name where no `id` in its manifest says it: built in a clone of
+            # another name it was another pipeline, and the same line was printed again
+            if not within and "/" not in line.pipeline:
+                within = f", in a folder named {_plain(line.pipeline)}"
             commands = [f"In a clone of it{within}: {'`git checkout ' + commit + '`, then ' if pinned else ''}`{make}`"]
             unknown = ""
         if not line.not_trusted and not line.absent and any(above in waiting for above in line.reads):

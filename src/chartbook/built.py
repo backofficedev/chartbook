@@ -53,10 +53,11 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional, Union
 
 SCHEMA = "chartbook/built/v1"
@@ -343,9 +344,12 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
             built = {}
     built_by_case = {k.casefold(): v for k, v in built.items()}
     reviews = _review_files(directory)
+    of_a_site = _written_in_sites(directory, listed)
     found = {}
     for name in dict.fromkeys([*listed, LOCK_FILE]):
         path = directory / name
+        if name in of_a_site:
+            continue  # of a site that ChartBook built, committed to be hosted: each build of it writes it again
         if name in reviews:
             continue  # a review is read by no build: recording one never asks for the build again
         if name == LOCK_FILE:
@@ -361,6 +365,64 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
             continue  # built, or not there: a file that was removed and not committed, a folder of another repository
         found[name] = path
     return found
+
+
+def _written_in_sites(directory: Path, listed) -> set:
+    """The files that builds of a site wrote in the folders under a pipeline's, by their paths in it.
+
+    Only what a site's own list names (:func:`chartbook.incremental.read_site_list`):
+    a person's data in ``docs/`` beside the site is source as any other, and
+    so is all of a site with no list, which an earlier version built, and of
+    another project's site, which a build may read. The list is looked for on
+    disk: git may ignore it where it tracks the site.
+    """
+    from chartbook.incremental import SITE_LIST, _spelled, read_site_list
+
+    listed = list(listed)
+    folders = {parent.as_posix() for one in listed for parent in PurePosixPath(one).parents} - {"."}
+    written = set()
+    for site in folders:
+        whose, its = read_site_list(directory / site) or ("", ())
+        if its and _is_this_projects(directory, whose):
+            written.update(
+                one for one in listed
+                if one.startswith(f"{site}/") and (
+                    one == f"{site}/{SITE_LIST}" or _spelled(one[len(site) + 1:]) in its
+                    # An earlier version's script, by the hash in its name: gone with the build that made the list
+                    or (_A_SITES_SCRIPT.fullmatch(one[len(site) + 1:]) and not (directory / one).exists())
+                )
+            )
+    return written
+
+
+#: The script and styles of a React site, whose names change with the version that built it
+_A_SITES_SCRIPT = re.compile(r"assets/index-[\w-]+\.(js|css)")
+
+
+def _is_this_projects(directory: Path, whose: str) -> bool:
+    """Whether a site's list names this project, strictly: two that share a title are two.
+
+    Stricter than what a build of a site asks before it replaces one
+    (:func:`chartbook.incremental.why_ask_before_replacing`): taken wrongly
+    for this project's, a site that a build read could change unseen. A
+    project with an ID, given or from its git remote, is known by it, and
+    one with none by the whole of what its lists say.
+    """
+    from chartbook import tomlfile
+    from chartbook.identity import derive_pipeline_id
+    from chartbook.incremental import _project_names
+
+    theirs = [name for name in whose.split(" | ") if name]
+    try:
+        project = tomlfile.read(directory / "chartbook.toml").get("project")
+        project = project if isinstance(project, dict) else {}
+        given = project.get("id")
+        own = given if isinstance(given, str) and given.strip() else derive_pipeline_id(project, directory)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+    if own is given or "/" in own:
+        return " ".join(own.split()) in theirs
+    return theirs == _project_names(directory)
 
 
 def _review_files(directory: Path) -> set:
@@ -778,7 +840,7 @@ def finished(building: Building) -> dict:
         except OSError:
             continue
     _take_the_environments_lock(building)
-    note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs)
+    note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs, rewrote=changed_by_the_build(building))
     if building.kept:
         path = note_path(directory)
         on_disk = _read(path) or {}
@@ -828,6 +890,17 @@ def changed_by_the_build(building: Building) -> list:
     return changed
 
 
+def _names_of(said: object) -> list:
+    """The names a note lists; none where it has no such list."""
+    return [name for name in said if isinstance(name, str)] if isinstance(said, list) else []
+
+
+def _is_nobodys(name: str) -> bool:
+    """Whether a file is the computer's or an environment's, which no build reads as its source."""
+    parts = name.split("/")
+    return ".venv" in parts or "__pycache__" in parts or parts[-1] == ".DS_Store"
+
+
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
     from chartbook.lock import LOCK_FILE
@@ -851,11 +924,16 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
         except OSError:
             of_source.append(f"{name} (gone)")
 
+    # What the build itself wrote (a log) is not as it was when the build began, and is no longer held to that
+    rewrote = {name.removesuffix(" (new)") for name in _names_of(note.get("rewrote"))}
+    # And a site that had no list when the build began, and has one now, is no longer source
+    of_a_site = _written_in_sites(directory, was)
+    rewrote |= of_a_site
     for name in sorted(was):
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
-        if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
+        if name not in source and name not in of_a_site and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
-        elif name not in source and isinstance(was[name], dict) and (directory / name).is_file():
+        elif name not in source and isinstance(was[name], dict) and name not in rewrote and not _is_nobodys(name) and (directory / name).is_file():
             # Ignored by git since the build, which may have read it: it is to be as the build found it
             try:
                 if _is_another(directory / name, was[name], since, is_root_lock=False):
