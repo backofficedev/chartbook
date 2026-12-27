@@ -1384,19 +1384,75 @@ def need_pandas() -> None:
     pandas of the environment it runs in, at the version that project chose.
     One that is there and fails to import raises its own error.
 
-    :raises ModuleNotFoundError: If this environment has no pandas.
+    pyarrow is asked for too: polars hands a table over to pandas through
+    it, and pandas does not bring it.
+
+    :raises ModuleNotFoundError: If this environment has no pandas, or no pyarrow.
     """
-    try:
-        import pandas  # noqa: F401
-    except ModuleNotFoundError as error:
-        if error.name != "pandas":
-            raise
+    missing = _missing("pandas", "pyarrow")
+    if missing == "pandas":
         raise ModuleNotFoundError(
             'format="pandas" needs pandas, which this Python environment does not have. ChartBook uses your '
             "project's own pandas and does not install one: add pandas to your project's requirements, or "
             'leave format out to get polars.',
             name="pandas",
-        ) from None
+        )
+    if missing == "pyarrow":
+        raise ModuleNotFoundError(
+            'format="pandas" needs pyarrow beside pandas, and this Python environment does not have it. Add '
+            "pyarrow to your project's requirements, or leave format out to get polars.",
+            name="pyarrow",
+        )
+
+
+def _missing(*libraries: str) -> Optional[str]:
+    """The first of some libraries that this environment does not have; None where it has them all.
+
+    Each is imported, so one that is there and fails to import raises its own error, and is not called missing.
+    """
+    import importlib
+
+    for name in libraries:
+        try:
+            importlib.import_module(name)
+        except ModuleNotFoundError as error:
+            if error.name != name:
+                raise
+            return name
+    return None
+
+
+#: The first polars that takes DuckDB's lazy frames, as the `sql` extra has it: DuckDB 1.5 asks its IO plugins for is_pure.
+_POLARS_FOR_DUCKDB = "1.33"
+
+
+def need_duckdb(what: str, frames: bool = True) -> None:
+    """Say plainly that DuckDB is not installed, or what its frames come through, for what needs it.
+
+    :param what: What needs it, to begin the message: ``data.sql()``.
+    :param frames: Whether a frame is made of what DuckDB gives, which takes
+        pyarrow and a polars of :data:`_POLARS_FOR_DUCKDB` or later; a raw
+        connection takes neither.
+    :raises ModuleNotFoundError: If this environment does not have DuckDB, or pyarrow.
+    :raises ImportError: If its polars is an earlier one.
+    """
+    add = 'uv add "chartbook[sql]" (or pip install "chartbook[sql]")'
+    missing = _missing("duckdb", *(("pyarrow",) if frames else ()))
+    if missing is not None:
+        raise ModuleNotFoundError(
+            f"{what} needs {'DuckDB' if missing == 'duckdb' else 'pyarrow beside DuckDB'}, which this project doesn't "
+            f"have. Add it: {add}",
+            name=missing,
+        )
+    if frames:
+        from packaging.version import Version
+
+        if Version(pl.__version__) < Version(_POLARS_FOR_DUCKDB):
+            raise ImportError(
+                f"{what} needs polars {_POLARS_FOR_DUCKDB} or later beside DuckDB, and this project has "
+                f"{pl.__version__}. Add it: {add}",
+                name="polars",
+            )
 
 
 def _pandas_of(frame, where: Optional[str] = None):

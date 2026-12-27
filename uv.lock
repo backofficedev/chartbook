@@ -749,6 +749,14 @@ sphinx = [
     { name = "sphinx-design", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "sphinx-external-toc" },
 ]
+sql = [
+    { name = "duckdb", version = "1.5.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "duckdb", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "polars", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "polars", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pyarrow", version = "25.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pyarrow", version = "26.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -813,6 +821,7 @@ requires-dist = [
     { name = "cookiecutter", specifier = ">=2.2" },
     { name = "databricks-sql-connector", extras = ["pyarrow"], marker = "extra == 'databricks'", specifier = ">=4.0" },
     { name = "duckdb", specifier = ">=1.5" },
+    { name = "duckdb", marker = "extra == 'sql'", specifier = ">=1.5" },
     { name = "jinja2", specifier = ">=3.1.4" },
     { name = "linkify-it-py", marker = "extra == 'sphinx'", specifier = ">=2.0.3" },
     { name = "markdown-it-py", specifier = ">=3.0.0" },
@@ -825,7 +834,9 @@ requires-dist = [
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "packaging" },
     { name = "polars", specifier = ">=1.33" },
+    { name = "polars", marker = "extra == 'sql'", specifier = ">=1.33" },
     { name = "pyarrow", specifier = ">=16" },
+    { name = "pyarrow", marker = "extra == 'sql'", specifier = ">=16" },
     { name = "pydata-sphinx-theme", marker = "extra == 'sphinx'", specifier = ">=0.15.4" },
     { name = "python-decouple", specifier = ">=3.8" },
     { name = "sphinx", marker = "extra == 'sphinx'", specifier = ">=7.2.6,<10" },
@@ -838,7 +849,7 @@ requires-dist = [
     { name = "tomli-w", specifier = ">=1.1.0" },
     { name = "tomlkit", specifier = ">=0.13" },
 ]
-provides-extras = ["databricks", "mkdocs", "s3", "sphinx"]
+provides-extras = ["databricks", "mkdocs", "s3", "sphinx", "sql"]
 
 [package.metadata.requires-dev]
 dev = [

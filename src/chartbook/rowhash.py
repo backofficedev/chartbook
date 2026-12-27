@@ -223,6 +223,30 @@ class NotRead(NotHashed):
     """
 
 
+def need_to_hash(why: str = "") -> None:
+    """Say plainly that this environment cannot hash a table's rows, before anything of one is read.
+
+    Rows are read through pyarrow and hashed through numpy, which a project
+    that only reads its pins need not have. This is asked first, and is
+    never a :class:`NotHashed`: that is said of the table, and is written
+    down and remembered of it, while a library that is missing is this
+    environment's.
+
+    :param why: What the rows are hashed for, in sentences that begin the message.
+    :raises ModuleNotFoundError: If this environment has no numpy, or no pyarrow.
+    """
+    from chartbook.formats import _missing
+
+    missing = [name for name in ("numpy", "pyarrow") if _missing(name)]
+    if not missing:
+        return
+    raise ModuleNotFoundError(
+        f"{why}{' ' if why else ''}Checking a table's rows needs {' and '.join(missing)}, which this project doesn't "
+        f"have. Add {'it' if len(missing) == 1 else 'them'}: uv add {' '.join(missing)} (or pip install {' '.join(missing)})",
+        name=missing[0],
+    )
+
+
 # --- The form -----------------------------------------------------------------
 
 
@@ -495,7 +519,9 @@ def hash_frame(frame, date_col: Optional[str] = None) -> str:
     :raises NotHashed: If a column is of a kind the form does not take, or
         holds a value its kind's one type cannot.
     :raises TypeError: If *frame* is not a polars DataFrame.
+    :raises ModuleNotFoundError: As :func:`need_to_hash`.
     """
+    need_to_hash()
     if not isinstance(frame, _polars().DataFrame):
         raise TypeError(f"hash_frame takes a polars DataFrame, and was given a {type(frame).__name__}")
     normal, kinds, units, where = _normal(frame)
@@ -2275,6 +2301,7 @@ def fields_of(
         nothing to say.
     :raises NotNow: If they could not be hashed this time, for no fault of
         the table's.
+    :raises ModuleNotFoundError: As :func:`need_to_hash`.
     """
     verify = verify if verify is not None else table.still
     cache_key: Optional[str] = None
@@ -2289,6 +2316,7 @@ def fields_of(
             cached = _read_fields_cache(cache_path, cache_key)
             if cached is not None:
                 return _in_order(cached)
+    need_to_hash()  # out here: below, whatever stops a hash is taken for the table's own fault, and remembered
     try:
         dated = dated_by(table, date_col)
     except NotRead:
@@ -2570,7 +2598,9 @@ def hash_rows(table: Table, date_col: Optional[str] = None) -> RowsRecord:
     :raises NotHashed: If the table has a column of a kind the form does
         not take, one day's rows or its rows with no date are too many to
         hold, or it has no date column and is too large to hold whole.
+    :raises ModuleNotFoundError: As :func:`need_to_hash`.
     """
+    need_to_hash()
     schema = table.schema()
     _taken(schema)  # said before anything is read
     if not _dated_by(schema, date_col):
@@ -2721,7 +2751,9 @@ def hash_in(table: Table, date_col: Optional[str], rows: dict, as_of: Optional[s
     :raises NotHashed: If the table's rows cannot be hashed, or the record
         holds no rows.
     :raises ValueError: If the record names a period that is none.
+    :raises ModuleNotFoundError: As :func:`need_to_hash`.
     """
+    need_to_hash()
     if not rows:
         raise NotHashed("the record holds no rows, so there is nothing to tell a table's rows by")
     _taken(table.schema())

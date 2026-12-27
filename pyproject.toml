@@ -59,6 +59,14 @@ dependencies = [
 # including the React documentation site shell. Optional extras add cloud stores,
 # warehouse drivers, and alternative site generators (Sphinx and MkDocs).
 #
+# DuckDB, and the pyarrow and the polars its frames need: data.sql(), and a dataframe in a
+# DuckDB source. The floors are those of the same packages above, which bring all of it today;
+# the messages of chartbook.formats.need_duckdb name this extra
+sql = [
+    "duckdb>=1.5",
+    "polars>=1.33",
+    "pyarrow>=16",
+]
 # The store in an S3 bucket: [store] url = "s3://bucket/prefix"
 s3 = [
     "boto3>=1.35",
@@ -144,6 +152,8 @@ dev = [
     "sphinx-clarity-theme>=2.1.0 ; python_full_version >= '3.11'",
 ]
 
+# The launcher finds which ChartBook on this computer runs the command, and runs chartbook.cli:main
+# here where that is this one (chartbook._launcher)
 [project.scripts]
 chartbook = "chartbook._launcher:main"
 
@@ -152,8 +162,6 @@ chartbook = "chartbook._launcher:main"
 s3 = "chartbook.stores.s3:S3Store"
 
 [project.entry-points."chartbook.backends"]
-# The launcher finds which ChartBook on this computer runs the command, and runs chartbook.cli:main
-# here where that is this one (chartbook._launcher)
 databricks = "chartbook.backends.databricks:DatabricksBackend"
 
 [project.urls]

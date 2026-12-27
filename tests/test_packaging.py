@@ -15,13 +15,31 @@ def _project():
         return tomli.load(f)["project"]
 
 
+def test_the_command_is_the_launchers():
+    """It finds which ChartBook on this computer runs the command (chartbook._launcher)."""
+    assert _project()["scripts"] == {"chartbook": "chartbook._launcher:main"}
+
+
+def test_the_sql_extra_is_duckdb_and_what_its_frames_need():
+    """The messages that name it (chartbook.formats.need_duckdb) are for a project that has not got them; the
+    floors are the ones DuckDB and polars are tested together at, which the base list has too."""
+    from packaging.requirements import Requirement
+
+    from chartbook import formats
+
+    sql = _project()["optional-dependencies"]["sql"]
+    assert [Requirement(r).name for r in sql] == ["duckdb", "polars", "pyarrow"]
+    assert set(sql) <= set(_project()["dependencies"])
+    assert f"polars>={formats._POLARS_FOR_DUCKDB}" in sql
+
+
 def test_the_extras_are_a_store_a_warehouse_and_the_optional_site_tools():
-    """The user-facing extras are cloud stores, warehouse drivers, and optional
+    """The user-facing extras are DuckDB, cloud stores, warehouse drivers, and optional
     site generators (Sphinx and MkDocs, since React is the default in 0.7.0);
     the contributor toolchain is the `dev` dependency group, not an extra.
     """
     extras = _project()["optional-dependencies"]
-    assert set(extras) == {"s3", "databricks", "sphinx", "mkdocs"}
+    assert set(extras) == {"sql", "s3", "databricks", "sphinx", "mkdocs"}
     assert [r.split(">")[0] for r in extras["s3"]] == ["boto3"]
     assert [r.split(">")[0] for r in extras["databricks"]] == ["databricks-sql-connector[pyarrow]"]
     assert [r.split(">")[0] for r in extras["mkdocs"]] == ["mkdocs", "mkdocs-material", "mkdocs-jupyter"]

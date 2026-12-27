@@ -391,8 +391,16 @@ class DatabricksBackend(Backend):
         with the warehouse's message in it, or as the
         :class:`~chartbook.backends.BackendError` itself, by Polars version.
 
-        :raises chartbook.backends.BackendError: If the warehouse refuses the query, with its message.
+        :raises chartbook.backends.BackendError: If the warehouse refuses the query, with its
+            message; or if there is no pyarrow here, which its rows come through.
         """
+        from chartbook.formats import _missing
+
+        if _missing("pyarrow"):
+            raise BackendError(
+                f"The source {self.source!r} is in Databricks, and its rows come through pyarrow, which is not "
+                f"installed: `pip install \"chartbook[databricks]\"` installs it."
+            )
         import polars as pl
         from polars.io.plugins import register_io_source
 

@@ -434,6 +434,9 @@ def rows_compared(pinned: Mapping, theirs: Mapping, taken, store, read: bool = T
         (:func:`chartbook.snapshot._at_hand`).
     :raises chartbook.rowhash.NotHashed: If the table's rows cannot be hashed.
     :raises _NotRead: If the table would have to be read, and may not be.
+    :raises ModuleNotFoundError: If the table would have to be read, and
+        this environment does not have what hashes its rows. It is never
+        taken for the same rows unchecked, nor said to differ.
     """
     from chartbook.resolve import _held
 
@@ -457,6 +460,10 @@ def rows_compared(pinned: Mapping, theirs: Mapping, taken, store, read: bool = T
     elif not read:
         raise _NotRead()
     else:
+        rowhash.need_to_hash(
+            f"{pinned.get('id')}: the store does not have the file chartbook.lock pins. Your own build of it, "
+            f"{build_said(taken)}, may hold the same rows, and is not read unchecked."
+        )
         beside = _read_at_hand(at_hand, date_col, rows, as_of, known) if at_hand is not None else None
         if beside is not None:
             return beside  # of the files it was put from: said, and not remembered as what the snapshot's file gives
