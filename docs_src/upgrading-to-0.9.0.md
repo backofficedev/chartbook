@@ -4,7 +4,7 @@ ChartBook 0.9.0 is not released yet: this page grows with it.
 
 ChartBook is now two packages. **`chartbook-cli`** is the `chartbook` command, which you install once. **`chartbook`** is a small package for a project's own environment, which its scripts read data with. A project no longer takes ChartBook's versions of polars, DuckDB and the rest.
 
-Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first, and then write `chartbook>=0.9.0` where that page had you write `chartbook==0.8.0`.
+Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first.
 
 ## Once on your computer
 
@@ -54,7 +54,7 @@ If you miss one, the build stops with a message such as `No module named 'pandas
 :::{tab-item} uv
 :sync: uv
 ```bash
-uv sync --upgrade-package chartbook
+uv add "chartbook>=0.9.0"
 chartbook run
 git add chartbook.lock pyproject.toml uv.lock
 git commit -m "Move to ChartBook 0.9"
@@ -63,8 +63,10 @@ git commit -m "Move to ChartBook 0.9"
 
 :::{tab-item} pip
 :sync: pip
+Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartbook` there. Then:
+
 ```bash
-pip install -U chartbook
+pip install -r requirements.txt
 chartbook run
 git add chartbook.lock requirements.txt
 git commit -m "Move to ChartBook 0.9"
@@ -73,7 +75,7 @@ git commit -m "Move to ChartBook 0.9"
 
 ::::
 
-`chartbook.lock` may not have changed. If git says that there is nothing to commit, the project is done.
+If you call `data.sql()`, keep the extra in that line: `chartbook[sql]>=0.9.0`. `chartbook.lock` may not have changed.
 
 If the project reads a folder or a table from another pipeline, `chartbook run` writes `chartbook.lock` once more in a new form and says so. A folder has one hash in place of a list of its files, so git may show many deleted lines. No pin has moved.
 
@@ -93,7 +95,7 @@ If you later go back to `chartbook` alone, uninstalling the other one takes the 
 
 ## If you build sites with Sphinx or MkDocs
 
-The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,s3]"`: each install replaces the one before. pip only warns about `chartbook[sphinx]`, and installs no Sphinx.
+The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,s3]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
 
 ## If you work with others
 
