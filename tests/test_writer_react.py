@@ -460,7 +460,7 @@ class TestTheStore:
         assert "<img" not in text and "onerror=" not in text
 
     def test_the_home_page_names_the_catalogs_own_maintainer(self, tmp_path, shell):
-        for maintainer in ("Gina Grad", "", None):
+        for maintainer in ("The rates group", "", None):
             index = self._index()
             manifest = {"project": {"type": "catalog", "name": "C", **({} if maintainer is None else {"maintainer": maintainer})}}
             writer = ReactWriter(index, theme="catalog")
