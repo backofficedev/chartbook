@@ -232,7 +232,7 @@ test("a stacked animation of plotly.py 5 stays stacked, and a broken value in a 
 
 test("a notebook's figure is as tall as its author made it, within reason", () => {
   assert.equal(figureHeight({ layout: { height: 1000 } }), 1000);
-  assert.equal(figureHeight({ layout: { height: 20 } }), 240);
-  assert.equal(figureHeight({ layout: { height: 1e9 } }), 1600);
+  assert.equal(figureHeight({ layout: { height: 20 } }), 100);
+  assert.equal(figureHeight({ layout: { height: 1e9 } }), 4000);
   for (const odd of [undefined, null, {}, { layout: null }, { layout: { height: "500" } }, { layout: { height: NaN } }]) assert.equal(figureHeight(odd), 380);
 });
