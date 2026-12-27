@@ -9,7 +9,7 @@ import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
-import { site, type CbEmbed, type CbLink } from "../data";
+import { boxedMath, site, type CbEmbed, type CbLink } from "../data";
 import { CbEmbedView } from "./Embeds";
 import { drawnEmbeds, embedKey } from "../embedBudget";
 
@@ -463,12 +463,13 @@ function Node({ n }: { n: MystNode }): ReactNode {
         return <img src={src} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;
       }
     case "inlineMath":
-      return n.html ? <span dangerouslySetInnerHTML={{ __html: n.html }} /> : <code className="text-warn">{n.value}</code>;
+      // a stranger's formula stays in a box of its own: \smash and \mathrlap would draw it over the rest of the page
+      return n.html ? <span className={boxedMath || isUntrusted ? "cb-math-box" : undefined} dangerouslySetInnerHTML={{ __html: n.html }} /> : <code className="text-warn">{n.value}</code>;
     case "math": {
       const id = n.html_id ?? n.identifier;
       return (
         <div id={id} className="my-5 flex items-center gap-3">
-          <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-thin" dangerouslySetInnerHTML={n.html ? { __html: n.html } : undefined}>
+          <div className={cx("min-w-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-thin", (boxedMath || isUntrusted) && "[contain:paint]")} dangerouslySetInnerHTML={n.html ? { __html: n.html } : undefined}>
             {n.html ? undefined : <pre className="text-warn">{n.value}</pre>}
           </div>
           {n.enumerator && <span className="tnum shrink-0 text-[13px] text-ink-3">({n.enumerator})</span>}

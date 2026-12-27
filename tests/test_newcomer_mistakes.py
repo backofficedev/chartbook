@@ -44,6 +44,16 @@ def test_the_check_says_it(tmp_path):
         load_manifest(tmp_path)
 
 
+def test_a_file_named_where_the_text_goes_is_said(tmp_path):
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/x"\n\n[dataframes.big]\npath = "x.csv"\ndocs = "notes/big.md"\n\n'
+        '[dataframes.small]\npath = "y.csv"\ndocs = "See notes.md"\n', encoding="utf-8", newline="\n",
+    )
+    with pytest.warns(UserWarning, match=r"\[dataframes.big\] is the text of a write-up.*Did you mean `docs_path`") as said:
+        load_manifest(tmp_path)
+    assert not any("dataframes.small" in str(one.message) for one in said)
+
+
 def _repository(folder: Path) -> Path:
     folder.mkdir()
     (folder / "chartbook.toml").write_text('[project]\nid = "acme/x"\n\n[dataframes.a]\npath = "a.csv"\n', encoding="utf-8", newline="\n")

@@ -738,7 +738,7 @@ def generate_docs(
         html_build_dir = _docs_dir / "_build" / "html"
         if html_build_dir.exists():
             _add_versions(manifest, built, html_build_dir, rendered)
-            _install_site(html_build_dir, output_dir, should_remove_existing)
+            _install_site(html_build_dir, output_dir, should_remove_existing, project_dir)
             _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
 
     finally:
@@ -824,15 +824,37 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
     )
 
 
-def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing: bool) -> None:
+def _say_theirs(theirs: list, written: set, output_dir: Path) -> None:
+    """Say which files in a site no build wrote: those that stay, and those a page of this build takes the place of."""
+    import click
+
+    def named(files):
+        return ", ".join(str(file) for file in files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
+
+    kept = [file for file in theirs if file not in written]
+    if kept:
+        click.echo(f"Kept in {output_dir}, not written by ChartBook: {named(kept)}.", err=True)
+    replaced = [file for file in theirs if file in written]
+    if replaced:
+        click.echo(
+            click.style("warning: ", fg="yellow") + f"replaced in {output_dir}, since this site has a file of the same name: {named(replaced)}.",
+            err=True,
+        )
+
+
+def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing: bool, project_dir: Path) -> None:
     """Put a rendered site in the output directory, whole or not at all when one is replaced.
 
     The directory is ChartBook's own by now (:func:`generate_docs` refuses
     one that holds someone else's files), and the file that says so is left
-    in it for the next build.
+    in it for the next build, with the list of what this one wrote: a file
+    that a person put beside the pages stays.
     """
-    from chartbook.incremental import KEPT_IN_A_SITE, mark_own, remove_own
+    from chartbook.incremental import (
+        KEPT_IN_A_SITE, SITE_LIST, _walk_files, files_of_a_person, mark_own, read_site_list, remove_listed, remove_own, write_site_list,
+    )
 
+    written = {file.relative_to(html_build_dir) for file in _walk_files(html_build_dir)}
     if should_remove_existing and output_dir.exists():
         # Use atomic replacement: copy to temp, remove old, rename temp
         import tempfile
@@ -842,12 +864,19 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
             copy_tree(html_build_dir, temp_output_dir)
             (temp_output_dir / ".nojekyll").touch()
             mark_own(temp_output_dir)
-            # The site that is there goes, its mark last. What a person keeps at its top stays (.git,
-            # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
-            remove_own(output_dir, keep=KEPT_IN_A_SITE, ignore_errors=False)
+            write_site_list(temp_output_dir, project_dir, written)
+            if read_site_list(output_dir) is not None:
+                theirs = files_of_a_person(output_dir)
+                _say_theirs(theirs, written, output_dir)
+                remove_listed(output_dir, theirs)
+            else:
+                # The site that is there goes, its mark last. What a person keeps at its top stays (.git,
+                # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
+                remove_own(output_dir, keep=KEPT_IN_A_SITE, ignore_errors=False)
             if output_dir.exists():
                 # Marked first: a copy stopped part-way leaves a folder the next build knows as its own
                 mark_own(output_dir)
+                shutil.copyfile(temp_output_dir / SITE_LIST, output_dir / SITE_LIST)
                 copy_tree(temp_output_dir, output_dir)
                 shutil.rmtree(temp_output_dir, ignore_errors=True)
             else:
@@ -859,8 +888,34 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
     else:
         # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
         mark_own(output_dir)
-        copy_tree(html_build_dir, output_dir)
+        _write_over(html_build_dir, output_dir, project_dir, lambda theirs: copy_tree(html_build_dir, output_dir))
         (output_dir / ".nojekyll").touch()
+
+
+def _write_over(html_dir: Path, output_dir: Path, project_dir: Path, write, mirrors: bool = False):
+    """Write a site into a folder that may hold an earlier one, by ``write(theirs)``, and list what is a build's there.
+
+    *theirs* are the files in it that no build wrote, which stay. A folder
+    that held files and no list (0.8.0 and earlier) gets one that calls
+    every file in it a build's, as those versions did. The list is written
+    before the files are, with the old site's names in it, so that a build
+    stopped part-way leaves no page of its own that is taken for a person's.
+
+    :param mirrors: Whether *write* removes what the new site lacks, so that
+        the old names go from the list once it is done.
+    """
+    from chartbook.incremental import _walk_files, files_of_a_person, read_site_list, write_site_list
+
+    written = {file.relative_to(html_dir) for file in _walk_files(html_dir)}
+    listed = read_site_list(output_dir)
+    theirs = files_of_a_person(output_dir)
+    _say_theirs(theirs, written, output_dir)
+    before = listed[1] if listed is not None else {file.relative_to(output_dir) for file in _walk_files(output_dir)}
+    write_site_list(output_dir, project_dir, {*written, *map(Path, before)})
+    result = write(theirs)
+    if mirrors:
+        write_site_list(output_dir, project_dir, written)
+    return result
 
 
 def _generate_docs_mkdocs(
@@ -978,7 +1033,7 @@ def _generate_docs_mkdocs(
         run_mkdocs_build(_docs_dir)
         _add_versions(manifest, built, _docs_dir / "_build" / "html", rendered)
 
-        _install_site(_docs_dir / "_build" / "html", output_dir, should_remove_existing)
+        _install_site(_docs_dir / "_build" / "html", output_dir, should_remove_existing, project_dir)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
         if not keep_build_dirs:
@@ -1079,9 +1134,9 @@ def _generate_docs_react(
         if incremental:
             _sweep(html_dir, writer.produced)
             (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
-            _sync_site(html_dir, output_dir, by_content=fresh)
+            _sync_site(html_dir, output_dir, project_dir, by_content=fresh)
         else:
-            _install_site(html_dir, output_dir, should_remove_existing)
+            _install_site(html_dir, output_dir, should_remove_existing, project_dir)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
         if not keep_build_dirs and not incremental:
@@ -1118,7 +1173,7 @@ def _sweep(html_dir: Path, produced: set) -> None:
             folder.rmdir()
 
 
-def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> None:
+def _sync_site(html_dir: Path, output_dir: Path, project_dir: Path, by_content: bool = False) -> None:
     """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
 
     A file is compared by its size and time, as Sphinx's incremental build
@@ -1132,17 +1187,17 @@ def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> No
 
     # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
     incremental.mark_own(output_dir)
-    result = incremental.sync_tree(
+    result = _write_over(html_dir, output_dir, project_dir, lambda theirs: incremental.sync_tree(
         html_dir,
         output_dir,
-        # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+        # The build's own beside the pages, and what a person keeps in a site (.git, CNAME, files of their own)
         preserve=[
-            Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
-            *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+            Path(".nojekyll"), Path(incremental.OWN_FILE), Path(incremental.SITE_LIST), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+            *(Path(name) for name in incremental.KEPT_IN_A_SITE), *theirs,
         ],
         same=incremental.same_bytes if by_content else incremental.same_as_copied,
         keep_time=True,
-    )
+    ), mirrors=True)
     (output_dir / ".nojekyll").touch()
     click.echo(
         f"Site: {len(result.written)} file(s) written, {len(result.deleted)} removed, {result.unchanged} unchanged.",
@@ -1546,18 +1601,18 @@ def _generate_docs_incremental(
             _add_versions(manifest, built, html_build_dir, rendered)
             # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
             incremental.mark_own(output_dir)
-            output = incremental.sync_tree(
+            output = _write_over(html_build_dir, output_dir, project_dir, lambda theirs: incremental.sync_tree(
                 html_build_dir,
                 output_dir,
-                # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+                # The build's own beside the pages, and what a person keeps in a site (.git, CNAME, files of their own)
                 preserve=[
-                    Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
-                    *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+                    Path(".nojekyll"), Path(incremental.OWN_FILE), Path(incremental.SITE_LIST), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+                    *(Path(name) for name in incremental.KEPT_IN_A_SITE), *theirs,
                 ],
                 # A fresh tree's static files have the times of the release they came with, as another release's may
                 same=incremental.same_bytes if plan.fresh else incremental.same_as_copied,
                 keep_time=True,
-            )
+            ), mirrors=True)
             (output_dir / ".nojekyll").touch()
             output_written = len(output.written)
             _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)

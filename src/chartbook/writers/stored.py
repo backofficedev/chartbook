@@ -120,13 +120,15 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
 
 #: The longest formula kept as one; a longer one is its source
 _LONGEST_MATH = 2_000
+#: The end of a formula of several lines, with the label a page numbers it by
+_END_OF_MATH = re.compile(r"(?<!\\)\$\$(?:\s*\([^()\s]+\))?$")
 #: Between two dollars, the target of a link: "$5 [margins](cb:chart/margins) or $6" is no formula, and "$E[r_i](1+g)$" is one
 _LINK_IN_MATH = re.compile(r"(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]*:|\.{0,2}/|#|[^()\s]*\.(?:md|html?|ipynb)\b)", re.IGNORECASE)
 #: Commands of a formula that a catalog's page does not draw from someone else's text: links, definitions, and sizes with no bound
 _NOT_IN_MATH = re.compile(
     r"\\(?:href|url|html[A-Za-z]*|includegraphics|def|gdef|edef|xdef|let|futurelet|global|long|newcommand|renewcommand|providecommand"
-    r"|char|rule|kern|mkern|hskip|mskip|hspace|raisebox)(?![A-Za-z])"
-    r"|\[\s*-?\d{3}"  # the height of a row: \\[400em]
+    r"|char|rule|kern|mkern|hskip|mskip|hspace|raisebox|above|genfrac)(?![A-Za-z])"
+    r"|\[\s*[-+]?\s*\d{3}"  # the height of a row: \\[400em]
 )
 
 
@@ -159,19 +161,24 @@ def _read_math(state, silent: bool) -> bool:
 
 
 def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
-    """markdown-it's rule for a formula between two lines of ``$$`` alone."""
+    """markdown-it's rule for a formula from a line of ``$$`` to the next: alone, before the formula's label, ``$$ (eq-one)``, or after its last line.
+
+    It ends in its own paragraph: one with no end there would take the next
+    formula's first line for it, and every later one the wrong way round.
+    """
     def line(number: int) -> str:
         return state.src[state.bMarks[number] + state.tShift[number] : state.eMarks[number]].strip()
 
     if state.is_code_block(start) or line(start) != "$$":
         return False
-    last = next((n for n in range(start + 1, end) if line(n) == "$$" or state.sCount[n] < state.blkIndent), None)
-    if last is None or line(last) != "$$":
+    last = next((n for n in range(start + 1, end) if _END_OF_MATH.search(line(n)) or not line(n) or state.sCount[n] < state.blkIndent), None)
+    ends = last is not None and state.sCount[last] >= state.blkIndent and _END_OF_MATH.search(line(last))
+    if not ends:
         return False
     if silent:
         return True
     token = state.push("math_block", "", 0)
-    token.content = "\n".join(line(n) for n in range(start + 1, last))
+    token.content = "\n".join([*(line(n) for n in range(start + 1, last)), line(last)[: ends.start()]])
     token.map = [start, last + 1]
     state.line = last + 1
     return True
@@ -182,9 +189,11 @@ def _math_said(content: str, display: bool, in_table: bool = False) -> str:
 
     The shell reads the dollars again, by a reader that is not this one. So
     nothing is left in it that would be HTML, code or a link if the two did
-    not agree on where it ends: ``<`` and ``>`` are written as commands, and
-    a bracket never stands before another. The commands that link, define or
-    take any size are not drawn (:data:`_NOT_IN_MATH`).
+    not agree on where it ends: a space follows each ``<``, and stands
+    between a bracket and what would make a link of it, where TeX passes over
+    it (``\\sqrt[3] {x}``). The commands that link, define or take any size
+    are not drawn (:data:`_NOT_IN_MATH`), and the shell draws a stranger's
+    formula in a box that it does not leave.
     """
     mark = "$$" if display else "$"
     shown = " ".join("".join(c if c.isprintable() else " " for c in content).split())
@@ -195,8 +204,8 @@ def _math_said(content: str, display: bool, in_table: bool = False) -> str:
         return inert(f"{mark}{content}{mark}")
     if in_table:
         shown = shown.replace("\\|", "\\Vert ").replace("|", "\\vert ")
-    shown = shown.replace("<", "\\lt ").replace(">", "\\gt ").replace("![", "!{}[")
-    shown = re.sub(r"\](?=[\[({:])", "]{}", shown).strip()
+    shown = re.sub(r"<(?! )", "< ", shown).replace("![", "! [")
+    shown = re.sub(r"\](?=[\[({:])", "] ", shown).strip()
     return f"{mark}{shown}{mark}"
 
 
@@ -385,7 +394,7 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> st
                     links.append("")
             elif target:
                 links.append("</a>")
-                said.append(f'<a href="{html.escape(target, quote=True)}">')
+                said.append(f'<a href="{html.escape(target, quote=True).replace("$", "&#36;")}">')
             else:
                 links.append("")
         elif kind == "link_close":

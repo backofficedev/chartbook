@@ -17,6 +17,11 @@ import katex from "katex";
 import { unified } from "unified";
 import { VFile } from "vfile";
 
+// myst-transforms draws each formula with this same KaTeX and gives it no bound: "\rule{1em}{9999em}" made a page
+// hundreds of thousands of pixels tall. A bound for every formula, which one that names its own keeps
+const draw = katex.renderToString;
+katex.renderToString = (tex, options) => draw(tex, { maxSize: 50, ...options });
+
 export type MystNode = { type: string; children?: MystNode[]; value?: string; [k: string]: any };
 
 const BREAK = "\n\n+++\n\n";

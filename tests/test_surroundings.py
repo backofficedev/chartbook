@@ -180,6 +180,32 @@ class TestTheProjectsOwnEnvironment:
         assert report.exit_code == 1 and "has no working Python" in report.reason and str(project / ".venv") in report.reason
         assert not (project / "said").exists()
 
+    @pytest.mark.parametrize("script, needs", [
+        ("python src/x.py", True), ("doit", True), ("echo a\npython3 x.py", True), ("cd src && python x.py", True),
+        ("uv run python x.py", False), ("echo hello", False), ("Rscript x.R", False), ("pixi run doit", False), ("cat python.txt", False),
+    ])
+    def test_a_script_that_does_not_use_the_environment_is_run_without_one(self, script, needs):
+        assert surroundings.needs_a_python(script) is needs
+
+    def test_that_of_a_folder_above_is_named_until_the_folder_is_trusted(self, tool, project, monkeypatch):
+        """As a uv workspace has: the member's build ran in conda's base, and nothing was said."""
+        from chartbook import config
+
+        member = project / "member"
+        member.mkdir()
+        _environment(project / ".venv")
+        (project / "pyproject.toml").write_text("", encoding="utf-8")
+        (project / ".git").mkdir(exist_ok=True)
+        _write_toml(member / "chartbook.toml", {"project": {"id": "acme/member"}, "scripts": {"build": "echo hello"}})
+        said = []
+        monkeypatch.setattr(surroundings, "is_apart", lambda *_: True)
+        real = config.trust_of
+        monkeypatch.setattr(config, "trust_of", lambda folder, *a, **k: "render" if Path(folder) == project.resolve() else real(folder, *a, **k))
+        run.run(member, "build", echo=said.append)
+        assert any("is not used, since that folder is not trusted to run" in line for line in said), said
+        assert not surroundings._is_another_projects(str(project / ".venv"), member)
+        assert surroundings._is_another_projects(str(project / ".venv"), project.parent)
+
     def test_nothing_is_done_where_it_is_active_or_there_is_none(self, tool, project):
         assert self._given(project, {})["PATH"] == "/usr/bin"
         own = _environment(project / ".venv")

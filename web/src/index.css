@@ -425,6 +425,13 @@ body {
   padding: 0.1em 0.35em;
   color: var(--ink);
 }
+.cb-math-box {
+  display: inline-block;
+  max-width: 100%;
+  contain: paint;
+  padding: 0 0.1em;
+  margin: 0 -0.1em;
+}
 .prose-cb table:not(.cb-tex-table) {
   width: 100%;
   border-collapse: collapse;

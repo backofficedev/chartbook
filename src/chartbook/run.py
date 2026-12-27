@@ -1441,7 +1441,23 @@ def _to_its_end(command: Union[str, list], **how) -> int:
 
 
 def _stop_now(script: subprocess.Popen) -> None:
-    """Stop a script's shell and every program started from it, which stopping the shell alone leaves running."""
+    """Stop a script's shell and every program started from it, which stopping the shell alone leaves running.
+
+    Ctrl-C is not listened to meanwhile: a held key sends one every few
+    milliseconds, and the next one ended this before anything was stopped.
+    """
+    try:
+        listened = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except ValueError:  # not the main thread, which no Ctrl-C reaches
+        return _stop_all(script)
+    try:
+        _stop_all(script)
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler if listened is None else listened)
+
+
+def _stop_all(script: subprocess.Popen) -> None:
+    """Stop them, whoever listens to what."""
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(script.pid)], capture_output=True)
         script.kill()
@@ -2175,7 +2191,7 @@ def run(
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)
             broken = _surroundings.without_python(step.directory) if chosen is None else None
-            if broken is not None:
+            if broken is not None and _surroundings.needs_a_python(command):
                 report.failed, report.exit_code = step, 1
                 report.reason = (
                     f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
@@ -2199,6 +2215,12 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
+            above = _surroundings.passed_over(step.directory) if own is None and chosen is None and _surroundings.is_apart(step.directory) else None
+            if above is not None:
+                echo(
+                    f"note: the environment in {above} is not used, since that folder is not trusted to run. "
+                    f"If you trust it, run `chartbook trust` there."
+                )
             where = "" if step.directory == here else f"    in {step.directory}"
             if own is not None and chosen is None:
                 where += f"{',' if where else '   '} with the project's .venv"
@@ -2248,7 +2270,7 @@ def run(
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
                         ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
-                        "activated for it, and here there is neither"
+                        "activated for it, and here there is neither" + (f" that is trusted: see the note on {above}" if above is not None else "")
                     )
                 report.undeclared = its_own
                 break

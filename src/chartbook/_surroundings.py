@@ -90,6 +90,8 @@ def _is_another_projects(prefix: str, directory: Union[str, Path]) -> bool:
     folder = os.path.dirname(os.path.abspath(prefix))
     if os.path.basename(os.path.abspath(prefix)) != ".venv" or _same(folder, directory):
         return False
+    if Path(directory).resolve().is_relative_to(Path(folder).resolve()):
+        return False  # one of a folder above it, as a uv workspace has: activated, it is this project's too
     return any(os.path.isfile(os.path.join(folder, name)) for name in ("chartbook.toml", "pyproject.toml"))
 
 
@@ -114,8 +116,21 @@ def without_python(directory: Union[str, Path]) -> Optional[Path]:
     """The project's ``.venv`` where it has no Python any more, as after the one it was made from was removed; else None."""
     if not is_apart(directory):
         return None
-    kept = [one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and (one / "pyvenv.cfg").is_file()]
-    return kept[0] if kept and not any(_python_in(one) for one in kept) else None
+    places = _environments_of(Path(directory).resolve())
+    if any(_python_in(one) for one in places):
+        return None
+    return next((one for one in places if one.name == ".venv" and (one / "pyvenv.cfg").is_file()), None)
+
+
+#: A line of a script that starts Python, or a tool that is a Python package's, by its bare name
+_STARTS_PYTHON = re.compile(r"(?:^|[\s;&|(])(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make)(?:\.exe)?(?=\s|$)")
+#: One that brings an environment of its own
+_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|(])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)\s+run\b")
+
+
+def needs_a_python(script: str) -> bool:
+    """Whether a script runs what it finds first on ``PATH`` of a Python environment, so that a project's broken one matters: ``uv run`` makes its own again."""
+    return any(_STARTS_PYTHON.search(line) and not _BRINGS_ITS_OWN.search(line) for line in script.splitlines())
 
 
 def for_the_project(directory: Union[str, Path], environment: Mapping[str, str]) -> tuple:

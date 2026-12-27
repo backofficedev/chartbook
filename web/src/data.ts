@@ -235,6 +235,8 @@ export function useNativePlot(r: Rec): boolean {
   return Boolean(r.figure && r.external_script && (site.untrusted || r.from_store));
 }
 
+/** Whether a formula is drawn in a box that it cannot leave (index.css): in a catalog, whose every write-up is from a store. */
+export const boxedMath = Boolean(site.untrusted || site.mode === "catalog");
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
 /** Each pipeline keeps one categorical hue, in a fixed order, everywhere it appears. */

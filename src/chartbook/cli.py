@@ -529,8 +529,9 @@ def _site_options(command):
             "-f",
             is_flag=True,
             default=False,
-            help="Not needed any more: a build replaces the site in the output directory, and asks nothing. "
-            "A directory that holds anything but a ChartBook site is refused, with or without this",
+            help="Replace the site in the output directory without asking, where a build asks: when it is another "
+            "project's, or an earlier version of ChartBook built it. A directory that holds anything but a ChartBook "
+            "site is refused, with or without this",
         ),
         click.option(
             "--size-threshold",
@@ -694,7 +695,7 @@ def _render_site(
     :param docs_build_dir: Directory where documentation will be built.
     :param temp_docs_src_dir: Temporary directory for documentation source files.
     :param keep_build_dirs: If True, keeps temporary build directory after generation.
-    :param force_write: Accepted, and changes nothing: a build replaces the site that is there.
+    :param force_write: If True, a site that is another project's, or that no list says the files of, is replaced without asking.
     :param size_threshold: File size in MB above which a dataframe page does not read the file for its date range.
     :param strict: If True, error and exit on missing source files. Only
         `--strict` typed on the command line makes a pipeline that has
@@ -777,7 +778,7 @@ def _render_site(
 
     # Before anyone is asked, and before anything is read: a build replaces the site and empties its
     # two working folders, so one that holds files ChartBook did not write is refused, never emptied
-    from chartbook.incremental import refuse_files_not_chartbooks
+    from chartbook.incremental import refuse_files_not_chartbooks, why_ask_before_replacing
 
     try:
         refuse_files_not_chartbooks(output_dir, docs_build_dir, temp_docs_src_dir)
@@ -785,7 +786,22 @@ def _render_site(
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
-    # What is there is a site that ChartBook built, which a build replaces: there is nothing of anybody's to ask about
+    # This project's own site is replaced without a question, and a file that someone put in it stays: the site has
+    # a list of what a build wrote. One with no list, or another project's, is asked about
+    why = "" if force_write else why_ask_before_replacing(output_dir, project_dir)
+    if why:
+        try:
+            go_on = click.confirm(f"{why}\nReplace it? (-f/--force-write replaces it without asking)", default=False)
+        except click.Abort:
+            click.echo(err=True)
+            click.echo(
+                click.style("Error: ", fg="red", bold=True) + "nobody answered, so nothing was built. Add -f to replace it, "
+                "or build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`.",
+                err=True,
+            )
+            raise SystemExit(1)
+        if not go_on:
+            raise SystemExit(0)
     should_remove_existing = output_dir.exists()
 
     with _untrusted_mode(untrusted):

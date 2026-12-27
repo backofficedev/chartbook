@@ -414,7 +414,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const again = useFollowedAgain();
   const [tab, show] = useState<DataTab>(asked ?? "overview");
   useEffect(() => {
-    if (asked) show(asked);
+    show(asked ?? "overview");
   }, [asked, activePart, r?.id, again]);
   // The tab is kept in the address, so that Back, a reload or a copied link opens it
   const navigate = useNavigate();

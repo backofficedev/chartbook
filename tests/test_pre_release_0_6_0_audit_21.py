@@ -146,6 +146,8 @@ class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
         assert not (project / "docs" / "_static" / incremental.OWN_FILE).exists()
         assert sorted(p.name for p in (project / "docs").rglob(incremental.OWN_FILE)) == [incremental.OWN_FILE]
         (project / "docs" / "a_page_that_is_gone.html").write_text("old", encoding="utf-8")
+        with (project / "docs" / incremental.SITE_LIST).open("a", encoding="utf-8") as listed:
+            listed.write("a_page_that_is_gone.html\n")  # as the build that wrote it did
         second = CliRunner().invoke(main, ["docs", "build", "-f"])
         assert second.exit_code == 0, second.output
         assert not (project / "docs" / "a_page_that_is_gone.html").exists()
@@ -1084,6 +1086,8 @@ class TestAudit21WhatAPersonKeepsAtTheTopOfASiteStays:
             self._still_there(docs)
         # And a page that is gone goes, as before
         (docs / "a_page_that_is_gone.html").write_text("old", encoding="utf-8")
+        with (docs / incremental.SITE_LIST).open("a", encoding="utf-8") as listed:
+            listed.write("a_page_that_is_gone.html\n")  # as the build that wrote it did
         assert CliRunner().invoke(main, arguments).exit_code == 0
         assert not (docs / "a_page_that_is_gone.html").exists()
         self._still_there(docs)

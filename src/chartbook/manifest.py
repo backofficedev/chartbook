@@ -1714,6 +1714,12 @@ def _warn_misspelled(raw_manifest: dict, source: str) -> None:
         if table not in dict(_ENTITY_KINDS) or not isinstance(entries, dict):
             continue
         for name, entry in entries.items():
+            text = entry.get("docs") if isinstance(entry, dict) else None
+            if isinstance(text, str) and re.fullmatch(r"[^\s]+\.(?:md|ipynb|rst|txt)", text.strip()) and "docs_path" not in entry:
+                warnings.warn(
+                    f"{source}: `docs` in [{table}.{name}] is the text of a write-up, and holds the name of a file, {text.strip()!r}. "
+                    f"Did you mean `docs_path`?", UserWarning, stacklevel=3,
+                )
             for key in entry if isinstance(entry, dict) else ():
                 meant = _nearly(key, _ASSET_KEYS, entry)
                 if meant:
