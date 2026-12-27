@@ -647,11 +647,16 @@ def _spelled(relative) -> str:
     return unicodedata.normalize("NFC", Path(relative).as_posix())
 
 
-def _project_names(project_dir: Path) -> list:
-    """What a site's list may call the project it is of: the ``id`` its manifest gives, then the one its git remote gives.
+def _project_names(project_dir: Path, beside: str = "") -> list:
+    """What a site's list calls the project it is of: its ``id``, given or from its git remote, and its title; none that it does not have.
 
-    None where it has neither: the name of its folder is another in each
-    clone, and its title changes, so neither says whose site it is.
+    One of them is enough to know it by: a fork has another ID and the
+    same title, and a title may change. The name of its folder is another
+    in each clone, and is not among them.
+
+    :param beside: What a list calls its project. Where that has an ID and
+        this project gives one itself, the two say it, and the title is
+        left out: projects made from one template may share it.
     """
     from chartbook import tomlfile
     from chartbook.identity import derive_pipeline_id
@@ -662,13 +667,13 @@ def _project_names(project_dir: Path) -> list:
         except (OSError, ValueError):
             continue
         project = project if isinstance(project, dict) else {}
-        given = project.get("id")
-        names = [" ".join(given.split())] if isinstance(given, str) and given.strip() else []
+        names = [project.get("id"), None if project.get("id") and "/" in beside.split(" | ")[0] else project.get("name")]
         try:
             derived = derive_pipeline_id({**project, "id": ""}, project_dir)
+            names.append(derived if "/" in derived else "")
         except (ValueError, TypeError, AttributeError):
-            return names
-        return [*names, derived] if "/" in derived else names
+            pass
+        return list(dict.fromkeys(" ".join(name.split()).replace(" | ", " ") for name in names if isinstance(name, str) and name.strip()))
     return []
 
 
@@ -689,7 +694,7 @@ def write_site_list(site: Path, project_dir: Path, files: Iterable) -> None:
     # A name with a line break in it would be two: it is left out, and so never removed
     text = "\n".join([
         "The files ChartBook wrote here. The next build replaces these, and leaves any other.",
-        f"project: {next(iter(_project_names(project_dir)), '')}",
+        f"project: {' | '.join(_project_names(project_dir))}",
         *sorted(name for name in names if len(name.splitlines()) == 1),
     ])
     Path(site).mkdir(parents=True, exist_ok=True)
@@ -717,7 +722,7 @@ def is_an_earlier_builds(site: Path, file: Path) -> bool:
     ``git checkout`` takes the list back and leaves the new pages, and a
     merge may take one side's list.
     """
-    if file.parts[0] in ("cb", "_sources", "versions") or file.name in _NAMES_OF_A_BUILD:
+    if file.parts[0] in ("cb", "_sources", "versions") or file.parts[:2] in (("data", "charts"), ("data", "notebooks")) or file.name in _NAMES_OF_A_BUILD:
         return True
     try:
         with open(Path(site) / file, "rb") as f:
@@ -806,8 +811,8 @@ def why_ask_before_replacing(site: Path, project_dir: Path) -> str:
             f"{site} holds a site that an earlier version of ChartBook built, or a build that was stopped. "
             f"A build replaces everything in it but .git and CNAME, with any file you put there yourself."
         )
-    if listed[0] and listed[0] not in _project_names(project_dir):
-        return f"{site} holds the site of another project, {listed[0]}. A build replaces it with this one's."
+    if listed[0] and not set(listed[0].split(" | ")) & set(_project_names(project_dir, listed[0])):
+        return f"{site} holds the site of another project, {listed[0].split(" | ")[0]}, or of this one under an earlier name. A build replaces it with this one's."
     return ""
 
 

@@ -74,7 +74,7 @@ def test_a_site_of_another_project_is_asked_about(tmp_path):
     assert "the site of another project, acme/one" in nobody.output and "Add -f to replace it" in nobody.output
     assert _build(two, str(site), input="n\n").exit_code == 0 and (site / incremental.SITE_LIST).read_bytes() == before
     assert _build(two, str(site), "-f").exit_code == 0
-    assert incremental.read_site_list(site)[0] == "acme/two"
+    assert incremental.read_site_list(site)[0] == "acme/two | X"
 
 
 def test_a_site_with_no_list_is_asked_about_once(tmp_path):
@@ -135,11 +135,13 @@ def test_a_page_deeper_down_and_a_linked_folder_are_left_alone(tmp_path):
     incremental.write_site_list(site, tmp_path, ["index.html"])
     (site / "notes" / "index.html").write_text("mine", encoding="utf-8")
     (site / "search.html").write_text('<script src="_static/chartbook-freshness.js">', encoding="utf-8")  # a build's, which its list lost
+    (site / "data" / "notebooks").mkdir(parents=True)
+    (site / "data" / "notebooks" / "n.js").write_text("a notebook", encoding="utf-8")  # only a build writes there
     try:
         (site / "vendor").symlink_to(elsewhere, target_is_directory=True)
     except OSError:
         pytest.skip("no links here")
-    moved = incremental.set_aside(site, ["index.html", "notes/index.html", "search.html", "vendor/myst.js"])
+    moved = incremental.set_aside(site, ["index.html", "notes/index.html", "search.html", "vendor/myst.js", "data/notebooks/n.js"])
     assert {(a.as_posix(), b.as_posix()) for a, b in moved} == {("notes/index.html", "notes/index.html.yours"), ("vendor", "vendor.yours")}
     assert (site / "vendor.yours").is_symlink() and not (site / "vendor").exists()
 
@@ -153,7 +155,7 @@ def test_pages_that_git_left_behind_are_said_to_be_perhaps_a_builds(tmp_path):
 
 
 @pytest.mark.parametrize("before, after, asked", [
-    ("", "", False), ('name = "X"', 'id = "acme/x"\nname = "X"', False), ('name = "X"', 'name = "A new title"', False),
+    ("", "", False), ('name = "X"', 'id = "acme/x"\nname = "X"', False), ('id = "acme/x"\nname = "X"', 'id = "acme/y"\nname = "X"', True), ('id = "acme/x"\nname = "X"', 'name = "X"', False), ('name = "X"', 'name = "Another"', True),
     ('id = "acme/x"', 'id = "acme/y"', True),
 ])
 def test_whose_site_it_is_does_not_hang_on_the_folders_name(tmp_path, before, after, asked):

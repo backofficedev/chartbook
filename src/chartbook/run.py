@@ -747,16 +747,20 @@ def _read_manifest(directory: Path) -> dict:
 def _former_id(directory: Path, pipeline: str) -> Optional[str]:
     """The ID a pipeline had at its last build in this folder, where it is another and no ``id`` in the manifest says which is meant.
 
-    The lockfile's is not asked: it is that of whoever wrote it, before a
+    The lockfile's is asked only where neither has a scope, as after the
+    folder was renamed: else it is that of whoever wrote it, before a
     remote was added or in the repository this one is a fork of.
     """
     try:
         project = _read_manifest(directory).get("project")
-    except (OSError, ValueError):
+        locked = lock.read_lock(directory)
+    except (OSError, ValueError, lock.LockError):
         return None
     if isinstance(project, dict) and project.get("id"):
         return None
     had = (built.read(directory) or {}).get("pipeline")
+    if had is None and locked is not None and "/" not in f"{locked.root or ''}{pipeline}":
+        had = locked.root
     return had if isinstance(had, str) and had and had != pipeline else None
 
 
@@ -2057,7 +2061,7 @@ def run(
             former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
             if former is not None:
                 echo(
-                    f"note: this pipeline was {former} at its last build here, and is {step.id} now, which is another one to a store and a "
+                    f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
                     f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, write "
                     f"id = \"{former}\" under [project] in {MANIFEST_NAME}."
                 )

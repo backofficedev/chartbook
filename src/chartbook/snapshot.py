@@ -3674,41 +3674,59 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     return done.returncode == 0
 
 
-def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list) -> dict:
-    """The files a build makes among *changes*, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``.
+def _for_gitignore(path: str, pattern: bool = False) -> str:
+    """A line of ``.gitignore`` for one file, a folder (``_data/``) or a *pattern* beside it, and for nothing deeper down.
 
-    Its whole folder (``_data/``) only where nothing else is in it that git
+    With no ``/`` before it, ``data/`` is every folder of that name, and
+    hid the code in ``src/data/``; and ``#1.csv`` is a comment.
+    """
+    return "/" + (path if pattern else re.sub(r"([\\*?\[])", r"\\\1", path))
+
+
+def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list) -> dict:
+    """The files that the manifest declares as built, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``.
+
+    Its whole folder (``/_data/``) only where nothing else is in it that git
     has or should: a line for ``src/`` would hide the code written there
-    next. Else the path as the manifest declares it. Claims, tables and
-    notebooks are not among them: those are committed.
+    next. Else the path as the manifest declares it. The data of claims and
+    tables is not among them, being committed, nor is a notebook, unless it
+    is in a folder for what is built.
     """
     from chartbook.run import what_a_build_writes
+    from chartbook.utils import is_glob_pattern
 
     prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
     top = Path(os.path.abspath(directory))
     made: dict = {}
     committed = set()
     try:
+        tables = read_merged_manifest(directory)[0].get("tables") or {}
         for name, declared, files in what_a_build_writes(directory):
             line = posixpath.normpath(declared.replace("\\", "/"))
-            theirs = [Path(os.path.relpath(file, top)).as_posix() for file in files]
-            if name.partition("/")[0] in ("claim", "table", "notebook"):
+            theirs = [unicodedata.normalize("NFC", Path(os.path.relpath(file, top)).as_posix()) for file in files]
+            kind, _, local = name.partition("/")
+            table = tables.get(local) if kind == "table" else None
+            # A table's own file, where its data is beside it, is drawn by the build
+            its_data = isinstance(table, dict) and declared == (table.get("data_path") or table.get("path"))
+            by_hand = kind == "notebook" and not re.match(r"_|(?:output|outputs|build|out|results)/", line)
+            if kind == "claim" or its_data or by_hand:
                 committed.update(theirs)
             elif not line.startswith(("/", "..")) and not os.path.isabs(declared):
-                made.update({file: line for file in theirs})
-    except (OSError, ValueError):
+                made.update({file: _for_gitignore(line, is_glob_pattern(line) and files != [top / line]) for file in theirs})
+    except (OSError, ValueError, AttributeError):
         return {}
     for file in committed:
         made.pop(file, None)
-    new = [line[3:].rstrip()[len(prefix):] for line in changes if line.startswith("??")]
+    new = [unicodedata.normalize("NFC", line[3:].rstrip())[len(prefix):] for line in changes if line[:2] in ("??", "A ")]
     whole = {}
     for folder in {file.split("/")[0] for file in made if "/" in file}:
         others = [file for file in new if file.startswith(f"{folder}/") and file not in made]
         try:
-            whole[folder] = not others and not _git(top, "ls-files", "--", folder).strip()
+            tracked = [file for file in _git(top, "ls-files", "-z", "--", f":(literal){folder}").split("\0") if file and unicodedata.normalize("NFC", file) not in made]
         except SnapshotError:
-            whole[folder] = False
-    return {prefix + file: f"{file.split('/')[0]}/" if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
+            tracked = [folder]
+        whole[folder] = not others and not tracked
+    return {prefix + file: _for_gitignore(f"{file.split('/')[0]}/") if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
 
 
 def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
@@ -3718,16 +3736,20 @@ def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
         top, and the line of ``.gitignore`` for it. Such a file was among
         those that "must be committed", and people committed their data.
     """
-    untracked = [line[3:].rstrip() for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
-    lines = {path: (made or {}).get(path) or (".venv/" if ".venv" in path.split("/") else None) for path in untracked}
+    made = made or {}
+    new = {unicodedata.normalize("NFC", line[3:].rstrip()): line[:2] for line in changes if line[:2] in ("??", "A ") and not line.rstrip().endswith("chartbook.lock")}
+    lines = {path: made.get(path) or (".venv/" if ".venv" in path.split("/") else None) for path in new}
     ignore = sorted({line for line in lines.values() if line})
     said = ""
     if ignore:
+        shown = ", ".join(f"`{line}`" for line in ignore[:8]) + (f" and {len(ignore) - 8} more" if len(ignore) > 8 else "")
         said = (
-            f" But git should not hold what the build makes, or an environment: write {', '.join(f'`{line}`' for line in ignore)} "
-            f"in the .gitignore beside chartbook.toml, a line each, and commit that."
+            f" Except what your build writes, which git should not hold: for that, write {shown} in the .gitignore beside "
+            f"chartbook.toml, a line each, and commit it. Commit a file that you made by hand."
         )
-    if any(line is None for line in lines.values()):
+        if any(new[path] == "A " for path, line in lines.items() if line):
+            said += " What you have added to git already comes out of it with `git rm -r --cached`, and stays on disk."
+    if any(line is None and new[path] == "??" for path, line in lines.items()):
         said += " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
     return said
 

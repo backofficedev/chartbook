@@ -1692,7 +1692,7 @@ _ASSET_KEYS = (
 #: Words of someone's own that are near a name ChartBook reads
 _WORDS_OF_THEIR_OWN = frozenset({
     "stories", "story", "leads", "leader", "loader", "loaders", "titles", "publisher", "publishers", "reviewer", "reviewers", "valued",
-    "seasonally_adjusted",
+    "seasonally_adjusted", "licensed", "provided", "named", "ordered", "formatted",
 })
 
 

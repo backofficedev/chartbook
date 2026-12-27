@@ -125,23 +125,48 @@ def without_python(directory: Union[str, Path]) -> Optional[Path]:
     return next((one for one in places if one.name == ".venv" and (one / "pyvenv.cfg").is_file()), None)
 
 
-#: A command that starts Python, a tool that is a Python package's, or another script, which may start it: where a
-#: command stands in a line, after what may come before one
+#: Where a line starts Python, or a tool that is a Python package's, by its bare name or its path
 _STARTS_PYTHON = re.compile(
-    r"(?:^|[;&|({`@])\s*(?:(?:then|do|else|if|elif|while|until|time|exec|env|call|!)\s+|\w+=(?:\"[^\"]*\"|[^\s\"$`(]*)\s+)*\"?"
-    r"(?:(?:(?<=\")[^\"\n]*[\\/]|[^\s;&|\"'()`]*[\\/])?(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make|just|nox|tox|invoke|dvc|bash|sh|zsh)"
-    r"(?:\.exe)?|[^\s;&|\"'()`]*\.(?:sh|py|bat|cmd))\"?(?=$|[\s;&|)`])",
+    r"(?:^|[;&|({`])[ \t]*(?:(?:then|do|else|if|while|until|time|exec|env|call|nohup)[ \t]+|\w+=(?:x|[^\s`(]*)[ \t]+)*"
+    r"(?:[^\s;&|()`]*[\\/])?(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make)(?:\.exe)?(?=$|[\s;&|)`])",
     re.MULTILINE | re.IGNORECASE,
 )
 #: One that brings an environment of its own, and makes a broken one again
-_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|({@])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)\s+(?:run|sync|install)\b")
+_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|({@])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)[ \t]+(?:run|sync|install)\b")
+#: Commands of a shell and of other languages, none of which starts Python
+_NO_PYTHON = frozenset(
+    "rscript r stata stata-mp stata-se statamp-64 julia matlab octave sas node npm npx latexmk pdflatex xelatex lualatex tectonic bibtex biber duckdb "
+    "docker git curl wget cd echo printf set export true false test [ [[ : mkdir cp mv rm rmdir ls cat touch ln pwd sleep date grep sed awk sort head "
+    "tail tee wc find chmod tar zip unzip gzip gunzip exit wait trap fi done esac } ) for copy move del md rd rem rsync cmp diff".split()
+)
 
 
 def needs_a_python(script: str) -> bool:
-    """Whether a script starts what it finds first on ``PATH`` of a Python environment, or another script, which may: a project's broken one matters then."""
+    """Whether a script may use the Python environment it is run in, so that a project's broken one matters.
+
+    It does where it starts Python by its name. Else one with ``uv run`` in
+    it does not. Any other is taken to, as ``bash build.sh`` and ``just``
+    may, unless each of its commands is known to be of something else: a
+    build in the wrong Python writes data that looks right, and one that is
+    refused for no reason says how to make the environment again.
+    """
     whole = re.sub(r"[\\^]\r?\n", " ", script)  # a command that goes on in the next line
-    whole = re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", re.sub(r"'[^'\n]*'", "x", whole))
-    return _STARTS_PYTHON.search(whole) is not None
+    whole = re.sub(r"'[^'\n]*'", "x", whole)
+    whole = re.sub(r"(?m)(?:^|(?<=\s))(?:#|::).*$", "", whole)
+    # Text in double quotes is no command, unless one is in it, or it is the path of one
+    whole = re.sub(r'"((?:\\.|[^"\\\n])*)"', lambda text: text[1] if "$(" in text[1] or "`" in text[1] else re.split(r"[\\/]", text[1])[-1].split(" ")[0] or "x", whole)
+    if _STARTS_PYTHON.search(whole):
+        return True
+    if makes_its_own(whole):
+        return False
+    for command in re.split(r"&&|\|\||[;|&\n]|\$\(|`", re.sub(r"\d*[<>]+&?\s*[^\s;&|]*|&>\s*\S+", " ", whole)):
+        words = command.replace("(", " ").replace("{", " ").split()
+        while words and (words[0] in ("then", "do", "else", "if", "elif", "while", "until", "time", "!", "call", "env") or re.match(r"@?\w+=", words[0])):
+            words = words[1:]
+        name = re.split(r"[\\/]", words[0].lstrip("@"))[-1].rstrip(")").lower().removesuffix(".exe") if words else ""
+        if name and name not in _NO_PYTHON:
+            return True
+    return False
 
 
 def makes_its_own(script: str) -> bool:

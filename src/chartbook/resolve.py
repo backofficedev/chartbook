@@ -2994,8 +2994,12 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         return location
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
-    away = getattr(default_store(), "not_reached", lambda: [])()
-    if away:
+    store = default_store()
+    away = getattr(store, "not_reached", lambda: [])()
+    folder = getattr(store, "root", None)
+    if not away and isinstance(folder, Path) and not folder.is_dir():
+        why, advice = f"the store it is looked for in, {folder}, is not there (a drive to mount, a sync to start, or another folder to name)", "."
+    elif away:
         why += (
             f"; and the store{'s' if len(away) > 1 else ''} {', '.join(away)} could not be reached, and may have it. Read it again "
             f"once {'they' if len(away) > 1 else 'it'} can be (a drive to mount, a sync to start)"

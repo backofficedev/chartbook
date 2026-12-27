@@ -831,6 +831,8 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
     if source is None:
         raise NotHeld("unreadable", detail="git could not list the folder's source files")
     was = note.get("source") if isinstance(note.get("source"), dict) else {}
+    # No build reads a .gitignore, and a snapshot refused for a line it lacks asks for that line
+    source, was = ({name: said for name, said in files.items() if name.rpartition("/")[2] != ".gitignore"} for files in (source, was))
     since = note.get("hashed_at") if isinstance(note.get("hashed_at"), int) else None
     of_source = []
     for name in sorted(source):
