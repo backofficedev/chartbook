@@ -2513,6 +2513,13 @@ def _of_the_newest_snapshots(manifest, site_records: list) -> list:
         for pipeline_id, taken in since.items():
             own = [r for r in _index_once(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
             kept += [_with_its_write_up(_of_plain_types(r), taken, store, documents) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+    unread = [pipeline_id for pipeline_id, taken in since.items() if documents.get(str(taken.path)) == {}]
+    if unread:
+        shown = ", ".join(unread[:5]) + (f" and {len(unread) - 5} more" if len(unread) > 5 else "")
+        click.echo(
+            f"note: the write-ups of {shown} are not searched: a file of them is missing from the store. "
+            f"If a sync is still running, wait for it; `chartbook store verify` names each file.", err=True,
+        )
     return kept
 
 
@@ -2524,12 +2531,32 @@ def _with_its_write_up(record: dict, taken, store, documents: dict) -> dict:
     return {**record, "docs_text": text} if text else record
 
 
+def _write_up_in(folder, named: str) -> str:
+    """The text of a write-up by its path in a project's folder; empty where it is not a plain file inside it, or is longer than a page shows.
+
+    A folder that someone else made is searched too, trusted or not, and its
+    path could name a file of yours, or a pipe that never ends.
+    """
+    from pathlib import Path
+
+    from chartbook.hashing import escapes
+    from chartbook.hubs import WRITE_UP_LIMIT
+    from chartbook.snapshot import _read_regular_file, safe_relative
+
+    path = safe_relative(named)
+    if path is None or escapes(Path(folder) / path, Path(folder)) is not None:
+        return ""
+    with contextlib.suppress(OSError, ValueError):
+        return _read_regular_file(Path(folder) / path, WRITE_UP_LIMIT * 4).decode("utf-8")
+    return ""
+
+
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
     import json
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
-    with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
+    with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = json.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
@@ -2570,8 +2597,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                         if isinstance(entry.get(key), str) and entry[key].strip():
                             rec[field] = entry[key]
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
-                        with contextlib.suppress(OSError, ValueError):
-                            rec["docs_text"] = (Path(folder) / entry["docs_path"].strip()).read_text(encoding="utf-8")
+                        rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
                     if not rec.get("tags"):
                         tags = list(entry.get("tags") or entry.get("topic_tags") or [])
                         if tags:
@@ -4107,9 +4133,10 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
             listing = missing.after_pin(project_dir, report, echo=click.echo)
         except missing.NoOrder as e:
             no_order = e
-    if slip is not None and on_refused is not None and any(event.dependency == slip[0] and event.status == "no_snapshot" for event in report.problems):
+    said_of_it = {event.status for event in report.problems if slip is not None and event.dependency == slip[0]}
+    if on_refused is not None and said_of_it & {"no_snapshot", "unfetched"}:
         # Its line in the list, where it has one, says whether a folder or a repository of it was found
-        if listing is None or not any(one.pipeline == slip[1] and (one.repository or one.folder or one.clone) for one in listing.wanted):
+        if "unfetched" in said_of_it or listing is None or not any(one.pipeline == slip[1] and (one.repository or one.folder or one.clone) for one in listing.wanted):
             click.echo(click.style("Error: ", fg="red", bold=True) + slip[2], err=True)
             on_refused()
             raise SystemExit(1)
@@ -4957,14 +4984,14 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 f"Nothing was written."
             )
         # What the ID was likely meant for, where every store was read and none has it: nothing is written for a slip
-        meant = None
+        meant = near = None
         if not repository:
             with contextlib.suppress(StoreError, OSError):  # a store that cannot be read is said by the pin
-                if pipeline not in stored.ids and not stored.unread and not stored.unreachable:
+                if pipeline not in stored.ids and not _beside(project_dir, pipeline):
                     from chartbook.identity import CAPITALS_COUNT, close_to
 
-                    if not _beside(project_dir, pipeline):
-                        meant = close_to([one for one in stored.ids if one != itself], pipeline)
+                    near = close_to([one for one in stored.ids if one != itself], pipeline)
+                    meant = near if not stored.unread and not stored.unreachable else None
         if meant and meant.casefold() == pipeline.casefold():
             raise ValueError(f"No store has a snapshot of {pipeline}. Did you mean `chartbook add {_quoted(meant)}{as_named}`? {CAPITALS_COUNT} Nothing was written.")
         key = key or pipeline
@@ -5007,7 +5034,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
 
     refused: list = []
     slip_said = (
-        f"No store has a snapshot of {pipeline}, and no repository of it was found. Did you mean `chartbook add {_quoted(meant)}{as_named}`? "
+        f"No store has a snapshot of {pipeline}, and no repository of it is known here. Did you mean `chartbook add {_quoted(meant)}{as_named}`? "
         f"If you do mean {pipeline}: it may be in a store that is not read here (`chartbook store add NAME FOLDER` adds one). If it is still "
         f"to be built, write this line under [dependencies] yourself: {dependency_line(key, entry)}"
     ) if meant else ""
@@ -5052,10 +5079,17 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         pinned = False
         _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None, again=again, slip=(key, pipeline, slip_said) if meant else None)
         pinned = True
+    except KeyboardInterrupt:
+        if meant and not refused:  # stopped while it was looked for: a likely slip is not left in the manifest
+            put_back()
+            click.echo(slip_said, err=True)
+        raise
     finally:
         # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
         if not refused:
             click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
+            if near and not meant and not pinned:
+                click.echo(f"Did you mean {near}? A store that could not be read may have {pipeline}, so it is added.", err=True)
             try:
                 nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
             except (StoreError, OSError, ValueError):

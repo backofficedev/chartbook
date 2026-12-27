@@ -74,7 +74,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook search` finds the words of write-ups and the names of columns**, as the site's Search page does. A dataset whose write-up alone had the word was found on the site and not in the terminal.
 - `chartbook ls` and `chartbook search` take about half the time where the snapshots were made by 0.8.0: the tags of each are kept in the cache.
 - `chartbook search` and `chartbook catalog build` ask the store once for each snapshot's write-ups. In a store of ten pipelines with a hundred assets each, a search took 20 s and takes 0.3 s, and a catalog's build 23 s and takes 7 s.
-- The ID that a message suggests is a slip of yours, and never another dataset: `rates_us` is not offered for `rates_uk`, nor `cds_2024` for `cds_2025`, and none is offered where two are as near.
+- The ID that a message suggests is one you mistyped by a letter: `acme/rates` for `acme/ratse`. Another word (`imports_us`, `exports_us`), number or code is another dataset, and is not offered.
+- `chartbook search` in a project reads a write-up only inside the project's folder, and says which pipelines' write-ups the store does not have whole. A match in a write-up of a megabyte is shown at once, where it could take minutes.
 - The `chartbook` command passes over a tool whose Python is gone, as after an upgrade of conda or Homebrew, and `chartbook` says how to mend an installation whose command was lost.
 - `chartbook snapshot` no longer says "document not kept" of a table's own file, which the snapshot has.
 - On a site's Search page, the eight pipelines with the most results are offered, and the others behind "Show more": forty of them filled the screen above what was found. The tag you chose comes first, and a click takes it off.

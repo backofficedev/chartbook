@@ -163,11 +163,27 @@ def _python_of(command: str) -> Optional[str]:
     """The Python a command's first line names; None for one that names none, as a Windows .exe, or that cannot be read."""
     try:
         with open(command, "rb") as script:
-            first = script.readline(4096)
+            first, second = script.readline(4096), script.readline(4096)
     except OSError:
         return None
     named = first[2:].decode("utf-8", errors="replace").strip() if first.startswith(b"#!") else ""
+    if named == "/bin/sh":
+        # A path with a space in it, or a long one, cannot be in the first line: `'''exec' "/a path/python" "$0" "$@"`
+        quoted = re.match(r"""'''exec' (?:"([^"]+)"|(\S+))""", second.decode("utf-8", errors="replace"))
+        named = (quoted[1] or quoted[2]) if quoted else ""
     return named if os.path.isabs(named) and os.path.basename(named).startswith("python") else None
+
+
+def _its_python_is_gone(environment: str, platform: str = sys.platform) -> bool:
+    """Whether a Windows environment has no Python to start its commands with: a virtual one, whose own Python was uninstalled."""
+    if platform != "win32":
+        return False  # a command's first line names it (_python_of)
+    try:
+        with open(os.path.join(environment, "pyvenv.cfg"), encoding="utf-8", errors="replace") as said:
+            home = next((line.partition("=")[2].strip() for line in said if line.partition("=")[0].strip().lower() == "home"), "")
+    except OSError:
+        return False  # no virtual one
+    return bool(home) and not os.path.isdir(home)
 
 
 def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
@@ -186,6 +202,7 @@ def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bo
     folders = (
         os.path.join(here, "lib", of_it, "site-packages"),
         os.path.join(here, "lib", of_it, "dist-packages"),  # Debian's own Python
+        os.path.join(here, "lib", "python", "site-packages"),  # macOS, `pip install --user` with the Python of python.org or Apple
         os.path.join(here, "Lib", "site-packages"),  # Windows
         os.path.join(here, "site-packages"),  # Windows, `pip install --user`
     )
@@ -218,8 +235,8 @@ def tool_of_the_shell(environ: Mapping[str, str], platform: str = sys.platform) 
             continue
         seen.add(environment)
         python = _python_of(command)
-        if python and not os.path.exists(python):
-            continue  # its Python is gone, so it cannot be started: a later one may be whole
+        if python and not os.path.exists(python) or not os.access(command, os.X_OK) or _its_python_is_gone(environment, platform):
+            continue  # it cannot be started: a later one may be whole
         if _has_the_tools_package(environment, python):
             return command
     return None

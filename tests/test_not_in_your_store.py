@@ -2286,6 +2286,24 @@ class TestNoOrder:
             record.write_text("{", encoding="utf-8")
         assert "No store has a snapshot" not in _run(work, monkeypatch, "add", "acme/other").output
 
+    @pytest.mark.parametrize("stopped", [False, True])
+    def test_a_slip_is_not_left_where_the_default_host_was_asked_or_ctrl_c_stopped_it(self, work, theirs, mine, monkeypatch, stopped):
+        """Found by review: only a slip that no host was asked about was taken back."""
+        store = mine()
+        _ready(_pipeline(work, "rates"), theirs)
+        (work / "rates" / "out.csv").write_text("a,b\nrates,1\n", encoding="utf-8", newline="\n")
+        snapshot.make(work / "rates", store=store)
+        _ready(_pipeline(work, "report"), theirs)
+        manifest = work / "report" / "chartbook.toml"
+        before = manifest.read_bytes()
+        monkeypatch.setattr(config, "get_default_host", lambda: "example.org")  # answered by a folder on this disk, with no `ratse` in it
+        if stopped:
+            monkeypatch.setattr(lock, "pin", lambda *args, **kwargs: (_ for _ in ()).throw(KeyboardInterrupt()))
+        result = _run(work, monkeypatch, "add", "acme/ratse")
+        assert result.exit_code == 1 and "Did you mean `chartbook add acme/rates`?" in result.output, result.output
+        assert "Added to [dependencies]" not in result.output
+        assert manifest.read_bytes() == before and not (work / "report" / "chartbook.lock").exists()
+
 
 class TestTheOtherCommands:
     def test_pin_makes_the_list_too(self, work, theirs, mine, monkeypatch):

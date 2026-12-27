@@ -85,18 +85,27 @@ def _snippet(record: Mapping[str, Any], token: str) -> str | None:
     raw = _text_of(record)
     if not raw:
         return None
-    text = _plain_text(raw)
-    idx = text.lower().find(token.lower())
-    if idx < 0:
-        text = _WS_RE.sub(" ", html.unescape(raw)).strip()
-        idx = text.lower().find(token.lower())
-    if idx < 0:
-        return None
-    start = max(0, idx - 45)
-    end = idx + len(token) + 85
-    prefix = "…" if start > 0 else ""
-    suffix = "…" if end < len(text) else ""
-    return f"{prefix}{text[start:end].strip()}{suffix}"
+    # Only what is around the word is cleaned: over a whole write-up of 1 MB with a `<` never closed, that took 30 s
+    lowered, wanted, at, around = raw.lower(), token.lower(), -1, []
+    for _ in range(5):  # one within a link's address or a tag is not in the text a page shows: the next may be
+        at = lowered.find(wanted, at + 1)
+        if at < 0:
+            break
+        first, last = max(0, at - 400), at + len(token) + 600
+        around.append((raw[first:last], first > 0, last < len(raw)))
+    if not around:  # written in the source as character references
+        around.append((raw[:20_000], False, len(raw) > 20_000))
+    for clean in (_plain_text, lambda piece: _WS_RE.sub(" ", html.unescape(piece)).strip()):
+        for piece, cut_before, cut_after in around:
+            text = clean(piece)
+            idx = text.lower().find(wanted)
+            if idx < 0:
+                continue
+            start, end = max(0, idx - 45), idx + len(token) + 85
+            prefix = "…" if start > 0 or cut_before else ""
+            suffix = "…" if end < len(text) or cut_after else ""
+            return f"{prefix}{text[start:end].strip()}{suffix}"
+    return None
 
 
 def _columns_of(record: Mapping[str, Any]) -> list[str]:

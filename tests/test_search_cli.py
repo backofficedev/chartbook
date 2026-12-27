@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -144,7 +145,10 @@ def test_a_near_name_is_suggested_by_its_name_and_not_its_scope():
     ("ids", "typed"),
     [
         (["acme/pipe_2024"], "acme/pipe_2025"), (["acme/rates_v1"], "acme/rates_v2"), (["acme/panel10"], "acme/panel1"),
-        (["acme/us_rates"], "acme/uk_rates"), (["acme/cds_returns"], "acme/cdx_returns"),
+        (["acme/us_rates"], "acme/uk_rates"), (["acme/cds_returns"], "acme/cdx_returns"), (["acme/rates_i"], "acme/rates_ii"),
+        # Other words: `add ftsfr/corp_bond_returns` was refused where the store had treas_bond_returns
+        (["ftsfr/treas_bond_returns"], "ftsfr/corp_bond_returns"), (["acme/imports_us"], "acme/exports_us"), (["acme/men_wages"], "acme/women_wages"),
+        (["acme/returns_daily"], "acme/returns_weekly"), (["acme/unhedged_returns"], "acme/hedged_returns"), (["acme/returns-equal"], "acme/returns-value"),
         # As near as one another, whichever comes first
         (["a/rates", "b/rates"], "c/rates"), (["acme/rate", "acme/rates_"], "acme/rates"), (["acme/pipelines", "acme/pipelined"], "acme/pipeline"),
     ],
@@ -241,3 +245,76 @@ def test_where_a_snapshots_documents_are_is_asked_once_for_all_its_assets(tmp_pa
     assert CliRunner().invoke(main, ["catalog", "build"]).exit_code == 0
     most = max(asked.count(one) for one in asked)
     assert most <= 6, f"the build asked where one snapshot's files are {most} times, for 12 assets"
+
+
+def _project(folder: Path, docs_path: str) -> Path:
+    folder.mkdir()
+    (folder / "x.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    (folder / "chartbook.toml").write_text(
+        f'[project]\nid = "acme/p"\n[dataframes.x]\nname = "X"\npath = "./x.csv"\ndocs_path = "{docs_path}"\n', encoding="utf-8", newline="\n"
+    )
+    return folder
+
+
+def test_a_project_someone_else_made_is_searched_and_no_file_outside_it_is_read(tmp_path):
+    """Found by review: its `docs_path` could name any file of yours, whose words `search` then printed."""
+    (tmp_path / "secret.txt").write_text("hunter2\n", encoding="utf-8")
+    for i, path in enumerate(("../secret.txt", (tmp_path / "secret.txt").as_posix())):
+        said = CliRunner().invoke(main, ["search", "hunter2", "--project-dir", str(_project(tmp_path / f"p{i}", path))])
+        assert said.exit_code == 0 and "acme/p" not in said.output, said.output
+    inside = _project(tmp_path / "inside", "./x.md")
+    (inside / "x.md").write_text("hunter2\n", encoding="utf-8")
+    assert "acme/p:dataframe/x" in CliRunner().invoke(main, ["search", "hunter2", "--project-dir", str(inside)]).output
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="Windows has no such file")
+def test_a_write_up_that_is_a_pipe_is_not_waited_for(tmp_path):
+    folder = _project(tmp_path / "p", "./pipe")
+    os.mkfifo(folder / "pipe")
+    assert CliRunner().invoke(main, ["search", "hunter2", "--project-dir", str(folder)]).exit_code == 0
+
+
+def test_the_words_shown_of_a_long_write_up_are_cleaned_around_the_match_alone():
+    """Over all of it, a megabyte with a `<` never closed took 30 s, and as much of `[a ` minutes."""
+    import time
+
+    from chartbook.search import _snippet
+
+    start = time.perf_counter()
+    shown = _snippet({"docs_text": "if a < b and " * 80_000 + "the needle [here](http://x)" + " [a" * 300_000}, "needle")
+    assert time.perf_counter() - start < 2
+    assert shown.startswith("…") and "the needle here" in shown and shown.endswith("…")
+    # One that is only in a link's address first is shown where it is in the text
+    assert _snippet({"docs_text": "See [this](http://needle.org). A needle."}, "needle") == "See this. A needle."
+    assert _snippet({"docs_text": "R&amp;D costs"}, "r&d") == "R&D costs"
+
+
+def test_a_snapshot_whose_write_ups_cannot_be_read_is_said(tmp_path):
+    """Found by review: with one file of them not yet synced, none was searched, and nothing said so."""
+    import subprocess
+
+    folder = _project(tmp_path / "p", "./x.md")
+    (folder / "x.md").write_text("covered interest\n", encoding="utf-8")
+    (folder / "README.md").write_text("# P\n", encoding="utf-8")
+    for words in (["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "x"]):
+        subprocess.run(["git", *words], cwd=folder, check=True, capture_output=True)
+    assert CliRunner().invoke(main, ["snapshot", "--project-dir", str(folder)]).exit_code == 0
+    assert "acme/p:dataframe/x" in CliRunner().invoke(main, ["search", "covered interest"]).output
+    kept = [path for path in Path(os.environ["CHARTBOOK_STORE"]).rglob("README.md") if path.is_file()]
+    assert kept
+    for path in kept:
+        path.parent.chmod(0o755)
+        path.chmod(0o644)
+        path.unlink()
+    said = CliRunner().invoke(main, ["search", "covered interest"])
+    assert said.exit_code == 0 and "the write-ups of acme/p are not searched" in said.output, said.output
+
+
+@pytest.mark.parametrize("text", ["window.CHARTBOOK = {};", "{" + '"a":[' * 5000, ""])
+def test_a_damaged_site_beside_the_project_does_not_stop_a_search(tmp_path, text):
+    folder = _project(tmp_path / "p", "./x.md")
+    (folder / "docs").mkdir()
+    (folder / "docs" / "index.json").write_text('{"records": []}', encoding="utf-8")
+    (folder / "docs" / "site.js").write_text(text, encoding="utf-8")
+    said = CliRunner().invoke(main, ["search", "X", "--project-dir", str(folder)])
+    assert said.exit_code == 0 and "acme/p:dataframe/x" in said.output, said.output

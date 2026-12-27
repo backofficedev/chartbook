@@ -119,6 +119,7 @@ def _command(environment: Path) -> Path:
     command = Path(_launcher.command_in(str(environment)))
     command.parent.mkdir(parents=True, exist_ok=True)
     command.write_bytes(b"")
+    command.chmod(0o755)
     return command
 
 
@@ -229,6 +230,29 @@ class TestWhichOneIsTaken:
         (tmp_path / "whole" / "lib" / "python3.12").rename(tmp_path / "whole" / "lib" / f"python3.{sys.version_info[1]}")
         path = os.pathsep.join([str(broken.parent), str(whole.parent)])
         assert self._which(monkeypatch, False, PATH=path) == str(whole)
+
+    @on_mac_and_linux
+    def test_so_is_one_in_a_folder_with_a_space_and_one_that_may_not_be_run(self, places, monkeypatch, tmp_path):
+        """pip cannot write a path with a space in a command's first line, and writes a line of the shell's for it."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        gone, barred, whole = (self._on_the_path(tmp_path / name, True) for name in ("my tools", "barred", "whole"))
+        gone.write_text(f"#!/bin/sh\n'''exec' \"{gone.parent}/python3.12\" \"$0\" \"$@\"\n' '''\n", encoding="utf-8", newline="\n")
+        barred.chmod(0o644)
+        path = os.pathsep.join(str(one.parent) for one in (gone, barred, whole))
+        assert self._which(monkeypatch, False, PATH=path) == str(whole)
+        (gone.parent / "python3.12").write_text("", encoding="utf-8")
+        assert self._which(monkeypatch, False, PATH=path) == str(gone)
+
+    def test_on_windows_one_whose_python_was_uninstalled_is_known_by_its_environment(self, tmp_path):
+        (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'Python312'}\nversion = 3.12.1\n", encoding="utf-8")
+        assert _launcher._its_python_is_gone(str(tmp_path), "win32")
+        (tmp_path / "Python312").mkdir()
+        assert not _launcher._its_python_is_gone(str(tmp_path), "win32")
+
+    def test_what_pip_puts_in_a_macs_own_folder_for_a_user_is_found(self, tmp_path):
+        (tmp_path / "lib" / "python" / "site-packages" / "chartbook_cli-0.9.0.dist-info").mkdir(parents=True)
+        assert _launcher._has_the_tools_package(str(tmp_path), "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12")
 
     @on_mac_and_linux
     def test_of_two_pythons_in_one_folder_the_commands_own_is_looked_at(self, places, monkeypatch, tmp_path):

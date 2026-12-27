@@ -952,42 +952,44 @@ def close_to(keys: Iterable[str], ref: str) -> Optional[str]:
     """The ID among *keys* that a reference no pipeline has was likely meant for; None if none is near.
 
     One that differs in the case of its letters first (:func:`in_another_case`),
-    then the nearest in spelling. A bare name is compared with the names, and
-    not with the scopes: ``rats`` is near ``acme/rates``. Of two that are as
-    near, neither: a guess between them would be taken for an answer. Nor one
-    whose difference is a number or a code (:func:`_meant_as_written`).
+    then the one it is a slip of the fingers from (:func:`_is_a_slip`). A bare
+    name is compared with the names, and not with the scopes: ``rats`` is near
+    ``acme/rates``. Of two that are as near, neither: a guess between them
+    would be taken for an answer.
     """
-    import difflib
-
     keys = sorted(set(keys))
     other = in_another_case(keys, ref)
     if other:
         return other
     wanted = ref.strip().casefold()
-    named: dict = {}
-    for key in keys:
-        compared = key if "/" in wanted else key.rsplit("/", 1)[-1]
-        named.setdefault(compared.casefold(), []).append(key)
-    # Two IDs of one scope share all of it, so that part says nothing of how near their names are
-    # One more than one, and with some room, so that a second as near is seen
-    ratio = lambda one, other: difflib.SequenceMatcher(None, one, other).ratio()  # noqa: E731
-    near = sorted(((ratio(name, wanted), name) for name in difflib.get_close_matches(wanted, named, n=5, cutoff=0.8)), reverse=True)
-    if not near or len(named[near[0][1]]) != 1 or (len(near) > 1 and near[0][0] - near[1][0] < 0.02):
-        return None
-    best = near[0][1]
-    if _meant_as_written(wanted, best) or ratio(wanted.rsplit("/", 1)[-1], best.rsplit("/", 1)[-1]) < 0.7:
-        return None
-    return named[best][0]
+    near = [key for key in keys if _is_a_slip(wanted, (key if "/" in wanted else key.rsplit("/", 1)[-1]).casefold())]
+    return near[0] if len(near) == 1 else None
 
 
-def _meant_as_written(one: str, other: str) -> bool:
-    """Whether two IDs differ by what is seldom a slip: a number (``rates_2024``, ``rates_2025``), or a code of two or three letters (``us_rates``, ``uk_rates``)."""
-    if re.findall(r"[0-9]+", one) != re.findall(r"[0-9]+", other):
-        return True
-    ours, theirs = re.split(r"[/_.-]+", one), re.split(r"[/_.-]+", other)
-    if len(ours) != len(theirs):
+def _is_a_slip(typed: str, other: str) -> bool:
+    """Whether one ID is another mistyped: one letter in a word added, left out or changed, or two swapped, in two words at most.
+
+    More than that is as often another dataset (``imports_us`` and
+    ``exports_us``, ``daily`` and ``weekly``), and so is another number
+    (``rates_2024``) or another code of up to three letters (``us``, ``uk``).
+    """
+    if re.findall(r"[0-9]+", typed) != re.findall(r"[0-9]+", other):
         return False
-    return any(a != b and len(a) == len(b) <= 3 and sorted(a) != sorted(b) for a, b in zip(ours, theirs))
+    ours, theirs = re.split(r"[/_.-]+", typed), re.split(r"[/_.-]+", other)
+    if len(ours) != len(theirs):
+        return _one_edit(typed, other)  # `crsptreasury`: what divides two words was left out
+    differ = [(a, b) for a, b in zip(ours, theirs) if a != b]
+    codes = any(max(len(a), len(b)) <= 3 and sorted(a) != sorted(b) for a, b in differ)
+    return len(differ) <= 2 and not codes and all(_one_edit(a, b) for a, b in differ)
+
+
+def _one_edit(one: str, other: str) -> bool:
+    """Whether two words differ by one letter added, left out or changed, or by two beside each other swapped."""
+    while one and other and one[0] == other[0]:
+        one, other = one[1:], other[1:]
+    while one and other and one[-1] == other[-1]:
+        one, other = one[:-1], other[:-1]
+    return max(len(one), len(other)) <= 1 or (len(one) == 2 and one == other[::-1])
 
 
 #: Said after an ID that differs from the one typed in the case of its letters alone
