@@ -2062,8 +2062,8 @@ def run(
             if former is not None:
                 echo(
                     f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
-                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, write "
-                    f"id = \"{former}\" under [project] in {MANIFEST_NAME}."
+                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
+                    f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in {MANIFEST_NAME}."
                 )
 
             # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a

@@ -3717,7 +3717,7 @@ def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list
         return {}
     for file in committed:
         made.pop(file, None)
-    new = [unicodedata.normalize("NFC", line[3:].rstrip())[len(prefix):] for line in changes if line[:2] in ("??", "A ")]
+    new = [unicodedata.normalize("NFC", line[3:].rstrip())[len(prefix):] for line in changes if line[:1] in ("?", "A")]
     whole = {}
     for folder in {file.split("/")[0] for file in made if "/" in file}:
         others = [file for file in new if file.startswith(f"{folder}/") and file not in made]
@@ -3737,18 +3737,19 @@ def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
         those that "must be committed", and people committed their data.
     """
     made = made or {}
-    new = {unicodedata.normalize("NFC", line[3:].rstrip()): line[:2] for line in changes if line[:2] in ("??", "A ") and not line.rstrip().endswith("chartbook.lock")}
+    new = {unicodedata.normalize("NFC", line[3:].rstrip()): line[:2] for line in changes if line[:1] in ("?", "A") and not line.rstrip().endswith("chartbook.lock")}
     lines = {path: made.get(path) or (".venv/" if ".venv" in path.split("/") else None) for path in new}
     ignore = sorted({line for line in lines.values() if line})
     said = ""
     if ignore:
         shown = ", ".join(f"`{line}`" for line in ignore[:8]) + (f" and {len(ignore) - 8} more" if len(ignore) > 8 else "")
         said = (
-            f" Except what your build writes, which git should not hold: for that, write {shown} in the .gitignore beside "
-            f"chartbook.toml, a line each, and commit it. Commit a file that you made by hand."
+            f" First commit any of these that you made by hand (`git add FILE`, then `git commit`). The rest is what your build "
+            f"writes, which git should not hold: for that, write {shown} in the .gitignore beside chartbook.toml, a line each, "
+            f"and commit it."
         )
-        if any(new[path] == "A " for path, line in lines.items() if line):
-            said += " What you have added to git already comes out of it with `git rm -r --cached`, and stays on disk."
+        if any(new[path][0] == "A" for path, line in lines.items() if line):
+            said += " A file of the build that you have added to git already comes out of it with `git rm --cached -f FILE`, and stays on disk."
     if any(line is None and new[path] == "??" for path, line in lines.items()):
         said += " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
     return said
