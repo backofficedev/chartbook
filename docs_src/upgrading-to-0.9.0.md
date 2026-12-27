@@ -46,7 +46,7 @@ uv add pandas pyarrow    # or add them to requirements.txt
 
 If you miss one, the build stops with a message such as `No module named 'pandas'`. pip leaves the old packages where they are, so with pip you see it only in a new environment: make one and build there to be sure.
 
-**2. Install 0.9.0, build, and commit.** If your build is a bare `python …` or `doit`, activate the project's environment first, or type `uv run chartbook run`. Otherwise the build does not find the project's Python.
+**2. Install 0.9.0, build, and commit.** A build of `python …` or `doit` runs in the project's `.venv`, whether or not it is active. If the project uses a conda environment, or a virtual environment by another name, activate it first.
 
 ::::{tab-set}
 :sync-group: installer
