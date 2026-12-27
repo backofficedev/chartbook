@@ -51,6 +51,6 @@ export function withheldWords(r: { withheld?: string; preview_file?: string }): 
   const why =
     r.withheld === "svg"
       ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it."
-      : "This chart is drawn by scripts that a site made from a store does not run: ones from the web, or code it writes as it runs.";
+      : "This chart is drawn by scripts from the web, which a site made from a store does not run. A file with its scripts in it is shown (from Altair: chart.save(\"x.html\", inline=True)).";
   return `${why} ${r.preview_file ? "Its preview_path is shown in its place." : "Where the chart names a preview_path (a .png), that picture is shown in its place."}`;
 }

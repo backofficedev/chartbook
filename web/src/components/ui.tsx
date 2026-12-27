@@ -77,7 +77,7 @@ export function Stat({ label, value, sub, subTitle }: { label: string; value: Re
   return (
     <div className="min-w-0">
       <div className="text-[12px] font-medium text-ink-3">{label}</div>
-      <div className="tnum mt-1 truncate text-[22px] font-semibold tracking-tight text-ink">{value}</div>
+      <div className="tnum mt-1 truncate text-[22px] font-semibold tracking-tight text-ink" title={typeof value === "string" ? value : undefined}>{value}</div>
       {sub && (
         <div className="tnum mt-0.5 truncate text-[12px] text-ink-3" title={subTitle ?? (typeof sub === "string" ? sub : undefined)}>
           {sub}

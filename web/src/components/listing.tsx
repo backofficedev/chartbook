@@ -40,13 +40,14 @@ export function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () 
       type="button"
       aria-pressed={on}
       onClick={onClick}
+      title={typeof children === "string" && children.length > 48 ? children : undefined}
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
+        "inline-flex max-w-full items-center gap-1.5 sm:max-w-sm rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
         on ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
       )}
     >
-      {dot && <span className="size-1.5 rounded-full" style={{ background: dot }} />}
-      {children}
+      {dot && <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />}
+      <span className="truncate">{children}</span>
     </button>
   );
 }

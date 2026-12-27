@@ -320,7 +320,7 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 |---|---|
 | `.html` that Plotly wrote | Drawn, interactive |
 | Other `.html` that holds all it needs | Drawn, in a frame of its own with no access to the web |
-| `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair), and Altair with `inline=True` too, since it makes code as it runs | Not drawn |
+| `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair without `inline=True`) | Not drawn |
 | `.svg`, which can hold a script | Not drawn |
 | `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
 

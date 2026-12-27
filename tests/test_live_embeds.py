@@ -49,6 +49,8 @@ def test_the_policy_reaches_nothing_outside_the_frame():
     policy = framepolicy.UNTRUSTED_IFRAME_POLICY
     assert "default-src 'none'" in policy and "connect-src 'none'" in policy
     assert "http" not in policy and "'self'" not in policy
+    # Plotly's WebGL charts and Vega make code from text, which no more leaves the frame than what they are given as text
+    assert "script-src 'unsafe-inline' 'unsafe-eval';" in policy
 
 
 def test_only_html_in_a_store_built_site_needs_it(tmp_path, monkeypatch):

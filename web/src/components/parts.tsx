@@ -662,7 +662,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
             aria-label="Filter by pipeline"
             value={pipelineFilter ?? ""}
             onChange={(e) => applyPipelineScope(e.target.value || null)}
-            className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink focus:border-line-strong focus:outline-none"
+            className="min-w-0 max-w-full truncate rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink sm:max-w-sm focus:border-line-strong focus:outline-none"
           >
             <option value="">All pipelines</option>
             {pipelines.map((p) => (

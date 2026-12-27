@@ -10,7 +10,6 @@
 - ``chartbook audit`` named who reviewed a claim, and not that they rejected it.
 """
 
-import os
 import warnings
 from pathlib import Path
 
@@ -609,19 +608,19 @@ class TestACitationOfAPin:
     def test_scripts_a_frame_does_not_run(self):
         from chartbook.writers.react import draws_with_blocked_scripts as blocked
 
-        assert blocked('<script src="https://cdn.x/a.js"></script>') and blocked("<script>vegaEmbed('#v', spec)</script>")
+        assert blocked('<script src="https://cdn.x/a.js"></script>') and not blocked("<script>vegaEmbed('#v', spec)</script>")
         assert blocked('<script type="module">import x from "https://cdn.x/a.js"</script>')
         assert blocked("<script>import('https://cdn.x/a.js')</script>")
         assert not blocked('<!-- <script src="https://cdn.x/a.js"></script> --><svg/>')
-        assert not blocked("<script>\n// vegaEmbed(x)\n/* vegaEmbed(x) */ let u = 'https://x.org';</script><svg/>")
+        assert not blocked("<script>\n// import('https://x.org')\n/* import('https://x.org') */ let u = 'https://x.org';</script><svg/>")
 
     def test_what_a_string_or_a_comment_holds(self):
         from chartbook.writers.react import draws_with_blocked_scripts as blocked
 
-        assert blocked("""<script>var a = "<!--";</script><script>vegaEmbed('#v', s)</script><p>--></p>""")
-        assert blocked('<script>/* a note */ vegaEmbed("#v", s)</script>')
+        assert blocked("""<script>var a = "<!--";</script><script>import('https://x.org')</script><p>--></p>""")
+        assert blocked('<script>/* a note */ import("https://x.org")</script>')
 
-    @pytest.mark.parametrize("piece", ["<!--", " /*", "import ", "<script ", "<script>", " //", "import{a", "vegaEmbed (/*"])
+    @pytest.mark.parametrize("piece", ["<!--", " /*", "import ", "<script ", "<script>", " //", "import{a", "import(/*"])
     def test_a_file_written_to_be_slow_is_not(self, piece):
         import time
 

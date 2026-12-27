@@ -316,9 +316,15 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if is_nb:
                 if latest["kind"] == "Note":
                     hub["format"] = "notebook"
-                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), 8_000_000)
+                from chartbook.writers.react import MAX_DATA_BYTES
+
+                # As much as the pipeline's own site shows of one
+                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), MAX_DATA_BYTES)
                 if not nb_text and isinstance(loc_path, str):
-                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, 8_000_000)
+                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, MAX_DATA_BYTES)
+                size = latest.get("size_bytes")
+                if not nb_text and type(size) is int and MAX_DATA_BYTES < size < BIGGEST:
+                    hub["_notebook_too_large"] = size
                 if nb_text:
                     hub["_notebook_text"] = nb_text
                     moment = (history[0][0].commit, history[0][0].made_at)

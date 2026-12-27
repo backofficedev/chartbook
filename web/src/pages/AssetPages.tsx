@@ -182,6 +182,13 @@ function Terms({ r }: { r: Rec }) {
   );
 }
 
+/** Whether a catalog has no site of the newest snapshot a chart is in: the file is in the store, and was laid out nowhere. */
+function siteNotBuilt(r: Rec): boolean {
+  if (site.mode !== "catalog") return false;
+  const newest = pipelineOf(r)?.snapshots?.[0];
+  return newest != null && newest.rendered !== true;
+}
+
 // ---- chart --------------------------------------------------------------------
 
 export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
@@ -209,7 +216,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? withheldWords(r) : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? withheldWords(r) : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : siteNotBuilt(r) ? "The site of this pipeline's newest snapshot could not be built, and its charts are shown from there. The catalog's build says why." : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
@@ -521,7 +528,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
 
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
         <Stat label="Rows" value={fmtInt(r.row_count) || "—"} />
-        <Stat label="Columns" value={r.column_count ?? cols.length} sub={r.date_col && `indexed by ${r.date_col}`} />
+        <Stat label="Columns" value={r.column_count ?? (cols.length || "—")} sub={r.date_col && `indexed by ${r.date_col}`} />
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} sub={loc.kind === "query" ? `${loc.backend} query` : (loc.data_format ?? (loc.path ?? "").match(/\.([a-z0-9]+)(?:\.gz)?$/i)?.[1]?.toLowerCase())} />
         <Stat
           label="Covers"
@@ -535,7 +542,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         onChange={setTab}
         tabs={[
           { id: "overview", label: "Overview" },
-          { id: "columns", label: "Columns", count: cols.length },
+          { id: "columns", label: "Columns", count: cols.length || undefined },
           { id: "preview", label: "Preview" },
           ...(isGone(r) ? [] : [{ id: "use" as const, label: "Use it" }]),
           { id: "versions", label: "Versions", count: r.snapshots?.length },
@@ -1077,15 +1084,15 @@ export function NoteCollectionPager({ r }: { r: Rec }) {
   return (
     <nav aria-label="Collection pagination" className="flex items-center justify-between gap-4 border-t border-line pt-6 text-[13.5px]">
       {prev ? (
-        <RecLink r={prev} className="min-w-0 truncate text-ink-2 hover:text-ink hover:underline">
-          ← {prev.name}
+        <RecLink r={prev} className="flex min-w-0 max-w-[48%] gap-1 text-ink-2 hover:text-ink hover:underline">
+          <span aria-hidden>←</span> <span className="truncate" title={prev.name}>{prev.name}</span>
         </RecLink>
       ) : (
         <span />
       )}
       {next ? (
-        <RecLink r={next} className="min-w-0 truncate text-right font-medium text-ink hover:underline">
-          {next.name} →
+        <RecLink r={next} className="flex min-w-0 max-w-[48%] gap-1 font-medium text-ink hover:underline">
+          <span className="truncate" title={next.name}>{next.name}</span> <span aria-hidden>→</span>
         </RecLink>
       ) : (
         <span />

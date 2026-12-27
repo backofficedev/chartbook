@@ -270,7 +270,9 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
         <HeadTags r={r} />
       </PageHeader>
       {notebookAbsent(r, err) ? (
-        <Empty>{notebookAbsent(r, err)}</Empty>
+        <div className="mb-10">
+          <Empty>{notebookAbsent(r, err)}</Empty>
+        </div>
       ) : (
         !blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />
       )}
@@ -305,7 +307,7 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
 export function NoteOrNotebookPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Note");
   if (!r) return <Empty>No note is called “{name}”.</Empty>;
-  if (r.format === "notebook" || r.cells || r.cell_count != null || r.unreadable) {
+  if (r.format === "notebook" || r.cells || r.cell_count != null || r.unreadable || r.too_large) {
     return <NotebookPage pipe={pipe} name={name} kind="Note" />;
   }
   return <NotePage pipe={pipe} name={name} />;

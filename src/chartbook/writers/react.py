@@ -268,9 +268,6 @@ _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
 _ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
 #: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
 _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
-#: A call that draws a Vega chart (Altair's), whose code is made from text as it runs: blocked by the frame policy
-#: (:mod:`chartbook.framepolicy`) even where the file holds its own scripts
-_VEGA_EMBED_RE = re.compile(r"\bvegaEmbed\s*\(")
 #: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
 _EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s{0,50}(?:[\w$\s{},*]{1,300}\bfrom\s{0,50})?\(?\s{0,50}["'](?:https?:|//)""")
 _COMMENT_OR_SCRIPT = re.compile(r"<!--|<script\b", re.IGNORECASE)
@@ -306,15 +303,13 @@ def _from_the_web(html: str) -> bool:
 
 
 def draws_with_blocked_scripts(html: str) -> bool:
-    """Whether an HTML chart needs scripts that its frame does not run: from the web, or whose code is made from text."""
+    """Whether an HTML chart needs scripts that its frame does not run: those from the web."""
     tags, texts = _scripts_of(html)
     if any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in tags):
         return True
     for text in texts:
-        if _EXTERNAL_IMPORT_RE.search(text) or _VEGA_EMBED_RE.search(text):
-            text = _SCRIPT_COMMENT.sub("", text)
-            if _EXTERNAL_IMPORT_RE.search(text) or _VEGA_EMBED_RE.search(text):
-                return True
+        if _EXTERNAL_IMPORT_RE.search(text) and _EXTERNAL_IMPORT_RE.search(_SCRIPT_COMMENT.sub("", text)):
+            return True
     return False
 
 
@@ -2329,7 +2324,7 @@ class ReactWriter(SphinxWriter):
                 if kind == "html" and size <= MAX_DATA_BYTES:
                     key = view["key"]
                     data_file = html_dir / "data" / "charts" / f"{key}.js"
-                    sources = [_stamp(path), key, 3]
+                    sources = [_stamp(path), key, 4]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
                         shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
@@ -2457,7 +2452,7 @@ class ReactWriter(SphinxWriter):
             figure = figure_from_html(html)
             if figure is None:
                 if draws_with_blocked_scripts(html):
-                    shown["scripts"] = True  # it draws with scripts from the web, or code made from text
+                    shown["scripts"] = True  # it draws with scripts from the web
                 return shown
             shown["thumb"] = thumbnail(figure)
         except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
@@ -2514,6 +2509,8 @@ class ReactWriter(SphinxWriter):
             except (ValueError, TypeError, AttributeError, RecursionError):
                 markdown = ""
         else:
+            if record.get("_notebook_too_large"):
+                view["too_large"] = record["_notebook_too_large"]
             return
 
         if "cb:" in markdown:

@@ -556,12 +556,15 @@ body {
 .cb-chart-frame {
   background-color: #ffffff;
 }
+/* its white is black once inverted, and what is black leaves the card behind it as it is: in every look the chart lies on the card */
 :root[data-theme="dark"] .cb-chart-frame {
-  filter: invert(0.9) hue-rotate(180deg);
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .cb-chart-frame {
-    filter: invert(0.9) hue-rotate(180deg);
+    filter: invert(1) hue-rotate(180deg);
+    mix-blend-mode: screen;
   }
 }
 

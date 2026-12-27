@@ -164,10 +164,11 @@ export function NotebooksPage() {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{n.name}</span>
               <span className="block truncate text-[12.5px] text-ink-3">{n.description}</span>
+              <FromPipeline r={n} className="mt-0.5 max-w-full sm:hidden" />
             </span>
-            <span className="hidden items-center gap-1.5 text-[12.5px] text-ink-3 sm:flex">
-              <span className="size-1.5 rounded-full" style={{ background: pipelineColor(n.pipeline) }} />
-              {pipelineOf(n)?.name}
+            <span className="hidden min-w-0 max-w-[40%] items-center gap-1.5 text-[12.5px] text-ink-3 sm:flex">
+              <span className="size-1.5 shrink-0 rounded-full" style={{ background: pipelineColor(n.pipeline) }} />
+              <span className="truncate" title={pipelineOf(n)?.name}>{pipelineOf(n)?.name}</span>
             </span>
             <span className="tnum hidden w-20 text-right text-[12.5px] text-ink-3 md:block">{n.cell_count} cells</span>
           </RecLink>

@@ -189,7 +189,7 @@ def _chart_view(tmp_path, monkeypatch, html: str, *, preview: bool, untrusted: b
     return _records(tmp_path / "site")["acme/charts:chart/c"], writer
 
 
-@pytest.mark.parametrize("html", [ALTAIR, INLINE, BOKEH])
+@pytest.mark.parametrize("html", [ALTAIR, BOKEH])
 def test_a_chart_whose_scripts_a_catalog_does_not_run_is_withheld_with_its_reason(tmp_path, monkeypatch, html):
     view, writer = _chart_view(tmp_path, monkeypatch, html, preview=True, untrusted=True)
     assert view["withheld"] == "scripts" and "file" not in view
@@ -204,8 +204,10 @@ def test_a_chart_with_no_such_script_and_the_pipelines_own_site_are_as_they_were
     assert "withheld" not in view and view["file"].endswith("c.html")
 
 
-def test_a_chart_of_plain_html_is_drawn_in_a_catalog(tmp_path, monkeypatch):
-    view, _ = _chart_view(tmp_path, monkeypatch, PLAIN, preview=False, untrusted=True)
+@pytest.mark.parametrize("html", [PLAIN, INLINE])
+def test_a_chart_that_holds_all_it_needs_is_drawn_in_a_catalog(tmp_path, monkeypatch, html):
+    """Vega, and Plotly for its WebGL charts, make code from text: the frame lets them."""
+    view, _ = _chart_view(tmp_path, monkeypatch, html, preview=False, untrusted=True)
     assert "withheld" not in view and view["file"].endswith("c.html")
 
 

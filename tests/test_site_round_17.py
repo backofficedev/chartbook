@@ -195,3 +195,38 @@ Big & 1 & 2 & 3 & 4 & 5 \\ \bottomrule
         found = copy.deepcopy(texir.parse(self.TABLE))
         found["rows"][1]["partial"] = bad
         assert not texir.well_formed(found)
+
+
+@pytest.mark.parametrize("limit, words", [(40 * 1024 * 1024, "word word"), (100, None)])
+def test_a_catalog_reads_a_notebook_up_to_what_the_pipelines_own_site_shows(tmp_path, monkeypatch, limit, words):
+    """One of 8 MB or more was "not found when the site was built"; one past the limit is said to be too large."""
+    import json
+
+    from chartbook import index, snapshot
+    from chartbook.manifest import load_manifest
+    from chartbook.store import FolderStore
+    from chartbook.writers import react
+    from tests.test_lock_by_kind import _git
+    from tests.test_several_stores import configure
+    from tests.test_site_shows_what_is_declared import _records
+    from tests.test_writer_react import stand_in_shell
+
+    stand_in_shell(tmp_path, monkeypatch)
+    store = FolderStore(tmp_path / "store")
+    catalog = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}}).parent
+    folder = tmp_path / "p"
+    folder.mkdir()
+    (folder / "README.md").write_text("# P\n", encoding="utf-8")
+    cell = {"cell_type": "markdown", "metadata": {}, "source": "word " * 100}
+    (folder / "a.ipynb").write_text(json.dumps({"cells": [cell], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}), encoding="utf-8")
+    (folder / "chartbook.toml").write_text('[project]\nid = "acme/p"\n[notebooks.a]\npath = "./a.ipynb"\n', encoding="utf-8")
+    _git(folder, "init", "-q")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-q", "-m", "a")
+    snapshot.make(folder, store)
+    monkeypatch.setattr(react, "MAX_DATA_BYTES", limit)
+    built = index.build_index(load_manifest(catalog))
+    react.ReactWriter(built, theme="catalog").write(tmp_path / "site")
+    view = _records(tmp_path / "site")["acme/p:notebook/a"]
+    assert (words in view.get("search_text", "")) if words else (view["too_large"] > limit and not view.get("cells"))
+    assert "_notebook" not in json.dumps(index.published(built))

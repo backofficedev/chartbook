@@ -246,15 +246,15 @@ export function SearchPage() {
                       <Link {...(linkOfFound(r) as any)} className="text-[14px] font-medium text-ink hover:underline">
                         {r.name}
                       </Link>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-3">
+                      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[12px] text-ink-3">
                         {p && r.kind !== "Pipeline" && (
                           <>
-                            <span className="size-1.5 rounded-full" style={{ background: pipelineColor(p.id) }} />
-                            <span>{p.name}</span>
+                            <span className="size-1.5 shrink-0 rounded-full" style={{ background: pipelineColor(p.id) }} />
+                            <span className="truncate" title={p.name}>{p.name}</span>
                             <span>·</span>
                           </>
                         )}
-                        <span>{kindLabel(r.kind)}</span>
+                        <span className="shrink-0">{kindLabel(r.kind)}</span>
                       </span>
                     </div>
                     {(r._snippet || r._column || r.description) && (

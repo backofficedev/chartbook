@@ -2007,7 +2007,7 @@ def published_view(index: dict) -> dict:
     for record in public["records"]:
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest
-        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_pictures", "_pinned")
+        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned")
         records.append(record)
         if "stores" in record:
             record["stores"] = _public_store_entries(record["stores"])
@@ -2066,6 +2066,7 @@ def _published_by_copy(index: dict) -> dict:
         for linked in record.get("links", []):
             linked.pop("path", None)
         record.pop("_notebook_text", None)
+        record.pop("_notebook_too_large", None)
         record.pop("_notebook_pictures", None)
         record.pop("_pinned", None)
         location = record.get("location")

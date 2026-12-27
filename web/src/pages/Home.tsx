@@ -11,7 +11,8 @@ export function Home() {
   if (site.mode === "pipeline") return <PipelinePage pipe={pipelines[0].key} home />;
   // newest first, taking turns across pipelines, so the front page shows the catalog's range
   const newest = [...charts].sort((a, b) => (b.location?.modified_at ?? "").localeCompare(a.location?.modified_at ?? ""));
-  const queues = pipelines.map((p) => newest.filter((c) => c.pipeline === p.id));
+  // the pipeline whose newest chart is newest goes first: in the pipelines' own order, one past the sixth never came
+  const queues = [...new Set(newest.map((c) => c.pipeline))].map((id) => newest.filter((c) => c.pipeline === id));
   const recent: typeof charts = [];
   for (let i = 0; recent.length < 6 && queues.some((q) => q.length > i); i++) for (const q of queues) if (q[i] && recent.length < 6) recent.push(q[i]);
 
