@@ -343,12 +343,12 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
             built = {}
     built_by_case = {k.casefold(): v for k, v in built.items()}
     reviews = _review_files(directory)
-    sites = _sites_among(directory, listed)
+    of_a_site = _written_in_sites(directory, listed)
     found = {}
     for name in dict.fromkeys([*listed, LOCK_FILE]):
         path = directory / name
-        if any(parent in sites for parent in _folders_of(name)):
-            continue  # a site that ChartBook built, committed to be hosted: each build of it writes it again
+        if name in of_a_site:
+            continue  # of a site that ChartBook built, committed to be hosted: each build of it writes it again
         if name in reviews:
             continue  # a review is read by no build: recording one never asks for the build again
         if name == LOCK_FILE:
@@ -366,18 +366,23 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
     return found
 
 
-def _folders_of(name: str) -> list:
-    """Every folder a file is in, by its path: ``a`` and ``a/b`` of ``a/b/c.txt``."""
-    parts = name.split("/")[:-1]
-    return ["/".join(parts[:n]) for n in range(1, len(parts) + 1)]
+def _written_in_sites(directory: Path, listed) -> set:
+    """The files that builds of a site wrote in the folders under a pipeline's, by their paths in it.
 
+    Only what a site's own list names (:func:`chartbook.incremental.read_site_list`):
+    a person's data in ``docs/`` beside the site is source as any other, and
+    so is all of a site with no list, which an earlier version built.
+    """
+    from chartbook.incremental import SITE_LIST, _spelled, read_site_list
 
-def _sites_among(directory: Path, listed) -> set:
-    """The folders under a pipeline's, never its own, that hold a site ChartBook built, by the mark the build leaves in it."""
-    from chartbook.incremental import OWN_FILE
-
-    folders = {folder for name in listed for folder in _folders_of(name)[:2]}
-    return {folder for folder in folders if (directory / folder / OWN_FILE).is_file()}
+    listed = list(listed)
+    written = set()
+    for name in listed:
+        site, _, file = name.rpartition("/")
+        if site and file == SITE_LIST:
+            its = (read_site_list(directory / site) or ("", ()))[1]
+            written.update(one for one in listed if one == name or one.startswith(f"{site}/") and _spelled(one[len(site) + 1:]) in its)
+    return written
 
 
 def _review_files(directory: Path) -> set:
@@ -885,7 +890,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
         if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
-        elif name not in source and isinstance(was[name], dict) and name not in rewrote and not _is_nobodys(name) and not _sites_among(directory, [name]) and (directory / name).is_file():
+        elif name not in source and isinstance(was[name], dict) and name not in rewrote and not _is_nobodys(name) and (directory / name).is_file():
             # Ignored by git since the build, which may have read it: it is to be as the build found it
             try:
                 if _is_another(directory / name, was[name], since, is_root_lock=False):

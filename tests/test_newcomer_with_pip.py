@@ -259,7 +259,7 @@ def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
     note.write_text("# Found\n\n![Weekday](../_output/weekday.svg)\n", encoding="utf-8", newline="\n")
     _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[notes.found]\npath = "notes/found.md"\n')
     said = " ".join(_check(walks).replace("\\", "/").split())
-    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "a chart declared under [charts]" in said, said
+    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "with NAME a chart you declare" in said, said
     assert "A catalog shows no .svg" in said
     with open(walks / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
         f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n\n[charts.area]\npath = "_output/district.png"\n\n[charts.hidden]\npath = "_output/hidden.png"\npublish = false\n')
@@ -271,7 +271,7 @@ def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
     _write(walks, 'path = "./_output/weekday.svg"', 'path = "./_output/weekday.svg"\npreview_path = "_output/weekday.png"')
     note.write_text("# Found\n\n![W](../_output/weekday.svg) ![D](../_output/district.png) ![H](../_output/hidden.png)\n", encoding="utf-8", newline="\n")
     said = " ".join(_check(walks).split())
-    assert "no .svg" not in said and "cb:chart/area)` for _output/district.png; `" in said and "for the others, a chart declared" in said and "cb:chart/hidden" not in said, said
+    assert "no .svg" not in said and "cb:chart/area)` for _output/district.png; `" in said and "for the others, `![Caption](cb:chart/NAME)`" in said and "cb:chart/hidden" not in said, said
     note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n\n[the picture](../_output/district.png)\n", encoding="utf-8", newline="\n")
     assert "picture file" not in _check(walks)
 
@@ -285,11 +285,18 @@ def test_a_site_committed_to_git_is_not_what_a_build_was_made_from(walks):
     assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
     (walks / "docs" / "guide.md").write_text("mine, again\n", encoding="utf-8", newline="\n")
     assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]  # a folder of one's own is source
-    (walks / "docs" / ".chartbook-built").write_text("", encoding="utf-8")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    from chartbook.incremental import write_site_list
+
     (walks / "docs" / "assets").mkdir()
+    (walks / "docs" / ".chartbook-built").write_text("", encoding="utf-8")
     for name in ("index.html", "assets/a.js"):
         (walks / "docs" / name).write_text("x\n", encoding="utf-8", newline="\n")
+    write_site_list(walks / "docs", walks, ["index.html", "assets/a.js"])
     assert built._differences(walks, built.read(walks))[0] == []
+    # A file of one's own beside the site is held to what the build read, as anywhere
+    (walks / "docs" / "guide.md").write_text("other data\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]
 
 
 def test_a_file_in_conflict_was_not_rewritten_by_the_build(walks):
@@ -317,3 +324,14 @@ def test_a_catalogs_site_stays_when_its_store_is_away(tmp_path, monkeypatch):
     result = CliRunner().invoke(main, ["catalog", "build"])
     assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
     assert (home / "docs" / "index.html").read_text(encoding="utf-8") == "the good one"
+
+
+@pytest.mark.parametrize("text, picture", [
+    ("![A](b.png)", True), ("![A [x]](b.png)", True), ("![A](\nb.png)", True), ("![A](<b.png>)", True), ("![A][p]\n\n[p]: b.png", True), ("![p]\n\n[p]: b.png", True),
+    ("<img alt='x' src='b.png'>", True), ("```{figure} b.png\n```", True),
+    ("[A](b.png)", False), ("![A](cb:chart/a) and [the raw file](b.png)", False), ("[p]\n\n[p]: b.png", False), ("<a href='b.png'>A</a>", False),
+])
+def test_a_picture_is_told_from_a_link_to_one(text, picture):
+    from chartbook.check import _is_a_picture
+
+    assert _is_a_picture(text, text.index("b.png")) is picture

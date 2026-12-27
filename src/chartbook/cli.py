@@ -3063,6 +3063,37 @@ def catalog_enable(pipeline_id, catalog_path):
     _set_pipeline_disabled(pipeline_id, catalog_path, disabled=False)
 
 
+def _refuse_an_empty_site(catalog_path, site):
+    """Stop where the stores with snapshots are away and the site there shows pipelines: an empty one would take its place."""
+    import json
+
+    from chartbook.multi_store import Stores, away_said
+
+    if catalog_path.name != "catalog.toml":
+        return  # the settings name a pipeline: its site is of its own folder
+    try:
+        entries = Stores.configured().entries
+    except (ValueError, OSError):
+        return  # said by what reads the stores
+    away = [entry for entry in entries if entry.away]
+    if not away or any(not entry.away and (getattr(entry.store, "root", None) is None or entry.store.root.is_dir()) for entry in entries):
+        return
+    try:
+        records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
+        if not any(isinstance(record, dict) and record.get("kind") == "Pipeline" for record in records):
+            return  # nothing in it to lose
+    except (OSError, ValueError, AttributeError):
+        if not (site / "index.html").is_file():
+            return
+    said = "; ".join(away_said(entry) for entry in away)
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"{said}. The site there is as it was. Build it again once {'the store' if len(away) == 1 else 'one of them'} can be read.",
+        err=True,
+    )
+    raise SystemExit(1)
+
+
 @catalog.command("build")
 @click.option(
     "-f",
@@ -3166,18 +3197,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
 
     _one_build_at_a_time(_docs_dir, watch)
 
-    # With every store away it would be an empty site in place of the good one
-    from chartbook.multi_store import Stores, away_said
-
-    try:
-        entries = Stores.configured().entries
-        away = [entry for entry in entries if entry.away]
-    except (ValueError, OSError):
-        entries, away = [], []  # said by what reads it below
-    if away and len(away) == len(entries) and (output_dir / "index.html").is_file():
-        said = "; ".join(away_said(entry) for entry in away)
-        click.echo(click.style("Error: ", fg="red", bold=True) + f"{said}. The site there is as it was. Build it again once {'the store' if len(away) == 1 else 'one of them'} can be read.", err=True)
-        raise SystemExit(1)
+    _refuse_an_empty_site(catalog_path, output_dir)
 
     # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
     # the build stops. This command has no option that names another, so the advice is where they are

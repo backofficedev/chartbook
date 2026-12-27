@@ -2117,6 +2117,24 @@ def check_series_bounds(
     return problems
 
 
+def _is_a_picture(text: str, start: int) -> bool:
+    """Whether the link of a write-up that begins at *start* is of a picture shown there, and not of one linked to."""
+    before = text[:start].rstrip().removesuffix("<").rstrip()
+    if before.endswith("]("):
+        depth, at = 0, len(before) - 2
+        while at >= 0:
+            depth += {"]": 1, "[": -1}.get(before[at], 0)
+            if depth == 0:
+                return before[max(at - 1, 0)] == "!"
+            at -= 1
+        return False
+    label = re.search(r"\[([^\]\n]+)\]:$", before)
+    if label:
+        named = re.escape(label[1])
+        return re.search(rf"!\[[^\]]*\]\[{named}\]|!\[{named}\](?![(\[:])", text) is not None
+    return re.search(r"<img\b[^<>]*$|\{(?:image|figure)\}$", before) is not None
+
+
 def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
     """Say which pictures of the notes and write-ups only the project's own site shows: a catalog has their words alone.
 
@@ -2125,6 +2143,7 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
     """
     from chartbook.resolve import ASSET_TABLES
     from chartbook.sitefiles import markdown_pictures
+    from chartbook.writers.react import link_spans
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
@@ -2149,13 +2168,13 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                         named = markdown_pictures([text], file, Path(pipeline_dir))
                     except (OSError, ValueError):
                         continue
-                    pictures = "\n".join(re.findall(r"!\[[^\]]*\]\([^\n]*|<img\b[^>]*>", text))  # and not a plain link to one
+                    pictures = {target for start, _, target in link_spans(text) if _is_a_picture(text, start)}  # and not a plain link to one
                     shown = sorted({Path(picture).as_posix() for target, picture in named.items() if target in pictures})
                     if not shown:
                         continue
                     ways = [f"`![Caption](cb:chart/{declared[picture][0]})` for {picture}" for picture in shown if picture in declared]
                     if len(ways) < len(shown):
-                        ways.append(f"{'for the others, ' if ways else ''}a chart declared under [charts], as `![Caption](cb:chart/NAME)`")
+                        ways.append(f"{'for the others, ' if ways else ''}`![Caption](cb:chart/NAME)`, with NAME a chart you declare under [charts]")
                     # A catalog shows no .svg, which can hold a script
                     svg = any(
                         picture.lower().endswith(".svg")
