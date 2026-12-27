@@ -5,6 +5,7 @@ import pull_fred
 {% else -%}
 import numpy as np
 import pandas as pd
+
 {% endif -%}
 from settings import config
 

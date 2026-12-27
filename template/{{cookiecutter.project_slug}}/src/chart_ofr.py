@@ -6,7 +6,6 @@ Reads the `ofr_repo` dataframe by its name, as chartbook.toml declares it.
 from pathlib import Path
 
 import plotly.express as px
-
 from chartbook import assets, data
 
 # pull_ofr_api_data.py saved the dates as the index

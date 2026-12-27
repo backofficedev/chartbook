@@ -228,3 +228,11 @@ test("a formula is drawn by the KaTeX whose styles the site has", () => {
   const [p] = blocks("$w_t$");
   assert.match(find(p, "inlineMath")!.html as string, new RegExp(`class="${base}"`));
 });
+
+test("a bracket and a parenthesis in a formula are no link, and a link between two prices is one", () => {
+  const [p] = blocks("worth $E[r_i](1+g)$ and $5 [margins](cb:chart/margins) or $6");
+  assert.equal(find(p, "inlineMath")!.value, "E[r_i](1+g)");
+  assert.equal(text(find(p, "link")!), "margins");
+  const [q] = blocks("$p = \\$2.50$ now");
+  assert.equal(find(q, "inlineMath")!.value, "p = \\$2.50");
+});

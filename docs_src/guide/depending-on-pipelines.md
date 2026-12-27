@@ -31,6 +31,14 @@ Wrote chartbook.lock.
 
 `chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
 
+If the snapshot is in someone else's store (a shared folder, say), name that store once on your machine, and `chartbook add` finds it there:
+
+```bash
+chartbook store add team "/Volumes/Shared/chartbook-store"
+```
+
+An asset that is made from the data says so in `chartbook.toml` by kind and name, as in `depends_on = ["us_treasury_curve:dataframe/fed_yield_curve"]`.
+
 ## 3. Load the pinned data in Python
 
 ```python

@@ -6,7 +6,6 @@ Reads the `fama_french_factors` dataframe by its name, as chartbook.toml declare
 from pathlib import Path
 
 import plotly.express as px
-
 from chartbook import assets, data
 
 df = data.load("fama_french_factors", format="pandas").sort_values("date")

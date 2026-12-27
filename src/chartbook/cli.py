@@ -773,6 +773,8 @@ def _render_site(
                 f"{label} '{target}' exists and is not a directory"
             )
 
+    _one_build_at_a_time(docs_build_dir, watch)
+
     # Before anyone is asked, and before anything is read: a build replaces the site and empties its
     # two working folders, so one that holds files ChartBook did not write is refused, never emptied
     from chartbook.incremental import refuse_files_not_chartbooks
@@ -1264,6 +1266,20 @@ def _untrusted_mode(untrusted: bool):
             os.environ.pop(UNTRUSTED_ENV_VAR, None)
         else:
             os.environ[UNTRUSTED_ENV_VAR] = before
+
+
+def _one_build_at_a_time(build_dir, watch=False):
+    """Hold a site's working folder until the command ends, so that two builds of one site do not take files from under each other.
+
+    Not for ``--watch``, which would hold it for as long as it runs.
+    """
+    from chartbook import lock as _lock
+
+    if watch:
+        return
+    if _lock.held_elsewhere(Path(build_dir)):
+        click.echo("Another build of this site is running: waiting for it to end.", err=True)
+    click.get_current_context().with_resource(_lock._one_at_a_time(Path(build_dir)))
 
 
 def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kwargs):
@@ -3130,6 +3146,8 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     # or not
     untrusted = _require_trust_to_render(project_dir)
 
+    _one_build_at_a_time(_docs_dir, watch)
+
     # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
     # the build stops. This command has no option that names another, so the advice is where they are
     from chartbook.incremental import refuse_files_not_chartbooks
@@ -4577,7 +4595,8 @@ def _bare_name_in_stores(name, stored, itself):
         held = f"it holds snapshots of {', '.join(stored.ids)}.{hint} Add one by its ID"
     raise ValueError(
         f"No pipeline in the store at {stored.where} is named {name}: {held}. A pipeline is in "
-        f"the store once its owner runs `chartbook snapshot`. Nothing was written."
+        f"the store once its owner runs `chartbook snapshot`. If it is in someone else's store, name that one "
+        f"first: `chartbook store add NAME FOLDER`. Nothing was written."
     )
 
 
@@ -4724,7 +4743,6 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
     except OSError as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + f"{manifest_file} could not be written: {_explain_os_error(e)}", err=True)
         raise SystemExit(1)
-    click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
     if stale:
         click.echo(
             f"[dependencies] also has {bare!r}, as {stale}: `{bare}:NAME` reads that entry, not "
@@ -4742,6 +4760,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
     except OSError:
         lock_before = False  # not read: never put back
 
+    refused: list = []
+
     def lock_now():
         try:
             return lock_file.read_bytes()
@@ -4756,6 +4776,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # raise requires_chartbook); a pin that failed after its lockfile was written leaves the add standing
         if after_error and lock_now() != lock_before:
             return
+        refused.append(key)
         relocked = lock_before is not False and lock_now() != lock_before
         if relocked:
             if lock_before is None:
@@ -4777,7 +4798,12 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         if relocked:
             click.echo(f"{lock_file} is put back as it was too.", err=True)
 
-    _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None, again=again)
+    try:
+        _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None, again=again)
+    finally:
+        # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
+        if not refused:
+            click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
 
 
 @main.command()
@@ -5487,8 +5513,11 @@ def _echo_snapshot(report, upstream=False):
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
-    elif report.made and not upstream:
+    if report.made and not upstream and not getattr(report, "asked_complete", False):
         click.echo("A pipeline that depends on this one gets it with `chartbook lock inputs --update`.")
+    if getattr(report, "new_store", ""):
+        # A CHARTBOOK_STORE with a slip in it, or a shared folder that is not there, was made without a word
+        click.echo(f"There was no store at {_printable(report.new_store)}, so a new one was made there.")
     for name, other in getattr(report, "kept_otherwise", ()):
         # Each store decides for itself: one that keeps it the other way is named
         how, sizes, rest = _kept_said(other)
@@ -5719,6 +5748,9 @@ def _run_script(
             continue
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         first = f"put this folder in git, commit, `chartbook run{_in_its_folder(step.directory)}` once more" if step.id in report.not_in_git else "commit"
+        if step.id in report.not_as_locked:
+            # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
+            first = f"if the data was meant to change, `chartbook lock outputs{_in_its_folder(step.directory)}`, {first}"
         click.echo(f"  For other pipelines and the catalog: {first}, then `chartbook snapshot{_in_its_folder(step.directory)}`.")
 
 
@@ -10096,7 +10128,7 @@ def _store_selection(command, all_stores=False):
                 raise click.ClickException("Select a store with --store NAME")
         else:
             entries = configured.entries
-        failures = []
+        failures, away = [], []
         for entry in entries:
             if all_stores and not scoped and entry.reachable:
                 from chartbook.store import StoreError, StoreUnreachableError
@@ -10104,6 +10136,7 @@ def _store_selection(command, all_stores=False):
                     entry.store.all_snapshot_files()
                 except (StoreUnreachableError, OSError) as error:
                     click.echo(f"Skipping store {entry.name}: unreachable ({error})")
+                    away.append(entry.name)
                     continue
                 except StoreError:
                     pass  # the command reports a layout or integrity error below
@@ -10120,6 +10153,7 @@ def _store_selection(command, all_stores=False):
 
                 if all_stores and not scoped:
                     click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
+                    away.append(entry.name)
                     continue
                 raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
@@ -10140,6 +10174,8 @@ def _store_selection(command, all_stores=False):
                 selected_store.reset(token)
         if failures:
             raise click.ClickException("Maintenance failed in stores: " + ", ".join(failures))
+        if away and command.name == "verify":
+            raise click.ClickException("Not checked, since it could not be reached: " + ", ".join(away))
     command.callback = selected
     command.params.append(click.Option(["--store", "store_name"], help="Select a named catalog store"))
 

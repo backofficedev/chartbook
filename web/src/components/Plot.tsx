@@ -78,7 +78,7 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     loadPlotly().then((Plotly) => {
       if (!live) return;
       const t = themed(fig, compact);
-      Plotly.react(node, t.data, t.layout, { displaylogo: false, responsive: true, displayModeBar: "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] });
+      Plotly.react(node, t.data, t.layout, { displaylogo: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] });
     });
     return () => {
       live = false;

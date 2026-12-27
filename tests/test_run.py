@@ -695,6 +695,7 @@ class TestRunThenSnapshot:
             # The first snapshot of a pipeline is complete: every file its record lists, and their size
             f"Snapshot made: {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}.",
             "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
+            f"There was no store at {config.get_store_url()}, so a new one was made there.",
             "Ran build in 1 pipeline(s).",
             f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",

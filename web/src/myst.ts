@@ -318,7 +318,8 @@ function escapeParagraphDollars(para: string): string {
         body.length > 0 &&
         !/\s/.test(beforeEnd) &&
         !/[0-9]/.test(afterEnd) &&
-        !/(?<!\\)\]\(/.test(body);
+        // "[r_i](1+g)" is part of a formula; "[margins](cb:chart/margins)" between two prices is a link
+        !/(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]*:|\.{0,2}\/|#|[^()\s]*\.(?:md|html?|ipynb)\b)/i.test(body);
       if (validMath) {
         out += para.slice(i, end + 1);
         i = end + 1;

@@ -13,7 +13,9 @@ sys.path.insert(1, "./src/")
 
 import inspect
 import shutil
+{%- if cookiecutter.include_jupyter_notebooks %}
 from os import environ
+{%- endif %}
 from pathlib import Path
 
 from settings import config

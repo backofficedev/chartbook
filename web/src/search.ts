@@ -55,12 +55,19 @@ export function score(r: Rec, q: string) {
   return -1;
 }
 
-const plain = (s: string) =>
-  s
+const plain = (s: string) => {
+  // A formula is kept as it is written: its braces and underscores are not markup
+  const kept: string[] = [];
+  return s
+    .replace(/[\uE000\uE001]/g, "")
+    .replace(/(?<!\\)\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g, (m) => `\uE000${kept.push(m) - 1}\uE001`)
+    .replace(/!?\[\]\(<?cb:([^)>]*)>?\)/g, (_, to: string) => to.split("/").pop() ?? "") // a link with no words of its own: what it names
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // a link or picture: its words
     .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|^[ \t]*>/gm, "") // a character reference's # is kept: it is read below
     .split("\n").map(withoutMarkers).join("\n") // emphasis and code markers; an underscore inside a word stays
+    .replace(/\uE000(\d+)\uE001/g, (_, n: string) => kept[Number(n)] ?? "")
     .replace(/\s+/g, " ");
+};
 
 /** Where *text* first says the folded *q*, as an index of *text* itself (folding can change a string's length: İ, ß). */
 function find(text: string, q: string): number {

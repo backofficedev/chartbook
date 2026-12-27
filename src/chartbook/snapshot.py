@@ -469,6 +469,8 @@ class SnapshotReport:
             link, not a file.
         stores: Where it was written: the names of the catalog's stores,
             or the one store it was given.
+        new_store: The folder of a store that was not there and was made
+            for this snapshot; empty for one that was.
         several: Whether the catalog has more than one store, so that
             saying which it went to tells something.
         not_hashed: The dataframes whose rows have no hash, each with why
@@ -533,6 +535,7 @@ class SnapshotReport:
     documents_skipped: list[tuple[str, str]] = field(default_factory=list)
     stores: list[str] = field(default_factory=list)
     several: bool = False
+    new_store: str = ""
     not_hashed: list[tuple[str, str]] = field(default_factory=list)
     not_hashed_now: list[tuple[str, str]] = field(default_factory=list)
     rows_said: list[tuple[str, str]] = field(default_factory=list)
@@ -4460,6 +4463,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
     # A folder store keeps a snapshot complete or as an increment, which is decided once every file of it
     # is known (to_be_kept): its folder there is claimed then, in the one place or the other
     undecided = {"undecided": True} if isinstance(store, FolderStore) else {}
+    new_store = str(store) if isinstance(store, FolderStore) and not store.root.is_dir() else ""
     pending = store.begin(pipeline, code.commit, made_at, base=directory, **undecided)
     # What is staged for the snapshot (its documents, its index, a table written out of a DuckDB file) is
     # kept until the snapshot is written or let go (_staged)
@@ -4470,6 +4474,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
                 complete=complete, unchanged=unchanged,
             )
             report.stores = [str(store)]
+            report.new_store = new_store
             return report
         except BaseException:
             # What was put in a snapshot that is not written goes with it

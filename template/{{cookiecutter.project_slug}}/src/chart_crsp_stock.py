@@ -6,7 +6,6 @@ Reads the `crsp_index` dataframe by its name, as chartbook.toml declares it.
 from pathlib import Path
 
 import plotly.express as px
-
 from chartbook import assets, data
 
 df = data.load("crsp_index", format="pandas").sort_values("caldt")

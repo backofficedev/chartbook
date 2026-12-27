@@ -645,7 +645,7 @@ class TestRunSnapshot:
         # The build, what is in the store, the two lines that say a snapshot was made, and then that the build ran
         lines = result.output.splitlines()
         assert lines[:2] == ["acme/demo: build", f"acme/demo at {commit[:7]}: 1 asset(s) in the store"]
-        assert made_at(lines, COMPLETE) == 2 and lines[4] == "Ran build in 1 pipeline(s)."
+        assert made_at(lines, COMPLETE) == 2 and lines[4].startswith("There was no store at") and lines[5] == "Ran build in 1 pipeline(s)."
         assert not any(line in result.output for line in _closing())  # it has its snapshot
         (taken,) = _snapshots(store)
         assert taken.commit == commit and taken.built_by_run and taken.assets["out"]["content_hash"]

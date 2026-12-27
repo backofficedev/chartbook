@@ -19,6 +19,7 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
@@ -200,6 +201,35 @@ def _environments_of(directory: Path) -> list:
         if (folder / ".git").exists():
             return found
     return found[:2]  # in no repository: nothing says how far up the project goes
+
+
+def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) -> str:
+    """Of a script that failed: that the environment it ran in lacks the ``chartbook`` package, where the project's code imports it; else empty.
+
+    The command works, being installed by itself, and the script said
+    only "No module named 'chartbook'".
+    """
+    folder = Path(directory)
+    imports = re.compile(rb"^[ \t]*(?:from|import)[ \t]+chartbook\b", re.MULTILINE)
+    try:
+        code = [*folder.glob("*.py"), *(folder / "src").glob("**/*.py")][:500]
+        if not any(imports.search(one.read_bytes()) for one in code):
+            return ""
+        python = shutil.which("python", path=for_a_script(environment, directory).get("PATH"))
+        if python is None or _same(os.path.dirname(python), _bin(sys.prefix)):
+            return ""
+        asked = subprocess.run(
+            [python, "-c", "import importlib.util as u; print(u.find_spec('chartbook') is None)"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, cwd=os.path.dirname(python),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if asked.stdout.strip() != "True":
+        return ""
+    return (
+        f". The Python it runs, {python}, has no `chartbook` package, which the project's code imports: add it to the "
+        f"project (`uv add chartbook`, or `pip install chartbook` in that environment)"
+    )
 
 
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:

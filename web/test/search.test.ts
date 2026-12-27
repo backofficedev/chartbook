@@ -108,3 +108,9 @@ test("an accent is not needed, and one typed is not in the way", () => {
   assert.equal(matchesFilter(zurich, "ZURICH"), true);
   assert.equal(folded("हिन्दी が"), "हिन्दी が"); // a vowel sign is not an accent
 });
+
+test("the words around a match keep a formula as written, and a link with no words says what it names", () => {
+  const r = { type: "chart", id: "p/a", name: "a", body: "The **margin** is $x_{i}^{*} = a_b$ in [](cb:chart/margins), from $5 to $6." } as never;
+  const s = snippet(r, folded("margin is"))!;
+  assert.equal(s.before + s.match + s.after, "The margin is $x_{i}^{*} = a_b$ in margins, from $5 to $6.");
+});
