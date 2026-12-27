@@ -119,7 +119,7 @@ class TestWhatTheReviewFound:
     def test_a_figures_own_config_is_kept(self):
         figure = _figure()
         figure["config"] = {"responsive": False, "displaylogo": False}
-        assert '{"responsive": false, "displaylogo": false}' in self._html(figure)
+        assert '{"responsive": false, "showSendToCloud": false, "displaylogo": false}' in self._html(figure)
 
     def test_plotly_keeps_its_mathjax_to_itself(self):
         assert "MathJaxConfig: 'local'" in self._html(_figure())

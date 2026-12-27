@@ -45,6 +45,10 @@ def test_depends_on_a_name_that_the_pinned_snapshot_lacks_is_refused(monkeypatch
 def test_a_chart_has_no_button_that_uploads_it():
     drawn = (Path(__file__).parents[1] / "web" / "src" / "components" / "Plot.tsx").read_text(encoding="utf-8")
     assert drawn.count("Plotly.react(") == 1 == drawn.count("showSendToCloud: false")
+    from chartbook.sitefiles import plotly_html
+
+    assert '"showSendToCloud": false' in plotly_html({"data": []}, "a")
+    assert '"showSendToCloud": true' in plotly_html({"data": [], "config": {"showSendToCloud": True}}, "a")  # its author's word
 
 
 def test_a_name_that_cannot_be_told_offers_no_id_that_may_not_exist():
