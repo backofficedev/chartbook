@@ -1077,7 +1077,7 @@ A pipeline's build script runs only after you trust its folder (`chartbook trust
 
 ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, `CHARTBOOK_FROZEN=1` (under `--frozen`, where links are not followed), and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
 
-ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command that is running it. Where ChartBook has an environment of its own (`uv tool install`, `pipx` or `uvx`), that environment's commands come last on the script's `PATH`, so `python` in a build is the project's.
+ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command of the environment it runs in. Where that environment was made for ChartBook alone (`uv tool install`, `pipx` or `uvx`), its commands come last on the script's `PATH`: `python` in a build is then the first one on your own `PATH`, so activate the project's environment, or write `uv run python`.
 
 ### Default git host: `[resolve]`
 

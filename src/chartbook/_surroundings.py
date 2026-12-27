@@ -5,16 +5,16 @@ it: ``uv tool install``, ``pipx`` and ``uvx`` each give a command an
 environment of its own. A project's code never runs in that one. It has
 none of the project's packages, and may be of another Python.
 
-So what ChartBook starts for a project is given two things
-(:func:`for_a_script`): a ``PATH`` on which the project's Python comes
-before the tool's, and :data:`TOOL_ENV_VAR`, by which a ``chartbook`` in the
-script finds the ChartBook that started it. And where ChartBook itself starts
-the project's Python, for a test that backs a claim, it asks
-:func:`project_python` which that is.
+So a script that ChartBook starts for a project gets a ``PATH`` on which
+ChartBook's own Python is no longer first, and :data:`TOOL_ENV_VAR`, which
+names the ChartBook that runs it (:func:`for_a_script`). And where ChartBook
+itself starts a Python for the project, for a test that backs a claim, it asks
+:func:`project_python` which.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -26,8 +26,8 @@ from typing import Mapping, Optional, Union
 # command a script is run by, could make no Path here
 _WINDOWS = sys.platform == "win32"
 
-#: The ``chartbook`` command of the ChartBook that is running, set for each script it runs. A build that ends
-#: with ``chartbook docs build`` then comes back to the ChartBook that started it.
+#: The ``chartbook`` command of the ChartBook that is running, set for each script it runs, so that a
+#: ``chartbook`` in the script can be the same one
 TOOL_ENV_VAR = "CHARTBOOK_TOOL"
 
 #: What an installer leaves at the top of an environment it made for one command
@@ -49,13 +49,9 @@ def _same(one: Union[str, Path, None], other: Union[str, Path, None]) -> bool:
     return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
 
 
-def _active(environment: Mapping[str, str]) -> Optional[str]:
-    """The environment the person has active, or None. Conda's base is active in every shell of many computers, and says nothing."""
-    if environment.get("VIRTUAL_ENV", "").strip():
-        return environment["VIRTUAL_ENV"].strip()
-    if environment.get("CONDA_PREFIX", "").strip() and environment.get("CONDA_DEFAULT_ENV", "").strip() != "base":
-        return environment["CONDA_PREFIX"].strip()
-    return None
+def _active(environment: Mapping[str, str]) -> list:
+    """The environments the person has active: one of each kind can be, as after ``conda activate`` over a venv."""
+    return [environment[name].strip() for name in ("VIRTUAL_ENV", "CONDA_PREFIX") if environment.get(name, "").strip()]
 
 
 def _made_for_the_command() -> bool:
@@ -66,20 +62,19 @@ def _made_for_the_command() -> bool:
 
 
 def is_apart(directory: Union[str, Path], environment: Optional[Mapping[str, str]] = None) -> bool:
-    """Whether the ChartBook that is running is outside the environment of the project in *directory*.
+    """Whether ChartBook was installed by itself, outside the environment of the project in *directory*.
 
-    It is where an installer made its environment for the command alone, and
-    where the project has a ``.venv``, or the person has an environment
-    active, that is another one. Where nothing says so, the two are taken
-    for one, as they are after ``pip install`` into the project.
+    Only an environment an installer made for the command says so. In any
+    other, the Python beside ``chartbook`` may be the project's, however the
+    person got there: a shared environment such as conda's base, or one
+    used by its full path. A ``.venv`` in the folder proves nothing: it may be
+    one that nobody uses.
     """
     environment = os.environ if environment is None else environment
-    own = os.path.join(directory, ".venv")
-    active = _active(environment)
     # sys.prefix, and never the interpreter's own path, which in a virtual environment is a link to the system's
-    if _same(own, sys.prefix) or _same(active, sys.prefix):
+    if any(_same(one, sys.prefix) for one in (os.path.join(directory, ".venv"), *_active(environment))):
         return False
-    return _made_for_the_command() or os.path.isdir(own) or active is not None
+    return _made_for_the_command()
 
 
 def tool_command() -> Optional[str]:
@@ -105,7 +100,7 @@ def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) ->
     else:
         # One this process was given names another ChartBook than the one that is running
         given.pop(TOOL_ENV_VAR, None)
-    if given.get("PATH") and _made_for_the_command() and is_apart(directory, given):
+    if given.get("PATH") and is_apart(directory, given):
         ours = _bin(sys.prefix)
         entries = given["PATH"].split(os.pathsep)
         rest = [entry for entry in entries if not _same(entry, ours)]
@@ -120,43 +115,58 @@ def _python_in(prefix: Union[str, Path]) -> Optional[Path]:
     return next((Path(prefix) / name for name in names if (Path(prefix) / name).is_file()), None)
 
 
-def _uv_lock_above(directory: Path) -> bool:
-    """Whether uv has locked the project: its ``uv.lock`` is in the folder, or above it in the same repository (a uv workspace)."""
+def _environments_of(directory: Path) -> list:
+    """Where the project in *directory* may keep an environment: its own folder, then those above it, to the top of its repository.
+
+    One above it (a uv workspace has a single ``.venv``, at its root) counts
+    only where that folder is trusted to run: starting its Python runs what
+    is there.
+    """
+    from chartbook import config
+
+    found = []
     for folder in (directory, *directory.parents):
-        if (folder / "uv.lock").is_file():
-            return True
+        if folder == directory or config.trust_of(folder) == "run":
+            found += [folder / ".venv", folder / ".pixi" / "envs" / "default"]
         if (folder / ".git").exists():
-            return False
-    return False
+            return found
+    return found[:2]  # in no repository: nothing says how far up the project goes
 
 
-def project_python(directory: Union[str, Path], environment: Optional[Mapping[str, str]] = None) -> list:
-    """The words that start the Python of the project in *directory*, for ``-m`` or a script to follow.
+def project_python(directory: Union[str, Path], module: str, environment: Optional[Mapping[str, str]] = None) -> str:
+    """The Python to run *module* in, for the project in *directory*.
 
-    Where ChartBook is in the project's environment, it is the Python that is
-    running. Else, in this order: uv's or pixi's, for a project one of them
-    looks after; the project's ``.venv``; the environment the person has
-    active; the first Python on ``PATH`` that is not ChartBook's own. With none
-    of them it is the one that is running, which can at least say what it lacks.
+    It is the one that is running, unless ChartBook was installed by itself,
+    or has no such module. Then it is, in this order, that of the project's
+    own environment (``.venv``, or pixi's), of the one the person has active,
+    and, where there is neither, the one that is running if it does have
+    the module (``uv tool install chartbook --with pytest``), else the first on
+    ``PATH``.
+
+    An interpreter, never ``uv run``: that would lock the project, install
+    into it or fetch from the network, where all that was asked for is a
+    test; and a test stopped for its time would go on, since what is stopped
+    is uv.
     """
     environment = os.environ if environment is None else environment
-    if not is_apart(directory, environment):
-        return [sys.executable]
-    here = Path(directory).resolve()
-    path = for_a_script(environment, here).get("PATH", "")
-    if _uv_lock_above(here) and shutil.which("uv", path=path):
-        return [shutil.which("uv", path=path), "run", "--project", str(here), "python"]
-    if (here / "pixi.toml").is_file() and shutil.which("pixi", path=path):
-        return [shutil.which("pixi", path=path), "run", "--manifest-path", str(here / "pixi.toml"), "python"]
-    for prefix in (here / ".venv", _active(environment)):
-        found = _python_in(prefix) if prefix else None
+    has_it = importlib.util.find_spec(module) is not None
+    if has_it and not is_apart(directory, environment):
+        return sys.executable
+    for prefix in (*_environments_of(Path(directory).resolve()), *_active(environment)):
+        found = _python_in(prefix)
         if found is not None:
-            return [str(found)]
+            return str(found)
+    if has_it:
+        return sys.executable
     ours = _bin(sys.prefix)
-    # WindowsApps holds a "python" that only opens the Microsoft Store
-    others = [entry for entry in path.split(os.pathsep) if entry and not _same(entry, ours) and "WindowsApps" not in entry]
-    for name in ("python", "python3"):
-        found = shutil.which(name, path=os.pathsep.join(others)) if others else None
+    # Made absolute, since the module is run from the project's folder. WindowsApps holds a "python" that only
+    # opens the Microsoft Store
+    others = [
+        os.path.abspath(entry) for entry in environment.get("PATH", "").split(os.pathsep)
+        if entry and not _same(entry, ours) and "WindowsApps" not in entry
+    ]
+    for name in ("python", "python3") if others else ():
+        found = shutil.which(name, path=os.pathsep.join(others))
         if found:
-            return [found]
-    return [sys.executable]
+            return found
+    return sys.executable

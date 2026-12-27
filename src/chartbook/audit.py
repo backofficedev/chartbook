@@ -259,10 +259,13 @@ def _lean_module_name(rel_file: str) -> str:
     return ".".join(p for p in no_ext.strip("/").split("/") if p)
 
 
-def _why_pytest_failed(proc: subprocess.CompletedProcess, python: Sequence[str]) -> str:
-    """What to say of a pytest that did not pass: that the project's Python has none, where that is all that is wrong."""
+def _why_pytest_failed(proc: subprocess.CompletedProcess, python: str, base: Path) -> str:
+    """What to say of a pytest that did not pass: that the Python it was asked of has none, where that is all that is wrong."""
     if re.search(r"^.*: No module named '?pytest'?\s*$", proc.stderr or "", re.MULTILINE):
-        return f"pytest is not installed in the project's Python ({' '.join(python)}): add pytest to the project's requirements."
+        said = f"pytest is not installed in {python}, the Python this project's tests were run in. "
+        if (base / "uv.lock").is_file() and not (base / ".venv").is_dir():
+            return said + "The project has no .venv yet: run `uv sync`."
+        return said + "Add pytest to the project's requirements and install them, or activate the project's environment."
     return f"pytest exited with code {proc.returncode}"
 
 
@@ -296,15 +299,15 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
 
     if tool == "pytest":
         target = str(spec["target"]).strip()
-        # The project's Python, which has what the test imports; ChartBook may be installed apart from it
-        python = _surroundings.project_python(base)
+        # Where ChartBook is installed by itself, its own Python has nothing that the test imports
+        python = _surroundings.project_python(base, "pytest")
         try:
             # A bytecode cache of its own, empty: Python takes a cached file for current by its size and whole
             # second, so a test (or what it imports) edited to the same length within a second of an earlier
             # run, this command's or one by hand, was passed on what it said before
             with tempfile.TemporaryDirectory(prefix="chartbook-verify-", ignore_cleanup_errors=True) as cache:
                 proc = subprocess.run(
-                    [*python, "-m", "pytest", "-q", target],
+                    [python, "-m", "pytest", "-q", target],
                     env={**environment, "PYTHONPYCACHEPREFIX": cache},
                     cwd=base,
                     capture_output=True,
@@ -325,7 +328,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
             tool=tool,
             target=label,
             status="passed" if ok else "failed",
-            message="" if ok else _why_pytest_failed(proc, python),
+            message="" if ok else _why_pytest_failed(proc, python, base),
             exit_code=proc.returncode,
             stdout=proc.stdout,
             stderr=proc.stderr,

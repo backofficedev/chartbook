@@ -20,10 +20,10 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
-- **ChartBook can be installed apart from the project it works on**, with `uv tool install`, `pipx` or `uvx`, and the project's code still runs in the project's Python.
-  - `chartbook audit --run-verifiers` ran a `pytest` verifier in ChartBook's own Python, which has neither pytest nor what the test imports. It now runs in the project's. Where that has no pytest, the message says which Python it is and what to add.
-  - Under `uvx chartbook run`, a build of `python src/build.py` ran in ChartBook's Python, since `uvx` puts that first on `PATH`. It now comes last.
-  - A `chartbook` in a build script is told which ChartBook started it, by `CHARTBOOK_TOOL`.
+- **ChartBook works better when it is installed by itself**, with `uv tool install`, `pipx` or `uvx`. Installed in a project's environment, or in a shared one, it does what it did.
+  - `chartbook audit --run-verifiers` ran a `pytest` verifier in ChartBook's own Python, which had neither pytest nor what the test imports. It now runs in the project's `.venv` or pixi environment, else in the active one. Where that has no pytest, the message names it and says what to do.
+  - Under `uvx chartbook run`, a build of `python src/build.py` ran in ChartBook's Python, since `uvx` puts that first on `PATH`. It now comes last. A build that imports `chartbook` needs it in the project's own environment.
+  - `CHARTBOOK_TOOL` tells a script which ChartBook runs it.
   - Where a DuckDB file cannot be read, `chartbook snapshot` no longer says to build and snapshot in one environment. It says to upgrade ChartBook's DuckDB, or to write the table as parquet.
 - **With several stores in the catalog, a read is of a store that has the asset whole.** Before, if one store had it whole, that was said of the asset, and then the first store that had it at all was read, also where that store's copy was damaged and had no snapshot naming it: a partition renamed `y=9` in the first store was read as `y=9`, and `chartbook lock inputs --check` found nothing wrong. A store whose own snapshot lists the asset now comes first, and each store is checked before it is read. A pinned table's display file and preview are read from a store whose copy has the pinned bytes.
 - **`numpy` is a declared dependency.** The rows hash needs it, and it came only because pandas brought it. Without it a snapshot was made and its changed tables had no rows hash, so a rebuild with the same rows did not meet a pin.

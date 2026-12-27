@@ -53,7 +53,7 @@ class TestIsApart:
     def test_installed_into_the_project_it_is_not(self, project, monkeypatch):
         monkeypatch.setattr(sys, "prefix", str(_environment(project / ".venv")))
         assert not surroundings.is_apart(project, {})
-        assert surroundings.project_python(project, {}) == [sys.executable]
+        assert surroundings.project_python(project, "pytest", {}) == sys.executable
 
     def test_in_the_environment_that_is_active_it_is_not(self, project, tmp_path, monkeypatch):
         prefix = _environment(tmp_path / "env")
@@ -61,12 +61,20 @@ class TestIsApart:
         assert not surroundings.is_apart(project, {"VIRTUAL_ENV": str(prefix)})
         assert not surroundings.is_apart(project, {"CONDA_PREFIX": str(prefix), "CONDA_DEFAULT_ENV": "work"})
 
-    def test_where_nothing_says_so_it_is_not(self, project, tmp_path, monkeypatch):
-        """An environment used by its full path and never activated, as a CI job may."""
+    @pytest.mark.parametrize("active", [
+        {}, {"CONDA_PREFIX": "/conda", "CONDA_DEFAULT_ENV": "base"}, {"VIRTUAL_ENV": "/another"},
+    ])
+    def test_in_any_other_it_is_not_whatever_is_active(self, project, tmp_path, monkeypatch, active):
+        """Conda's base, or an environment used by its full path: the project's .venv may be one nobody uses."""
         monkeypatch.setattr(sys, "prefix", str(_environment(tmp_path / "env")))
-        assert not surroundings.is_apart(project, {})
-        base = {"CONDA_PREFIX": str(tmp_path / "conda"), "CONDA_DEFAULT_ENV": "base"}
-        assert not surroundings.is_apart(project, base)
+        _environment(project / ".venv")
+        assert not surroundings.is_apart(project, active)
+        assert surroundings.project_python(project, "pytest", active) == sys.executable
+
+    def test_a_conda_environment_activated_over_a_venv(self, project, tmp_path, monkeypatch):
+        prefix = _environment(tmp_path / "env", "uv-receipt.toml")
+        monkeypatch.setattr(sys, "prefix", str(prefix))
+        assert not surroundings.is_apart(project, {"VIRTUAL_ENV": "/another", "CONDA_PREFIX": str(prefix)})
 
     @pytest.mark.parametrize("receipt", ["uv-receipt.toml", "pipx_metadata.json"])
     def test_in_an_environment_made_for_the_command_it_is(self, project, tmp_path, monkeypatch, receipt):
@@ -76,11 +84,6 @@ class TestIsApart:
     @pytest.mark.parametrize("folder", ["archive-v0", "environments-v2"])
     def test_under_uvx_it_is(self, project, tmp_path, monkeypatch, folder):
         monkeypatch.setattr(sys, "prefix", str(_environment(tmp_path / "uv" / folder / "09yxVWc0")))
-        assert surroundings.is_apart(project, {})
-
-    def test_where_the_project_has_another_it_is(self, project, tmp_path, monkeypatch):
-        monkeypatch.setattr(sys, "prefix", str(_environment(tmp_path / "opt")))
-        _environment(project / ".venv")
         assert surroundings.is_apart(project, {})
 
 
@@ -122,43 +125,62 @@ class TestForAScript:
 
 
 class TestProjectPython:
-    def _on_path(self, folder: Path, *names: str) -> str:
+    """Asked for a module this Python lacks, unless a test is of one that it has."""
+
+    LACKED = "a_module_nobody_has"
+
+    def _on_path(self, folder: Path) -> str:
         folder.mkdir(parents=True, exist_ok=True)
-        for name in names:
-            file = folder / (f"{name}.exe" if os.name == "nt" else name)
-            file.write_text("", encoding="utf-8", newline="\n")
-            file.chmod(0o755)
+        (folder / PYTHON).write_text("", encoding="utf-8", newline="\n")
+        (folder / PYTHON).chmod(0o755)
         return str(folder)
 
-    def test_uvs_for_a_project_uv_locked(self, tool, project, tmp_path):
-        path = self._on_path(tmp_path / "commands", "uv", "python")
-        (project / "uv.lock").write_text("", encoding="utf-8", newline="\n")
-        _environment(project / ".venv")
-        words = surroundings.project_python(project, {"PATH": path})
-        assert Path(words[0]).stem == "uv" and words[1:] == ["run", "--project", str(project.resolve()), "python"]
+    def _python(self, prefix: Path) -> str:
+        return str(prefix.resolve() / BIN / PYTHON)
 
-    def test_a_uv_lock_outside_the_repository_is_not_the_projects(self, tool, project, tmp_path):
-        path = self._on_path(tmp_path / "commands", "uv")
-        (tmp_path / "uv.lock").write_text("", encoding="utf-8", newline="\n")
-        _environment(project / ".venv")
-        assert surroundings.project_python(project, {"PATH": path}) == [str(project.resolve() / ".venv" / BIN / PYTHON)]
-
-    def test_the_projects_venv_before_the_active_one(self, tool, project, tmp_path):
+    def test_the_projects_own_then_the_active_one(self, tool, project, tmp_path):
         active = _environment(tmp_path / "active")
-        assert surroundings.project_python(project, {"VIRTUAL_ENV": str(active)}) == [str(active / BIN / PYTHON)]
+        given = {"VIRTUAL_ENV": str(active)}
+        assert surroundings.project_python(project, "pytest", given) == str(active / BIN / PYTHON)
+        _environment(project / ".pixi" / "envs" / "default")
+        assert surroundings.project_python(project, "pytest", given) == self._python(project / ".pixi" / "envs" / "default")
         _environment(project / ".venv")
-        assert surroundings.project_python(project, {"VIRTUAL_ENV": str(active)}) == [
-            str(project.resolve() / ".venv" / BIN / PYTHON)
-        ]
+        assert surroundings.project_python(project, "pytest", given) == self._python(project / ".venv")
 
-    def test_the_first_on_path_that_is_not_the_tools(self, tool, project, tmp_path):
-        theirs = self._on_path(tmp_path / "commands", "python")
-        path = os.pathsep.join([str(tool / BIN), theirs])
-        [python] = surroundings.project_python(project, {"PATH": path})
-        assert Path(python).parent == Path(theirs)
+    def test_a_venv_whose_python_is_gone_is_passed_over(self, tool, project, tmp_path):
+        _environment(project / ".venv")
+        (project / ".venv" / BIN / PYTHON).unlink()
+        active = _environment(tmp_path / "active")
+        assert surroundings.project_python(project, "pytest", {"CONDA_PREFIX": str(active)}) == str(active / BIN / PYTHON)
 
-    def test_with_none_to_be_found_it_is_the_one_running(self, tool, project):
-        assert surroundings.project_python(project, {"PATH": str(tool / BIN)}) == [sys.executable]
+    def test_a_workspaces_venv_only_where_that_folder_is_trusted(self, tool, project, monkeypatch):
+        member = project / "packages" / "member"
+        member.mkdir(parents=True)
+        _environment(project / ".venv")
+        monkeypatch.setattr(config, "trust_of", lambda folder: None)
+        assert surroundings.project_python(member, "pytest", {}) == sys.executable
+        monkeypatch.setattr(config, "trust_of", lambda folder: "run")
+        assert surroundings.project_python(member, "pytest", {}) == self._python(project / ".venv")
+
+    def test_nothing_above_the_repository_is_the_projects(self, tool, project, tmp_path, monkeypatch):
+        _environment(tmp_path / ".venv")
+        monkeypatch.setattr(config, "trust_of", lambda folder: "run")
+        assert surroundings.project_python(project, "pytest", {}) == sys.executable
+
+    def test_with_no_environment_the_tools_own_if_it_has_the_module(self, tool, project, tmp_path):
+        """`uv tool install chartbook --with pytest`."""
+        path = self._on_path(tmp_path / "commands")
+        assert surroundings.project_python(project, "pytest", {"PATH": path}) == sys.executable
+        assert Path(surroundings.project_python(project, self.LACKED, {"PATH": path})).parent == Path(path)
+
+    def test_a_relative_entry_of_path_is_made_absolute(self, tool, project, tmp_path, monkeypatch):
+        self._on_path(tmp_path / "commands")
+        monkeypatch.chdir(project)
+        found = surroundings.project_python(project, self.LACKED, {"PATH": os.path.join("..", "commands")})
+        assert os.path.isabs(found) and os.path.samefile(found, tmp_path / "commands" / PYTHON)
+
+    def test_the_tools_own_on_path_is_not_the_projects(self, tool, project):
+        assert surroundings.project_python(project, self.LACKED, {"PATH": str(tool / BIN)}) == sys.executable
 
 
 @pytest.fixture
@@ -202,11 +224,14 @@ def test_a_claims_test_runs_in_the_projects_python(two_environments, monkeypatch
     _init_git(project)
     config.record_trust(project, "run", id="acme/apart")
     spec = {"tool": "pytest", "target": "test_it.py"}
+    (project / "uv.lock").write_text("", encoding="utf-8", newline="\n")
+    before = sorted(file.name for file in project.iterdir())
 
     # Its Python has no pytest, though the one this suite runs in has: the message names the Python and what to add
     ran = audit.run_verifier(spec, project)
-    assert ran.status == "failed" and "add pytest to the project's requirements" in ran.message
+    assert ran.status == "failed" and "Add pytest to the project's requirements" in ran.message
     assert str(project.resolve() / ".venv") in ran.message
+    assert sorted(file.name for file in project.iterdir()) == before  # nothing was locked, installed or made
 
     # Given one, it is that one that runs
     package = next((project / ".venv").rglob("site-packages")) / "pytest"
