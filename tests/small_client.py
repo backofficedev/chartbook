@@ -7,6 +7,7 @@ are not found in it, just as if they were not installed.
 """
 
 import os
+import sys
 import sysconfig
 import venv
 from pathlib import Path
@@ -48,7 +49,9 @@ def make_environment(folder: Path, without=HEAVY) -> Path:
         packages = folder / "Lib" / "site-packages"
     else:
         (packages,) = folder.glob("lib/python*/site-packages")
-    borrowed = [Path(chartbook.__file__).resolve().parent.parent, sysconfig.get_path("purelib"), sysconfig.get_path("platlib")]
+    # More than one folder of packages where `uv run --with` has laid an environment over another, the upper one first
+    installed = [path for path in sys.path if Path(path).name == "site-packages"]
+    borrowed = [Path(chartbook.__file__).resolve().parent.parent, *installed, sysconfig.get_path("purelib"), sysconfig.get_path("platlib")]
     lines = dict.fromkeys(str(path) for path in borrowed)
     # A line that begins `import` is run as Python starts. Not a sitecustomize.py: some Pythons (Homebrew's) have one already
     (packages / "borrowed.pth").write_text("\n".join([*lines, "import _does_without"]) + "\n", encoding="utf-8", newline="\n")
