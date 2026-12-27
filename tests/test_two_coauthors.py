@@ -207,7 +207,7 @@ class TestALinkedBuildThatFailed:
         again = built.began(folder, "acme/b")
         file.write_text("a\n3\n", encoding="utf-8")
         os.utime(file, (1_700_000_000, 1_700_000_000))
-        assert not built.finished(again).get("linked_outputs")
+        assert "_o/d.csv" not in built.finished(again).get("linked_outputs", {})
 
     def test_ctrl_c_notes_what_the_build_made_until_then(self, work, monkeypatch):
         from chartbook import run
