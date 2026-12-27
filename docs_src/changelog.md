@@ -32,6 +32,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
 - The Versions tab names the columns that a snapshot added or took away.
 - Stacked bars and histograms that plotly.py 5 made are drawn stacked in a notebook's page. They were set side by side.
+- `chartbook run` says which pictures of a note a catalog will not show: those written as a file and not as `cb:chart/NAME`. They were missing there, and nothing said so.
+- The title of a Plotly figure in a notebook is shown, and the preview of a dataframe with no `date_col` no longer calls its last rows the newest.
+- Where a project reads one that has no `origin` in git, the steps to build that one say what to name its folder. Built in a clone of another name it was another pipeline, and the same steps were printed again.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed

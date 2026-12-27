@@ -53,7 +53,7 @@ ChartBook builds a static, searchable website over every pipeline, dataframe, ch
 :align: center
 ```
 
-Click **Versions** on any pipeline page to see every snapshot in the store by commit and timestamp, or open any dataframe to inspect its schema, data dictionary, and copy-paste `data.load()` snippet:
+Click **Snapshots** on any pipeline page to see every snapshot in the store by commit and timestamp, or open any dataframe to inspect its schema, data dictionary, and copy-paste `data.load()` snippet:
 
 ```{image} ../_static/screenshots/guide-dataframe-light.png
 :alt: Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs

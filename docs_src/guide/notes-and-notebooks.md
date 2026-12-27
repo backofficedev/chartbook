@@ -39,7 +39,7 @@ publish = false
 :align: center
 ```
 
-- **Notes (`[notes.<id>]`):** Markdown files support LaTeX math (`$...$` and `$$...$$`) as well as `cb:` links and embeds (`![caption](cb:chart/...)`) if you later add charts or datasets.
+- **Notes (`[notes.<id>]`):** Markdown files support LaTeX math (`$...$` and `$$...$$`) as well as `cb:` links and embeds (`![caption](cb:chart/...)`) if you later add charts or datasets. A picture written as a file, `![caption](../_output/plot.png)`, is on this project's own site only: a catalog shows its caption. Declare it as a chart and embed that to have it in both.
 
 ```{image} ../_static/screenshots/guide-note-light.png
 :alt: Rendered Markdown note page with verified inline numbers and a live embedded table via cb:

@@ -248,3 +248,23 @@ def test_the_steps_for_a_mac_name_the_python_it_has():
     for page in ("docs_src/getting-started.md", "template/{{cookiecutter.project_slug}}/README.md"):
         lines = (top / page).read_text(encoding="utf-8").splitlines()
         assert "python3 -m venv .venv" in lines and "python -m venv .venv" not in lines, page
+
+
+def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
+    (walks / "notes").mkdir()
+    (walks / "_output").mkdir()
+    for name in ("weekday.svg", "district.png"):
+        (walks / "_output" / name).write_text("<svg/>", encoding="utf-8")
+    note = walks / "notes" / "found.md"
+    note.write_text("# Found\n\n![Weekday](../_output/weekday.svg)\n", encoding="utf-8", newline="\n")
+    _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[notes.found]\npath = "notes/found.md"\n')
+    said = " ".join(_check(walks).split())
+    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "declare it under [charts]" in said, said
+    with open(walks / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
+        f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n')
+    assert "write `![Caption](cb:chart/by_day)`" in " ".join(_check(walks).split())
+    lines = []
+    run.run(walks, "build", echo=lines.append)
+    assert any("shows _output/weekday.svg as a picture file" in line for line in lines), lines
+    note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n", encoding="utf-8", newline="\n")
+    assert "picture file" not in _check(walks)

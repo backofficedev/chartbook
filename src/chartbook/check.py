@@ -18,6 +18,7 @@ import functools
 import glob
 import math
 import os
+import posixpath
 import re
 import warnings
 from dataclasses import dataclass, replace
@@ -2114,6 +2115,47 @@ def check_series_bounds(
     return problems
 
 
+def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
+    """Say which pictures of the notes and write-ups only the project's own site shows: a catalog has their words alone.
+
+    A catalog shows the text of a snapshot, and takes no file that it names
+    (:mod:`chartbook.writers.stored`). A chart it cites is shown.
+    """
+    from chartbook.resolve import ASSET_TABLES
+    from chartbook.sitefiles import markdown_pictures
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        declared = {}
+        for name, entry in (pipeline_manifest.get("charts") or {}).items():
+            for field in ("path", "preview_path"):
+                if isinstance(entry, dict) and isinstance(entry.get(field), str):
+                    declared.setdefault(posixpath.normpath(entry[field].replace("\\", "/")), name)
+        for table in ASSET_TABLES:
+            for entry in (pipeline_manifest.get(table) or {}).values():
+                if not isinstance(entry, dict) or entry.get("publish") is False:
+                    continue
+                for field in ("docs_path", "path") if table == "notes" else ("docs_path",):
+                    written = entry.get(field)
+                    if not isinstance(written, str) or not written.lower().endswith(".md"):
+                        continue
+                    file = Path(pipeline_dir) / written
+                    try:
+                        shown = sorted({Path(picture).as_posix() for picture in markdown_pictures([file.read_text(encoding="utf-8")], file, Path(pipeline_dir)).values()})
+                    except (OSError, ValueError):
+                        continue
+                    if not shown:
+                        continue
+                    cited = next((declared[picture] for picture in shown if picture in declared), None)
+                    warnings.warn(
+                        f"{display_path(file, base_dir)} shows {', '.join(shown[:3])}{f' and {len(shown) - 3} more' if len(shown) > 3 else ''} as a "
+                        f"picture file. This project's own site shows it, and a catalog only its caption. For both, "
+                        + (f"write `![Caption](cb:chart/{cited})`." if cited else "declare it under [charts] and write `![Caption](cb:chart/NAME)`."),
+                        UserWarning,
+                        stacklevel=2,
+                    )
+
+
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
 
@@ -3010,6 +3052,7 @@ def run_checks(
 
 def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
     """The body of :func:`run_checks`."""
+    warn_of_picture_files(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

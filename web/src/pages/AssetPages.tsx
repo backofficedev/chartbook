@@ -618,7 +618,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         (r.preview ? (
           <Card className="overflow-hidden">
             <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
-              The newest {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
+              The {r.date_col ? "newest" : "last"} {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
             </div>
             <div className="overflow-x-auto scrollbar-thin">
               <table className="tnum w-full text-[12.5px]">

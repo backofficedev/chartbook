@@ -1907,6 +1907,8 @@ class TestEachKindOfLine:
             f"     In a clone of it: `git checkout {self.COMMIT[:12]}`, then `chartbook run --snapshot`"
         ]
         assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of it: `chartbook run --snapshot`"]
+        # An ID with no owner in it is the folder's name: built in a clone of another name, it was another pipeline
+        assert self._commands(work, missing.Wanted("bike_rides", None)) == ["     In a clone of it, in a folder named bike_rides: `chartbook run --snapshot`"]
 
 
 class TestARepositoryThatDoesNotHoldIt:

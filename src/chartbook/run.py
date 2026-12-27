@@ -2380,6 +2380,8 @@ def run(
                     try:
                         # Under --frozen they read the pins, as the build did
                         with _no_links(frozen), _checks_warnings(_said):
+                            if _step_manifest is not None:
+                                _check.warn_of_picture_files(_step_manifest, step.directory)
                             _post_problems = [] if _step_manifest is None else [
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),

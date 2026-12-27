@@ -1493,6 +1493,10 @@ def said(
             # In the folder of it within its repository, where the snapshot records one: at the clone's top there
             # is no chartbook.toml of it
             within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""
+            # Such an ID comes from the folder's name where no `id` in its manifest says it: built in a clone of
+            # another name it was another pipeline, and the same line was printed again
+            if not within and "/" not in line.pipeline:
+                within = f", in a folder named {_plain(line.pipeline)}"
             commands = [f"In a clone of it{within}: {'`git checkout ' + commit + '`, then ' if pinned else ''}`{make}`"]
             unknown = ""
         if not line.not_trusted and not line.absent and any(above in waiting for above in line.reads):
