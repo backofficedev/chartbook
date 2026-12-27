@@ -3616,9 +3616,7 @@ def require_committed(
                 f"{pipeline} has changes that are not committed: the build rewrote {', '.join(rewritten)}. "
                 f"Review the diff (`git diff`) and commit, then snapshot."
             )
-        # From the pipeline's folder, where a person types them, and not from the repository's top
-        within = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
-        shown = "\n".join(f"  {line[:3]}{' -> '.join(path.removeprefix(within) for path in line[3:].split(' -> '))}" for line in changes[:10])
+        shown = "\n".join(f"  {line}" for line in from_the_folder(changes, code)[:10])
         more = f"\n  and {len(changes) - 10} more" if len(changes) > 10 else ""
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
@@ -3735,6 +3733,12 @@ def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list
             tracked = [folder]
         whole[folder] = not others and not tracked
     return {prefix + file: _for_gitignore(f"{file.split('/')[0]}/") if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
+
+
+def from_the_folder(changes: list, code: Code) -> list:
+    """Git's status lines with each path from the pipeline's folder, where a person types it, and not from the repository's top."""
+    within = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+    return [f"{line[:3]}{' -> '.join(path.removeprefix(within) for path in line[3:].split(' -> '))}" for line in changes]
 
 
 def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:

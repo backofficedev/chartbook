@@ -1,3 +1,5 @@
+import { decodeReferences } from "./search.ts";
+
 export type PlotFigure = { data: any[]; layout: any };
 
 export type PlotPalette = {
@@ -16,14 +18,15 @@ function alpha(hex: string, a: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-/** The author's figure, in the site's type, grid and hues. The data are untouched. */
 /** A figure's own title as words, for a page that has no other name for it: Plotly's `<b>` and `<br>` are not text. */
 export function plainTitle(title: unknown): string {
   const text = typeof title === "string" ? title : (title as { text?: unknown } | null | undefined)?.text;
   if (typeof text !== "string") return "";
-  return text.replace(/<br\s*\/?>/gi, " ").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s+/g, " ").trim();
+  const words = text.replace(/<br\s*\/?>/gi, " ").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s+/g, " ").trim();
+  return decodeReferences(words);
 }
 
+/** The author's figure, in the site's type, grid and hues. The data are untouched. */
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
 

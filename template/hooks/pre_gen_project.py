@@ -45,5 +45,10 @@ if int(minor[1]) > 13 and environment_manager in ("conda", "pixi"):
     print(f"ERROR: the versions of the packages that the {environment_manager} environment names are not made for Python {python_version}.")
     print("Nothing was created. Choose Python 3.13 or earlier, or uv or pip.")
     sys.exit(1)
+wants_crsp = "{{ cookiecutter.include_crsp_stock }}" == "True" or "{{ cookiecutter.include_crsp_compustat }}" == "True"
+if int(minor[1]) > 13 and wants_crsp:
+    print(f"ERROR: the `wrds` package, which reads CRSP, needs a pandas that is not made for Python {python_version}.")
+    print("Nothing was created. Choose Python 3.13 or earlier, or leave out the CRSP data.")
+    sys.exit(1)
 
 print(f"Creating project: {project_slug}")

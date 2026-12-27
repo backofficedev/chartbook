@@ -2130,9 +2130,11 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         declared = {}
         for name, entry in (pipeline_manifest.get("charts") or {}).items():
+            if not isinstance(entry, dict) or entry.get("publish") is False:
+                continue  # one that is not published can be embedded nowhere
             for field in ("path", "preview_path"):
-                if isinstance(entry, dict) and isinstance(entry.get(field), str):
-                    declared.setdefault(posixpath.normpath(entry[field].replace("\\", "/")), name)
+                if isinstance(entry.get(field), str):
+                    declared.setdefault(posixpath.normpath(entry[field].replace("\\", "/")), (name, entry))
         for table in ASSET_TABLES:
             for entry in (pipeline_manifest.get(table) or {}).values():
                 if not isinstance(entry, dict) or entry.get("publish") is False:
@@ -2143,16 +2145,29 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                         continue
                     file = Path(pipeline_dir) / written
                     try:
-                        shown = sorted({Path(picture).as_posix() for picture in markdown_pictures([file.read_text(encoding="utf-8")], file, Path(pipeline_dir)).values()})
+                        text = file.read_text(encoding="utf-8")
+                        named = markdown_pictures([text], file, Path(pipeline_dir))
                     except (OSError, ValueError):
                         continue
+                    pictures = "\n".join(re.findall(r"!\[[^\]]*\]\([^\n]*|<img\b[^>]*>", text))  # and not a plain link to one
+                    shown = sorted({Path(picture).as_posix() for target, picture in named.items() if target in pictures})
                     if not shown:
                         continue
-                    cited = next((declared[picture] for picture in shown if picture in declared), None)
+                    ways = [f"`![Caption](cb:chart/{declared[picture][0]})` for {picture}" for picture in shown if picture in declared]
+                    if len(ways) < len(shown):
+                        ways.append(f"{'for the others, ' if ways else ''}a chart declared under [charts], as `![Caption](cb:chart/NAME)`")
+                    # A catalog shows no .svg, which can hold a script
+                    svg = any(
+                        picture.lower().endswith(".svg")
+                        and not str(declared.get(picture, ("", {}))[1].get("preview_path") or ".svg").lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))
+                        for picture in shown
+                    )
                     warnings.warn(
                         f"{display_path(file, base_dir)} shows {', '.join(shown[:3])}{f' and {len(shown) - 3} more' if len(shown) > 3 else ''} as a "
-                        f"picture file. This project's own site shows it, and a catalog only its caption. For both, "
-                        + (f"write `![Caption](cb:chart/{cited})`." if cited else "declare it under [charts] and write `![Caption](cb:chart/NAME)`."),
+                        f"picture file. This project's own site shows it, and a catalog only its caption. For both, write "
+                        + "; ".join(ways[:3])
+                        + (". A catalog shows no .svg: give that chart a `preview_path` that is a .png" if svg else "")
+                        + ".",
                         UserWarning,
                         stacklevel=2,
                     )

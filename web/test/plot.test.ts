@@ -107,5 +107,6 @@ test("bars that plotly.py 5 stacks are not set side by side", () => {
 test("a figure's own title is given as words", () => {
   assert.equal(plainTitle({ text: "<b>All stations</b><br>by day" }), "All stations by day");
   assert.equal(plainTitle("a < b, c > d"), "a < b, c > d");
+  assert.equal(plainTitle("Bikes &amp; rain"), "Bikes & rain");
   for (const none of [undefined, null, {}, { text: 3 }]) assert.equal(plainTitle(none), "");
 });

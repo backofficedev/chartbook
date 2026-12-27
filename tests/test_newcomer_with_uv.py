@@ -37,6 +37,20 @@ def test_a_history_names_the_columns_that_came_and_went():
     assert _words(["date"], ["date", *"abcdefg"]) == ["new columns a, b, c, d, e and 2 more"]
 
 
+def test_crsp_data_on_a_python_its_package_has_no_pandas_for_is_refused(tmp_path, capfd):
+    from pathlib import Path
+
+    from cookiecutter.exceptions import FailedHookException
+    from cookiecutter.main import cookiecutter
+
+    asked = {"project_slug": "mine", "environment_manager": "uv", "include_crsp_stock": True}
+    with pytest.raises(FailedHookException):
+        cookiecutter(str(Path(__file__).parent.parent / "template"), no_input=True, output_dir=str(tmp_path), extra_context={**asked, "python_version": "3.14"})
+    assert "leave out the CRSP data" in capfd.readouterr().out
+    cookiecutter(str(Path(__file__).parent.parent / "template"), no_input=True, output_dir=str(tmp_path), extra_context={**asked, "python_version": "3.13"})
+    assert (tmp_path / "mine").is_dir()
+
+
 @pytest.mark.parametrize("answer, manager, said", [
     ("3.9", "uv", "3.10 or later"), ("abc", "uv", "is not a Python version"), ("python3.11", "pip", "is not a Python version"),
     ("3.14", "conda", "Choose Python 3.13 or earlier"), ("3.14", "uv", None), ("3.10", "pixi", None),

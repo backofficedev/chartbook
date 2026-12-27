@@ -2571,11 +2571,10 @@ def run(
                     changed = snapshots.uncommitted(step.directory, ignoring=(lock.LOCK_FILE,))
                     if changed:
                         echo(f"{step.id}: its build left files that are not committed:")
-                        for line in changed[:10]:
+                        code = snapshots.code_of(step.directory)
+                        for line in snapshots.from_the_folder(changed[:10], code):
                             echo(f"  {line}")
-                        results = snapshots._results_the_build_wrote(
-                            step.directory, snapshots.code_of(step.directory), changed
-                        )
+                        results = snapshots._results_the_build_wrote(step.directory, code, changed)
                         if results and len(results) == len(changed):
                             raise snapshots.SnapshotError(
                                 f"the build rewrote {', '.join(results)}, so no snapshot was made. Review the "

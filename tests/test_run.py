@@ -657,7 +657,7 @@ class TestRunThenSnapshot:
             "tracked ones, and add them to .gitignore; then `chartbook run --snapshot` again"
         )
         assert "upstream: its build left files that are not committed:" in said
-        assert "   M upstream/x.parquet" in said
+        assert "   M x.parquet" in said
         assert snapshot.newest_for(directory)[0] is None
 
     def test_a_snapshot_is_of_what_build_makes(self, work):

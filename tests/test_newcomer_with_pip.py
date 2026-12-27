@@ -253,20 +253,26 @@ def test_the_steps_for_a_mac_name_the_python_it_has():
 def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
     (walks / "notes").mkdir()
     (walks / "_output").mkdir()
-    for name in ("weekday.svg", "district.png"):
+    for name in ("weekday.svg", "weekday.png", "district.png", "hidden.png"):
         (walks / "_output" / name).write_text("<svg/>", encoding="utf-8")
     note = walks / "notes" / "found.md"
     note.write_text("# Found\n\n![Weekday](../_output/weekday.svg)\n", encoding="utf-8", newline="\n")
     _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[notes.found]\npath = "notes/found.md"\n')
     said = " ".join(_check(walks).replace("\\", "/").split())
-    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "declare it under [charts]" in said, said
+    assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "a chart declared under [charts]" in said, said
+    assert "A catalog shows no .svg" in said
     with open(walks / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
-        f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n')
-    assert "write `![Caption](cb:chart/by_day)`" in " ".join(_check(walks).split())
+        f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n\n[charts.area]\npath = "_output/district.png"\n\n[charts.hidden]\npath = "_output/hidden.png"\npublish = false\n')
+    said = " ".join(_check(walks).split())
+    assert "write `![Caption](cb:chart/by_day)` for _output/weekday.svg. A catalog shows no .svg: give that chart a `preview_path`" in said, said
     lines = []
     run.run(walks, "build", echo=lines.append)
     assert any("shows _output/weekday.svg as a picture file" in line for line in lines), lines
-    note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n", encoding="utf-8", newline="\n")
+    _write(walks, 'path = "./_output/weekday.svg"', 'path = "./_output/weekday.svg"\npreview_path = "_output/weekday.png"')
+    note.write_text("# Found\n\n![W](../_output/weekday.svg) ![D](../_output/district.png) ![H](../_output/hidden.png)\n", encoding="utf-8", newline="\n")
+    said = " ".join(_check(walks).split())
+    assert "no .svg" not in said and "cb:chart/area)` for _output/district.png; `" in said and "for the others, a chart declared" in said and "cb:chart/hidden" not in said, said
+    note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n\n[the picture](../_output/district.png)\n", encoding="utf-8", newline="\n")
     assert "picture file" not in _check(walks)
 
 
