@@ -265,6 +265,13 @@ def copy_according_to_plan(publish_plan, mkdir=False, verbose: bool = False):
         if verbose:
             print(f"Copied {source_path} to {destination_path}")
 
+        # With its time: a site says when data was updated by it, and that is not when it was copied
+        try:
+            stat = source_path.stat()
+            os.utime(destination_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        except OSError:
+            pass
+
         # Try to set reasonable permissions after copying
         try:
             os.chmod(destination_path, 0o644)  # rw-r--r-- for files

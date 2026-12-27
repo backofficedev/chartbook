@@ -494,13 +494,52 @@ def _check_publish_crossrefs(
         )
 
 
+def reviewed_with_tests(manifest: dict) -> set:
+    """The claims and tables that name tests (``verified_by``), as ``(kind, name)``.
+
+    A review is of the entry with its tests, and the staged entry has none:
+    a review of one would be called stale there, which it is not. So it is not staged.
+    """
+    return {
+        (kind, name) for kind, section in (("claim", "claims"), ("table", "tables"))
+        for name, entry in (manifest.get(section) or {}).items() if isinstance(entry, dict) and entry.get("verified_by")
+    }
+
+
+def links_not_staged(publish_dir: Path, base_dir: Path) -> list:
+    """The project's files that a staged write-up links to and that are not staged, each as ``(write-up, link)``: dead links in the published site."""
+    from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
+
+    publish_dir, base_dir = Path(publish_dir).resolve(), Path(base_dir).resolve()
+    dead = []
+    for page in sorted(publish_dir.rglob("*.md")):
+        place = page.relative_to(publish_dir)
+        if place.parts[0] in (".git", "docs") or not (base_dir / place).is_file():
+            continue
+        try:
+            targets = link_targets(page.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        for target in targets:
+            split = relative_target(as_the_page_reads(target))
+            try:
+                if split is None or (page.parent / split[0]).exists():
+                    continue
+                meant = (base_dir / place.parent / split[0]).resolve()
+                if meant.is_file() and meant.is_relative_to(base_dir):
+                    dead.append((place.as_posix(), target))
+            except (OSError, ValueError, RuntimeError):
+                continue
+    return dead
+
+
 def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -> None:
     """Copy review files into *publish_dir*, stripping reviews targeting omitted ``publish = false`` assets."""
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
     from chartbook.refs import parse_asset_ref
 
-    omitted = _omitted_local_assets(manifest)
+    omitted = _omitted_local_assets(manifest) | reviewed_with_tests(manifest)
     review_files = reviews_mod.discover_review_files(manifest, base_dir)
     if not review_files:
         return
@@ -704,6 +743,8 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
     project = manifest.get("project")
     if isinstance(project, dict):
         project.pop("includes", None)
+        if not project.get("_reviews_declared"):
+            project.pop("reviews", None)  # the loader's empty list, which written out would say that there are none
         project.pop("claims", None)
         if not (isinstance(written, str) and written.strip()):
             if str(project.get("site_url", "")).lower().startswith("file:"):

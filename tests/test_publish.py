@@ -65,6 +65,41 @@ class TestPublishFromAnotherDirectory:
         publish_pipeline(publish_dir=publish_dir, base_dir=project)
         assert [entry.name for entry in (publish_dir / "docs").iterdir()] == ["CNAME"]
 
+    def test_what_is_staged_keeps_its_reviews_and_times_and_dead_links_are_said(self, tmp_path):
+        """Found by a tester: `reviews = []`, the loader's own, was written out, and read as "there are none"; and every
+        dataset of a published site was "updated just now"."""
+        import os
+
+        from chartbook.manifest import load_manifest
+        from chartbook.reviews import discover_review_files
+
+        project = _project_with_notebooks(tmp_path)
+        (project / "src").mkdir(exist_ok=True)
+        (project / "src" / "fit.py").write_text("", encoding="utf-8")
+        (project / "README.md").write_text("[the script](src/fit.py) [the book](notebooks/explore.ipynb) [none](nope.py) <https://example.org>\n", encoding="utf-8")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        data = project / manifest["dataframes"]["dataframe_0"]["path"]
+        os.utime(data, (1_709_290_800, 1_709_290_800))
+        (project / "claims").mkdir()
+        (project / "claims" / "c.toml").write_text("x = 1\n", encoding="utf-8")
+        manifest["claims"] = {"c": {"body": "It is [1](#x).", "data_path": "claims/c.toml", "verified_by": [{"tool": "pytest", "target": "tests/test_c.py::test_c"}]}}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        (project / "reviews").mkdir()
+        (project / "reviews" / "me.toml").write_text('[[review]]\nasset = "dataframe/dataframe_0"\n\n[[review]]\nasset = "claim/c"\n', encoding="utf-8")
+        out = tmp_path / "staged"
+
+        result = CliRunner().invoke(main, ["publish", "--project-dir", str(project), "--publish-dir", str(out)])
+
+        assert result.exit_code == 0, result.output
+        staged = out / "rates"
+        assert "reviews" not in tomli.loads((staged / "chartbook.toml").read_text(encoding="utf-8"))["project"]
+        assert [file.name for file in discover_review_files(load_manifest(staged), staged)] == ["me.toml"]
+        # A review of a claim is of its tests too, which are not staged: it would be called stale there
+        assert [one["asset"] for one in tomli.loads((staged / "reviews" / "me.toml").read_text(encoding="utf-8"))["review"]] == ["dataframe/dataframe_0"]
+        assert "Any review of claim/c is not staged" in result.output
+        assert int((staged / manifest["dataframes"]["dataframe_0"]["path"]).stat().st_mtime) == 1_709_290_800
+        assert "1 link in what is staged names a file that is not, and will not work there:\n  README.md: src/fit.py" in result.output, result.output
+
     def test_the_command_takes_its_project_dir_from_anywhere(self, tmp_path, monkeypatch):
         project = _project_with_notebooks(tmp_path)
         elsewhere = tmp_path / "elsewhere"

@@ -1412,7 +1412,8 @@ def publish(
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import publish_pipeline, staged_asset_summary
+    from chartbook.publish import links_not_staged, publish_pipeline, reviewed_with_tests, staged_asset_summary
+    from chartbook.reviews import discover_review_files
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1446,6 +1447,17 @@ def publish(
         if summary:
             parts = [f"{len(names)} {section}" for section, names in summary.items()]
             click.echo("Staged assets: " + ", ".join(parts) + ".")
+        dead = links_not_staged(publish_dir, project_dir)
+        if dead:
+            click.echo(f"{len(dead)} link{'' if len(dead) == 1 else 's'} in what is staged {'names a file that is' if len(dead) == 1 else 'name files that are'} not, and will not work there:")
+            for page, target in dead[:10]:
+                click.echo(f"  {page}: {_printable(target)}")
+            if len(dead) > 10:
+                click.echo(f"  and {len(dead) - 10} more")
+        tested = [name for name in sorted(reviewed_with_tests(manifest)) if discover_review_files(manifest, project_dir)]
+        if tested:
+            shown = ", ".join(f"{kind}/{name}" for kind, name in tested)
+            click.echo(f"Any review of {shown} is not staged: it is of the entry with its verified_by tests, which are not staged either.")
             if summary.get("notebooks"):
                 nb_list = ", ".join(summary["notebooks"])
                 click.echo(

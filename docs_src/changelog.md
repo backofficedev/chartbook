@@ -45,6 +45,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
 - `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
 - The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
+- **`chartbook publish` keeps reviews and dates.** A published site showed no reviews, and gave each dataset the time of publishing as "Updated". A review of a claim or table with `verified_by` is not staged, and `publish` says so. It also names the links to files that are not staged.
+- **`lock outputs` and `snapshot` say when a `keep = true` output did not change and what it is made from did.** Nothing said that such an output was still made from the earlier data.
+- `chartbook audit` calls a value review stale where the number has changed since. It said that the claim was never reviewed.
 - **Where a snapshot that a project reads is in the store's trash, `chartbook run` says so**, and so do `lock --check`, `lock inputs --update` and `data.load`, with `chartbook store gc --undo` or whose store it is. They said to build it again, or to wait for a sync.
 - **An interactive chart that a site draws no longer has Plotly's button that uploads the chart, with its data, to Plotly's servers.** 0.8.0's sites have it: build them again. A chart shown as its own HTML file is as its script wrote it; `config={"showSendToCloud": False}` in `write_html` takes the button out there.
 - **`run --check` reports a `depends_on` that names a dataframe, model or claim that the pinned snapshot does not have**, for a dependency named by its ID. It passed, and the catalog drew the lineage from an asset that was gone.

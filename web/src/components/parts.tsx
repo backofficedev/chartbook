@@ -141,7 +141,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
         </div>
         <div className="tnum relative h-4 text-[11px] text-ink-3">
           {ticks.map((t) => (
-            <span key={t} className="absolute -translate-x-1/2" style={{ left: `${pos(t)}%` }}>
+            <span key={t} className={cx("absolute -translate-x-1/2", ticks.length > 5 && (t / (ticks[1] - ticks[0])) % 2 !== 0 && "max-xl:hidden")} style={{ left: `${pos(t)}%` }}>
               {t}
             </span>
           ))}

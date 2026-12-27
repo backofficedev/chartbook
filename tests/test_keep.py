@@ -100,6 +100,39 @@ def _plan(**kwargs):
     return snapshot.plan_removals(default_store(), set(), set(), **kwargs)
 
 
+class TestWhatItIsMadeFromMoved:
+    """A kept output built from old data passed every check, and only a fresh clone, where it was made again, said so."""
+
+    def _depends(self, work):
+        table = {**COSTLY, "dataframes": {
+            "embeddings": {**COSTLY["dataframes"]["embeddings"], "depends_on": ["dataframe/summary"]},
+            "summary": COSTLY["dataframes"]["summary"],
+        }}
+        directory = _manifest(work / "docs", table)
+        (directory / "README.md").write_text("# docs\n", encoding="utf-8", newline="\n")
+        _write(directory, "embeddings", b"emb-1")
+        _write(directory, "summary", b"sum-1")
+        _commit(work)
+        return directory
+
+    def test_a_snapshot_and_the_output_locks_say_so(self, work):
+        directory = self._depends(work)
+        snapshot.make(directory)
+        lock.lock_outputs(directory, as_is=True)
+        _write(directory, "summary", b"sum-2")
+        report = lock.lock_outputs(directory, update=True, as_is=True)
+        assert [tip for tip in report.tips if tip.startswith("embeddings: kept as it was, while summary, which it is made from, changed.")], report.tips
+        (directory / "README.md").write_text("# docs, again\n", encoding="utf-8", newline="\n")
+        _commit(work, "Again")
+        said = dict(snapshot.make(directory).rows_said)
+        assert said["acme/docs:embeddings"].startswith("kept as it was, while summary, which it is made from, changed. If it is to change too, delete its file")
+
+    def test_nothing_is_said_where_it_moved_too_or_names_nothing(self):
+        raw = {"dataframes": {"e": {"keep": True, "depends_on": ["dataframe/s", "acme/other:x"]}, "s": {}, "alone": {"keep": True}}, "models": {"m": {"keep": True, "depends_on": ["dataframe/s"]}}}
+        assert snapshot.kept_from_what_moved(raw, {"s"}) == [("e", ["s"]), ("model/m", ["s"])]
+        assert snapshot.kept_from_what_moved(raw, {"s", "e", "model/m"}) == [] == snapshot.kept_from_what_moved(raw, {"other"})
+
+
 class TestTheMark:
     @pytest.mark.parametrize("value, word", [("yes", "a string"), (False, "a boolean"), (1, "an integer")])
     def test_a_value_that_is_not_true_is_refused(self, work, value, word):

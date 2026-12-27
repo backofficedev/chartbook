@@ -124,7 +124,7 @@ from chartbook.manifest import (
     read_merged_manifest_with_files,
     resolve_project_type,
 )
-from chartbook.refs import KIND_TABLES, AssetRef
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
     OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts,
@@ -2556,6 +2556,40 @@ def keeps_of(raw: dict) -> set[str]:
     :returns: ``{"embeddings", "model/forecaster"}``.
     """
     return _marked(raw, "keep")
+
+
+def kept_from_what_moved(raw: dict, moved: set) -> list[tuple[str, list[str]]]:
+    """The kept assets that did not change while something they are made from did: ``[("bootstrap", ["monthly"])]``.
+
+    A build tool does not make a kept output again while its file is
+    there, whatever became of its inputs. It may be right as it is, and
+    only a person can say, so it is said and refused by nothing.
+
+    :param moved: What changed, by reference within the pipeline (``{"monthly", "model/m"}``).
+    """
+    found = []
+    for name in sorted(keeps_of(raw) - moved):
+        ref = parse_asset_ref(name)
+        entry = (raw.get(KIND_TABLES[ref.kind]) or {}).get(ref.name) or {}
+        made_from = set()
+        for written in entry.get("depends_on") if isinstance(entry.get("depends_on"), list) else ():
+            try:
+                source = parse_asset_ref(str(written).strip())
+            except ValueError:
+                continue
+            if source.is_local:
+                made_from.add(str(AssetRef(kind=source.kind, name=source.name)))
+        if made_from & moved:
+            found.append((name, sorted(made_from & moved)))
+    return found
+
+
+def kept_said(sources: list) -> str:
+    """What is said of a kept asset beside what it is made from, which changed (:func:`kept_from_what_moved`)."""
+    return (
+        f"kept as it was, while {' and '.join(sources)}, which it is made from, changed. "
+        f"If it is to change too, delete its file and run `chartbook run`"
+    )
 
 
 def locks_of(raw: dict) -> set[str]:
@@ -5131,6 +5165,16 @@ def _rows_since(directory: Path, taken: Snapshot, store: Store, put_from: Option
         what = standins.since(before.assets[name], record, taken, store, read=read, at_hand=_at_hand((put_from or {}).get(name)))
         if what:
             told.append((record["id"], what))
+    try:
+        moved = {
+            name for name, record in taken.assets.items()
+            if name in before.assets and record.get("content_hash") != before.assets[name].get("content_hash")
+        }
+        for name, sources in kept_from_what_moved(_read_manifest_file(directory), moved) if moved else ():
+            if name in taken.assets and name in before.assets:
+                told.append((taken.assets[name]["id"], kept_said(sources)))
+    except (OSError, ValueError):
+        pass  # a manifest that cannot be read is said by what reads it
     return (before, told) if told else (None, [])
 
 
@@ -7463,7 +7507,6 @@ def stored_assets(
     none of them: a snapshot with no index still holds what it holds.
     """
     from chartbook.identity import plain_line
-    from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
     records, why = index_records if index_records is not None else stored_index(taken, store)

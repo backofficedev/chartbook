@@ -9790,6 +9790,12 @@ def lock_outputs(
                 )
             )
 
+        moved = {str(AssetRef(kind=event.kind, name=event.name)) for event in pending if event.status == "updated"}
+        same = {str(AssetRef(kind=event.kind, name=event.name)) for event in report.events if event.status == "unchanged"}
+        for kept, sources in snapshot.kept_from_what_moved(manifest, moved) if moved else ():
+            if kept in same:
+                report.tips.append(f"{kept}: {snapshot.kept_said(sources)}.")
+
         # Apply newly unlocked outputs unconditionally (never requires prompt)
         new_outputs.update(new_additions)
 
