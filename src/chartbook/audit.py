@@ -29,7 +29,6 @@ import importlib.metadata
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import warnings
 from collections import deque
@@ -37,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
+from chartbook import _surroundings
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
@@ -259,6 +259,22 @@ def _lean_module_name(rel_file: str) -> str:
     return ".".join(p for p in no_ext.strip("/").split("/") if p)
 
 
+def _why_pytest_failed(proc: subprocess.CompletedProcess, python: str, base: Path) -> str:
+    """What to say of a pytest that did not pass: that the Python it was asked of has none, where that is all that is wrong."""
+    if re.search(r"^.*: No module named '?pytest'?\s*$", proc.stderr or "", re.MULTILINE):
+        said = f"pytest is not installed in {python}, the Python this project's tests were run in. "
+        if (base / "uv.lock").is_file() and not (base / ".venv").is_dir():
+            return said + "The project has no .venv yet: run `uv sync`."
+        untrusted = _surroundings.passed_over(base) if _surroundings.is_apart(base) else None
+        if untrusted is not None:
+            return said + (
+                f"The environment in {untrusted} was not used, since that folder is not trusted to run. "
+                f"If you trust it, run `chartbook trust` there."
+            )
+        return said + "Add pytest to the project's requirements and install them, or activate the project's environment."
+    return f"pytest exited with code {proc.returncode}"
+
+
 def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> VerifierRun:
     """Execute one ``verified_by`` entry behind ChartBook's strict ``trust == 'run'`` gate.
 
@@ -285,17 +301,20 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
         return VerifierRun(tool=tool, target=label, status="failed", message=static_err, note=note)
 
     timeout = float(spec.get("timeout") or DEFAULT_VERIFIER_TIMEOUT)
+    environment = _surroundings.for_a_script(os.environ, base)
 
     if tool == "pytest":
         target = str(spec["target"]).strip()
+        # Where ChartBook is installed by itself, its own Python has nothing that the test imports
+        python = _surroundings.project_python(base, "pytest")
         try:
             # A bytecode cache of its own, empty: Python takes a cached file for current by its size and whole
             # second, so a test (or what it imports) edited to the same length within a second of an earlier
             # run, this command's or one by hand, was passed on what it said before
             with tempfile.TemporaryDirectory(prefix="chartbook-verify-", ignore_cleanup_errors=True) as cache:
                 proc = subprocess.run(
-                    [sys.executable, "-m", "pytest", "-q", target],
-                    env={**os.environ, "PYTHONPYCACHEPREFIX": cache},
+                    [python, "-m", "pytest", "-q", target],
+                    env={**environment, "PYTHONPYCACHEPREFIX": cache},
                     cwd=base,
                     capture_output=True,
                     text=True,
@@ -315,7 +334,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
             tool=tool,
             target=label,
             status="passed" if ok else "failed",
-            message="" if ok else f"pytest exited with code {proc.returncode}",
+            message="" if ok else _why_pytest_failed(proc, python, base),
             exit_code=proc.returncode,
             stdout=proc.stdout,
             stderr=proc.stderr,
@@ -329,6 +348,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
             compile_proc = subprocess.run(
                 ["lake", "env", "lean", rel_file],
                 cwd=base,
+                env=environment,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -364,6 +384,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
                 ["lake", "env", "lean", "--stdin"],
                 input=stdin_src,
                 cwd=base,
+                env=environment,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -415,6 +436,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
                 run_cmd,
                 shell=True,
                 cwd=base,
+                env=environment,
                 capture_output=True,
                 text=True,
                 timeout=timeout,

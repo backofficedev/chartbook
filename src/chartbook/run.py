@@ -56,7 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import built, lock
+from chartbook import _surroundings, built, lock
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -1293,6 +1293,8 @@ def execute(
         # Nor the repository the git cache may be inside (a home kept in git):
         # the copy has no .git of its own, and git looks no further up
         environment["GIT_CEILING_DIRECTORIES"] = str(Path(directory).resolve().parent)
+    # The project's Python before ChartBook's own, and which ChartBook this is, for a `chartbook` in the script
+    environment = _surroundings.for_a_script(environment, directory)
     if name == BUILD_SCRIPT:
         # A build is a batch run: a read of another pipeline that nothing
         # would record is refused there, not warned about
