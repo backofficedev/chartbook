@@ -20,10 +20,16 @@ function alpha(hex: string, a: number) {
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
 
+  // plotly.py 5 gives each trace of a stacked figure an offsetgroup of its own, by which this plotly.js sets them side by side
+  const stacked = ["relative", "stack"].includes(fig.layout?.barmode);
   let slot = 0;
   const data = fig.data.map((t) => {
     const c = series[slot++ % series.length];
     const out = { ...t };
+    if (stacked && t.alignmentgroup === "True") {
+      delete out.offsetgroup;
+      delete out.alignmentgroup;
+    }
     const type = t.type ?? "scatter";
     if (type === "bar") {
       out.marker = { ...t.marker, color: c, line: { width: 0 } };

@@ -133,7 +133,7 @@ export function PageHeader({ eyebrow, title, description, children, aside }: { e
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div className="mb-6 flex gap-1 overflow-x-auto border-b border-line scrollbar-thin" role="tablist">
+    <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line scrollbar-thin" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.id}

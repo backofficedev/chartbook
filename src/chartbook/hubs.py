@@ -208,7 +208,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         # reviewer's words: a history lists the changes, and counts the snapshots that made none
                         entry["changed"] = not diff.empty
                         if diff.changed:
-                            entry["words"] = "; ".join(diff.changed[0].words)[:500]
+                            entry["words"] = "; ".join([*diff.changed[0].words, *indexdiff.column_words(diff.changed[0])])[:500]
                         elif diff.added:
                             entry["words"] = "added"
                     except (ValueError, TypeError, AttributeError, KeyError, RecursionError):

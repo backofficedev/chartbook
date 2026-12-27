@@ -1,3 +1,4 @@
+import { isGone } from "../gone";
 import { counted, paramText, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
@@ -81,7 +82,18 @@ export function Eyebrow({ r }: { r: Rec }) {
       <PipelineChip r={r} />
       <span className="text-line-strong">/</span>
       <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{r.id.split(":")[1]}</span>
+      {isGone(r) && <LastIn r={r} />}
     </>
+  );
+}
+
+/** Of what a pipeline made once and its newest snapshot does not have: which snapshot had it last. */
+function LastIn({ r }: { r: Rec }) {
+  const last = r.snapshots?.find((s) => s.present !== false);
+  return (
+    <span className="basis-full text-[13px] text-warn">
+      No longer in this pipeline{last ? `: last in the snapshot of ${fmtDate(last.made_at)} (${last.commit.slice(0, 7)})` : ""}.
+    </span>
   );
 }
 
@@ -237,7 +249,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{isGone(r) ? "The newest snapshot does not have this chart, so there is no picture of it here." : r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
@@ -458,7 +470,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           { id: "overview", label: "Overview" },
           { id: "columns", label: "Columns", count: cols.length },
           { id: "preview", label: "Preview" },
-          { id: "use", label: "Use it" },
+          ...(isGone(r) ? [] : [{ id: "use" as const, label: "Use it" }]),
           { id: "versions", label: "Versions", count: r.snapshots?.length },
         ]}
       />

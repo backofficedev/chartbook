@@ -29,6 +29,10 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Advice that led a newcomer wrong:** `run --check` of a dataframe whose `path` is misspelled no longer offers to take it out of `chartbook.lock`, and names a `date_col` that the data does not have. The refusal of a snapshot says to put the files that the build makes in `.gitignore`, where it said that everything must be committed.
 - **In a catalog's site,** the `+4→` buttons of the lineage graph can be clicked with a mouse, a dataframe in a notebook is readable in dark mode, the filter of a list looks at tags too, and `site.js` no longer holds the folders of your stores.
 - `data.load()` in a plain script says which store could not be reached, where that may be why the data is not found.
+- **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
+- The Versions tab names the columns that a snapshot added or took away.
+- Stacked bars and histograms that plotly.py 5 made are drawn stacked in a notebook's page. They were set side by side.
+- `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed
 

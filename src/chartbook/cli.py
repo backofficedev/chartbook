@@ -4588,7 +4588,7 @@ def _bare_name_in_stores(name, stored, itself):
         # The one it names among those read may not be the only one
         raise ValueError(
             f"Which pipeline {name} names cannot be told while {', '.join(stored.unreachable)} cannot be "
-            f"read: add it by its ID (`chartbook add SCOPE/{name}`), or once every store can be read. "
+            f"read: do it once every store can be read, or give its whole ID where that has a scope (SCOPE/{name}). "
             f"Nothing was written."
         )
     others = [i for i in stored.ids if i != itself]  # never itself, when another has the name too
@@ -4631,6 +4631,8 @@ def _unpinnable_bare_name(declared, name, stored):
     named = entry.get("id", name)
     if not isinstance(named, str) or "/" in named or named in stored.ids:
         return None
+    if stored.unreachable:
+        return None  # it may be in one of those: deleted on this advice, its pin was lost
     return f"a bare ID the store at {stored.where} has no snapshot of, so it cannot be pinned"
 
 

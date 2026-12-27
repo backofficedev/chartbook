@@ -96,3 +96,10 @@ test("preserves bubble marker size arrays, string axis titles, and heatmap/hbar 
   );
   assert.equal(hbar.layout.hovermode, undefined);
 });
+
+test("bars that plotly.py 5 stacks are not set side by side", () => {
+  const bar = { type: "bar", x: [1], y: [2], alignmentgroup: "True" };
+  const figure = (barmode: string) => ({ data: [{ ...bar, offsetgroup: "A" }, { ...bar, offsetgroup: "B" }], layout: { barmode } });
+  for (const mode of ["relative", "stack"]) assert.ok(themeFigure(figure(mode), false, PALETTE).data.every((t: any) => !("offsetgroup" in t)));
+  assert.deepEqual(themeFigure(figure("group"), false, PALETTE).data.map((t: any) => t.offsetgroup), ["A", "B"]);
+});

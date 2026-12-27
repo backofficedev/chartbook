@@ -1,3 +1,4 @@
+import { isGone } from "../gone";
 import { counted, yearOf } from "../text";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
@@ -290,7 +291,10 @@ function buildLineageGraph(
     const sub = r.kind === "Dataframe" ? "Data" : r.kind;
     allNodes.set(r.id, { id: r.id, label: r.name, sub, rec: r, color: pipelineColor(r.pipeline) });
     for (const i of r.inputs ?? []) {
-      if (byId.has(i)) {
+      const input = byId.get(i);
+      if (input) {
+        // read still, and no longer made: in no list, and drawn for what reads it
+        if (isGone(input) && !allNodes.has(i)) allNodes.set(i, { id: i, label: input.name, sub: "No longer made", rec: input, color: pipelineColor(input.pipeline) });
         pushEdge(i, r.id);
       } else if (!BY_PIPELINE) {
         if (!allNodes.has(i)) {
