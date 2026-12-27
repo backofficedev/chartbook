@@ -385,12 +385,7 @@ class TestAProjectWithOnlyTheClient:
     def test_help_with_no_standard_output_and_a_shells_completion(self, client):
         closed = subprocess.run(["/bin/sh", "-c", f'"{client}" -m chartbook._launcher --help >&-'], stderr=subprocess.PIPE, text=True, encoding="utf-8")
         assert "Traceback" not in closed.stderr
-        # By the command's own name, which click makes the variable's from
-        as_command = "import sys; sys.argv[:] = ['chartbook']; from chartbook._launcher import main; sys.exit(main())"
-        asked = subprocess.run(
-            [str(client), "-c", as_command], capture_output=True, text=True, encoding="utf-8",
-            env={**os.environ, "_CHARTBOOK_COMPLETE": "bash_complete", "COMP_WORDS": "chartbook sna", "COMP_CWORD": "1"},
-        )
+        asked = _run(client, _CHARTBOOK_COMPLETE="bash_complete", COMP_WORDS="chartbook sna", COMP_CWORD="1")
         assert "snapshot" in asked.stdout and asked.stderr == ""
         # Empty, click takes it for nothing asked, and would run the command here
         assert _run(client, "run", _CHARTBOOK_COMPLETE="").stderr == NO_TOOL
@@ -402,6 +397,13 @@ class TestOnePackageInOneEnvironment:
     def test_the_version_is_said_as_it_was(self):
         done = subprocess.run([str(TOOL), "--version"], capture_output=True, text=True, encoding="utf-8")
         assert (done.returncode, done.stdout) == (0, f"chartbook, version {__version__}\n")
+
+    def test_it_is_called_chartbook_whatever_file_it_is_started_by(self):
+        """Windows gives a command found by its PATHEXT as `chartbook.EXE`, and help and errors said that."""
+        start = "import sys; sys.argv[:] = ['C:/x/chartbook.EXE', *sys.argv[1:]]; from chartbook._launcher import main; sys.exit(main())"
+        for arguments, said in ((["--version"], f"chartbook, version {__version__}\n"), (["ls", "--help"], "Usage: chartbook ls ")):
+            done = subprocess.run([sys.executable, "-c", start, *arguments], capture_output=True, text=True, encoding="utf-8")
+            assert done.stdout.startswith(said)
 
     def test_the_variable_a_build_sets_for_its_own_commands_brings_them_here(self):
         done = subprocess.run(
