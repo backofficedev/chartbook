@@ -60,12 +60,12 @@ uv pip install chartbook pandas pyarrow matplotlib
 mkdir -p my-pipeline/src
 cd my-pipeline
 git init
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install chartbook pandas pyarrow matplotlib
 ```
 
-In PowerShell on Windows, the line that activates it is `.venv\Scripts\Activate.ps1`.
+In PowerShell on Windows, make it with `python -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1`.
 :::
 
 ::::

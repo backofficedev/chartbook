@@ -222,6 +222,10 @@ export const byKey = new Map(records.map((r) => [r.key, r]));
 export const ofKind = (k: Kind) => records.filter((r) => r.kind === k);
 
 export const pipelines = ofKind("Pipeline");
+// Two of one title, as a pipeline whose ID changed is beside itself, are told apart by their IDs
+const titles = new Map<string, Rec[]>();
+for (const p of pipelines) titles.set(p.name, [...(titles.get(p.name) ?? []), p]);
+for (const same of titles.values()) if (same.length > 1) for (const p of same) p.name = `${p.name} (${p.id})`;
 export const charts = ofKind("Chart");
 export const dataframes = ofKind("Dataframe");
 export const models = ofKind("Model");

@@ -744,6 +744,19 @@ def _read_manifest(directory: Path) -> dict:
         raise ValueError(f"{manifest_path}: {error}") from None
 
 
+def _former_id(directory: Path, pipeline: str) -> Optional[str]:
+    """The ID a pipeline's last build or its lockfile has, where it is another and no ``id`` in the manifest says which is meant."""
+    try:
+        project = _read_manifest(directory).get("project")
+        locked = lock.read_lock(directory)
+    except (OSError, ValueError, lock.LockError):
+        return None
+    if isinstance(project, dict) and project.get("id"):
+        return None
+    had = (built.read(directory) or {}).get("pipeline") or (locked.root if locked is not None else None)
+    return had if isinstance(had, str) and had and had != pipeline else None
+
+
 def date_cols_missing(directory: Union[str, Path]) -> list[str]:
     """What a build left of each dataframe whose ``date_col`` names no column of it, said in a line each.
 
@@ -2038,6 +2051,14 @@ def run(
                     f"Take it out of the script."
                 )
 
+            former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
+            if former is not None:
+                echo(
+                    f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
+                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, write "
+                    f"id = \"{former}\" under [project] in {MANIFEST_NAME}."
+                )
+
             # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
             # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
             # be read, is said here: the build's own read would stop at it half-way, with a traceback. A
@@ -2281,7 +2302,12 @@ def run(
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
                         ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
-                        "activated for it, and here there is neither" + (f" that is trusted: see the note on {above}" if above is not None else "")
+                        "activated for it, and here there is neither" + (
+                            f" that is trusted: see the note on {above}" if above is not None else
+                            ". To make one: `uv sync` in a uv project, else "
+                            + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
+                            + ", and install what the project needs in it"
+                        )
                     )
                 report.undeclared = its_own
                 break

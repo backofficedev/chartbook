@@ -1,0 +1,112 @@
+"""What someone new to ChartBook, with pip and a virtual environment, was told that led them wrong."""
+
+import subprocess
+
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook import lock, run
+from chartbook.cli import main
+from chartbook.identity import clear_git_remote_cache
+from chartbook.snapshot import SnapshotError, _ignore_hint, require_committed
+from chartbook.writers.react import PREVIEW_COLUMNS, describe_frame
+
+
+def _git(folder, *words):
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *words], cwd=folder, check=True, capture_output=True)
+
+
+@pytest.fixture
+def walks(tmp_path):
+    """A pipeline with no ID of its own, whose one dataframe is built and not ignored."""
+    folder = tmp_path / "walks"
+    (folder / "_data").mkdir(parents=True)
+    (folder / "chartbook.toml").write_text(
+        '[project]\nname = "Walks"\n\n[scripts]\nbuild = "echo built"\n\n[dataframes.walks]\npath = "_data/walks.csv"\ndate_col = "date"\n',
+        encoding="utf-8", newline="\n",
+    )
+    (folder / "_data" / "walks.csv").write_text("date,v\n2020-01-01,1\n", encoding="utf-8", newline="\n")
+    _git(folder, "init", "-q")
+    return folder
+
+
+def _write(folder, old, new):
+    file = folder / "chartbook.toml"
+    text = file.read_text(encoding="utf-8")
+    assert old in text
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def _check(folder):
+    return CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)]).output
+
+
+def test_a_misspelled_path_is_not_a_reason_to_drop_its_lock(walks):
+    """The one thing to type took the fingerprint out of the lock, and the check then said OK."""
+    lock.lock_outputs(walks)
+    _write(walks, "path =", "pth =")
+    said = _check(walks)
+    assert "has no `path`" in said and "takes it out of the lock" not in said, said
+    _write(walks, 'pth = "_data/walks.csv"', "")  # with nothing left of it that could be one
+    assert "has no `path`" in _check(walks)
+    text = (walks / "chartbook.toml").read_text(encoding="utf-8")
+    (walks / "chartbook.toml").write_text(text.split("[dataframes.walks]")[0], encoding="utf-8", newline="\n")
+    assert "takes it out of the lock" in _check(walks)
+
+
+def test_a_date_column_that_is_not_there_is_no_change_to_lock(walks):
+    lock.lock_outputs(walks)
+    _write(walks, 'date_col = "date"', 'date_col = "Date"')
+    said = _check(walks)
+    assert "It has 'date'" in said and "lock outputs --update walks" not in said, said
+
+
+def test_what_the_build_makes_is_to_be_ignored_and_not_committed(walks):
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError, match=r"git should not hold what the build makes.*write `_data/` in .gitignore"):
+        require_committed(walks, "walks")
+    assert "`.venv/`, `_data/`" in _ignore_hint(["?? a/.venv/x.py", "?? a/_data/b.csv", "?? a/notes.md"], {"a/_data/b.csv": "_data/"})
+    assert _ignore_hint(["?? log.txt"], {}) == " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+
+
+def test_a_folder_not_in_git_says_what_to_type(tmp_path):
+    (tmp_path / "chartbook.toml").write_text("[project]\n", encoding="utf-8")
+    with pytest.raises(SnapshotError, match="Type `git init`"):
+        require_committed(tmp_path, "x")
+
+
+def test_an_id_that_changed_with_the_remote_or_the_folder_is_said_once(walks):
+    def notes(folder):
+        said = []
+        clear_git_remote_cache()  # asked once by each command
+        assert run.run(folder, "build", echo=said.append).exit_code == 0
+        return [line for line in said if line.startswith("note: this pipeline was")]
+
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    assert notes(walks) == []
+    _git(walks, "remote", "add", "origin", "https://github.com/me/my-walks.git")
+    said = notes(walks)
+    assert len(said) == 1 and "was walks at its last build, and is me/my_walks now" in said[0] and 'id = "walks"' in said[0], said
+    assert notes(walks) == []
+    _git(walks, "remote", "remove", "origin")
+    _write(walks, "[project]\n", '[project]\nid = "acme/chosen"\n')
+    assert notes(walks) == []  # chosen by the person who wrote it
+
+
+def test_the_dates_are_in_the_preview_of_a_wide_table(tmp_path):
+    names = [f"c{n}" for n in range(PREVIEW_COLUMNS + 3)]
+    pl.DataFrame({**{name: [1] for name in names}, "DATE": ["2020-01-01"]}).write_parquet(tmp_path / "a.parquet")
+    shown = [column["name"] for column in describe_frame(tmp_path / "a.parquet", "DATE")["preview"]["columns"]]
+    assert shown == ["DATE", *names[:PREVIEW_COLUMNS - 1]]
+
+
+def test_the_steps_for_a_mac_name_the_python_it_has():
+    from pathlib import Path
+
+    top = Path(__file__).resolve().parent.parent
+    for page in ("docs_src/getting-started.md", "template/{{cookiecutter.project_slug}}/README.md"):
+        lines = (top / page).read_text(encoding="utf-8").splitlines()
+        assert "python3 -m venv .venv" in lines and "python -m venv .venv" not in lines, page

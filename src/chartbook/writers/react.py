@@ -376,6 +376,8 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     if date_col and date_col in frame.columns:
         frame = frame.sort(date_col)
     columns = frame.columns[:PREVIEW_COLUMNS]
+    if date_col and date_col in frame.columns and date_col not in columns:
+        columns = [date_col, *columns[:-1]]  # rows with no date beside them say little
     out: dict = {
         "preview": {
             "columns": [{"name": c, "dtype": _short_dtype(frame.schema[c])} for c in columns],

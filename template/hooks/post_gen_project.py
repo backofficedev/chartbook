@@ -215,8 +215,9 @@ if include_chartbook:
     print(f"  {typed} docs build")
 
 if environment_manager == "pip":
-    print("  python -m venv .venv")
-    print("  source .venv/bin/activate")
+    # A Mac has `python3`, and `python` only in an environment; Windows has `python`
+    print("  python -m venv .venv" if os.name == "nt" else "  python3 -m venv .venv")
+    print("  .venv\\Scripts\\activate" if os.name == "nt" else "  source .venv/bin/activate")
     print("  pip install -r requirements.txt")
 elif environment_manager == "uv":
     pass  # `uv run` creates and syncs .venv automatically

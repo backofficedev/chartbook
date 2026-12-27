@@ -3591,7 +3591,8 @@ def require_committed(
     try:
         code = code_of(directory)
     except SnapshotError as error:
-        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.") from None
+        start = " Type `git init` in the project's folder, then commit its files." if isinstance(error, NotInARepository) else ""
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{start}") from None
     if not _manifest_tracked(directory):
         # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code
         raise SnapshotError(
@@ -3614,7 +3615,7 @@ def require_committed(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
             f"everything in the pipeline's folder must be committed first."
-            + _ignore_hint(changes)
+            + _ignore_hint(changes, _what_its_build_makes(directory, code))
             + (
                 f" The build rewrote {', '.join(rewritten)}: review the diff (`git diff`) and commit them."
                 if rewritten else ""
@@ -3672,12 +3673,37 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     return done.returncode == 0
 
 
-def _ignore_hint(changes: list) -> str:
-    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them."""
-    untracked = [line for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
-    if not untracked:
-        return ""
-    return " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+def _what_its_build_makes(directory: Union[str, Path], code: Code) -> dict:
+    """The files a pipeline's manifest declares as built, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``."""
+    from chartbook.built import built_files
+
+    try:
+        files = built_files(directory)
+    except (OSError, ValueError):
+        return {}
+    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+    return {prefix + name: f"{name.split('/')[0]}/" if "/" in name else name for name in files}
+
+
+def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
+    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them.
+
+    :param made: What the build makes, by its path from the repository's
+        top, and the line of ``.gitignore`` for it. Such a file was among
+        those that "must be committed", and people committed their data.
+    """
+    untracked = [line[3:].rstrip() for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
+    lines = {path: (made or {}).get(path) or (".venv/" if ".venv" in path.split("/") else None) for path in untracked}
+    ignore = sorted({line for line in lines.values() if line})
+    said = ""
+    if ignore:
+        said = (
+            f" But git should not hold what the build makes, or an environment: write {', '.join(f'`{line}`' for line in ignore)} "
+            f"in .gitignore, a line each, and commit that."
+        )
+    if any(line is None for line in lines.values()):
+        said += " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+    return said
 
 
 def check_within(directory: Union[str, Path], pipeline: str) -> None:

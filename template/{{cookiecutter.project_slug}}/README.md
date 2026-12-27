@@ -17,10 +17,10 @@ still builds, and the build says that the reports were not compiled.
 {% if cookiecutter.environment_manager == "pip" %}
 First, create a virtual environment and activate it:
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 ```
-On Windows, the second line is `.venv\Scripts\activate`.
+On Windows, the lines are `python -m venv .venv` and `.venv\Scripts\activate`.
 
 Then install the dependencies:
 ```bash

@@ -9047,6 +9047,18 @@ def _is_a_clone(project_dir: Path) -> bool:
     return any(folder.is_relative_to(cache / copies) for copies in (CHECKOUTS_DIR, WORK_DIR))
 
 
+def _lost_its_path(name: str, directory: Path) -> bool:
+    """Whether a dataframe is declared and says nothing of where its data is, as one with ``pth = ...`` does."""
+    from chartbook.manifest import read_merged_manifest
+
+    try:
+        frames = read_merged_manifest(directory)[0].get("dataframes")
+    except (OSError, ValueError):
+        return False
+    entry = frames.get(name) if isinstance(frames, dict) else None
+    return isinstance(entry, dict) and not any(entry.get(key) for key in ("path", "source", "table", "query"))
+
+
 def orphan_remedy(kind: str, name: str, directory: Path) -> str:
     """What to do about an output that is locked and that ``chartbook.toml`` does not lock, to follow what says so.
 
@@ -9055,6 +9067,9 @@ def orphan_remedy(kind: str, name: str, directory: Path) -> str:
     from chartbook.missing import _quoted
     from chartbook.run import in_its_folder
 
+    if kind == "dataframe" and _lost_its_path(name, directory):
+        # Taken out of the lock, its fingerprint is gone, and the mistake in the manifest is not said again
+        return "Its entry in chartbook.toml has no `path`: write it (a misspelled one is not read), and leave the lock as it is."
     said = f"`chartbook lock outputs {_quoted(f'{kind}/{name}')} --update --as-is{in_its_folder(directory)}` takes it out of the lock."
     return said if kind == "dataframe" else f"{said} `lock_output = true` in its entry keeps it."
 
