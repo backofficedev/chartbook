@@ -518,11 +518,9 @@ class SnapshotReport:
             commit, and the pipeline's newest snapshot is another: that
             newest one. Made on a side branch, or of an older commit, it
             is what whoever depends on this pipeline is given, so a new
-            snapshot of these files was made, to be the newest again. No
-            new one was made where the newest follows this commit, or is
-            of a commit this clone does not have (*newer_why*).
-        newer_why: Why no new one was made though there is a newer:
-            ``follows`` or ``unknown``.
+            snapshot of these files was made, to be the newest again.
+        newer_why: Why that alone was no reason to make a new one, as
+            :func:`_newer_than` says it; empty where it was.
         repositories: For a snapshot that was made: every repository
             that snapshots of this pipeline's ID were made in, this one's
             among them, in the store it was written to
@@ -4100,6 +4098,7 @@ def check_store_takes_one(pipeline: str, store: Optional[Store] = None) -> None:
         check = getattr(target, "check_writable", None)
         if check is not None:
             check()
+        _refuse_an_id_in_other_capitals(pipeline, target)
 
 
 def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) -> list:
@@ -5031,7 +5030,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         # type here changed it, since these files were in the store already. So they are made the newest again;
         # but in a folder that is only behind the newest, whose owner would move everybody back
         if made_at >= same.made_at:
-            newer, newer_why = _newer_than(code, same, store)
+            newer, newer_why = _newer_than(code, same, store, made_at)
         if newer is not None and not newer_why:
             tells = False
         wanted_complete = tells and complete and (
@@ -5117,7 +5116,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         rows_first_said=rows_first_said,
         rows_first_count=rows_first_count,
         not_whole=not_whole,
-        newer=newer if not newer_why else None,
+        newer=newer,
+        newer_why=newer_why,
         kept=kept,
         asked_complete=complete,
         repositories=repositories_under(snapshot, store, listed.get("records")),
@@ -5133,7 +5133,7 @@ def _is_before(top: Path, commit: str, other: str) -> bool:
     return True
 
 
-def _newer_than(code: "Code", same: Snapshot, store: Store) -> tuple[Optional[Snapshot], str]:
+def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot of a pipeline in a store, where it was made after *same* and at another commit; and why *same*'s files are not to be made the newest again.
 
     Only the records made since are read: a snapshot's folder says when it
@@ -5141,10 +5141,19 @@ def _newer_than(code: "Code", same: Snapshot, store: Store) -> tuple[Optional[Sn
     pipeline's, one dated after now is no pin's newest, and one that cannot
     be read says nothing.
 
-    :returns: The snapshot, or None where *same* is the newest; and ``""``,
-        ``follows`` where the folder is only behind it (its branch's
-        upstream has the commit, or an old commit is checked out by its
-        hash), or ``unknown`` where this clone does not have its commit.
+    A folder on a side branch, or on an old commit, does not take the
+    place of the main branch's newest: whoever types ``chartbook snapshot``
+    in a feature branch that is behind would move everybody back. The main
+    branch takes its place back from both.
+
+    :param now: When the snapshot being made is dated.
+    :returns: The snapshot, or None where *same* is the newest; and ``""``
+        where *same*'s files are to be the newest again, else why not:
+        ``unknown`` where this clone does not have its commit, ``ahead``
+        where a clock ahead of this one dated it later than now, so that
+        none made now would be the newest, ``follows`` where the folder is
+        on a commit before it, and ``main`` where it is of the main branch
+        and the folder is of another.
     """
     from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
 
@@ -5181,15 +5190,37 @@ def _newer_than(code: "Code", same: Snapshot, store: Store) -> tuple[Optional[Sn
         _git(code.top, "cat-file", "-e", newest.commit + "^{commit}")
     except SnapshotError:
         return newest, "unknown"
-    if not _is_before(code.top, code.commit, newest.commit):
-        return newest, ""  # another line of work, or an earlier commit: this one's files take its place
-    try:
-        _git(code.top, "symbolic-ref", "-q", "HEAD")
-    except SnapshotError:
-        return newest, "follows"  # an old commit, checked out by its hash
-    # On a branch, a commit that comes after this one is a side branch's, unless the branch is only behind: the
-    # one it is pulled from has it already
-    return newest, "follows" if _is_before(code.top, newest.commit, "@{upstream}") else ""
+    if newest.made_at > now:
+        return newest, "ahead"
+    before = _is_before(code.top, code.commit, newest.commit)
+    tips = _main_branch(code.top)
+    if any(_is_before(code.top, newest.commit, tip) for tip in tips):
+        # Of the main branch: only a later commit of that branch takes its place
+        if before:
+            return newest, "follows"
+        return newest, "" if any(_is_before(code.top, code.commit, tip) for tip in tips) else "main"
+    if before and code.commit not in tips:
+        return newest, "follows"  # a folder left behind, or an old commit somebody is looking at
+    return newest, ""  # a side branch's, seen from the main branch or from another side branch
+
+
+def _main_branch(top: Path) -> list[str]:
+    """The commits a repository's main branch is at: here, and where it is pulled from as last fetched; none where git does not say which branch that is."""
+    def asked(*arguments: str) -> str:
+        try:
+            return _git(top, *arguments).strip()
+        except SnapshotError:
+            return ""
+
+    name = asked("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").partition("/")[2]
+    if not name:
+        here = asked("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").splitlines()
+        there = asked("for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin").splitlines()
+        # With no remote that says: the names git itself gives a first branch, or the only branch there is
+        name = next((one for one in ("main", "master", asked("config", "init.defaultBranch")) if one in [*here, *there]), here[0] if len(here) == 1 else "")
+    if not name:
+        return []
+    return [tip for tip in (asked("rev-parse", "-q", "--verify", f"{ref}/{name}^{{commit}}") for ref in ("refs/heads", "refs/remotes/origin")) if tip]
 
 
 def _outputs_as_they_are(directory: Path, manifest: Mapping) -> dict:

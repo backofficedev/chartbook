@@ -1,7 +1,7 @@
 ---
 date: "{{chart_date | yaml_escape}}"
 {% if dataframe_manifest.sources %}sources: "{{dataframe_manifest.sources | join(', ') | yaml_escape}}"
-{% endif %}{% if tags %}category: "{{tags | join(', ') | yaml_escape}}"
+{% endif %}{% if tags %}category: "{{(tag_pages or tags) | join(', ') | yaml_escape}}"
 {% endif %}---
 
 # Chart: {{name | heading}}

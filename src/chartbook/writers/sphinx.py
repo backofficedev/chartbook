@@ -601,6 +601,8 @@ class SphinxWriter:
     enable_data_download: bool = False
     records: dict = field(init=False)
     _reversed: dict = field(init=False)
+    #: How this site's tag pages spell each tag, by the tag in small letters; worked out when first asked
+    _tag_spellings: Optional[dict] = field(init=False, default=None)
     #: The pictures each pipeline's README shows, by its ID: where its page links each, beside the page, to its path in the pipeline's folder
     readme_pictures: dict = field(init=False, default_factory=dict)
 
@@ -1259,6 +1261,7 @@ class SphinxWriter:
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
+            tag_pages=self._tag_pages(chart_manifest.get("tags")),
             write_up=self._write_up(record, base_dir, environment),
             provenance=self._panel(record_id, self.page_path(record)),
             chart_manifest=chart_manifest,
@@ -3368,6 +3371,24 @@ class SphinxWriter:
         ]
         return lines
 
+    def _tag_pages(self, tags: object) -> list:
+        """The tags of a chart as this site's tag pages name them: of tags that differ only in capitals, the spelling most charts have.
+
+        ABlog names a tag's page in small letters, so ``GDP`` and ``Gdp``
+        (a chart's before its tags were kept as written, and after) were
+        one page written twice, and the charts of the first were lost.
+        """
+        if self._tag_spellings is None:
+            counts: dict = {}
+            for record in self.records.values():
+                if record.get("kind") == "Chart" and isinstance(record.get("tags"), list):
+                    for tag in record["tags"]:
+                        spelled = counts.setdefault(str(tag).casefold(), {})
+                        spelled[str(tag)] = spelled.get(str(tag), 0) + 1
+            self._tag_spellings = {folded: min(spelled, key=lambda t: (-spelled[t], t)) for folded, spelled in counts.items()}
+        tags = tags if isinstance(tags, list) else []
+        return list(dict.fromkeys(self._tag_spellings.get(str(tag).casefold(), tag) for tag in tags))
+
     def _chart_hub_front_matter(self, record: dict) -> list:
         """A chart hub's front matter, as a chart page has it: ABlog lists only a page with a date.
 
@@ -3387,7 +3408,7 @@ class SphinxWriter:
             lines.append(f'tags: "{yaml_escape(", ".join(_without_markup(s) for s in sources))}"')
         tags = record.get("tags")
         if isinstance(tags, list) and tags:
-            lines.append(f'category: "{yaml_escape(", ".join(_without_markup(t) for t in tags))}"')
+            lines.append(f'category: "{yaml_escape(", ".join(_without_markup(t) for t in self._tag_pages(tags)))}"')
         return lines + ["---", ""]
 
     @staticmethod

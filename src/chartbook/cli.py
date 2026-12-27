@@ -2611,7 +2611,9 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
     items = res["items"]
     shown = items if limit <= 0 else items[:limit]
     for tag, found in tags_in_other_capitals(records, tags).items():
-        click.echo(f"No asset has the tag {tag!r}. There is {' and '.join(repr(t) for t in found)}: a tag's capitals count.", err=True)
+        there = any(tag == str(t).strip() for record in records for t in (record.get("tags") or []))
+        said = f"These are the assets with the tag {tag!r}. There is also" if there else f"No asset has the tag {tag!r}. There is"
+        click.echo(f"{said} {' and '.join(repr(t) for t in found)}: a tag's capitals count.", err=True)
 
     if as_json:
         _echo_json(
@@ -5533,6 +5535,15 @@ def _has_script(project_dir, script):
     return any(script in step.scripts for step in steps if step.source == "asked")
 
 
+#: Why a newer snapshot is left the newest (chartbook.snapshot._newer_than), as a line says of its commit
+_LEFT_THE_NEWEST = {
+    "follows": "a later commit",
+    "main": "a commit of the main branch, which this folder is not on",
+    "unknown": "a commit this clone does not have (`git fetch` may bring it)",
+    "ahead": "by a clock that is ahead of this computer's",
+}
+
+
 def _echo_snapshot(report, upstream=False):
     """Print what making a snapshot did."""
     taken = report.snapshot
@@ -5572,10 +5583,17 @@ def _echo_snapshot(report, upstream=False):
             f"lacks {_printable(files[0])}{more} in the store{there}: this one is whole, and that one is left as it is."
         )
     newer = getattr(report, "newer", None)
-    if newer is not None and report.made:
+    if newer is not None and report.made and not report.newer_why:
         click.echo(
             f"  The same files as an earlier snapshot of this commit. The newest was one of {newer.commit[:7]}, made "
             f"{_when(newer.made_at)}: this one is made so that what depends on {taken.pipeline} gets these files again."
+        )
+    elif newer is not None and report.made and report.newer_why != "ahead":
+        # Asked for by --complete, or for what the one before lacks, in a folder that is behind
+        click.echo(
+            f"  This is the newest snapshot now, and what depends on {taken.pipeline} gets it. The newest was one of "
+            f"{newer.commit[:7]}, made {_when(newer.made_at)}, {_LEFT_THE_NEWEST[report.newer_why]}. "
+            f"`chartbook snapshot` there puts that one first again."
         )
     if getattr(report, "rows_said", None):
         # Each dataframe whose file changed, beside the snapshot before this one
@@ -5616,11 +5634,15 @@ def _echo_snapshot(report, upstream=False):
         if newer is not None:
             # Not the newest, which is what a pipeline that depends on this one gets: said, or its owner would
             # take these files for what is read
-            later = "a later commit" if report.newer_why == "follows" else "a commit this clone does not have (`git fetch` may bring it)"
             click.echo(
-                f"  The newest snapshot is of {newer.commit[:7]}, {later}, made {_when(newer.made_at)}: that is the one "
-                f"a pipeline that depends on this one gets."
+                f"  The newest snapshot is of {newer.commit[:7]}, {_LEFT_THE_NEWEST[report.newer_why]}, made "
+                f"{_when(newer.made_at)}: that is the one a pipeline that depends on this one gets."
             )
+            if report.newer_why != "ahead":
+                click.echo(
+                    "  To have them get these files instead, make a new commit (`git commit --allow-empty` will do) and "
+                    "`chartbook run --snapshot`."
+                )
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
@@ -7599,7 +7621,7 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
                     f"in {one.entry.name}, {_format_bytes(sum(versions.values()))}"
                     + (
                         ". It was renamed or taken out of chartbook.toml since; to let them go, put its entry back without `keep`, "
-                        "make a snapshot, and take it out again" if (pipeline, name) in gone else ""
+                        "make a snapshot (`chartbook snapshot --as-is`: nothing builds it any more), and take it out again" if (pipeline, name) in gone else ""
                     )
                 )
 

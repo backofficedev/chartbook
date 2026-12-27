@@ -46,10 +46,10 @@ def normalize_kind(kind: str) -> str:
 
 
 def tags_in_other_capitals(records: Iterable[Mapping[str, Any]], tags: Iterable[str]) -> dict[str, list[str]]:
-    """Of *tags*, each that no record has and that some have in other capitals (``gdp``, where they say ``GDP``), and how those are written."""
+    """Of *tags*, each that some records have in other capitals (``gdp``, where they say ``GDP``), and how those are written."""
     there = {str(t).strip() for rec in records for t in (rec.get("tags") or [])}
     asked = {str(t).strip() for t in tags if str(t).strip()}
-    alike = {tag: sorted(t for t in there if t.casefold() == tag.casefold()) for tag in sorted(asked - there)}
+    alike = {tag: sorted(t for t in there - {tag} if t.casefold() == tag.casefold() and not (tag in there and t in asked)) for tag in sorted(asked)}
     return {tag: found for tag, found in alike.items() if found}
 
 

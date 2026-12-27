@@ -119,6 +119,74 @@ class TestTheNewestAgain:
         said = _said(_snapshot(work / "theirs"))
         assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said
 
+    def test_nor_does_a_feature_branch_or_a_worktree_that_main_has_left_behind(self, work):
+        up = _pipeline(work)
+        _git(up, "switch", "-q", "-c", "feat")
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        _commit(up)
+        _snapshot(up)
+        _git(up, "switch", "-q", "main")
+        _git(up, "merge", "-q", "feat")
+        (up / "x.csv").write_text("a\n4\n", encoding="utf-8")
+        now = _commit(up)
+        _snapshot(up)
+        _git(up, "switch", "-q", "feat")
+        said = _said(_snapshot(up))
+        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said and "--allow-empty" in said
+        # With a commit of its own, snapshotted before main's: another line of work, and still not main's
+        (up / "x.csv").write_text("a\n5\n", encoding="utf-8")
+        _commit(up)
+        _snapshot(up)
+        _git(up, "switch", "-q", "main")
+        assert "Snapshot made" in _snapshot(up) and _newest(work).commit == now
+        _git(up, "switch", "-q", "feat")
+        assert "a commit of the main branch, which this folder is not on" in _said(_snapshot(up))
+        assert _newest(work).commit == now
+
+    def test_mains_tip_checked_out_by_its_hash_is_main(self, work):
+        """As a CI checkout has it."""
+        up = _pipeline(work)
+        tip = _git(up, "rev-parse", "HEAD").strip()
+        _snapshot(up)
+        _git(up, "switch", "-q", "-c", "try")
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        _commit(up)
+        _snapshot(up)
+        _git(up, "checkout", "-q", tip)
+        assert "Snapshot made" in _snapshot(up) and _newest(work).commit == tip
+
+    def test_a_clock_that_is_ahead_makes_no_record_at_every_call(self, work):
+        from datetime import datetime, timedelta, timezone
+
+        up = _pipeline(work)
+        _snapshot(up)
+        _git(up, "switch", "-q", "-c", "try")
+        (up / "x.csv").write_text("a\n3\n", encoding="utf-8")
+        _commit(up)
+        snapshot.make(up, made_at=(datetime.now(timezone.utc) + timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        _git(up, "switch", "-q", "main")
+        assert "by a clock that is ahead of this computer's" in _said(_snapshot(up))
+        _snapshot(up)
+        assert len(snapshot.readable_snapshots(FolderStore(work / "store"))[0]) == 2
+
+    def test_a_complete_one_asked_for_in_a_folder_that_is_behind_says_what_it_did(self, work):
+        up = _pipeline(work)
+        (up / "big.csv").write_text("b\n" + "1\n" * 5000, encoding="utf-8")
+        old = _commit(up)
+        table = {"project": {"id": "acme/up", "lock_outputs": False}, "dataframes": {n: {"path": f"./{n}.csv", "docs": "d"} for n in ("x", "big")}}
+        _manifest(up, table)
+        first = _commit(up)
+        _snapshot(up)
+        commits = []
+        for value in (3, 4):
+            (up / "x.csv").write_text(f"a\n{value}\n", encoding="utf-8")
+            commits.append(_commit(up))
+            _snapshot(up)
+        _git(up, "checkout", "-q", commits[0])
+        said = _said(_snapshot(up, "--complete"))
+        assert "Snapshot made" in said and "This is the newest snapshot now" in said and f"The newest was one of {commits[1][:7]}" in said
+        assert old != first
+
     def test_nor_does_a_clone_without_the_newest_ones_commit(self, work):
         up = _pipeline(work)
         _snapshot(up)
@@ -185,6 +253,14 @@ class TestAnIdInOtherCapitals:
             snapshot.make(up)
         assert len(snapshot.readable_snapshots(FolderStore(work / "store"))[0]) == 1
 
+    def test_a_run_says_so_before_it_builds(self, work):
+        up = _pipeline(work)
+        _snapshot(up)
+        _manifest(up, {"project": {"id": "acme/Up", "lock_outputs": False}, "scripts": {"build": "echo ran > ran.txt"}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}}})
+        _commit(up)
+        result = CliRunner().invoke(main, ["run", "--snapshot", "--no-gc-reminder", "--project-dir", str(up)])
+        assert result.exit_code == 1 and "Nothing was built." in _said(result.output) and not (up / "ran.txt").exists()
+
     def test_one_the_store_has_already_goes_on(self, work, monkeypatch):
         up = _pipeline(work)
         _snapshot(up)
@@ -232,6 +308,10 @@ class TestWhatAReviewerSaidLast:
         # Another person's word is their own, and so is one of the definition alone
         assert self._passes(_review("approved", 1), _review("rejected", 2, who="Maya"))
         assert self._passes(_review("approved", 1), _review("rejected", 2, scope="definition"))
+        # In two roles, two verdicts are two findings, and neither takes the other back
+        replicated = {"reviews": [{"kinds": ["claim"], "match": {"verdict": "replicated", "role": "replicator"}}, *self.POLICY["reviews"]]}
+        both = [_review("replicated", 1, role="replicator"), _review("approved", 2, role="editor")]
+        assert not evaluate_review_policies([self.CLAIM, *both], replicated)
         # Two roles, one verdict; and a later note with no verdict takes nothing back
         assert self._passes(_review("approved", 1, role="lead"), _review("approved", 2, role="ivv"))
         assert self._passes(_review("approved", 1), _review(None, 2))
@@ -274,6 +354,8 @@ class TestSmallThings:
         down = work / "down"
         down.mkdir()
         _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"up": {"path": os.path.relpath(up, down)}}})
+        early = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
+        assert "Run `chartbook lock inputs` first" in _said(early.output)
         lock.pin(down)
         said = _said(CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/X", "--project-dir", str(down)]).output)
         assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "No downstream" not in said

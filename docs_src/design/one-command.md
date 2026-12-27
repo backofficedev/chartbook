@@ -244,8 +244,8 @@ So:
   newest of its pipeline,** as one typed there always was. It is now made on purpose. What a
   store that a team shares should take is `chartbook publish`'s question ("Later").
   Back on `main`, `chartbook snapshot` makes `main`'s files the newest again, though the store has
-  them already (*2026-12-27*). In a folder that is only behind the newest it does not, and says
-  which commit the newest is of.
+  them already (*2026-12-27*). A feature branch, or a folder that is only behind, does not take the
+  main branch's place so: it is said which commit the newest is of, and that a new commit would.
 - **Neither a run nor a snapshot removes anything from a store.** `chartbook store gc` does, with
   its list and its question, and a snapshot goes on ending with the line that says what `store
   gc` could clear, as it has since 0.5.0. A snapshot is made when somebody asks for one, so

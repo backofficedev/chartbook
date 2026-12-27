@@ -973,12 +973,17 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     """
     from chartbook.reviews import PIPELINE_SCOPE
 
+    def role(review) -> object:
+        return (review.get("fields") or {}).get("role")
+
     def withdrawn(earlier, position: int) -> bool:
         verdict = (earlier.get("fields") or {}).get("verdict")
         scope = earlier.get("scope", "value")
         return any(
             _reviewer_of(later) == _reviewer_of(earlier)
             and (_reviewed_at(later), at) > (_reviewed_at(earlier), position)
+            # In another role they speak of something else: replicated as a replicator, approved as an editor
+            and (role(later) == role(earlier) or None in (role(later), role(earlier)))
             and later.get("scope", "value") in ((scope, PIPELINE_SCOPE) if scope != PIPELINE_SCOPE else (later.get("scope", "value"),))
             and (later.get("fields") or {}).get("verdict") not in (None, verdict)
             for at, later in enumerate(revs) if later.get("current") and later is not earlier
@@ -2029,6 +2034,8 @@ def impact_analysis(
         if whose != root_id:
             # Another pipeline's, by the same rule: one this project does not pin cannot be told about here
             of_it = [ref for ref in pinned_recs if ref.rpartition(":")[0] == whose]
+            if not of_it and whose in (manifest.get("dependencies") or {}):
+                raise ValueError(f"{command}: nothing of {whose} is pinned yet. Run `chartbook lock inputs` first.")
             close = difflib.get_close_matches(canon_source, of_it, n=1)
             raise ValueError(
                 f"{command}: {asset_ref!r} ({_shown(canon_source)}) is not an asset "

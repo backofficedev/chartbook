@@ -238,7 +238,7 @@ def test_the_check_says_two_tags_that_differ_only_in_capitals(tmp_path):
 def test_a_search_by_tag_tells_capitals_apart_and_says_so(tmp_path):
     records = [{"kind": "Chart", "id": "a:chart/x", "name": "X", "tags": ["GDP"]}, {"kind": "Chart", "id": "a:chart/y", "name": "Y", "tags": ["Gdp"]}]
     assert [r["id"] for r in search_records(records, tags=["GDP"])["items"]] == ["a:chart/x"]
-    assert tags_in_other_capitals(records, ["gdp", "Gdp", "none"]) == {"gdp": ["GDP", "Gdp"]}
+    assert tags_in_other_capitals(records, ["gdp", "Gdp", "none"]) == {"gdp": ["GDP", "Gdp"], "Gdp": ["GDP"]}
     folder = _project(tmp_path / "rates")
     said = CliRunner().invoke(main, ["search", "--tag", "gdp", "--project-dir", str(folder)]).output
     assert "No asset has the tag 'gdp'. There is 'GDP'" in said
@@ -257,3 +257,24 @@ def test_units_that_differ_in_capitals_are_not_one_unit():
 def test_a_folders_name_keeps_its_capitals():
     assert _humane("GDP_notes/US-data") == "GDP notes / US data"
     assert _humane("notes") == "Notes"
+
+
+def test_a_sphinx_sites_tag_pages_take_one_spelling_of_a_tag():
+    """ABlog names a tag's page in small letters: the charts of `GDP` and of `Gdp` would each write category/gdp.html."""
+    from chartbook.writers.sphinx import SphinxWriter
+
+    def chart(name, *tags):
+        return {"kind": "Chart", "id": f"a/b:chart/{name}", "pipeline": "a/b", "ref": {"kind": "chart", "name": name}, "tags": list(tags), "inputs": []}
+
+    writer = SphinxWriter({"records": [chart("x", "GDP"), chart("y", "GDP", "Rates"), chart("z", "Gdp")]})
+    assert writer._tag_pages(["Gdp", "Rates"]) == ["GDP", "Rates"]
+    assert writer._tag_pages(["GDP", "Gdp"]) == ["GDP"]
+    assert 'category: "GDP"' in writer._chart_hub_front_matter(chart("z", "Gdp"))
+
+
+def test_a_search_names_the_other_spelling_beside_what_it_found():
+    from chartbook.search import tags_in_other_capitals
+
+    records = [{"tags": ["GDP"]}, {"tags": ["Gdp"]}]
+    assert tags_in_other_capitals(records, ["GDP"]) == {"GDP": ["Gdp"]}
+    assert tags_in_other_capitals(records, ["GDP", "Gdp"]) == {}

@@ -1878,7 +1878,7 @@ def run(
                     snapshots.check_store_takes_one(step.id, store)
                 except StoreNotAvailableError:
                     raise
-                except StoreError as error:
+                except (StoreError, snapshots.SnapshotError) as error:
                     raise RunError(f"{error} Nothing was built.") from None
                 except OSError:
                     pass  # a store that cannot be reached is said where the snapshot is made, as before
