@@ -368,7 +368,7 @@ def main() -> int:
         except NoToolError:
             if asks_version:
                 return _say_versions(None)
-            if "_CHARTBOOK_COMPLETE" in os.environ:
+            if os.environ.get("_CHARTBOOK_COMPLETE"):
                 return _run_here()  # a shell asks at each Tab, and shows what is said beside what is typed
             if arguments in ([], ["--help"]):
                 # What there is to run can be read before there is a tool to run it

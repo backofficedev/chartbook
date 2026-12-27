@@ -298,7 +298,7 @@ def _run(python: Path, *arguments, **variables):
     env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")}
     return subprocess.run(
         [str(python), "-m", "chartbook._launcher", *arguments],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables},
+        capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables}, timeout=60,
     )
 
 
@@ -392,6 +392,8 @@ class TestAProjectWithOnlyTheClient:
             env={**os.environ, "_CHARTBOOK_COMPLETE": "bash_complete", "COMP_WORDS": "chartbook sna", "COMP_CWORD": "1"},
         )
         assert "snapshot" in asked.stdout and asked.stderr == ""
+        # Empty, click takes it for nothing asked, and would run the command here
+        assert _run(client, "run", _CHARTBOOK_COMPLETE="").stderr == NO_TOOL
 
 
 @needs_the_command
