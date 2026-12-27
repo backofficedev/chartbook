@@ -6827,25 +6827,48 @@ class LockedOutput:
     by_rows: bool
 
 
+def history_line(directory: Union[str, Path]) -> tuple:
+    """The commit a folder is on, and then every commit before it; empty where git does not say."""
+    try:
+        return tuple(_git(code_of(directory).top, "rev-list", "HEAD").split())
+    except SnapshotError:
+        return ()
+
+
 def version_to_restore(
-    snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = (), pipeline: str = ""
+    snapshots: list, store: Store, name: str, locked: Optional[LockedOutput] = None, damaged: Iterable[str] = (), pipeline: str = "",
+    line: tuple = (),
 ) -> tuple[Optional[Snapshot], str, bool]:
     """The snapshot :func:`restore` puts an asset back from, and the stop before a build names (:func:`chartbook.run.kept_missing`).
 
-    Of an asset that ``chartbook.lock`` does not lock, the newest
-    (:func:`newest_holder`). Of one it locks, the newest version that
-    passes the lock and that the store has whole: a newer one that cannot
-    be had just now is passed over, and that is said. Only where none can
-    be had is it the newest of all.
+    Of an asset that ``chartbook.lock`` does not lock, the newest of this
+    commit, else of the commits before it (*line*), else of all, and then
+    it is said that it is another branch's: a model of a side branch put
+    back on ``main`` was snapshotted there as ``main``'s own. Of one it
+    locks, the newest version that passes the lock and that the store has
+    whole: a newer one that cannot be had just now is passed over, and
+    that is said. Only where none can be had is it as for one not locked.
 
     :param damaged: The hashes of versions found not to be what they say.
     :param pipeline: The pipeline's ID (:func:`newest_holder`).
+    :param line: The commit the folder is on and those before it (:func:`history_line`); with none, no branch is told from another.
     :returns: The snapshot, or None; what a person is to know, in one
         sentence or the reason there is none; and whether the version
         passes the lock.
     """
-    if locked is None:
+    def of_this_line() -> tuple[Optional[Snapshot], str]:
+        """The newest of this commit, else of those before it, else of all, with what to say of the last."""
+        for commits in (set(line[:1]), set(line)):
+            near = [taken for taken in snapshots if taken.commit in commits and (taken.assets.get(name) or {}).get("content_hash")]
+            if near:
+                return newest_holder(near, store, name, pipeline)
         found, why = newest_holder(snapshots, store, name, pipeline)
+        if found is not None and line:
+            why = f"It is of {found.commit[:7]}, a commit of another branch: no snapshot of this branch holds one."
+        return found, why
+
+    if locked is None:
+        found, why = of_this_line()
         return found, why, True
     passed_over, seen = "", set(damaged)
     for taken in reversed(snapshots):
@@ -6863,7 +6886,7 @@ def version_to_restore(
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
             return found, said if passed_over else "", True
         passed_over = passed_over or why or f"the file of the snapshot at {taken.commit[:7]} could not be read in the store"
-    found, why = newest_holder(snapshots, store, name, pipeline)
+    found, why = of_this_line()
     if found is None:
         return None, why, False
     if locked.by_rows and _read_another_way(locked.record.get("location") or {}, locked.entry):
@@ -7116,6 +7139,7 @@ def restore(
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
+            line = history_line(directory)
         if preview_only:
             _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
             continue
@@ -7125,7 +7149,7 @@ def restore(
             except LockError as error:
                 # Which version is the locked one cannot be told, and any other would be put back in its place
                 raise SnapshotError(f"{str(error).rstrip('.')}. Nothing was put back") from None
-        holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name), pipeline=pipeline)
+        holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name), pipeline=pipeline, line=line)
         if holder is None:
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
@@ -7162,7 +7186,7 @@ def restore(
             placed = placed or f"{this}; `chartbook store verify` names every file of the store that is not what its record says"
             # Never an older version in its place, but one that passes the lock as it did
             damaged.add(record["content_hash"])
-            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged, pipeline) if name in locked else (None, "", False)
+            older, _, passes = version_to_restore(snapshots, store, name, locked.get(name), damaged, pipeline, line) if name in locked else (None, "", False)
             if older is None or not passes:
                 break
             holder, why = older, f"A newer version is damaged in the store ({this}), so this is an older one that passes chartbook.lock."

@@ -67,6 +67,11 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The first snapshot of a pipeline is refused where the store has the same ID in other capitals. Every catalog over that store stopped. Where a store has both already, the catalog names the one to leave out.
 - `chartbook audit --impact` of a misspelled asset of another pipeline says so. It said that nothing depends on it.
 - `chartbook run --check` warns of columns that differ only in capitals: `data.sql("select beta …")` may give `Beta`, since SQL does not tell them apart.
+- **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. Where this branch has none, it says whose it is.
+- **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
+- With `mode = "results"`, `chartbook lock inputs` and `lock inputs --update` no longer undo each other over a table whose display file git ignores.
+- `chartbook audit --impact` lists each place where the paper uses the asset with `\cbval`, `\cbtable` or `\cbchart`. It looked at `\cbcheck` alone, and could say that nothing depends on a chart the paper shows.
+- `chartbook publish` names the dataframes in a DuckDB source, whose rows it does not stage, and no longer counts them as staged. `create-data-glimpses` names them too.
 - A `date_col` that is not one name is refused with its place in `chartbook.toml`; it ended a docs build in a traceback. So did a wrong `key_cols`, or a claim's `data_path`, with `chartbook snapshot --as-is`.
 
 ### Fixed

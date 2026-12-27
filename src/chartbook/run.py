@@ -312,6 +312,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     try:
         pipeline = snapshots.pipeline_in(directory)
         history = snapshots.history(directory, store)
+        line = snapshots.history_line(directory)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
         unread = snapshots.unreadable_newer(store, pipeline) if pipeline else ""
@@ -336,7 +337,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
-        holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline)
+        holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline, line=line)
         if isinstance(why, snapshots.CannotTell):
             raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
         if holder is not None:

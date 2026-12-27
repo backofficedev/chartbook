@@ -2490,6 +2490,35 @@ def _blank_tex_non_code(text: str) -> str:
     return "".join(out)
 
 
+def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path]) -> list[tuple[Path, int, str, str]]:
+    """Each ``\\cbval``, ``\\cbtable`` and ``\\cbchart`` of the paper's files and of those they read in: the file, the line, what is written, and the asset it names (``claim/fit``, ``table/t2``).
+
+    The file ``chartbook export tex`` writes is passed over, and so is a
+    macro in another's definition, which names nothing yet.
+    """
+    from chartbook.texir import unescape_ref
+
+    files: list[Path] = []
+    scan_tex_cbchecks(tex_paths, root_dir=Path(project_dir).resolve(), read=files)
+    found: list[tuple[Path, int, str, str]] = []
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if text.startswith("% Written by `chartbook export tex`"):
+            continue
+        text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
+        for number, line in enumerate(text.split("\n"), start=1):
+            for value in _CBVAL_AT.finditer(line):
+                if not _TEX_PARAMETER.search(value.group(1)):
+                    found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
+            for exhibit in _EXHIBIT_AT.finditer(line):
+                if not _TEX_PARAMETER.search(exhibit.group(2)):
+                    found.append((path, number, exhibit.group(0), f"{exhibit.group(1)}/{exhibit.group(2).strip()}"))
+    return found
+
+
 def check_tex_macros(
     tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any],
     *, follow_inputs: bool = True,

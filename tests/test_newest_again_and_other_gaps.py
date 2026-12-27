@@ -322,7 +322,124 @@ class TestWhatAReviewerSaidLast:
         assert not self._passes(whole, _review("rejected", 2))
 
 
+class TestRestoreKeepsToTheBranch:
+    def _model(self, work):
+        folder = work / "m"
+        folder.mkdir()
+        (folder / "README.md").write_text("# M\n", encoding="utf-8")
+        (folder / ".gitignore").write_text("m.bin\n", encoding="utf-8")
+        (folder / "m.bin").write_text("A", encoding="utf-8")
+        _manifest(folder, {"project": {"id": "acme/m", "lock_outputs": False}, "models": {"m": {"path": "./m.bin", "keep": True}}})
+        _git(folder, "init", "-q", "-b", "main")
+        _commit(folder)
+        return folder
+
+    def test_another_branchs_newer_model_is_not_put_back_here(self, work):
+        folder = self._model(work)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        _git(folder, "switch", "-q", "-c", "side")
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        (folder / "m.bin").write_text("B", encoding="utf-8")
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "switch", "-q", "main")
+        (folder / "m.bin").unlink()
+        snapshot.restore(folder)
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "A"
+        # A commit after it, with no snapshot of its own: still this branch's
+        (folder / "more.txt").write_text("c", encoding="utf-8")
+        _commit(folder)
+        (folder / "m.bin").unlink()
+        assert snapshot.restore(folder).remarks == {} and (folder / "m.bin").read_text(encoding="utf-8") == "A"
+
+    def test_where_only_another_branch_has_one_it_is_said(self, work):
+        folder = self._model(work)
+        _git(folder, "switch", "-q", "-c", "side")
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        theirs = _commit(folder)
+        snapshot.make(folder)
+        _git(folder, "switch", "-q", "main")
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert f"It is of {theirs[:7]}, a commit of another branch" in said
+
+
+class TestAResultsPin:
+    def test_a_display_file_git_ignores_does_not_go_in_and_out_of_the_lockfile(self, work):
+        up = work / "up"
+        (up / "tables").mkdir(parents=True)
+        (up / "_o").mkdir()
+        (up / "README.md").write_text("# Up\n", encoding="utf-8")
+        (up / ".gitignore").write_text("/_o/\n", encoding="utf-8")
+        (up / "tables" / "t.toml").write_text("a = 1\n", encoding="utf-8")
+        (up / "_o" / "t.tex").write_text("\\begin{tabular}{l}1\\\\\\end{tabular}\n", encoding="utf-8")
+        _manifest(up, {"project": {"id": "acme/up", "lock_outputs": False}, "tables": {"t": {"path": "./_o/t.tex", "data_path": "./tables/t.toml"}}})
+        _git(up, "init", "-q", "-b", "main")
+        _commit(up)
+        snapshot.make(up)
+        down = work / "down"
+        down.mkdir()
+        _manifest(down, {"project": {"id": "acme/down"}, "dependencies": {"acme/up": {"path": "../up", "mode": "results"}}})
+        lock.pin(down)
+        first = (down / "chartbook.lock").read_text(encoding="utf-8")
+        for again in (lock.pin, lock.update, lock.pin, lock.update):
+            again(down)
+            assert (down / "chartbook.lock").read_text(encoding="utf-8") == first
+
+
+class TestSearchReadsTheNewest:
+    def test_a_text_and_a_tag_that_changed_since_the_site_was_built(self, work, monkeypatch):
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_config_dir", lambda: home, raising=False)
+        up = _pipeline(work)
+        claim = {"name": "Share", "body": "The share is [50%](#x).", "data": {"x": {"value": 50.0, "unit": "pct"}}, "tags": ["CRSP"]}
+        table = {"project": {"id": "acme/up", "lock_outputs": False}, "claims": {"c": claim}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}}}
+        _manifest(up, table)
+        _commit(up)
+        old = snapshot.make(up, made_at="2026-01-01T00:00:00Z").snapshot
+        from chartbook import cli
+
+        catalog = {"project": {"type": "catalog"}, "store_pipelines": ["acme/up"], "pipelines": {}}
+        site = [
+            {"kind": "Pipeline", "id": "acme/up", "snapshots": [{"commit": old.commit, "made_at": old.made_at}]},
+            {"kind": "Claim", "id": "acme/up:claim/c", "pipeline": "acme/up", "body": claim["body"], "tags": ["CRSP"]},
+        ]
+        assert cli._of_the_newest_snapshots(catalog, site) == site
+        table["claims"]["c"] = {**claim, "body": "The share is [60%](#x).", "data": {"x": {"value": 60.0, "unit": "pct"}}, "tags": ["WRDS"]}
+        _manifest(up, table)
+        _commit(up)
+        snapshot.make(up)
+        (now,) = [r for r in cli._of_the_newest_snapshots(catalog, site) if r["kind"] == "Claim"]
+        assert "60%" in now["body"] and now["tags"] == ["WRDS"]
+
+    def test_a_type_that_does_not_exist_is_refused(self, work):
+        up = _pipeline(work)
+        result = CliRunner().invoke(main, ["search", "x", "--type", "nope", "--project-dir", str(up)])
+        assert result.exit_code == 2 and "There is no type 'nope'" in _said(result.output)
+
+
 class TestSmallThings:
+    def test_the_impact_names_every_macro_of_the_paper(self, work):
+        up = _pipeline(work)
+        (up / "fig.png").write_bytes(b"png")
+        (up / "paper.tex").write_text("\\cbchart{fig} text\n\\cbval{table/t}{a}\n% \\cbchart{fig}\n", encoding="utf-8")
+        (up / "t.toml").write_text("a = 1\n", encoding="utf-8")
+        _manifest(up, {
+            "project": {"id": "acme/up", "lock_outputs": False, "tex_files": ["paper.tex"]}, "tables": {"t": {"path": "./t.toml"}},
+            "charts": {"fig": {"path": "./fig.png", "depends_on": ["dataframe/x"]}}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}},
+        })
+        _commit(up)
+        for asset, line in (("chart/fig", "paper.tex:1: \\cbchart{fig}"), ("dataframe/x", "paper.tex:1: \\cbchart{fig}"), ("table/t", "paper.tex:2: \\cbval{table/t}{a}")):
+            said = CliRunner().invoke(main, ["audit", "--impact", asset, "--project-dir", str(up)]).output
+            assert "LaTeX citations (1):" in said and line in said, said
+
+    def test_publish_does_not_count_what_is_in_a_database(self):
+        from chartbook.publish import in_a_source, staged_asset_summary
+
+        manifest = {"dataframes": {"a": {"path": "./a.parquet"}, "b": {"source": "db", "table": "b"}, "c": {"source": "db", "table": "c", "publish": False}}}
+        assert in_a_source(manifest) == ["b"] and staged_asset_summary(manifest) == {"dataframes": ["a"]}
+
     def test_a_date_col_that_is_a_list_is_refused_with_its_place(self, work):
         up = _pipeline(work, date_col=["a"])
         with pytest.raises(ValueError, match=r"\[dataframes.x\] date_col must be the name of one column"):

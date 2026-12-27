@@ -2761,6 +2761,13 @@ def _sync_body(
             return report
         store.put_held(after, report)
         store = the_store
+    for dependency in after.dependencies:
+        if not from_a_snapshot(dependency):
+            # The same on the first pin and on an update as on one that stays (above): named by one and let go by
+            # the other, a file git ignores would go in and out of the lockfile, each time with nothing changed.
+            # Asked once the store has given each record its hash, which is how its snapshot is found
+            of_it = {asset_id: record for asset_id, record in after.assets.items() if record.get("pipeline") == dependency["id"]}
+            after.assets.update(_companions_as_read(of_it, dependency, snapshots_in_store, store))
     _see_to_companions(project_dir, dependencies, only, before, after, store, snapshots_in_store, report)
 
     # Only keep chartbook.lock when either inputs or outputs is non-empty;

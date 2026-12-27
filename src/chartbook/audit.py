@@ -2095,18 +2095,19 @@ def impact_analysis(
                 canon_source, *impacted_claims,
                 *(a["id"] for a in impacted_assets if a.get("kind") == "Table" and a.get("via") != "cb_link"),
             }
-            for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
+            # And a chart the paper shows (\cbchart), where it or what it is drawn from is what changes
+            watched |= {a["id"] for a in impacted_assets if a.get("kind") == "Chart" and a.get("via") != "cb_link"}
+            cited = [
+                (hit.file, hit.line, f"\\cbcheck{{{hit.written}}}{{{hit.raw_ref}}}", hit.raw_ref, hit.written)
+                for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True) if hit.raw_ref
+            ]
+            cited += [(file, line, macro, ref, "") for file, line, macro, ref in claims_mod.tex_macros(tex_files, base)]
+            for file, line, macro, ref, written in sorted(cited, key=lambda one: (str(one[0]), one[1])):
                 try:
-                    href = parse_asset_ref(hit.raw_ref, require_kind=True)
-                    if href.kind not in ("claim", "table"):
+                    href = parse_asset_ref(ref, require_kind=True)
+                    if href.kind not in ("claim", "table", "chart"):
                         continue
-                    whole_ref = AssetRef(
-                        registry=href.registry,
-                        scope=href.scope,
-                        pipeline=href.pipeline,
-                        kind=href.kind,
-                        name=href.name,
-                    )
+                    whole_ref = AssetRef(registry=href.registry, scope=href.scope, pipeline=href.pipeline, kind=href.kind, name=href.name)
                     h_canon = (
                         str(whole_ref.in_pipeline(root_id))
                         if whole_ref.is_local
@@ -2118,18 +2119,10 @@ def impact_analysis(
                     continue
                 if h_canon in watched:
                     try:
-                        rel_tex = hit.file.resolve().relative_to(base).as_posix()
+                        rel_tex = file.resolve().relative_to(base).as_posix()
                     except ValueError:
-                        rel_tex = str(hit.file)
-                    impacted_tex.append(
-                        {
-                            "file": rel_tex,
-                            "line": hit.line,
-                            "written": hit.written,
-                            "ref": hit.raw_ref,
-                            "claim": h_canon,
-                        }
-                    )
+                        rel_tex = str(file)
+                    impacted_tex.append({"file": rel_tex, "line": line, "macro": macro, "written": written, "ref": ref, "claim": h_canon})
 
     return ImpactReport(
         source=canon_source,
@@ -2335,7 +2328,7 @@ def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
     lines = [f"Downstream impact of {_shown(report.source)}:"]
     if not report.impacted_assets and not report.impacted_tex:
-        lines.append("  No downstream assets, claims, or LaTeX \\cbcheck references depend on it.")
+        lines.append("  No downstream assets, claims, or citations in the LaTeX paper depend on it.")
         return "\n".join(lines)
     if report.impacted_assets:
         lines.append(f"  Assets ({len(report.impacted_assets)}):")
@@ -2344,9 +2337,9 @@ def format_impact_report(report: ImpactReport) -> str:
             shown = item["id"] if item["kind"] == "Pipeline" else _shown(item["id"])
             lines.append(f"    - {item['kind']} {shown} (via {item['via']}, depth {item['depth']})")
     if report.impacted_tex:
-        lines.append(f"  LaTeX \\cbcheck hits ({len(report.impacted_tex)}):")
+        lines.append(f"  LaTeX citations ({len(report.impacted_tex)}):")
         for hit in report.impacted_tex:
-            lines.append(f"    - {hit['file']}:{hit['line']}: \\cbcheck{{{hit['written']}}}{{{hit['ref']}}}")
+            lines.append(f"    - {hit['file']}:{hit['line']}: {hit['macro']}")
     if report.depth_capped:
         lines.append(f"  (Traversal capped at depth {DEEPEST}.)")
     return "\n".join(lines)

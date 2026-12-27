@@ -1419,7 +1419,7 @@ def publish(
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import links_not_staged, publish_pipeline, staged_asset_summary
+    from chartbook.publish import in_a_source, links_not_staged, publish_pipeline, staged_asset_summary
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1462,6 +1462,12 @@ def publish(
                     f"notebook is published unless its entry says publish = false: write that on any you want "
                     f"to keep out."
                 )
+        unstaged = in_a_source(manifest)
+        if unstaged:
+            click.echo(
+                f"Not staged: the data of {', '.join(unstaged)}, which {'is' if len(unstaged) == 1 else 'are'} in a database. The site "
+                f"describes {'it' if len(unstaged) == 1 else 'them'} without rows. To publish the rows, have the build write a parquet file."
+            )
         if reviews_left_out:
             click.echo(
                 f"The reviews of {', '.join(reviews_left_out)} are not staged: each is of the whole entry, and what is "
@@ -2467,6 +2473,37 @@ def ls_charts(ctx, as_json):
                 click.echo(f"{pipeline_id}:chart/{chart_id}: {chart_name}")
 
 
+def _of_the_newest_snapshots(manifest, site_records: list) -> list:
+    """The records of a site built earlier that still say what a catalog's newest snapshots do, and for each pipeline snapshotted since, those of its newest snapshot's own index.
+
+    ``search`` reads its texts from the site's index, one file, and a site
+    is as old as its build: it found a claim by a number that had been
+    changed, and printed it. Only for a pipeline whose newest snapshot is
+    not the site's is the snapshot's index read from the store.
+    """
+    if manifest["project"]["type"] != "catalog":
+        return site_records
+    from chartbook import snapshot
+
+    store, newest = _newest_stored(manifest)
+    shown = {
+        r["id"]: {(one.get("commit"), one.get("made_at")) for one in (r.get("snapshots") or [])[:1] if isinstance(one, dict)}
+        for r in site_records if r.get("kind") == "Pipeline" and isinstance(r.get("id"), str)
+    }
+    since = {
+        pipeline_id: taken for pipeline_id, taken in newest.items()
+        if taken is not None and (taken.commit, taken.made_at) not in shown.get(pipeline_id, set())
+    }
+    if not since:
+        return site_records
+    kept = [r for r in site_records if (r.get("id") if r.get("kind") == "Pipeline" else r.get("pipeline")) not in since]
+    with store.reading() if store is not None else contextlib.nullcontext():
+        for pipeline_id, taken in since.items():
+            own = [r for r in snapshot.stored_index(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+            kept += [r for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+    return kept
+
+
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     import json
@@ -2483,6 +2520,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     continue
                 rec = by_id.get(f"{pipeline_id}:{kind}/{name}")
                 if rec is not None:
+                    # As the manifest has it now, before anything a site built earlier says
+                    for field, key in (("body", "body"), ("docs_text", "docs")):
+                        if isinstance(entry.get(key), str) and entry[key].strip():
+                            rec[field] = entry[key]
                     if not rec.get("tags"):
                         tags = list(entry.get("tags") or entry.get("topic_tags") or [])
                         if tags:
@@ -2505,10 +2546,13 @@ def _search_records_from_manifest(manifest, base_dir=None):
         from chartbook.refs import parse_asset_ref
 
         index_file = Path(base_dir) / "docs" / "index.json"
-        if index_file.is_file():
+        site_records = []
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            site_records = json.loads(index_file.read_text(encoding="utf-8")).get("records") or []
+        site_records = _of_the_newest_snapshots(manifest, [r for r in site_records if isinstance(r, dict)])
+        if site_records:
             try:
-                idx = json.loads(index_file.read_text(encoding="utf-8"))
-                for entry in idx.get("records") or []:
+                for entry in site_records:
                     eid = entry.get("id")
                     if not eid:
                         continue
@@ -2599,6 +2643,14 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
         manifest, catalog_path = _load_catalog_for_cli(catalog)
         base_dir = catalog_path.parent
 
+    from chartbook.search import _KIND_ALIASES, normalize_kind
+
+    unknown = [kind for kind in kinds if normalize_kind(kind) not in set(_KIND_ALIASES.values())]
+    if unknown:
+        raise click.UsageError(
+            f"There is no type {unknown[0]!r}. The types are: chart, data (or dataframe), note, note_collection, table, claim, model, "
+            f"notebook, file, pipeline."
+        )
     records = _search_records_from_manifest(manifest, base_dir=base_dir)
     res = search_records(
         records,

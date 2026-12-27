@@ -692,8 +692,16 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
             continue
 
 
+def in_a_source(manifest: dict) -> list[str]:
+    """The published dataframes that are a table or a query in a database: nothing of them is staged, the database least of all."""
+    return sorted(
+        name for name, entry in (manifest.get("dataframes") or {}).items()
+        if isinstance(entry, dict) and entry.get("publish") is not False and entry.get("source") and not entry.get("path")
+    )
+
+
 def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
-    """Return ``{section: [published_asset_names]}`` for all 8 asset kinds."""
+    """Return ``{section: [published_asset_names]}`` for all 8 asset kinds; not those :func:`in_a_source`."""
     from chartbook.refs import KIND_TABLES
 
     summary: dict[str, list[str]] = {}
@@ -703,6 +711,9 @@ def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
             for name, entry in (manifest.get(section) or {}).items()
             if isinstance(entry, dict) and entry.get("publish") is not False
         )
+        if section == "dataframes":
+            unstaged = set(in_a_source(manifest))
+            names = [name for name in names if name not in unstaged]
         if names:
             summary[section] = names
     return summary
