@@ -17,6 +17,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook snapshot` no longer offers `--as-is` where a built file differs from what the last build left, or that build did not end.** It could label files with a commit that did not make them, so the refusal says to build again. Where it is still offered, the refusal says what must be true for it: that you built the files from this commit another way, or that what changed does not bear on them, such as a README. The option itself is as it was.
 - **For a store plugin (breaking):** `Store.listing` takes one more argument, `pipeline=None`: only that pipeline's own snapshots are asked. A store whose `listing` does not take it raises `TypeError` at a pin, and at a read through a catalog.
 - **ChartBook's own default logo is 600 pixels wide, not 2,528,** and its other bundled pictures are smaller too: about 1 MB installed, from 11 MB. A site with no `[project] logo` of its own copies a 0.2 MB picture where it copied one of 4.6 MB. `wordmark_and_logo.png`, a second copy of the same picture, is no longer in the package.
+- **The `chartbook` command finds the ChartBook that runs it.** Where ChartBook is installed whole, as it is today, that is the one in the same environment, and nothing changes. An environment that has only part of ChartBook, without DuckDB or Jinja2, hands its commands over: to the `chartbook` command that `CHARTBOOK_TOOL` names, or to a `chartbook-cli` that uv or pipx installed. Where there is none, it says what to install.
+- **Reading a pin takes no DuckDB, pyarrow or numpy.** What does need one of them says so, and names what to add, where it stopped with `No module named 'duckdb'`. `data.sql()` and a dataframe in a DuckDB source name `chartbook[sql]`, a new extra; `format="pandas"` names pyarrow. Where the store does not have the pinned file, and a build of yours can be shown to hold the same rows only by reading them, the read stops and names numpy and pyarrow. It never gives you a file it did not check.
 
 ### Fixed
 
@@ -36,6 +38,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `chartbook lock inputs` says when only a table's display file or preview has changed upstream, and `--update` moves to it.
   - The table's `content_hash`, the dependency's `pinned_hash` and the format (`chartbook/lock/v4`) are as they were. A lockfile from 0.8.0 reads as it did, and names these files once `chartbook lock inputs` or `chartbook run` next pins. 0.8.0 reads a lockfile that names them, and its `chartbook lock inputs --update` writes them out of it. If the store has lost such a file, 0.8.0 does not read that table's data either: it says the table is not fully synced yet.
 - **`chartbook lineage --rehash` reads the data of a dependency pinned from git**, and of one with `mode = "results"`. It passed over their bytes, so a file changed in the store with its size and time as they were was not a gap.
+- **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
 
 ## [0.8.0] - 2026-12-24
 

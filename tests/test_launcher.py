@@ -1,0 +1,413 @@
+"""The `chartbook` command finds the tool that runs it (``chartbook._launcher``).
+
+Where a tool may be, and which one is taken, is worked out from strings, so
+Windows' places are tested everywhere. What it does with one is tested with
+two real environments: a project's, that has only the client, and this one,
+which has the tool.
+"""
+
+import importlib.util
+import json
+import ntpath
+import os
+import posixpath
+import signal
+import subprocess
+import sys
+import sysconfig
+from pathlib import Path
+
+import pytest
+
+import chartbook
+from chartbook import _launcher
+from chartbook.__about__ import __version__
+from tests.small_client import make_environment
+
+WINDOWS = sys.platform == "win32"
+#: This environment's own command, which is the tool's
+TOOL = Path(sysconfig.get_path("scripts")) / ("chartbook.exe" if WINDOWS else "chartbook")
+needs_the_command = pytest.mark.skipif(not TOOL.is_file(), reason="chartbook is not installed in this environment, as a command")
+on_mac_and_linux = pytest.mark.skipif(WINDOWS, reason="os.execv, and signals sent to a group of processes")
+
+NO_TOOL = """\
+This needs the ChartBook tool, which isn't on this computer.
+Install it once, for every project:
+
+    uv tool install chartbook-cli
+
+Without uv:
+
+    pipx install chartbook-cli
+"""
+
+
+class TestWhereAToolMayBe:
+
+    def test_on_linux(self):
+        assert _launcher.tool_places({}, "/home/ana", "linux") == [
+            "/home/ana/.local/share/uv/tools/chartbook-cli",
+            "/home/ana/.local/pipx/venvs/chartbook-cli",
+            "/home/ana/.local/share/pipx/venvs/chartbook-cli",
+            "/home/ana/.chartbook/tool",
+        ]
+
+    def test_on_a_mac(self):
+        assert _launcher.tool_places({}, "/Users/ana", "darwin") == [
+            "/Users/ana/Library/Application Support/uv/tools/chartbook-cli",
+            "/Users/ana/.local/share/uv/tools/chartbook-cli",
+            "/Users/ana/.local/pipx/venvs/chartbook-cli",
+            "/Users/ana/Library/Application Support/pipx/venvs/chartbook-cli",
+            "/Users/ana/.chartbook/tool",
+        ]
+
+    def test_on_windows(self):
+        """uv says `%APPDATA%\\uv\\data\\tools` of itself (`uv help tool dir`), and has used `%APPDATA%\\uv\\tools`."""
+        home = "C:\\Users\\Ana Maria"
+        environ = {"APPDATA": home + "\\AppData\\Roaming", "LOCALAPPDATA": home + "\\AppData\\Local"}
+        found = _launcher.tool_places(environ, home, "win32")
+        assert found == [
+            home + "\\AppData\\Roaming\\uv\\data\\tools\\chartbook-cli",
+            home + "\\AppData\\Roaming\\uv\\tools\\chartbook-cli",
+            home + "\\.local\\pipx\\venvs\\chartbook-cli",
+            home + "\\pipx\\venvs\\chartbook-cli",
+            home + "\\AppData\\Local\\pipx\\pipx\\venvs\\chartbook-cli",
+            home + "\\AppData\\Local\\pipx\\venvs\\chartbook-cli",
+            home + "\\.chartbook\\tool",
+        ]
+        assert _launcher.tool_places({}, home, "win32") == found
+        assert _launcher.command_in(found[0], "win32") == found[0] + "\\Scripts\\chartbook.exe"
+
+    def test_a_variable_moves_uvs_or_pipxs_and_only_that_folder_is_looked_in(self):
+        moved = {"UV_TOOL_DIR": "/opt/uv tools", "PIPX_HOME": "~/px", "XDG_DATA_HOME": "/data"}
+        assert _launcher.tool_places(moved, "/home/ana", "linux") == [
+            "/opt/uv tools/chartbook-cli", "/home/ana/px/venvs/chartbook-cli", "/home/ana/.chartbook/tool",
+        ]
+        assert _launcher.tool_places({"UV_TOOL_DIR": "D:\\tools", "PIPX_HOME": "D:\\px"}, "C:\\Users\\ana", "win32") == [
+            "D:\\tools\\chartbook-cli", "D:\\px\\venvs\\chartbook-cli", "C:\\Users\\ana\\.chartbook\\tool",
+        ]
+
+    def test_the_xdg_data_folder_is_kept_to_when_it_is_a_full_path(self):
+        assert _launcher.tool_places({"XDG_DATA_HOME": "/data"}, "/home/ana", "linux")[0] == "/data/uv/tools/chartbook-cli"
+        assert _launcher.tool_places({"XDG_DATA_HOME": "data"}, "/home/ana", "linux")[0] == "/home/ana/.local/share/uv/tools/chartbook-cli"
+
+    @pytest.mark.parametrize("platform, home", [("linux", "/home/ana"), ("darwin", "/Users/ana"), ("win32", "C:\\Users\\ana")])
+    def test_the_first_that_has_the_command_is_taken(self, platform, home):
+        places = _launcher.tool_places({}, home, platform)
+        commands = [_launcher.command_in(place, platform) for place in places]
+        for first in range(len(commands)):
+            there = set(commands[first:])
+            assert _launcher.find_tool({}, home, platform, is_file=there.__contains__) == commands[first]
+        assert _launcher.find_tool({}, home, platform, is_file=lambda _: False) is None
+        paths = ntpath if platform == "win32" else posixpath
+        assert all(paths.isabs(command) for command in commands)
+
+    def test_this_environment_is_passed_over(self, tmp_path, monkeypatch):
+        """Asked for only where this one has no tool: a broken install that found itself would start itself for ever."""
+        here = tmp_path / "tools" / "chartbook-cli"
+        command = Path(_launcher.command_in(str(here)))
+        command.parent.mkdir(parents=True)
+        command.write_bytes(b"")
+        environ = {"UV_TOOL_DIR": str(tmp_path / "tools"), "PIPX_HOME": str(tmp_path / "none")}
+        assert _launcher.find_tool(environ, str(tmp_path)) == str(command)
+        monkeypatch.setattr(sys, "prefix", str(here))
+        assert _launcher.find_tool(environ, str(tmp_path)) is None
+
+
+def _command(environment: Path) -> Path:
+    """An empty file where an environment's command is."""
+    command = Path(_launcher.command_in(str(environment)))
+    command.parent.mkdir(parents=True, exist_ok=True)
+    command.write_bytes(b"")
+    return command
+
+
+class TestWhichOneIsTaken:
+
+    @pytest.fixture
+    def places(self, tmp_path, monkeypatch):
+        """This environment, a tool named by the variable, and one that uv installed."""
+        monkeypatch.setattr(sys, "prefix", str(tmp_path / "here"))
+        (tmp_path / "here").mkdir()
+        found = {"here": _command(tmp_path / "here"), "named": _command(tmp_path / "named"), "uv": _command(tmp_path / "tools" / "chartbook-cli")}
+        self.environ = {"UV_TOOL_DIR": str(tmp_path / "tools"), "PIPX_HOME": str(tmp_path / "none")}
+        return found
+
+    def _which(self, monkeypatch, here_has_it: bool, **variables):
+        monkeypatch.setattr(_launcher, "has_tool", lambda: here_has_it)
+        self.environ.update(variables)
+        return _launcher.which_tool(self.environ)
+
+    def test_this_environments_own_comes_first(self, places, monkeypatch):
+        """Also in a build another ChartBook runs, which sets the variable: a project's own has its extras and its version."""
+        assert self._which(monkeypatch, True) is None
+        for named in (str(places["named"]), str(places["here"]), str(places["named"]) + "-gone", "  "):
+            assert self._which(monkeypatch, True, CHARTBOOK_TOOL=named) is None
+
+    def test_then_the_named_one(self, places, monkeypatch):
+        assert self._which(monkeypatch, False, CHARTBOOK_TOOL=str(places["named"])) == str(places["named"])
+
+    def test_then_one_installed_elsewhere(self, places, monkeypatch):
+        assert self._which(monkeypatch, False) == str(places["uv"])
+
+    def test_and_then_none(self, places, monkeypatch, tmp_path):
+        places["uv"].unlink()
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False)
+
+    def test_a_named_file_that_is_gone_stops_and_nothing_else_is_looked_for(self, places, monkeypatch):
+        gone = str(places["named"]) + "-gone"
+        with pytest.raises(_launcher.NotTheToolError) as raised:
+            self._which(monkeypatch, False, CHARTBOOK_TOOL=gone)
+        assert str(raised.value).startswith(f"CHARTBOOK_TOOL names {gone}, and there is no such file.\n")
+
+    def test_one_that_names_a_client_stops_and_nothing_else_is_looked_for(self, places, monkeypatch):
+        with pytest.raises(_launcher.NotTheToolError, match="has no ChartBook tool, only the client"):
+            self._which(monkeypatch, False, CHARTBOOK_TOOL=str(places["here"]))
+
+    def test_a_client_started_as_the_tool_stops(self, places, monkeypatch):
+        named = str(places["named"])
+        assert self._which(monkeypatch, True, CHARTBOOK_HANDED_OVER=f"1 {named}", CHARTBOOK_TOOL=named) is None
+        assert "CHARTBOOK_HANDED_OVER" not in self.environ  # nor does any command it starts take itself for handed over to
+        here = f"1 {places['here']}"
+        with pytest.raises(_launcher.NotTheToolError, match="has no ChartBook tool, only the client"):
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=here, CHARTBOOK_TOOL=str(places["here"]))
+        del self.environ["CHARTBOOK_TOOL"]
+        with pytest.raises(_launcher.NotTheToolError, match="is not whole"):
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=here)
+
+    def test_one_a_tool_of_0_8_left_in_its_build_does_not_stop_a_client(self, places, monkeypatch):
+        """0.8 has no launcher to take the variable out, so the scripts of its builds still have it."""
+        named = str(places["named"])
+        assert self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=f"1 {named}", CHARTBOOK_TOOL=named) == named
+        with pytest.raises(_launcher.NotTheToolError, match="leads back to this environment"):
+            self._which(monkeypatch, False, CHARTBOOK_HANDED_OVER=f"{_launcher.MOST_STEPS} {named}")
+
+    @on_mac_and_linux
+    def test_a_link_to_a_command_is_that_commands_environment(self, places, monkeypatch, tmp_path):
+        """uv and pipx put a link in ~/.local/bin, which is what a person finds with `which chartbook`."""
+        (tmp_path / "bin").mkdir()
+        (tmp_path / "bin" / "chartbook").symlink_to(places["here"])
+        assert self._which(monkeypatch, True, CHARTBOOK_TOOL=str(tmp_path / "bin" / "chartbook")) is None
+
+    @on_mac_and_linux
+    def test_two_environments_that_share_a_python_are_two(self, tmp_path, monkeypatch):
+        """Each one's python is a link to the same file: told by that, a client would take the tool for itself."""
+        ours, theirs = make_environment(tmp_path / "ours"), make_environment(tmp_path / "theirs")
+        assert os.path.realpath(ours) == os.path.realpath(theirs)
+        monkeypatch.setattr(sys, "prefix", str(tmp_path / "ours"))
+        assert _launcher._is_here(str(_command(tmp_path / "ours")))
+        assert not _launcher._is_here(str(_command(tmp_path / "theirs")))
+
+
+def test_this_environment_has_the_tool_and_finding_out_imports_nothing_of_it():
+    probe = (
+        "import json, sys\n"
+        "from chartbook import _launcher\n"
+        "before = set(sys.modules)\n"
+        "has = _launcher.has_tool()\n"
+        "print(json.dumps([has, sorted({name.partition('.')[0] for name in sys.modules} - sys.stdlib_module_names)]))\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(chartbook.__file__).parent.parent)}
+    done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, encoding="utf-8", check=True, env=env)
+    has, loaded = json.loads(done.stdout)
+    assert has is True
+    # A project with DuckDB and Jinja2 of its own is still a client
+    for one in ("markdown_it", "cookiecutter", "openpyxl"):
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(importlib.util, "find_spec", lambda name, one=one: None if name == one else True)
+            assert not _launcher.has_tool()
+    assert not {"click", "tomlkit", "polars", "duckdb", "jinja2", "pyarrow", "numpy"} & set(loaded), loaded
+
+
+#: Arguments a shell, or Windows' one line of them, could split or join
+AWKWARD = ["a b", 'say "hi"', "it's", "", "back\\slash\\", 'end\\"', "%PATH%", "$HOME", "é", "--x=1 2", "a&b|c>d", "*"]
+
+
+class TestHandingOver:
+
+    ECHO = "import json, os, sys; print(json.dumps([sys.argv[1:], os.environ.get('CHARTBOOK_HANDED_OVER'), os.getpid()])); sys.exit(7)"
+
+    @pytest.mark.parametrize("platform", ["win32"] if WINDOWS else ["win32", "linux"])
+    def test_arguments_and_the_exit_code_are_passed_on(self, platform):
+        """By both ways of starting it: Windows' runs on any system."""
+        start = (
+            "import sys\nfrom chartbook import _launcher\n"
+            f"sys.exit(_launcher.hand_over(sys.executable, ['-X', 'utf8', '-c', {self.ECHO!r}, *{AWKWARD!r}], {platform!r}))\n"
+        )
+        started = subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-c", start], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8"
+        )
+        out, err = started.communicate()
+        assert started.returncode == 7, err
+        arguments, handed_over, process = json.loads(out)
+        assert arguments == AWKWARD and handed_over == f"1 {sys.executable}"
+        assert WINDOWS or (process == started.pid) is (platform == "linux")  # in the place of this process, or beside it
+
+    def test_windows_exit_codes_past_31_bits_keep_their_bits(self, monkeypatch):
+        """A process stopped by Ctrl-C ends with 0xC000013A there, which sys.exit takes only as a signed number."""
+        monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0xC000013A))
+        code = _launcher._start_and_wait(["x"], {})
+        assert code < 0 and code & 0xFFFFFFFF == 0xC000013A
+
+    def test_one_that_does_not_start_is_said(self, tmp_path, monkeypatch):
+        """uv's tool whose Python has been removed: the command is there, and what runs it is not."""
+        command = tmp_path / "chartbook"
+        command.write_text("#!/nowhere/python\n", encoding="utf-8", newline="\n")
+        command.chmod(0o755)
+        for platform in ["win32"] if WINDOWS else ["win32", "linux"]:
+            with pytest.raises(_launcher.NotTheToolError) as raised:
+                _launcher.hand_over(str(command), [], platform)
+            assert str(raised.value).startswith(f"The ChartBook tool at {command} could not be started (")
+            assert "    uv tool install --reinstall chartbook-cli" in str(raised.value)
+
+    @on_mac_and_linux
+    @pytest.mark.parametrize("platform", ["win32", "linux"])
+    def test_ctrl_c_is_the_tools_to_answer(self, platform):
+        """Pressed at a terminal, it reaches both processes: the tool finishes what it is doing and gives its own exit code."""
+        # os.write, and not print: the signal may come before the first print has returned, and one inside another is refused
+        tool = (
+            "import os, signal, sys, time\n"
+            "def stop(*_):\n    time.sleep(0.6); os.write(1, b'put away\\n'); sys.exit(9)\n"
+            "signal.signal(signal.SIGINT, stop)\nos.write(1, b'ready\\n')\ntime.sleep(60)\n"
+        )
+        start = f"import sys\nfrom chartbook import _launcher\nsys.exit(_launcher.hand_over(sys.executable, ['-c', {tool!r}], {platform!r}))\n"
+        started = subprocess.Popen(
+            [sys.executable, "-c", start], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True
+        )
+        try:
+            assert started.stdout.readline() == "ready\n"
+            os.killpg(started.pid, signal.SIGINT)
+            out, err = started.communicate(timeout=30)
+        finally:
+            if started.poll() is None:
+                os.killpg(started.pid, signal.SIGKILL)
+        # Longer to put things away than the quarter of a second Python's own subprocess.run gives a child
+        assert (out, err, started.returncode) == ("put away\n", "", 9)
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    """The Python of a project that has only the client."""
+    return make_environment(tmp_path_factory.mktemp("a project") / ".venv")
+
+
+def _run(python: Path, *arguments, **variables):
+    """`chartbook` in an environment, which a module run stands for: no command of the project's own is installed."""
+    env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")}
+    return subprocess.run(
+        [str(python), "-m", "chartbook._launcher", *arguments],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables}, timeout=60,
+    )
+
+
+class TestAProjectWithOnlyTheClient:
+
+    def test_with_no_tool_a_command_says_what_to_install(self, client):
+        for arguments in (["run"], ["ls"], ["run", "--help"]):
+            done = _run(client, *arguments)
+            assert (done.returncode, done.stdout, done.stderr) == (1, "", NO_TOOL), arguments
+
+    def test_with_no_tool_the_version_is_the_clients(self, client):
+        done = _run(client, "--version")
+        assert done.returncode == 0 and done.stderr == ""
+        assert done.stdout.splitlines() == [
+            f"chartbook {__version__} (client, in this project)",
+            "chartbook-cli (tool) is not on this computer. Install it once: uv tool install chartbook-cli",
+        ]
+
+    def test_with_no_tool_help_is_shown_and_then_what_to_install(self, client):
+        done = _run(client, "--help")
+        assert done.returncode == 0
+        assert "chartbook snapshot" in done.stdout
+        assert "uv tool install chartbook-cli" in done.stderr
+
+    @needs_the_command
+    def test_it_hands_over_to_the_named_tool(self, client):
+        done = _run(client, "--version", CHARTBOOK_TOOL=str(TOOL))
+        assert done.returncode == 0, done.stderr
+        first, second = done.stdout.splitlines()
+        assert first == f"chartbook {__version__} (client, in this project)"
+        assert second.startswith(f"chartbook-cli {__version__} (tool, ")
+        helped = _run(client, "lock", "--help", CHARTBOOK_TOOL=str(TOOL))
+        assert helped.returncode == 0 and "Usage: chartbook" in helped.stdout and helped.stderr == ""
+        # The exit code is the tool's own: click's for a command there is none of
+        assert _run(client, "no-such-command", CHARTBOOK_TOOL=str(TOOL)).returncode == 2
+
+    @needs_the_command
+    @on_mac_and_linux
+    def test_it_finds_the_one_uv_installed(self, client, tmp_path):
+        command = tmp_path / "tools" / "chartbook-cli" / "bin" / "chartbook"
+        command.parent.mkdir(parents=True)
+        command.symlink_to(TOOL)
+        done = _run(client, "lock", "--help", UV_TOOL_DIR=str(tmp_path / "tools"))
+        assert done.returncode == 0 and "Usage: chartbook" in done.stdout
+
+    def test_a_stale_name_stops(self, client, tmp_path):
+        gone = str(tmp_path / "gone" / "chartbook")
+        done = _run(client, "run", CHARTBOOK_TOOL=gone)
+        assert done.returncode == 1 and done.stdout == ""
+        assert done.stderr.startswith(f"CHARTBOOK_TOOL names {gone}, and there is no such file.\n")
+
+    @on_mac_and_linux
+    def test_a_name_that_is_another_client_stops_after_one_step(self, client, tmp_path):
+        """Two clients, each told that the other is the tool."""
+        other = make_environment(tmp_path / "other")
+        command = other.parent / "chartbook"
+        command.write_text(
+            f'#!/bin/sh\necho started >> "{tmp_path / "count"}"\nexec "{other}" -m chartbook._launcher "$@"\n', encoding="utf-8", newline="\n"
+        )
+        command.chmod(0o755)
+        for arguments in (["run"], ["--version"]):
+            (tmp_path / "count").unlink(missing_ok=True)
+            done = _run(client, *arguments, CHARTBOOK_TOOL=str(command))
+            assert done.returncode == 1
+            assert f"CHARTBOOK_TOOL names {command}, and its environment, {tmp_path / 'other'}, has no ChartBook tool, only the client." in done.stderr
+            assert (tmp_path / "count").read_text(encoding="utf-8") == "started\n"
+
+    @on_mac_and_linux
+    def test_a_name_that_leads_back_here_stops(self, client, tmp_path):
+        """A script of one's own, in a folder of no environment, that starts this very client."""
+        command = tmp_path / "bin" / "chartbook"
+        command.parent.mkdir()
+        command.write_text(
+            f'#!/bin/sh\necho started >> "{tmp_path / "count"}"\nexec "{client}" -m chartbook._launcher "$@"\n', encoding="utf-8", newline="\n"
+        )
+        command.chmod(0o755)
+        for arguments in (["run"], ["--version"]):
+            (tmp_path / "count").unlink(missing_ok=True)
+            done = _run(client, *arguments, CHARTBOOK_TOOL=str(command))
+            assert done.returncode == 1 and "leads back to this environment" in done.stderr
+            assert (tmp_path / "count").read_text(encoding="utf-8").count("started") == _launcher.MOST_STEPS
+
+    @on_mac_and_linux
+    def test_help_with_no_standard_output_and_a_shells_completion(self, client):
+        closed = subprocess.run(["/bin/sh", "-c", f'"{client}" -m chartbook._launcher --help >&-'], stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        assert "Traceback" not in closed.stderr
+        asked = _run(client, _CHARTBOOK_COMPLETE="bash_complete", COMP_WORDS="chartbook sna", COMP_CWORD="1")
+        assert "snapshot" in asked.stdout and asked.stderr == ""
+        # Empty, click takes it for nothing asked, and would run the command here
+        assert _run(client, "run", _CHARTBOOK_COMPLETE="").stderr == NO_TOOL
+
+
+@needs_the_command
+class TestOnePackageInOneEnvironment:
+
+    def test_the_version_is_said_as_it_was(self):
+        done = subprocess.run([str(TOOL), "--version"], capture_output=True, text=True, encoding="utf-8")
+        assert (done.returncode, done.stdout) == (0, f"chartbook, version {__version__}\n")
+
+    def test_it_is_called_chartbook_whatever_file_it_is_started_by(self):
+        """Windows gives a command found by its PATHEXT as `chartbook.EXE`, and help and errors said that."""
+        start = "import sys; sys.argv[:] = ['C:/x/chartbook.EXE', *sys.argv[1:]]; from chartbook._launcher import main; sys.exit(main())"
+        for arguments, said in ((["--version"], f"chartbook, version {__version__}\n"), (["ls", "--help"], "Usage: chartbook ls ")):
+            done = subprocess.run([sys.executable, "-c", start, *arguments], capture_output=True, text=True, encoding="utf-8")
+            assert done.stdout.startswith(said)
+
+    def test_the_variable_a_build_sets_for_its_own_commands_brings_them_here(self):
+        done = subprocess.run(
+            [str(TOOL), "lock", "--help"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CHARTBOOK_TOOL": str(TOOL)}
+        )
+        assert done.returncode == 0 and "Usage: chartbook" in done.stdout

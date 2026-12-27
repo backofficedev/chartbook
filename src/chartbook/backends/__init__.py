@@ -594,8 +594,9 @@ class DuckDBBackend(Backend):
 
         Nothing put into any source's connection is visible in it.
         """
-        import duckdb
+        from chartbook.formats import need_duckdb
 
+        need_duckdb("data.sql()")
         return cls(MEMORY_URL, connection=duckdb_connection(":memory:"))
 
     def connect(self):
@@ -606,7 +607,11 @@ class DuckDBBackend(Backend):
             anyone who can write the store may have written: such a build
             runs no table and no query (a query can read any file of the
             machine), and says so on the page.
+        :raises ModuleNotFoundError: If this environment has no DuckDB, saying what to add.
         """
+        from chartbook.formats import need_duckdb
+
+        need_duckdb(self._said(), frames=False)
         import duckdb
 
         refuse_in_an_untrusted_build()
@@ -637,6 +642,10 @@ class DuckDBBackend(Backend):
             return subselect(location.sql)
         return ParquetBackend.ref(location)
 
+    def _said(self) -> str:
+        """What needs DuckDB, where there is none: the source by its name."""
+        return f"The source {self.source!r}, a DuckDB one," if self.source else "A DuckDB source"
+
     def _owns_connection(self) -> bool:
         return self._connection is None and duckdb_path(self.url, Path.cwd()) != ":memory:"
 
@@ -658,7 +667,11 @@ class DuckDBBackend(Backend):
             until it is collected.
         :raises chartbook.backends.BackendError: If DuckDB refuses the query. The message is
             DuckDB's own; the SQL is the user's.
+        :raises ModuleNotFoundError: If this environment has no DuckDB, or no pyarrow, saying what to add.
         """
+        from chartbook.formats import need_duckdb
+
+        need_duckdb("data.sql()" if one_read else self._said())
         import duckdb
 
         connection = None
@@ -682,6 +695,9 @@ class DuckDBBackend(Backend):
 
     def describe(self, location: "Location") -> tuple[list[dict], int]:
         """A dataframe's columns, with DuckDB's type names, and its row count."""
+        from chartbook.formats import need_duckdb
+
+        need_duckdb(self._said(), frames=False)
         import duckdb
 
         connection = None
@@ -704,6 +720,9 @@ class DuckDBBackend(Backend):
         ``try_cast(col as timestamp)``: a date or timestamp column is itself,
         a text column is parsed where it can be, and anything else is null.
         """
+        from chartbook.formats import need_duckdb
+
+        need_duckdb(self._said(), frames=False)
         import duckdb
 
         name = '"' + column.replace('"', '""') + '"'

@@ -156,13 +156,19 @@ def find(entry: Mapping, records: Mapping, store, snapshots: list, folder=None) 
     :param store: The store its pins should be in.
     :param snapshots: The store's snapshots.
     :param folder: The folder of a ``path`` dependency (:func:`candidates`).
+    :raises ModuleNotFoundError: If a library is missing that a build of yours
+        is checked with, and no other one is known to stand in without it.
     """
     from chartbook import lock
 
-    best = None
+    best = unchecked = None
     pinned_pipeline = lock.pinned_pipeline(entry)
     for taken in candidates(entry, snapshots, folder):
-        found = compare(taken, records, store, pinned_pipeline=pinned_pipeline)
+        try:
+            found = compare(taken, records, store, pinned_pipeline=pinned_pipeline)
+        except ModuleNotFoundError as error:
+            unchecked = unchecked or error  # an earlier build may be shown the same by the records alone
+            continue
         if found.stands_in:
             return found
         if all(unmet.lost for unmet in found.unmet):
@@ -170,6 +176,8 @@ def find(entry: Mapping, records: Mapping, store, snapshots: list, folder=None) 
             # them, and that is what is said, not that a build of yours differs
             continue
         best = best or found
+    if unchecked is not None:
+        raise unchecked
     return best or Found()
 
 
@@ -434,6 +442,9 @@ def rows_compared(pinned: Mapping, theirs: Mapping, taken, store, read: bool = T
         (:func:`chartbook.snapshot._at_hand`).
     :raises chartbook.rowhash.NotHashed: If the table's rows cannot be hashed.
     :raises _NotRead: If the table would have to be read, and may not be.
+    :raises ModuleNotFoundError: If the table would have to be read, and
+        this environment does not have what hashes its rows. It is never
+        taken for the same rows unchecked, nor said to differ.
     """
     from chartbook.resolve import _held
 
@@ -457,6 +468,10 @@ def rows_compared(pinned: Mapping, theirs: Mapping, taken, store, read: bool = T
     elif not read:
         raise _NotRead()
     else:
+        rowhash.need_to_hash(
+            f"{pinned.get('id')}: the store does not have the file chartbook.lock pins. Your own build of it, "
+            f"{build_said(taken)}, may hold the same rows, and is not read unchecked."
+        )
         beside = _read_at_hand(at_hand, date_col, rows, as_of, known) if at_hand is not None else None
         if beside is not None:
             return beside  # of the files it was put from: said, and not remembered as what the snapshot's file gives

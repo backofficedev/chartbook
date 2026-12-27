@@ -970,6 +970,9 @@ def _sql_up_to(location, date_col: str, as_of: Optional[str]) -> Optional[str]:
     makes; a column beside another whose name differs only by case, which
     DuckDB cannot tell apart; times written as INT96, which DuckDB reads
     to the microsecond and polars to the nanosecond; and any other format.
+
+    :raises ModuleNotFoundError: If this environment has no pyarrow, which
+        says how a parquet file wrote its dates.
     """
     import polars as pl
 
@@ -977,8 +980,13 @@ def _sql_up_to(location, date_col: str, as_of: Optional[str]) -> Optional[str]:
 
     try:
         read = formats.reading_of(location)
-        if read.format != "parquet":
-            return None
+    except Exception:  # noqa: BLE001 - as below
+        return None
+    if read.format != "parquet":
+        return None
+    # Out here: below, a library that is missing would be taken for a file that SQL has no text for
+    formats.need_duckdb("SQL over a build of yours that stands in for a pin")
+    try:
         files = formats.files_of(location.path, read, location.files, location.listed, getattr(location, "inside", None))
         import pyarrow.parquet as pq
 
