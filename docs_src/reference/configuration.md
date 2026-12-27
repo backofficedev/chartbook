@@ -454,7 +454,7 @@ docs = "The 10-year yield less the 2-year, computed when read."
 
 | Field | Meaning |
 |---|---|
-| `backend` | The engine: `duckdb` or `databricks` (experimental; `pip install "chartbook[databricks]"`). Another name is refused, unless a plugin provides it, so that nothing guesses |
+| `backend` | The engine: `duckdb` or `databricks` (experimental; `uv tool install "chartbook-cli[databricks]"`, and `chartbook[databricks]` in a project whose scripts read it). Another name is refused, unless a plugin provides it, so that nothing guesses |
 | `url` | Where the engine's data is, public part only. `duckdb:///./_data/x.duckdb` is a file relative to the pipeline's root; `duckdb:////abs/path.duckdb` is absolute; `duckdb:///:memory:` is nothing on disk. A DuckDB url names the file and nothing else: no host, no user, no options after it |
 
 | On a dataframe | Meaning |
@@ -469,7 +469,7 @@ At most one of `path`, `table` and `query`; a dataframe with none is documented 
 
 **Credentials never enter the manifest.** A `url` with a user name or a password in it does not load. The machine supplies the rest, in this order: the environment variable `CHARTBOOK_SOURCE_<NAME>_URL` holding a complete URL (`CHARTBOOK_SOURCE_LOCAL_URL` for `local`); `url` under `[local]` in `~/.chartbook/sources.toml`; the manifest's URL alone, which is all a DuckDB file needs. The machine says where the engine is, not which it is: a machine URL for another engine than `backend` is refused. The index and the pages record the manifest's URL only.
 
-**Other SQL warehouses.** `backend = "databricks"` is available as an experimental extra (`pip install "chartbook[databricks]"`). Support for Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
+**Other SQL warehouses.** `backend = "databricks"` is available as an experimental extra (`uv tool install "chartbook-cli[databricks]"`, and `chartbook[databricks]` in a project whose scripts read it). Support for Snowflake, Postgres, and BigQuery is planned; see the {doc}`../roadmap`.
 
 **No writes.** A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in `us-treasury-curve`); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
 
@@ -477,7 +477,7 @@ At most one of `path`, `table` and `query`; a dataframe with none is documented 
 
 **What it does not do.**
 
-- **Supported backends:** `duckdb` and `databricks` (experimental, via `pip install "chartbook[databricks]"`). Other SQL warehouses (Snowflake, Postgres, BigQuery) are coming soon.
+- **Supported backends:** `duckdb` and `databricks` (experimental, with the same extra). Other SQL warehouses (Snowflake, Postgres, BigQuery) are coming soon.
 - **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one whose DuckDB file is not there, is recorded as not built, and the snapshot says why. A table or a query that cannot be read from a DuckDB file that is there stops the snapshot (`chartbook snapshot`, {doc}`cli`).
 - **One source per query.** `data.sql()` runs in one engine: the source its tables and queries are in, with any files it names read alongside. A query that names two sources is refused.
 - A catalog has no `[sources]`.
@@ -1022,7 +1022,7 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 
 | Key | What it says | Default |
 |-----|--------------|---------|
-| `writer` | `"react"` (default, bundled React shell), `"sphinx"` (`pip install "chartbook[sphinx]"`), or `"mkdocs"` (`pip install "chartbook[mkdocs]"`) | `"react"` |
+| `writer` | `"react"` (default, bundled React shell), `"sphinx"` (`uv tool install "chartbook-cli[sphinx]"`), or `"mkdocs"` (`uv tool install "chartbook-cli[mkdocs]"`) | `"react"` |
 | `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
 | `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
 | `catalog_url` | The web address of a published catalog. A pipeline's React site links to it, and opens a dependency's assets there | `""` |
@@ -1077,7 +1077,16 @@ A pipeline's build script runs only after you trust its folder (`chartbook trust
 
 ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, `CHARTBOOK_FROZEN=1` (under `--frozen`, where links are not followed), and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
 
-ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command of the environment it runs in. Where that environment was made for ChartBook alone (`uv tool install`, `pipx` or `uvx`), its commands come last on the script's `PATH`: `python` in a build is then the first one on your own `PATH`, so activate the project's environment, or write `uv run python`.
+ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command of the environment it runs in, so that a `chartbook` in the script is the same one. Where that environment was made for ChartBook alone (`uv tool install`, `pipx` or `uvx`), its commands come last on the script's `PATH`: `python` in a build is then the first one on your own `PATH`, so activate the project's environment, or write `uv run python`.
+
+**Which ChartBook runs a command.** `chartbook-cli` has the `chartbook` command and all that it needs. The small `chartbook` package, in a project's own environment, has a `chartbook` command too, which hands over to the first of these that it finds:
+
+1. The `chartbook` command that `CHARTBOOK_TOOL` names. If that file is not there, it stops and says so.
+2. A `chartbook-cli` installed by `uv tool` or `pipx`, in the folder where they keep their tools (`UV_TOOL_DIR` and `PIPX_HOME` move it).
+
+Where there is none, it says what to install and exits 1. An environment that has `chartbook-cli` itself always runs its own. In a project, `uv run chartbook --version` shows both versions.
+
+Name every extra of the command in one line, as in `uv tool install "chartbook-cli[sphinx,databricks]"`: each `uv tool install` replaces what was asked for before.
 
 ### Default git host: `[resolve]`
 

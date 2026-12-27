@@ -15,7 +15,7 @@ For the files of an asset, and a table of them:
     assets.index("file/filings")
 
 For the command line:
-    uv tool install chartbook
+    uv tool install chartbook-cli
     chartbook docs build
 """
 

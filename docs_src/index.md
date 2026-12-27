@@ -9,7 +9,7 @@ audit every result.</p>
 
 ```{code-block} bash
 :class: cb-hero-install
-uv pip install chartbook
+uv tool install chartbook-cli
 ```
 
 <div class="cb-hero-bar">

@@ -12,10 +12,10 @@ Coding agents make analysis cheap to produce and hard to trust. A chart appears,
 ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` records the upstream snapshots it reads (`inputs`) and the hashes of its own dataframes (`outputs`), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
-uv pip install chartbook     # or: pip install chartbook
+uv tool install chartbook-cli     # or: pipx install chartbook-cli
 ```
 
-One install includes everything: the CLI, data loading, and the catalog site builder.
+That is the `chartbook` command, installed once for every project. A project whose scripts load data by name also adds the small `chartbook` package to its own environment (`uv add chartbook`, or `pip install chartbook`), which leaves the versions of polars, pandas and the rest to the project.
 
 ## What it lets you do
 
@@ -69,7 +69,7 @@ path = "./_output/random_walks.png"
 docs = "Both series are pure noise. Any pattern you see is your brain's doing."
 ```
 
-`src/build_chart.py`, which uses pandas and matplotlib (`uv pip install pandas matplotlib`; ChartBook brings neither):
+`src/build_chart.py`, which uses pandas and matplotlib (in an environment you have activated: `uv pip install chartbook pandas pyarrow matplotlib`):
 
 ```python
 from pathlib import Path
@@ -134,7 +134,7 @@ Full documentation is at [backofficedev.github.io/chartbook](https://backofficed
 - [Working with AI Agents](https://backofficedev.github.io/chartbook/guide/agents.html) — turn your catalog into a skills layer for coding agents
 - [Linking Pipelines Together](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
 - [Share With Your Team](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — shared stores, who owns one, and cleaning up old snapshots
-- [Upgrading to 0.8.0](https://backofficedev.github.io/chartbook/upgrading-to-0.8.0.html) — what to do once in each project and for each store
+- [Upgrading to 0.9.0](https://backofficedev.github.io/chartbook/upgrading-to-0.9.0.html) — two packages: what to do once on your computer and in each project
 - [Explore a Catalog](https://backofficedev.github.io/chartbook/tutorials/explore-a-catalog.html) — hands-on tutorial with four public-data pipelines
 - [CLI Reference](https://backofficedev.github.io/chartbook/reference/cli.html) and [Configuration Reference](https://backofficedev.github.io/chartbook/reference/configuration.html)
 

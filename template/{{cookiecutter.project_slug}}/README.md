@@ -48,7 +48,11 @@ Then install the dependencies:
 pixi install
 ```
 {% endif %}
-Finally, run the project tasks:
+{% if cookiecutter.include_chartbook %}Install the `chartbook` command, once on your computer:
+```bash
+uv tool install chartbook-cli   # or: pipx install chartbook-cli
+```
+{% endif %}Finally, run the project tasks:
 ```bash
 {% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% elif cookiecutter.environment_manager == "uv" %}uv run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
 ```

@@ -31,7 +31,7 @@ def build_image(wheel=None) -> None:
         if wheel:
             shutil.copy(wheel, context)
         else:
-            subprocess.run(["uv", "build", "--wheel", "-o", context], cwd=ROOT, check=True)
+            subprocess.run(["uv", "build", "--all-packages", "--wheel", "-o", context], cwd=ROOT, check=True)
         shutil.copy(HERE / "Dockerfile", context)
         subprocess.run(["docker", "build", "-q", "-t", IMAGE, context], check=True)
 

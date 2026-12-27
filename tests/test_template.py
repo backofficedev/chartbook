@@ -1114,7 +1114,8 @@ class TestTheWorkflow:
         names = [step.get("name") for step in steps]
         (check,) = [step for step in steps if "chartbook" in step.get("run", "")]
         assert names.index(check["name"]) > names.index("Install Python environment")
-        assert check["run"].splitlines() == ["source .venv/bin/activate", "chartbook run --check"]
+        # The project's environment has the client; the command is a tool of its own (GitHub's runners have pipx)
+        assert check["run"].splitlines() == ["pipx install chartbook-cli", "source .venv/bin/activate", "chartbook run --check"]
         # A project made without ChartBook has no manifest, and no chartbook installed
         assert check["if"] == "hashFiles('chartbook.toml') != ''"
 

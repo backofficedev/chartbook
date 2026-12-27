@@ -4,7 +4,7 @@ ChartBook 0.8.0 locks what your project makes as well as what it reads, and give
 
 ## Once in each project
 
-Install 0.8.0 in the project's environment (`uv sync --upgrade-package chartbook`, or `pip install -U chartbook`), build, and commit:
+Install 0.8.0 in the project's environment (`uv add "chartbook==0.8.0"`, or `pip install "chartbook==0.8.0"`), build, and commit:
 
 ```bash
 chartbook run
