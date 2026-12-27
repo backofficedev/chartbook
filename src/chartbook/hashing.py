@@ -1230,8 +1230,8 @@ def asset_spec_dict(
         if not isinstance(key, str) or key.startswith("_") or key in _SPEC_EXCLUDED_KEYS or value is None:
             continue
         if key == "tags" and isinstance(value, (list, tuple)):
-            # In Title Case, as the manifest check writes them (manifest.normalize_tags): the same
-            # whether the entry was checked (the index) or read raw (a snapshot, a pin)
+            # In Title Case, as every version has hashed them: the capitals of a tag are no part of how
+            # an asset is made, so a review of it holds when they change
             spec[key] = sorted(str(t).title() for t in value)
         else:
             spec[key] = _canonical_spec_value(value)

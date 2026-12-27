@@ -1346,6 +1346,7 @@ SITE_ENV_VARS = {
     "theme": "CHARTBOOK_SITE_THEME",
     "accent_color": "CHARTBOOK_SITE_ACCENT_COLOR",
     "catalog_url": "CHARTBOOK_SITE_CATALOG_URL",
+    "show_reviews": "CHARTBOOK_SITE_SHOW_REVIEWS",
 }
 
 #: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.
@@ -1388,6 +1389,10 @@ def _site_table(settings: dict, origin: Path) -> dict:
             raise ValueError(
                 f"{origin}: [site] has no key {key!r}; its keys are: {', '.join(SITE_ENV_VARS)}."
             )
+        if key == "show_reviews":
+            if not isinstance(value, bool):
+                raise ValueError(f"{origin}: [site] {key} must be true or false, with no quotes, e.g. {key} = false.")
+            value = "true" if value else "false"
         if not isinstance(value, str):
             raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
         found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
@@ -1402,6 +1407,10 @@ _SITE_EXAMPLES = {
 }
 
 
+#: What an environment variable may say for a setting that is on or off
+_TRUE_OR_FALSE = {"true": True, "1": True, "yes": True, "on": True, "false": False, "0": False, "no": False, "off": False}
+
+
 def _site_value_fault(key: str, value: str) -> str:
     """What is wrong with one ``[site]`` value on its own, or "" if nothing is: a writer or a theme ChartBook does not have, or an accent that is not a colour."""
     if key == "writer" and value not in WRITERS:
@@ -1410,6 +1419,8 @@ def _site_value_fault(key: str, value: str) -> str:
         return "is not a look ChartBook has."
     if key == "accent_color" and not ACCENT_COLOR.fullmatch(value):
         return 'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+    if key == "show_reviews" and value.lower() not in _TRUE_OR_FALSE:
+        return "is not true or false."
     if key == "catalog_url":
         from urllib.parse import urlsplit
 
@@ -1521,41 +1532,54 @@ def get_site_look(where: Optional[dict] = None) -> dict:
     return {"writer": writer, "theme": theme, "accent_color": accent}
 
 
+def _one_site_setting(key: str) -> tuple[str, str]:
+    """One ``[site]`` value that is no part of the look, and what said it, or ``("", "")``: the environment, the user's file, the organization's.
+
+    The first that sets it decides, even empty, which says the default.
+
+    :raises ValueError: If the environment or the user's file gives a value ChartBook cannot use. One of
+        the organization's file is warned about and passed over (:func:`read_system_settings`).
+    """
+    variable = SITE_ENV_VARS[key]
+    if variable in os.environ:
+        value, said, theirs = os.environ[variable].strip(), f"{variable}={os.environ[variable].strip()}", False
+    else:
+        user = _site_table(read_global_settings(), get_global_settings_path())
+        if key in user:
+            (value, said), theirs = user[key], False
+        else:
+            try:
+                system = _site_table(read_system_settings(), get_system_settings_path())
+            except ValueError as error:
+                warnings.warn(f"{error} It is ignored.", stacklevel=3)
+                system = {}
+            if key not in system:
+                return "", ""
+            (value, said), theirs = system[key], True
+    if not value:
+        return "", ""
+    fault = _site_value_fault(key, value)
+    if fault and theirs:
+        warnings.warn(f"{said} {fault} It is ignored.", stacklevel=3)
+        return "", ""
+    if fault:
+        raise ValueError(f"{said} {fault}")
+    return value, said
+
+
 def get_site_catalog_url() -> str:
     """Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""
-    var = SITE_ENV_VARS["catalog_url"]
-    if var in os.environ:
-        raw = os.environ[var].strip()
-        if not raw:
-            return ""
-        fault = _site_value_fault("catalog_url", raw)
-        if fault:
-            raise ValueError(f"{var}={raw} {fault}")
-        return raw.rstrip("/")
-    user = _site_table(read_global_settings(), get_global_settings_path())
-    if "catalog_url" in user:
-        raw, said = user["catalog_url"]
-        if not raw:
-            return ""
-        fault = _site_value_fault("catalog_url", raw)
-        if fault:
-            raise ValueError(f"{said} {fault}")
-        return raw.rstrip("/")
-    try:
-        system = _site_table(read_system_settings(), get_system_settings_path())
-    except ValueError as error:
-        warnings.warn(f"{error} It is ignored.", stacklevel=2)
-        system = {}
-    if "catalog_url" in system:
-        raw, said = system["catalog_url"]
-        if not raw:
-            return ""
-        fault = _site_value_fault("catalog_url", raw)
-        if fault:
-            warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
-            return ""
-        return raw.rstrip("/")
-    return ""
+    return _one_site_setting("catalog_url")[0].rstrip("/")
+
+
+def get_site_show_reviews() -> bool:
+    """Whether the sites this user builds show the reviews recorded of each asset: ``[site] show_reviews``, true where nothing says.
+
+    A pipeline or a catalog can say no for itself, with ``[project] show_reviews = false``
+    (:func:`chartbook.reviews.shown_on_sites`).
+    """
+    value = _one_site_setting("show_reviews")[0]
+    return _TRUE_OR_FALSE[value.lower()] if value else True
 
 
 def describe_site_look() -> str:
@@ -1568,6 +1592,11 @@ def describe_site_look() -> str:
     parts = [f"writer {look['writer']} ({where['writer']})", f"theme {look['theme']} ({where['theme']})"]
     if look["accent_color"]:
         parts.append(f"accent colour {look['accent_color']} ({where['accent_color']})")
+    try:
+        if not get_site_show_reviews():
+            parts.append(f"no reviews ({where['show_reviews']})")
+    except ValueError:
+        return ""
     return "Site look: " + ", ".join(parts)
 
 

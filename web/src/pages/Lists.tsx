@@ -68,7 +68,7 @@ export function ChartsPage() {
               onClick={() => setTag(tag === t ? null : t)}
               className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
             >
-              #{t.toLowerCase().replace(/\s+/g, "-")}
+              #{t}
             </button>
           ))}
         </div>
@@ -182,7 +182,7 @@ export function ModelsPage() {
                 .slice(0, 3)
                 .map(([k, v]) => (
                   <div key={k}>
-                    <div className="text-ink-3">{k.toUpperCase()}</div>
+                    <div className="text-ink-3">{k.replace(/_/g, " ")}</div>
                     <div className="mt-0.5 font-medium text-ink">{Number.isInteger(v) ? fmtInt(v as number) : (v as number).toFixed(4)}</div>
                   </div>
                 ))}
@@ -458,7 +458,7 @@ export function ClaimsPage() {
                 onClick={() => setTag(tag === t ? null : t)}
                 className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
               >
-                #{t.toLowerCase().replace(/\s+/g, "-")}
+                #{t}
               </button>
             ))}
           </div>

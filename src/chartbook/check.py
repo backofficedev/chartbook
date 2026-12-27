@@ -1404,7 +1404,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     environment or the user's settings that ChartBook cannot use stops every build
     (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
     """
-    from chartbook.config import get_global_settings_path, get_site_look
+    from chartbook.config import get_global_settings_path, get_site_look, get_site_show_reviews
     from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
 
     problems = []
@@ -1432,6 +1432,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
             )
     try:
         get_site_look()
+        get_site_show_reviews()
     except ValueError as error:
         problems.append(_site_setting_problem(str(error)))
     return problems
@@ -2245,6 +2246,29 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                         UserWarning,
                         stacklevel=2,
                     )
+
+
+def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
+    """Say which tags of a pipeline differ only in their capitals: they are two tags, which is seldom meant."""
+    from chartbook.refs import KIND_TABLES
+
+    for pipeline_id in get_pipeline_dirs(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        spelled: dict = {}  # each tag, by its letters alone, and the first asset that has it
+        for kind, table in KIND_TABLES.items():
+            for name, entry in (pipeline_manifest.get(table) or {}).items():
+                for tag in (entry.get("tags") or []) if isinstance(entry, dict) else []:
+                    if isinstance(tag, str):
+                        spelled.setdefault(tag.casefold(), {}).setdefault(tag, f"{kind}/{name}")
+        for ways in spelled.values():
+            if len(ways) > 1:
+                said = " and ".join(f"{tag!r} ({asset})" for tag, asset in ways.items())
+                warnings.warn(
+                    f"{_manifest_file(manifest, pipeline_id, base_dir)}: the tags {said} differ only in their capitals, "
+                    f"so they are {len(ways)} tags, each with its own list. Write them one way if they are one.",
+                    UserWarning,
+                    stacklevel=2,
+                )
 
 
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -3144,6 +3168,7 @@ def run_checks(
 def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
     """The body of :func:`run_checks`."""
     warn_of_picture_files(manifest, base_dir)
+    warn_of_tags_alike(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

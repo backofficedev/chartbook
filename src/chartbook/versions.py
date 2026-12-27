@@ -348,7 +348,7 @@ def _kept_by_04(taken) -> Path:
     return get_cache_path() / VERSIONS_DIR / slug(taken.pipeline) / name
 
 
-def _built_with() -> str:
+def _built_with(show_reviews: bool = True) -> str:
     """What a kept site is built with: this ChartBook (:func:`fingerprint`) and the look the settings give.
 
     A change of either builds the versions again: a catalog's snapshot sites look as its own pages do.
@@ -356,35 +356,38 @@ def _built_with() -> str:
     from chartbook.config import get_site_look
 
     look = get_site_look()
-    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}"
+    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}" + ("" if show_reviews else " no-reviews")
 
 
-def _why_done(kept: Path) -> str | None:
+def _why_done(kept: Path, show_reviews: bool = True) -> str | None:
     """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it, or in another look."""
     try:
         built_with, _, why = (kept / _DONE).read_text(encoding="utf-8").partition("\n")
     except OSError:
         return None
-    return why.strip() if built_with.strip() == _built_with() else None
+    return why.strip() if built_with.strip() == _built_with(show_reviews) else None
 
 
-def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
+def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True) -> Rendered:
     """A snapshot's site: kept from an earlier build, or built now from the store alone.
 
     :param taken: A :class:`chartbook.snapshot.Snapshot`.
+    :param show_reviews: Whether its pages show the reviews it holds: not where the pipeline says so
+        now, whatever it said at the snapshot.
     :raises ValueError: If the snapshot's record names no folder of its own
         (:func:`version_name`, :func:`slug`).
     """
     from chartbook import snapshot as snapshots
     from chartbook.config import (
         PUBLISHED_ONLY_ENV_VAR,
+        SITE_ENV_VARS,
         STORED_VERSION_ENV_VAR,
         UNTRUSTED_ENV_VAR,
         site_look_environment,
     )
 
     kept = _kept(taken)
-    why = _why_done(kept)
+    why = _why_done(kept, show_reviews)
     if why is not None:
         return Rendered(kept / "site", built=not why, why=why)
 
@@ -437,6 +440,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                         env={
                             **_without_credentials(os.environ),
                             **site_look_environment(),
+                            SITE_ENV_VARS["show_reviews"]: "true" if show_reviews else "false",
                             UNTRUSTED_ENV_VAR: "1",
                             STORED_VERSION_ENV_VAR: "1",
                             PUBLISHED_ONLY_ENV_VAR: "1",
@@ -460,8 +464,8 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
         if not again:
-            (staging / _DONE).write_text(f"{_built_with()}\n{why}\n", encoding="utf-8", newline="\n")
-        if kept.is_dir() and _why_done(kept) is None:
+            (staging / _DONE).write_text(f"{_built_with(show_reviews)}\n{why}\n", encoding="utf-8", newline="\n")
+        if kept.is_dir() and _why_done(kept, show_reviews) is None:
             # The placeholder of a build that is to be tried again, or what another ChartBook built: this replaces it
             shutil.rmtree(kept, ignore_errors=True)
         try:
@@ -470,7 +474,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
 
             rename_when_let(staging, kept)
         except OSError as error:
-            done = _why_done(kept)
+            done = _why_done(kept, show_reviews)
             if done is None:
                 # Not kept, by this build or another: said, and built again next time
                 why = f"its site was built and could not be kept: {_one_line(error)}"
@@ -642,7 +646,7 @@ def built_by_react(folder: Path) -> bool:
     return (Path(folder) / DATA_FILE).is_file()
 
 
-def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False) -> dict:
+def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False, show_reviews: bool = True) -> dict:
     """Build (or find kept) the site of every snapshot a catalog's index lists and :func:`wanted` chooses, and say on each entry whether it was built.
 
     An entry whose snapshot is not chosen is marked ``site: False``, stays
@@ -664,6 +668,9 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     version not built on this machine yet takes a Sphinx build, so the
     first catalog build after an upgrade builds every one.
 
+    With *show_reviews* false no version shows its reviews; and none of a
+    pipeline whose record says ``show_reviews: false`` does.
+
     :returns: Each version built or found, by ``(pipeline, commit,
         made_at)``: the snapshot and its :class:`Rendered`, for
         :func:`add_to_site` to copy.
@@ -681,6 +688,10 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     by_moment = {(t.pipeline, t.commit, t.made_at): t for t in found}
     chosen = wanted(index, all_versions)
     done: dict = {}
+    without_reviews = {
+        record.get("id") for record in index.get("records", [])
+        if record.get("kind") == "Pipeline" and (not show_reviews or record.get("show_reviews") is False)
+    }
     to_build: dict = {}  # each version to be built now, by its moment, numbered from 1
     if progress is not None:
         for record in index.get("records", []):
@@ -689,7 +700,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             for entry in record.get("snapshots") or []:
                 moment = (record["id"], entry.get("commit"), entry.get("made_at"))
                 try:
-                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment])) is None:
+                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment]), record["id"] not in without_reviews) is None:
                         to_build.setdefault(moment, len(to_build) + 1)
                 except ValueError:
                     continue
@@ -716,7 +727,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
-                rendered = render(taken, store)
+                rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
             except ValueError:
                 continue
             if rendered.built:
@@ -746,7 +757,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     return done
 
 
-def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False) -> list[Rendered]:
+def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False, show_reviews: bool = True) -> list[Rendered]:
     """Put the site of every snapshot a catalog's index lists into its rendered site.
 
     Each is built once on this machine and kept (:func:`render`), and copied
@@ -793,7 +804,7 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             # What render_listed built has been said there: only what is built here now is said here
             said = rendered is not None and rendered.folder.is_dir()
             if not said:
-                rendered = render(taken, store)  # not built yet, or cleared since: build it now
+                rendered = render(taken, store, show_reviews=show_reviews and record.get("show_reviews") is not False)  # not built yet, or cleared since: build it now
             target = html_dir / site_path(record["id"], name)
             newest = entry is record["snapshots"][0]
             stamp = _copied_stamp(rendered, taken, newest, catalog_pages)

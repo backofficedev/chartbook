@@ -710,7 +710,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
       {metrics.length > 0 && (
         <Card className="mb-12 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
           {metrics.map(([k, v]) => (
-            <Stat key={k} label={k.length <= 4 ? k.toUpperCase() : k.replace(/_/g, " ")} value={Number.isInteger(v) ? fmtInt(v) : v.toFixed(4)} />
+            <Stat key={k} label={k.replace(/_/g, " ")} value={Number.isInteger(v) ? fmtInt(v) : v.toFixed(4)} />
           ))}
         </Card>
       )}

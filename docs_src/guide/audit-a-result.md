@@ -16,6 +16,8 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+
 ## 2. Run `chartbook audit`
 
 ```console

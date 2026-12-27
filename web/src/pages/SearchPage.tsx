@@ -211,7 +211,7 @@ export function SearchPage() {
                   tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2",
                 )}
               >
-                #{t.toLowerCase().replace(/\s+/g, "-")} <span className="tnum opacity-70">{count}</span>
+                #{t} <span className="tnum opacity-70">{count}</span>
               </button>
             ))}
           </div>
@@ -271,7 +271,7 @@ export function SearchPage() {
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {(r.tags ?? []).slice(0, 4).map((t) => (
                           <span key={t} className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-3">
-                            #{t.toLowerCase().replace(/\s+/g, "-")}
+                            #{t}
                           </span>
                         ))}
                       </div>

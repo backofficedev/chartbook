@@ -121,6 +121,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 readme = _write_up(own, taken, stores)
                 if readme:
                     pipeline["write_up"] = readme
+                if own.get("show_reviews") is False:
+                    pipeline["show_reviews"] = False  # as its newest snapshot says, for the older ones too
                 break
         # Why a snapshot's index gave no records, where it has none that can be read: such a snapshot
         # still holds what its own record lists, and nothing here says an asset of it is gone

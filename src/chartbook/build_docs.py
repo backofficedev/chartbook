@@ -712,7 +712,7 @@ def generate_docs(
         code_times = apply_code_change_times(manifest)
         mark_own(_docs_dir)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         rendered = _write_sphinx_project(
             manifest=manifest,
@@ -778,6 +778,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
     import click
 
     from chartbook import versions
+    from chartbook.reviews import shown_on_sites
 
     # Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a
     # disk that ignores case has one file for both. Said, since the pages cannot say it themselves
@@ -801,6 +802,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         store=manifest.get("stores"),
         into=into,
         all_versions=bool(manifest.get("all_versions")),
+        show_reviews=shown_on_sites(manifest),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         progress=lambda line: click.echo(line, err=True),
     )
@@ -813,6 +815,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
     import click
 
     from chartbook import versions
+    from chartbook.reviews import shown_on_sites
 
     versions.add_to_site(
         built,
@@ -821,6 +824,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         rendered_by_moment=rendered,
         react=site_look_of(manifest)["writer"] == "react",
+        show_reviews=shown_on_sites(manifest),
     )
 
 
@@ -979,7 +983,7 @@ def _generate_docs_mkdocs(
         pages_dir = _docs_dir / mkdocs_writer.PAGES_DIR
         pages_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         _retrieve_correct_docs_src_dir(temp_docs_src_dir, manifest, project_dir, pipeline_theme)
         generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built)
@@ -1102,9 +1106,10 @@ def _generate_docs_react(
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
     html_dir = _docs_dir / "_build" / "html"
+    from chartbook.reviews import shown_on_sites
     from chartbook.versions import fingerprint
 
-    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "shell": _shell_mark(react.shell_path())}
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "reviews": shown_on_sites(manifest), "shell": _shell_mark(react.shell_path())}
     fresh = True
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
@@ -1122,7 +1127,7 @@ def _generate_docs_react(
             shutil.rmtree(html_dir, ignore_errors=True)
         html_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built)
         try:
@@ -1377,7 +1382,7 @@ def _write_index(
     if cache is None:
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
     if built is None:
-        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines)
+        built = index.build_site_index(manifest, cache=cache, skip_pipelines=skip_pipelines)
     # An index that differs only in when it was generated is left alone, so
     # a build that changes nothing writes nothing.
     if _docs_dir.is_dir():
@@ -1508,7 +1513,7 @@ def _generate_docs_incremental(
     # read other pipelines' records, so whether its pages can be reused
     # depends on what those panels would say as well as on its own files
     cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-    built = index.build_index(
+    built = index.build_site_index(
         manifest,
         cache=cache,
         skip_pipelines=skip_pipelines,

@@ -1148,7 +1148,7 @@ def write_site(
     apply_code_change_times(manifest, known=code_times)
     if built_index is None:
         cache = hash_cache if hash_cache is not None else hashing.HashCache(docs_build_dir / hashing.CACHE_FILE)
-        built_index = index_module.build_index(
+        built_index = index_module.build_site_index(
             manifest,
             cache=cache,
             skip_pipelines=skip_pipelines or (),

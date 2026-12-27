@@ -119,7 +119,7 @@ from chartbook.manifest import (
     VERSION_PATTERN,
     _read_manifest_file,
     later_form_said,
-    normalize_tags,
+    tags_as_written,
     read_merged_manifest,
     read_merged_manifest_with_files,
     resolve_project_type,
@@ -879,7 +879,7 @@ def table_record(
 
 
 def table_presentation(entry: Mapping) -> dict:
-    """A table's ``name``, ``description`` and ``tags`` (Title Case, as the manifest check writes them), where it gives them.
+    """A table's ``name``, ``description`` and ``tags``, where it gives them.
 
     Carried in its record, beside its bundle: never in ``definition.json``,
     so a retitled table keeps its hashes. Anything else under these keys,
@@ -891,7 +891,7 @@ def table_presentation(entry: Mapping) -> dict:
             shown[key] = entry[key]
     tags = entry.get("tags")
     if isinstance(tags, (list, tuple)) and tags and all(isinstance(tag, str) for tag in tags):
-        shown["tags"] = normalize_tags(list(tags))
+        shown["tags"] = tags_as_written(list(tags))
     return shown
 
 

@@ -234,9 +234,9 @@ class TestLoadManifestPipelineWorkflow:
         assert "linked_charts" not in df_manifest
         assert AssetRef(kind="dataframe", name="dataframe_0") in manifest["charts"]["chart_0_0"]["_depends_on"]
 
-        # Verify tags normalized to Title Case
-        assert "Test Tag" in df_manifest["tags"]
-        assert "Uppercase Tag" in df_manifest["tags"]
+        # Tags are as they are written
+        assert "test tag" in df_manifest["tags"]
+        assert "UPPERCASE TAG" in df_manifest["tags"]
 
         # Verify source modification time computed
         assert "source_last_modified_date" in manifest
@@ -733,7 +733,7 @@ class TestWhatTheReleaseReviewFound:
         manifest = load_manifest(folder)
         assert manifest["project"]["maintainer"] == "Alice Smith"
         assert manifest["project"]["os_compatibility"] == ["Linux"]
-        assert manifest["dataframes"]["x"]["tags"] == ["Rates"]
+        assert manifest["dataframes"]["x"]["tags"] == ["rates"]
 
     @pytest.mark.parametrize(
         "project, said",

@@ -1471,6 +1471,8 @@ def pipeline_records(
         record["dependencies"] = _dependency_records(
             dependencies, known_pipelines, locked
         )
+    if project.get("show_reviews") is False:
+        record["show_reviews"] = False  # said only where they are not to be shown: a catalog reads it from a snapshot
     record["assets"] = [a["id"] for a in assets if a["kind"] != "Series"]
     record["docs"] = _docs({"docs_path": project.get("readme") or "./README.md"}, base_dir, cache)
     site = _site_pages(project, base_dir)
@@ -1889,6 +1891,13 @@ def build_index(
     if published_only and unpublished_ids:
         result["unpublished_ids"] = sorted(unpublished_ids)
     return result
+
+
+def build_site_index(manifest: dict, **options) -> dict:
+    """:func:`build_index` as a site shows it: without the reviews the site is not to show (:func:`chartbook.reviews.shown_on_sites`)."""
+    from chartbook.reviews import hide_from_site
+
+    return hide_from_site(build_index(manifest, **options), manifest)
 
 
 def _apply_published_only_projection(

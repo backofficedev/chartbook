@@ -1442,11 +1442,13 @@ def publish(
             # if publish_dir is a relative path, convert it to an absolute path relative to the project directory
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
+            reviews_left_out: list = []
             staged = publish_pipeline(
                 publish_dir=publish_dir,
                 base_dir=project_dir,
                 verbose=verbose,
                 allow_unpublished_links=allow_unpublished_links,
+                reviews_left_out=reviews_left_out,
             )
         summary = staged_asset_summary(manifest)
         click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
@@ -1460,6 +1462,12 @@ def publish(
                     f"notebook is published unless its entry says publish = false: write that on any you want "
                     f"to keep out."
                 )
+        if reviews_left_out:
+            click.echo(
+                f"The reviews of {', '.join(reviews_left_out)} are not staged: each is of the whole entry, and what is "
+                f"staged of it leaves something out (its verified_by tests, or what is not published), so the site "
+                f"would call them stale."
+            )
         dead = links_not_staged(publish_dir, project_dir)
         if dead:
             click.echo(f"{len(dead)} link{'' if len(dead) == 1 else 's'} in what is staged {'names a file that is' if len(dead) == 1 else 'name files that are'} not, and will not work there:")
@@ -2574,11 +2582,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
     Examples:
         chartbook search "capex" --type claim
         chartbook search --type data --pipeline edgar_fundamentals
-        chartbook search "cpi inflation" --tag macro --json
+        chartbook search "cpi inflation" --tag Macro --json
     """
     from pathlib import Path
     from chartbook.manifest import load_manifest
-    from chartbook.search import search_records
+    from chartbook.search import search_records, tags_in_other_capitals
 
     if project_dir is not None:
         base_dir = Path(resolve_project_dir(project_dir))
@@ -2602,6 +2610,8 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
     )
     items = res["items"]
     shown = items if limit <= 0 else items[:limit]
+    for tag, found in tags_in_other_capitals(records, tags).items():
+        click.echo(f"No asset has the tag {tag!r}. There is {' and '.join(repr(t) for t in found)}: a tag's capitals count.", err=True)
 
     if as_json:
         _echo_json(

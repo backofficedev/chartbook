@@ -45,6 +45,14 @@ def normalize_kind(kind: str) -> str:
     return _KIND_ALIASES.get(cleaned, cleaned)
 
 
+def tags_in_other_capitals(records: Iterable[Mapping[str, Any]], tags: Iterable[str]) -> dict[str, list[str]]:
+    """Of *tags*, each that no record has and that some have in other capitals (``gdp``, where they say ``GDP``), and how those are written."""
+    there = {str(t).strip() for rec in records for t in (rec.get("tags") or [])}
+    asked = {str(t).strip() for t in tags if str(t).strip()}
+    alike = {tag: sorted(t for t in there if t.casefold() == tag.casefold()) for tag in sorted(asked - there)}
+    return {tag: found for tag, found in alike.items() if found}
+
+
 def _is_subsequence(needle: str, haystack: str) -> bool:
     if not needle:
         return False
@@ -243,7 +251,7 @@ def search_records(
     tokens = [t for t in q.split() if t]
     kind_set = {normalize_kind(k) for k in (kinds or []) if str(k).strip()}
     pipe_set = {str(p).strip().lower() for p in (pipelines or []) if str(p).strip()}
-    tag_set = {str(t).strip().lower() for t in (tags or []) if str(t).strip()}
+    tag_set = {str(t).strip() for t in (tags or []) if str(t).strip()}  # GDP and Gdp are two tags
     sort_mode = (sort or "relevance").strip().lower()
 
     raw_list = list(records)
@@ -264,7 +272,7 @@ def search_records(
     for rec, rank, snip_tok in text_matched:
         kind = normalize_kind(str(rec.get("kind") or ""))
         pid = _pipeline_id(rec)
-        rec_tags = {str(t).strip().lower() for t in (rec.get("tags") or [])}
+        rec_tags = {str(t).strip() for t in (rec.get("tags") or [])}
 
         match_kind = not kind_set or kind in kind_set
         match_pipe = _matches_pipeline(pid, pipe_set)
