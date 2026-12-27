@@ -31,8 +31,10 @@ dependencies = [
     "tomlkit>=0.13",
     "packaging",
     "python-decouple>=3.8",
-    # What data.load() gives. The tool, and the sql extra, need a newer one
-    "polars>=1.5",
+    # What data.load() gives. The tool, and the sql extra, need a newer one. Before 1.27 a number in a
+    # JSON lines column of text is read as null, without a word, and before 1.31 the options for files
+    # of a partitioned table that lack a column have other names
+    "polars>=1.31",
 ]
 
 [project.optional-dependencies]

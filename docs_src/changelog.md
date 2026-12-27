@@ -11,7 +11,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Changed
 
-- **ChartBook is two packages (breaking).** `chartbook-cli` is the tool: the `chartbook` command, which runs, locks, snapshots and builds sites. Install it once, for every project: `uv tool install chartbook-cli`, or `pipx install chartbook-cli`. `chartbook` is what a project's own environment needs to read data, claims and tables: six small packages and polars, 1.5 or later, with no upper limit. It no longer brings DuckDB, pyarrow, numpy or Jinja2, or asks for a polars the project did not choose.
+- **ChartBook is two packages (breaking).** `chartbook-cli` is the tool: the `chartbook` command, which runs, locks, snapshots and builds sites. Install it once, for every project: `uv tool install chartbook-cli`, or `pipx install chartbook-cli`. `chartbook` is what a project's own environment needs to read data, claims and tables: six small packages and polars, 1.31 (June 2025) or later, with no upper limit. It no longer brings DuckDB, pyarrow, numpy or Jinja2, or asks for a polars the project did not choose.
   - To go on with everything in one environment, install `chartbook-cli` where you installed `chartbook`. It brings `chartbook` at the same version.
   - The `sphinx` and `mkdocs` extras are the tool's: `uv tool install "chartbook-cli[sphinx]"`. `s3` and `databricks` are in both.
   - A project whose scripts use `data.sql()` or a DuckDB source adds `chartbook[sql]`. One whose scripts import pyarrow or numpy, or write parquet with pandas, lists those itself.
