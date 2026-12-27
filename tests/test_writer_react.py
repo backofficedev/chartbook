@@ -89,7 +89,8 @@ class TestReadingFiles:
         assert figure_from_html(text)["frames"] == [{"name": "2020", "data": [{"y": [2]}]}]
         assert figure_from_html(text.replace("'a'", '"a"'))["frames"][0]["name"] == "2020"
         assert "frames" not in figure_from_html(text.replace("addFrames", "other"))
-        assert "frames" not in figure_from_html(text.replace('[{"y": [2]}]', '[null]'))  # a frame that would stop the drawing
+        for broken in ("[null]", "5", "null"):  # a frame that would stop the drawing
+            assert "frames" not in figure_from_html(text.replace('[{"y": [2]}]', broken))
         assert figure_from_html(text.replace("[{\"name", "[1, {\"name")) == {"data": [{"y": [1]}], "layout": {"sliders": []}}
 
     def test_html_that_is_not_a_plotly_figure_has_none(self):

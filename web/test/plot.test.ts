@@ -160,7 +160,7 @@ test("what the author chose stays: a colour, a width of 0, a fill, a shape's; bl
   assert.deepEqual(light.layout.shapes[0].line, { color: "red", dash: "dash", width: 2 });
   assert.deepEqual([light.layout.shapes[1].fillcolor, light.layout.shapes[1].opacity, light.layout.shapes[2].fillcolor], ["orange", 0.3, PALETTE.ink3]);
   const dark = themeFigure(figure, false, DARK);
-  assert.equal(dark.data[2].line.color, DARK.ink2);
+  assert.equal(dark.data[2].line.color, DARK.ink);
   const own = themeFigure({ data: [line(), line()], layout: { colorway: ["#112233", "#445566"] } }, false, PALETTE);
   assert.deepEqual(colors(own), ["#112233", "#445566"]);
 });
@@ -195,8 +195,11 @@ test("only a black, white or grey that the page hides is replaced, never two gro
   const kept = ["rgb(247,251,255)", "rgb(222,235,247)", "#ffff00", "rgba(255,255,255,0)", "rgba(255, 255, 255, 0.3)", "#112233"];
   assert.deepEqual(drawn(kept), kept);
   assert.deepEqual(drawn(["rgba(0,0,0,0)", "#001a66"], DARK), ["rgba(0,0,0,0)", "#001a66"]);
-  assert.deepEqual(drawn(["white", "#000", "rgba(0,0,0,1)"], DARK), ["white", DARK.ink2, DARK.ink2]);
-  assert.deepEqual(drawn(["#fff", "black"]), [PALETTE.ink2, "black"]);
+  assert.deepEqual(drawn(["white", "#000", "rgba(0,0,0,1)"], DARK), ["white", DARK.ink3, DARK.ink3]); // the ink is as white
+  assert.deepEqual(drawn(["#fff", "black"]), [PALETTE.ink3, "black"]);
+  assert.deepEqual(drawn(["black", "#bbbbbb"], DARK), [DARK.ink, "#bbbbbb"]);
+  const greys = ["rgb(255,255,255)", "rgb(240,240,240)", "rgb(217,217,217)", "rgb(189,189,189)", "rgb(150,150,150)", "rgb(115,115,115)", "rgb(82,82,82)"];
+  for (const palette of [PALETTE, DARK]) assert.equal(new Set(drawn(greys, palette)).size, 7);
 });
 
 test("a small dot is not covered by its edge, and an outline the author drew stays", () => {
@@ -206,6 +209,9 @@ test("a small dot is not covered by its edge, and an outline the author drew sta
   assert.deepEqual([dot(ringed).color, dot(ringed).line], ["white", ringed.line]);
   const bar = themeFigure({ data: [{ type: "bar", x: [1], y: [1], marker: ringed }], layout: {} }, false, PALETTE).data[0].marker;
   assert.deepEqual([bar.color, bar.line], ["white", ringed.line]);
+  const black = { type: "bar", x: [1], y: [1], marker: { color: "black", line: { color: "black", width: 1 } } };
+  const dark = themeFigure({ data: [black], layout: {}, frames: [{ name: "1", data: [black] }] }, false, DARK);
+  for (const t of [dark.data[0], dark.frames?.[0].data[0]]) assert.deepEqual(t.marker, { color: "black", line: { color: DARK.ink, width: 1 } }); // seen by its outline
 });
 
 test("a line over a histogram or a box has a colour of its own", () => {

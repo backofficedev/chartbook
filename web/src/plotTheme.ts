@@ -35,17 +35,19 @@ function luminance(c: number[]): number {
 }
 
 /**
- * An author's colour, or *instead* where it is a black, white or grey that this page's ground hides: a black line in
- * dark mode. A pale blue stays: two of them made one colour would be two groups made one. So does a colour that lets
- * the page through, which its author did not mean to be seen.
+ * Whether a colour is a black, white or grey that this page's ground hides: a black line in dark mode. A pale blue is
+ * none, which its author chose; nor is a colour that lets the page through, which was not meant to be seen.
  */
-function seen(color: string, surface: string, instead: string): string {
+function hidden(color: string, surface: string): boolean {
   const [c, ground] = [rgb(color), rgb(surface)];
   const through = /[,/]\s*([\d.]+)(%?)\s*\)$/.exec(/^rgba|\//i.test(color.trim()) ? color.trim() : "");
-  if (!c || !ground || (through && Number(through[1]) < (through[2] ? 100 : 1)) || Math.max(...c) - Math.min(...c) > 4) return color;
+  if (!c || !ground || (through && Number(through[1]) < (through[2] ? 100 : 1)) || Math.max(...c) - Math.min(...c) > 4) return false;
   const [low, high] = [luminance(c), luminance(ground)].sort((a, b) => a - b);
-  return (high + 0.05) / (low + 0.05) < 1.35 ? instead : color;
+  return (high + 0.05) / (low + 0.05) < 1.35;
 }
+
+/** Whether two colours could be taken for one another. */
+const alike = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 40);
 
 /** The colours plotly.py gives the series of a figure whose author chose none, in its order. */
 const PLOTLY_COLORS = ["#636efa", "#ef553b", "#00cc96", "#ab63fa", "#ffa15a", "#19d3f3", "#ff6692", "#b6e880", "#ff97ff", "#fecb52"];
@@ -98,16 +100,35 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   const groups = [...new Set([...fig.data, ...framed].filter(drawn).map((t) => ownColor(t)?.toLowerCase()))].filter((c) => c && PLOTLY_COLORS.includes(c)) as string[];
   const bare = fig.data.filter((t) => drawn(t) && !ownColor(t) && !byPoint(t.marker?.color)).length;
   const ours = groups.length + bare <= series.length;
+  /**
+   * An author's colour as this page can show it: one that the ground hides becomes a tone of the page's text, one
+   * that no other colour of the figure is like, so that two series do not become one. Where none is left it stays.
+   */
+  const used = [...fig.data, ...framed]
+    .flatMap((t) => [oneColor(t.line?.color), oneColor(t.marker?.color)])
+    .filter((c): c is string => c !== undefined && !hidden(c, surface))
+    .flatMap((c) => [rgb(c) ?? []].filter((v) => v.length));
+  const shownAs = new Map<string, string>();
+  const visible = (color: string): string => {
+    if (!hidden(color, surface)) return color;
+    const key = String(rgb(color));
+    if (!shownAs.has(key)) {
+      const tone = [ink, ink3, ink2].find((t) => !used.some((c) => alike(c, rgb(t) ?? c)));
+      shownAs.set(key, tone ?? color);
+      if (tone) used.push(rgb(tone)!);
+    }
+    return shownAs.get(key)!;
+  };
   /** The site's colour for one of the figure's. */
   const hue = (color: string) => {
     const slot = ours ? groups.indexOf(color.toLowerCase()) : -1;
-    return slot < 0 ? seen(color, surface, ink2) : series[slot];
+    return slot < 0 ? visible(color) : series[slot];
   };
   let next = 0;
   /** The colour of a trace that names none: the next one, as Plotly gives them. */
   const nextHue = () => {
     const i = next++;
-    if (colorway) return seen(colorway[i % colorway.length], surface, ink2);
+    if (colorway) return visible(colorway[i % colorway.length]);
     return ours ? series[groups.length + i] : PLOTLY_COLORS[(groups.length + i) % PLOTLY_COLORS.length];
   };
 
@@ -123,13 +144,15 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   };
   /** An outline that the author drew: a white bar or dot in it is seen as it is. */
   const outlined = (t: any) => Boolean(t.marker?.line && t.marker.line.width !== 0 && (t.marker.line.color || t.marker.line.width));
+  const outline = (t: any) => (oneColor(t.marker.line.color) ? { ...t.marker.line, color: visible(t.marker.line.color) } : t.marker.line);
+  /** The one colour of a bar or a dot. */
+  const filled = (t: any, color: string) => (outlined(t) && !PLOTLY_COLORS.includes(color.toLowerCase()) ? color : hue(color));
   const data = fig.data.map((t) => {
     const out = copied(t);
     const type = t.type ?? "scatter";
     if (type === "bar") {
       const own = ownColor(t);
-      const c = own && outlined(t) && !PLOTLY_COLORS.includes(own.toLowerCase()) ? own : own ? hue(own) : undefined;
-      out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : c ?? nextHue(), line: outlined(t) ? t.marker.line : { width: 0 } };
+      out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : own ? filled(t, own) : nextHue(), line: outlined(t) ? outline(t) : { width: 0 } };
       out.opacity = t.opacity ?? 0.85;
     } else if (COLORED.includes(type) && !LINES.includes(type)) {
       const own = ownColor(t);
@@ -145,10 +168,10 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
       if (mode.includes("markers")) {
         const size = t.marker?.size ?? 7;
         const dot = oneColor(t.marker?.color);
-        const color = byPoint(t.marker?.color) ? t.marker.color : dot && outlined(t) && !PLOTLY_COLORS.includes(dot.toLowerCase()) ? dot : dot ? hue(dot) : c;
+        const color = byPoint(t.marker?.color) ? t.marker.color : dot ? filled(t, dot) : c;
         // The page's colour round a dot parts it from its neighbours; round a small one it would cover it
         const edge = byPoint(size) ? 0.5 : Number(size) < 5 ? 0 : 1;
-        out.marker = { ...t.marker, color, size, line: outlined(t) ? t.marker.line : { color: surface, width: edge } };
+        out.marker = { ...t.marker, color, size, line: outlined(t) ? outline(t) : { color: surface, width: edge } };
       }
       if (t.fill && t.fill !== "none") out.fillcolor = t.fillcolor ?? alpha(c, 0.12);
     } else if (!t.colorscale && !t.coloraxis && template?.data?.[type]?.[0]?.colorscale) {
@@ -167,7 +190,9 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
           data: f.data.map((t: any) => {
             if (!t || typeof t !== "object" || !drawn(t)) return t;
             const out = copied(t);
-            for (const part of ["line", "marker"]) if (oneColor(t[part]?.color)) out[part] = { ...t[part], color: hue(t[part].color) };
+            if (oneColor(t.line?.color)) out.line = { ...t.line, color: hue(t.line.color) };
+            if (oneColor(t.marker?.color)) out.marker = { ...t.marker, color: filled(t, t.marker.color) };
+            if (outlined(t)) out.marker = { ...out.marker, line: outline(t) };
             return out;
           }),
         }),
@@ -241,9 +266,9 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
       ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
       : s.fillcolor || oneColor(s.line?.color)
-        ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: seen(s.line.color, surface, ink2) } : { width: 0 }) } } // a colour its author chose
+        ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
         : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
   );
-  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? seen(a.font.color, surface, ink2) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
+  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? visible(a.font.color) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
   return frames ? { data, layout, frames } : { data, layout };
 }

@@ -120,7 +120,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A group has one colour in every panel of a faceted chart, the one in the legend. Each panel had other colours.
   - An animation plays, and its slider moves the chart. The slider named another year over the first year's points.
   - A pie has its legend, so its slices have names. `showlegend` is followed.
-  - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is grey in dark mode.
+  - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
   - A chart that cannot be drawn from its file says so. Its box was empty.
 - **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped.
 - **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
