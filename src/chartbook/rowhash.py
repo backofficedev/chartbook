@@ -235,6 +235,7 @@ def need_to_hash(why: str = "") -> None:
     :param why: What the rows are hashed for, in sentences that begin the message.
     :raises ModuleNotFoundError: If this environment has no numpy, or no pyarrow.
     """
+    from chartbook._installs import add_said
     from chartbook.formats import _missing
 
     missing = [name for name in ("numpy", "pyarrow") if _missing(name)]
@@ -242,7 +243,7 @@ def need_to_hash(why: str = "") -> None:
         return
     raise ModuleNotFoundError(
         f"{why}{' ' if why else ''}Checking a table's rows needs {' and '.join(missing)}, which this project doesn't "
-        f"have. Add {'it' if len(missing) == 1 else 'them'}: uv add {' '.join(missing)} (or pip install {' '.join(missing)})",
+        f"have. Add {'it' if len(missing) == 1 else 'them'}: {add_said(*missing)}",
         name=missing[0],
     )
 

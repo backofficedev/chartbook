@@ -10,6 +10,10 @@ from chartbook import _installs, _launcher, _surroundings, manifest
 from chartbook.__about__ import __version__
 
 
+#: The function itself, which tests/fixtures.py answers for in every test
+MADE_BY_UV = _installs._made_by_uv
+
+
 @pytest.fixture
 def here(tmp_path, monkeypatch):
     """An environment that is nobody's tool, until a test writes what an installer would."""
@@ -44,11 +48,13 @@ class TestInAnyOtherEnvironment:
 
     def test_one_that_uv_made_has_no_pip(self, here, monkeypatch):
         """The pip a shell finds there is another environment's, and would install into that one."""
+        monkeypatch.setattr(_installs, "_made_by_uv", MADE_BY_UV)
         (here / "pyvenv.cfg").write_text("home = /usr/bin\nuv = 0.13.6\n", encoding="utf-8", newline="\n")
         assert _installs.install_line(upgrade=True) == "uv pip install -U chartbook-cli"
         assert _installs.install_line(again=True) == "uv pip install --reinstall chartbook-cli"
         _client(monkeypatch)
         assert _installs.install_said("sql") == '`uv pip install "chartbook[sql]"`, or `uv add "chartbook[sql]"` in a uv project'
+        assert _installs.add_said("numpy", "pyarrow") == "`uv pip install numpy pyarrow`, or `uv add numpy pyarrow` in a uv project"
         (here / "pyvenv.cfg").write_text("home = /opt/uv/bin\n", encoding="utf-8", newline="\n")
         assert _installs.install_line("sql") == 'pip install "chartbook[sql]"'
 
@@ -150,7 +156,7 @@ def test_two_versions_in_one_environment_stop(monkeypatch):
     with pytest.raises(_launcher.NotTheToolError) as raised:
         _launcher.which_tool({})
     assert str(raised.value).startswith(f"This environment has chartbook {__version__} and chartbook-cli 0.0.1, and the two must be one version.\n")
-    assert "pip install -U chartbook-cli`" in str(raised.value)
+    assert "`pip install -U chartbook-cli`" in str(raised.value)
 
 
 @pytest.mark.parametrize("asked, package", [("<0.9", "chartbook"), ("==0.8.*", "chartbook"), (">=99.0", "chartbook-cli"), ("==0.9.7", "chartbook-cli")])

@@ -172,6 +172,12 @@ def install_said(extra: str = "", version: str = "", upgrade: bool = False) -> s
     return f"{line}, or `uv add {_requirement(package(extra), {extra} - {''}, version)}` in a uv project"
 
 
+def add_said(*packages: str) -> str:
+    """What adds other packages to this environment, a project's: with what made it, or in a uv project."""
+    named = " ".join(packages)
+    return f"`{'uv pip' if _made_by_uv() else 'pip'} install {named}`, or `uv add {named}` in a uv project"
+
+
 def lines_to_the_tool() -> list:
     """For a client installed as a tool, which ``chartbook`` was until 0.9: what puts the tool in its place.
 
