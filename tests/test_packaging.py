@@ -106,7 +106,7 @@ def test_the_tool_has_the_rest():
     """One install of it runs, locks, snapshots and builds a site: without Sphinx or plotting."""
     names = _names(_tool()["dependencies"])
     assert names == {
-        "chartbook", "polars", "pyarrow", "duckdb", "numpy", "jinja2", "markdown-it-py", "cookiecutter", "openpyxl",
+        "chartbook", "polars", "pyarrow", "duckdb", "numpy", "jinja2", "markdown-it-py", "mdit-py-plugins", "cookiecutter", "openpyxl",
     }
 
 
@@ -125,8 +125,8 @@ def test_every_package_the_code_imports_is_declared():
     names = {Requirement(r).name.lower().replace("-", "_") for r in declared}
     # What a package is imported as, where that is not its name
     names |= {"markdown_it", "decouple", "databricks"}
-    # What one that is declared needs itself: boto3; Sphinx and myst-parser (the Sphinx writer's); cookiecutter
-    names |= {"botocore", "docutils", "mdit_py_plugins", "yaml"}
+    # What one that is declared needs itself: boto3; Sphinx; cookiecutter
+    names |= {"botocore", "docutils", "yaml"}
     # The project's own, and never ChartBook's: format="pandas" (chartbook.formats.need_pandas)
     names |= {"pandas"}
     package = PYPROJECT.parent / "src" / "chartbook"

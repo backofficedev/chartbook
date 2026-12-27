@@ -1,9 +1,9 @@
 [project]
 name = "{{ cookiecutter.project_slug }}"
 version = "0.1.0"
-description = {{ cookiecutter.project_description | tojson }}
+description = "{{ cookiecutter.project_description | replace('\\', '\\\\') | replace('"', '\\"') }}"
 authors = [
-    { name = {{ cookiecutter.author_name | tojson }}, email = {{ cookiecutter.author_email | tojson }} }
+    { name = "{{ cookiecutter.author_name | replace('\\', '\\\\') | replace('"', '\\"') }}", email = "{{ cookiecutter.author_email | replace('\\', '\\\\') | replace('"', '\\"') }}" }
 ]
 requires-python = ">={{ cookiecutter.python_version }}"
 dependencies = [

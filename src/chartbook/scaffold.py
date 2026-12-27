@@ -474,6 +474,13 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
     asked = {key: (answer, called, question) for answer, key, called, question in SITE_TEXT_ANSWERS}
     project = {key: answers.get(answer) for answer, key, _, _ in SITE_TEXT_ANSWERS}
     slug = answers.get("project_slug")
+    if isinstance(slug, str) and not re.fullmatch(r"[a-z][a-z0-9_]*", slug):
+        # The template's own hook asks this too, of a project made by cruft; but by then a folder may have been made
+        raise ScaffoldError(
+            f"{slug!r} cannot be the project's folder name. It must start with a lowercase letter, and have only lowercase "
+            f"letters, numbers and underscores. Nothing was created. Run `chartbook init` again, and at the second question "
+            f"press Enter to take the name offered, or type one like 'my_project'."
+        )
     if isinstance(slug, str) and slug:
         # The folder's name, and the pipeline's ID while it has no remote: one every system can name folders after
         from chartbook.identity import _sanitize_component, portable_pipeline_id

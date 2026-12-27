@@ -41,6 +41,8 @@ dependencies = [
     # Templates & Markdown AST parsing (used by writers, stored sanitization, and crosslinks)
     "Jinja2>=3.1.4",
     "markdown-it-py>=3.0.0",
+    # Footnotes in a write-up a catalog shows
+    "mdit-py-plugins>=0.4.0",
     # Project scaffolding: chartbook init renders with cookiecutter (2.2
     # reads the template's __prompts__). A project follows the template with
     # cruft, a tool of its own that ChartBook never imports

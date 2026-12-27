@@ -655,7 +655,12 @@ def _linked_before(directory: Path, earlier: dict) -> dict:
     """
     found: dict = {}
     marked = earlier.get("linked_outputs")
+    absent, since = _names_of(earlier.get("absent")), earlier.get("hashed_at")
     for name, ids in (marked.items() if isinstance(marked, dict) else ()):
+        if name in absent and isinstance(since, int):
+            with contextlib.suppress(OSError):
+                if int((directory / name).stat().st_mtime) >= since:
+                    continue  # it was deleted, and the build after that, which read no link, made it before it failed
         if isinstance(ids, list) and ids:
             found[str(name)] = sorted({str(one) for one in ids})
     ids = earlier.get("links")
@@ -818,8 +823,11 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
             )
         except OSError:
             continue  # gone since it was listed: not what the build runs on
+    more = {"at_start": building.at_start} if building.links else {}
+    if building.inherited and not building.links:
+        more["absent"] = sorted(name for name in building.inherited if not os.path.lexists(directory / name))
     try:
-        _write(note_path(directory), _note(building, "building", **({"at_start": building.at_start} if building.links else {})))
+        _write(note_path(directory), _note(building, "building", **more))
     except OSError:
         building.kept = False
     return building

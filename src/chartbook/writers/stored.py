@@ -101,13 +101,13 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
     """
     if not isinstance(text, str) or not text.strip():
         return ""
+    # Not in the `try` below: with a package missing, every write-up of a catalog was its own source, and nothing said why
+    from markdown_it import MarkdownIt
+    from mdit_py_plugins.footnote import footnote_plugin
+
     token = _AS_WRITTEN.set(as_written)
     try:
-        from markdown_it import MarkdownIt
-
         # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
-        from mdit_py_plugins.footnote import footnote_plugin
-
         reader = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable(["table", "strikethrough"]).use(footnote_plugin)
         if as_written:
             reader.inline.ruler.before("escape", "math", _read_math)

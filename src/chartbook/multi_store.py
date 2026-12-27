@@ -116,6 +116,27 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
 
 
+def stores_away_said(store) -> str:
+    """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away (:attr:`NamedStore.gone_from_here`); empty where each can be read, or is yet to be made.
+
+    With its drive not mounted, a store reads as one that holds nothing:
+    a costly output it has was made again, with no word. Of a store that
+    ``CHARTBOOK_STORE`` names, a missing folder says nothing: such a one is
+    for a shell or a CI job, and is not noted as seen.
+    """
+    entries = getattr(store, "entries", None)
+    if entries is None:
+        away = [str(store)] if seen_and_missing(store) else []
+    else:
+        away = [f"{entry.name!r} ({entry.store})" for entry in entries if entry.gone_from_here]
+    if not away:
+        return ""
+    from chartbook.config import without_credentials
+
+    named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
+    return f"whether a snapshot holds it cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+
+
 def away_said(entry) -> str:
     """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
     if not entry.reachable:

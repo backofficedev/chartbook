@@ -182,11 +182,71 @@ class TestALinkedBuildThatFailed:
             built.finished(linked)
         assert set(built._linked_before(folder, built.read(folder))) == {"_o/d.csv"}
 
+    def test_a_build_that_made_it_anew_and_then_failed_takes_the_mark_off(self, work):
+        """Deleted as told, and trained again by a build that stopped at a later step: it was to be made a third time."""
+        folder = self._built(work)
+        file = folder / "_o" / "d.csv"
+        built.finished(built.began(folder, "acme/b", links=("acme/up",)))
+        assert set(built._linked_before(folder, built.read(folder))) >= {"_o/d.csv"}
+        file.unlink()
+        built.began(folder, "acme/b")
+        file.write_text("a\n3\n", encoding="utf-8")
+        assert "_o/d.csv" not in built._linked_before(folder, built.read(folder))
+        os.utime(file, (1_700_000_000, 1_700_000_000))  # the linked build's own, moved away and back
+        assert "_o/d.csv" in built._linked_before(folder, built.read(folder))
+
     @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="told by whole seconds there")
     def test_a_build_begun_in_the_same_second_does_not_take_the_mark_off(self, work):
         folder = self._built(work)
         note = built.finished(built.began(folder, "acme/b"))  # and it writes nothing
         assert set(note["linked_outputs"]) == {"_o/d.csv"}
+
+
+class TestTheStoreIsAway:
+    def _kept(self, work) -> Path:
+        folder = _project(work / "m", {
+            "project": {"id": "acme/m", "lock_outputs": False}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
+            "scripts": {"build": "echo made > _o/m.bin"},
+        })
+        (folder / "_o" / "m.bin").write_text("costly", encoding="utf-8")
+        _commit(folder)
+        snapshot.make(folder)
+        (folder / "_o" / "m.bin").unlink()
+        return folder
+
+    @pytest.mark.parametrize("catalog", [True, False])
+    def test_a_kept_output_is_not_made_again_with_no_word(self, work, monkeypatch, catalog):
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        if not catalog:
+            (home / "settings.toml").write_text(tomli_w.dumps({"store": {"url": str(work / "store")}}), encoding="utf-8")
+        else:
+            (home / "catalog.toml").write_text(tomli_w.dumps({
+                "catalog": {"title": "C"}, "stores": {name: {"url": str(work / name)} for name in ("other", "store")},
+            }), encoding="utf-8")
+            (work / "other").mkdir()
+        default_store()  # as every command does: this machine has seen the store there
+        os.rename(work / "store", work / "elsewhere")
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 1 and "cannot be told while the store" in told.output and "--remake" in told.output, told.output
+        assert not (folder / "_o" / "m.bin").exists()
+        put = _chartbook(folder, "restore")
+        assert put.exit_code == 1 and "cannot be told while the store" in put.output, put.output
+        os.rename(work / "elsewhere", work / "store")
+        assert _chartbook(folder, "restore").exit_code == 0
+        assert (folder / "_o" / "m.bin").read_text(encoding="utf-8") == "costly"
+
+    def test_a_store_yet_to_be_made_stops_nothing(self, work):
+        folder = _project(work / "n", {
+            "project": {"id": "acme/n", "lock_outputs": False}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
+            "scripts": {"build": "echo made > _o/m.bin"},
+        })
+        _commit(folder)
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 0, told.output
 
 
 class TestAColleaguesSnapshotTakesThePlace:

@@ -382,6 +382,45 @@ class TestRestoreKeepsToTheBranch:
         said = snapshot.restore(folder).remarks["model/m"]
         assert (folder / "m.bin").read_text(encoding="utf-8") == "A" and "a commit no branch has now" in said
 
+    @pytest.mark.parametrize("moved", [True, False])
+    def test_a_commit_that_a_reset_took_off_is_not_this_branchs(self, work, moved):
+        """`git branch exp; git reset --hard HEAD~1` moves a commit made on the wrong branch; without the first, it throws an experiment away."""
+        folder = self._model(work)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        (folder / "docs.txt").write_text("d", encoding="utf-8")
+        _commit(folder)
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        _git(folder, "commit", "-q", "--amend", "-m", "an experiment")
+        (folder / "m.bin").write_text("B", encoding="utf-8")
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        if moved:
+            _git(folder, "branch", "exp")
+        _git(folder, "reset", "-q", "--hard", "HEAD~1")
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "A" and "One made later" in said
+        assert ("a commit of another branch" if moved else "a commit no branch has now") in said
+
+    def test_a_rebased_commits_version_is_this_branchs(self, work):
+        folder = self._model(work)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        _git(folder, "branch", "base")
+        for name in ("one", "two"):
+            (folder / f"{name}.txt").write_text(name, encoding="utf-8")
+            _commit(folder)
+            if name == "one":
+                (folder / "m.bin").write_text("B", encoding="utf-8")
+                snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "switch", "-q", "base")
+        (folder / "theirs.txt").write_text("t", encoding="utf-8")
+        _commit(folder)
+        _git(folder, "switch", "-q", "main")
+        _git(folder, "rebase", "-q", "base")
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "B" and "before it was amended or rebased" in said
+
     def test_a_later_snapshot_of_an_older_commit_is_not_called_another_branchs(self, work):
         folder = self._model(work)
         first = _git(folder, "rev-parse", "HEAD").strip()

@@ -5,7 +5,7 @@ import re
 import sys
 
 # Validate project_slug is a valid Python identifier
-project_slug = {{ cookiecutter.project_slug | tojson }}
+project_slug = "{{ cookiecutter.project_slug | replace('\\', '\\\\') | replace('"', '\\"') }}"
 
 if not re.match(r"^[a-z][a-z0-9_]*$", project_slug):
     print(f"ERROR: '{project_slug}' cannot be the project's folder name.")
@@ -13,7 +13,7 @@ if not re.match(r"^[a-z][a-z0-9_]*$", project_slug):
     print("  - Start with a lowercase letter")
     print("  - Contain only lowercase letters, numbers, and underscores")
     # What the second question offered, made from the first answer
-    suggested = {{ cookiecutter.project_name.lower().replace(' ', '_').replace('-', '_') | tojson }}
+    suggested = "{% set slug = cookiecutter.project_name | slugify(separator='_') %}{{ slug if slug[:1].isalpha() else ('project_' ~ slug).rstrip('_') }}"
     if suggested != project_slug and re.match(r"^[a-z][a-z0-9_]*$", suggested):
         print(f"Nothing was created. Run it again and press Enter at the second question to take '{suggested}'.")
     else:
@@ -21,7 +21,7 @@ if not re.match(r"^[a-z][a-z0-9_]*$", project_slug):
     sys.exit(1)
 
 # Validate email format (basic check)
-author_email = "{{ cookiecutter.author_email }}"
+author_email = "{{ cookiecutter.author_email | replace('\\', '\\\\') | replace('"', '\\"') }}"
 if author_email and "@" not in author_email:
     print(f"WARNING: '{author_email}' doesn't look like a valid email address.")
 
@@ -35,7 +35,7 @@ if include_r_scripts.lower() in ("y", "yes", "true", "1") and environment_manage
     sys.exit(1)
 
 # A version Python has, that ChartBook runs on and that the environment's packages are made for
-python_version = {{ cookiecutter.python_version | tojson }}
+python_version = "{{ cookiecutter.python_version | replace('\\', '\\\\') | replace('"', '\\"') }}"
 minor = re.match(r"^3\.(\d+)$", python_version)
 if not minor or int(minor[1]) < 10:
     print(f"ERROR: '{python_version}' is not a Python version this template can use. Type two numbers, such as 3.12: 3.10 or later.")

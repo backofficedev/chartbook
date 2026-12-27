@@ -105,8 +105,9 @@ chartbook restore model/forecaster
 declares, and says which commit and date it came from. Of an asset that `chartbook.lock` locks it
 takes the newest version that passes the lock and is whole in the store, and says so where it went
 past a newer one. Of any other, and where none passes, it takes the newest version of this commit, else of this
-branch. A commit this branch was once at, before it was amended or rebased, counts as this branch's, and that is
-said. So is a newer version of a commit that is not this branch's: another branch's, or one no branch has now. Only where this branch has none is another
+branch. A commit of this branch that was amended or rebased since counts as this branch's, and that is
+said; one that a `git reset` took off does not, since that is how an experiment is moved to another branch or thrown
+away. Also said is a newer version of a commit that is not this branch's: another branch's, or one no branch has now. Only where this branch has none is another
 branch's put back (*2026-12-27; it was the newest of all, so a side branch's model came back on `main` and was
 snapshotted there*).
 It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives

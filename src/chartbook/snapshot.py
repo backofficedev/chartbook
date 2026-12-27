@@ -2295,7 +2295,7 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
 
 
 class CannotTell(str):
-    """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read."""
+    """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read; or none is found, and a store is away."""
 
 
 def unreadable_newer(
@@ -6855,7 +6855,9 @@ def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") 
         if unsynced:
             return None, f"{where} names an object that {unsynced}"
         return taken, ""
-    unread = cannot_tell(None)
+    from chartbook.multi_store import stores_away_said
+
+    unread = cannot_tell(None) or stores_away_said(store)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_HOLDS_IT
 
 
@@ -6892,27 +6894,52 @@ def history_line(directory: Union[str, Path]) -> Line:
         elsewhere = _git(top, "rev-list", "--branches", "--remotes", "--not", "HEAD").split()
     except (SnapshotError, IndexError):
         return Line()
-    once: list = []
-    with contextlib.suppress(SnapshotError):  # a detached HEAD is no branch, and a branch may have no reflog
+    before = frozenset(line)
+    return Line(line[0], before, frozenset(elsewhere), _written_again(top, before) - before)
+
+
+#: What the log of a branch says of a commit that takes the place of others: `git commit --amend`, `git rebase` and `git pull --rebase`
+_IN_PLACE_OF_OTHERS = re.compile(r"commit \(amend\)|(?:pull|rebase)\b[^:]*\bfinish")
+
+
+def _written_again(top: Path, before: frozenset) -> frozenset:
+    """The commits that this branch had, and has now in another form: amended, or rebased.
+
+    As the branch's own log has each step, newest first. One that a ``git
+    reset`` took off is not among them: that is how a commit made on the
+    wrong branch is moved to another, and how an experiment is thrown
+    away. Nor is one that was amended before its new form was taken off.
+    """
+    try:  # a detached HEAD is no branch, and a branch may have no log
         branch = _git(top, "symbolic-ref", "-q", "HEAD").strip()
-        once = _git(top, "rev-list", "--walk-reflogs", branch).split()
-    return Line(line[0], frozenset(line), frozenset(elsewhere), frozenset(once) - frozenset(line))
+        steps = [step.split("\t", 1) for step in _git(top, "log", "--walk-reflogs", "--no-show-signature", "--format=%H%x09%gs", branch, "--").splitlines()]
+    except SnapshotError:
+        return frozenset()
+    found: set = set()
+    for (commit, said), (was, _) in zip(steps, steps[1:]):
+        if (commit in before or commit in found) and _IN_PLACE_OF_OTHERS.match(said):
+            found.add(was)
+            if not said.startswith("commit"):
+                with contextlib.suppress(SnapshotError):  # one that git has pruned since
+                    found.update(_git(top, "rev-list", was, f"^{commit}").split())
+    return frozenset(found)
 
 
 def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str, line: Line) -> tuple[Optional[Snapshot], str]:
     """The snapshot an asset is put back from where no lock says which: this commit's newest, else this branch's, else the newest of all; with what a person is to know of it.
 
-    A commit that this branch was once at counts as its own, as git's log
-    of the branch has it: one that was amended or rebased is still the
-    same work, and its version is newer than what the commits before it
-    have. One that no branch has now and this one never was at may be of a
-    branch that was squashed into this one, or of an experiment that was
-    thrown away: where it is newer, that is said, and a person decides.
+    A commit of this branch that was amended or rebased counts as its own,
+    as git's log of the branch has it (:func:`_written_again`): it is still
+    the same work, and its version is newer than what the commits before
+    it have. Any other that this branch does not have may be of a branch
+    that was squashed into this one, or of an experiment that was moved to
+    another branch or thrown away: where it is newer, that is said, and a
+    person decides.
     """
     def whose(taken: Snapshot) -> str:
         if taken.commit in line.elsewhere:
             return "a commit of another branch"
-        return "a commit no branch has now, of one that was deleted, squashed or rebased"
+        return "a commit no branch has now, of one that was deleted, squashed, rebased or reset"
 
     def holding(which) -> list:
         return [taken for taken in snapshots if which(taken.commit) and (taken.assets.get(name) or {}).get("content_hash")]
