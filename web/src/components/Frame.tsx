@@ -1,5 +1,6 @@
 import { Shield } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTheme } from "../theme";
 import { newNonce } from "../widgetFrame";
 
 // ---- HTML in a frame of its own: output that runs scripts, and any HTML of a site laid out from a store ----
@@ -44,11 +45,14 @@ export function useFrame(onLeave?: () => void) {
  */
 export function ScriptedHtml({ html, untrusted = false }: { html: string; untrusted?: boolean }) {
   const { ref, id, h } = useFrame();
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink-2");
+  // a frame whose scheme differs from its page's is painted white, under the dark theme's light ink
+  const theme = useTheme();
+  const page = getComputedStyle(document.documentElement);
+  const ink = page.getPropertyValue("--ink-2");
   const csp = untrusted
     ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:;">`
     : "";
-  const doc = `<!doctype html><html><head><meta charset="utf-8">${csp}<style>html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
+  const doc = `<!doctype html><html><head><meta charset="utf-8">${csp}<style>html{color-scheme:${theme === "dark" ? "dark" : "light"}}html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
   return (
     <div>
       <iframe ref={ref} title="Interactive output" sandbox="allow-scripts allow-popups" srcDoc={doc} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />

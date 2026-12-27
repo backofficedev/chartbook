@@ -1707,7 +1707,8 @@ class ReactWriter(SphinxWriter):
             "catalog_url": catalog_url,
             # The catalog's own: a pipeline's is on its page
             "maintainer": str(((self.manifest or {}).get("project") or {}).get("maintainer") or "") if catalog else "",
-            "stores": self.index.get("stores") or [],
+            # By name: a folder's path often holds a person's name, and no page shows it (as index.json, chartbook.index)
+            "stores": [{k: v for k, v in e.items() if k != "url"} for e in self.index.get("stores") or [] if isinstance(e, dict)],
             "untrusted": untrusted_source(),
             "recent": self.recent,
             "diagnostics": self._diagnostics_view(catalog) if catalog else None,

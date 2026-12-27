@@ -2987,20 +2987,27 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     found from the calling file before the working directory.
     """
     _refuse_a_batch_read_outside_a_pipeline(asset)
-    from chartbook.store import other_store_said
+    from chartbook.store import default_store, other_store_said
 
     location, why, _, settled = _newest_outside(asset)
     if location is not None:
         return location
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
-    error = AssetNotPinnedError(
-        str(asset),
-        "no_snapshot",
-        f"{asset} cannot be read: {why}. Its owner makes a snapshot with `chartbook snapshot`. If that is done, "
-        f"it is in a store that is not read here: {other_store_said()}"
-        + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder."),
-    )
+    away = getattr(default_store(), "not_reached", lambda: [])()
+    if away:
+        why += (
+            f"; and the store{'s' if len(away) > 1 else ''} {', '.join(away)} could not be reached, and may have it. Read it again "
+            f"once {'they' if len(away) > 1 else 'it'} can be (a drive to mount, a sync to start)"
+        )
+        advice = "."
+    else:
+        advice = (
+            f". Its owner makes a snapshot with `chartbook snapshot`. If that is done, "
+            f"it is in a store that is not read here: {other_store_said()}"
+            + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
+        )
+    error = AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}{advice}")
     return working(asset, why, error)
 
 

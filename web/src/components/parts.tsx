@@ -817,15 +817,16 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
             const isHovered = hover === n.id;
             const hoveredW = Math.max(NODE_W, 310);
             const desc = n.rec?.description;
+            // The card opens to the left where there is no room at its right. The two buttons at its sides stay at its sides
+            const shift = isHovered && p.x + hoveredW > canvasW - PAD_X ? NODE_W - hoveredW : 0;
             return (
               <div
                 key={n.id}
-                onMouseEnter={() => setHover(n.id)}
                 onMouseLeave={() => setHover(null)}
                 className={cx("absolute", isHovered ? "z-30" : "z-0")}
                 style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, opacity: dim ? 0.32 : 1, transition: "opacity .15s" }}
               >
-                {n.hiddenUpIds.length > 0 && !isHovered && (
+                {n.hiddenUpIds.length > 0 && (
                   <button
                     type="button"
                     title={`Show ${n.hiddenUpIds.length} more upstream assets feeding ${n.label}`}
@@ -833,7 +834,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                       e.stopPropagation();
                       expand(n.hiddenUpIds);
                     }}
-                    className="absolute -left-3 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
+                    style={{ left: shift - 12 }}
+                    className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
                   >
                     ←+{n.hiddenUpIds.length}
                   </button>
@@ -841,6 +843,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 <div
                   role="button"
                   tabIndex={0}
+                  // not of the whole: a pointer on its way to a button opened the card, which took the button from under it
+                  onMouseEnter={() => setHover(n.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
@@ -864,7 +868,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     width: isHovered ? hoveredW : NODE_W,
                     minHeight: NODE_H,
                     height: isHovered ? "auto" : NODE_H,
-                    marginLeft: isHovered && p.x + hoveredW > canvasW - PAD_X ? NODE_W - hoveredW : 0,
+                    marginLeft: shift,
                   }}
                   className={cx(
                     "group flex cursor-pointer gap-2.5 rounded-lg border bg-surface px-3 text-left transition-all",
@@ -929,7 +933,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     </span>
                   )}
                 </div>
-                {n.hiddenDownIds.length > 0 && !isHovered && (
+                {n.hiddenDownIds.length > 0 && (
                   <button
                     type="button"
                     title={`Show ${n.hiddenDownIds.length} more downstream assets derived from ${n.label}`}
@@ -937,7 +941,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                       e.stopPropagation();
                       expand(n.hiddenDownIds);
                     }}
-                    className="absolute -right-3 top-1/2 z-10 -translate-y-1/2 translate-x-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
+                    style={{ left: shift + (isHovered ? hoveredW : NODE_W) + 12 }}
+                    className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 shadow-card hover:border-line-strong hover:text-ink"
                   >
                     +{n.hiddenDownIds.length}→
                   </button>

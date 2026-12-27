@@ -19,11 +19,11 @@ $ chartbook snapshot
 Write snapshots of acme/rates to which stores? (default, team; comma-separated) [default]: team
 ```
 
-It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`.
+It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`. That is for the one snapshot, and is not remembered.
 
 Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read.
 
-A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("team/rates:yields")` reads the newest snapshot there:
+A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("acme/rates:yields")` reads the newest snapshot there:
 
 ```bash
 export CHARTBOOK_STORE="$HOME/Google Drive/chartbook-store-team"

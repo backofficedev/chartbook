@@ -27,6 +27,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook docs build` replaces its own site without asking, and only what it wrote.** It asked each time, and Enter meant no. Each site now has a list of the files ChartBook wrote in it, `.chartbook-files`: the next build replaces those, and says which others it kept. If a page needs the name of a file of yours, yours is renamed to `NAME.yours`, and the build says so. It still asks where there is no list, as in a site that 0.8.0 built, and where the site is another project's; `-f` answers for you. `chartbook catalog build` never asks: a catalog's site with no list is replaced whole, as before. A folder that holds anything but a ChartBook site is refused, as before.
 - **`chartbook run` says so when a pipeline's ID is not the one of its last build**, as after a git remote is added, and what to write to keep the earlier one. It became another pipeline in the store and the catalog without a word. A catalog shows the IDs of two pipelines of one title.
 - **Advice that led a newcomer wrong:** `run --check` of a dataframe whose `path` is misspelled no longer offers to take it out of `chartbook.lock`, and names a `date_col` that the data does not have. The refusal of a snapshot says to put the files that the build makes in `.gitignore`, where it said that everything must be committed.
+- **In a catalog's site,** the `+4→` buttons of the lineage graph can be clicked with a mouse, a dataframe in a notebook is readable in dark mode, the filter of a list looks at tags too, and `site.js` no longer holds the folders of your stores.
+- `data.load()` in a plain script says which store could not be reached, where that may be why the data is not found.
 
 ### Fixed
 

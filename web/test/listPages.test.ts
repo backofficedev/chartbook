@@ -35,4 +35,5 @@ test("the filter reads a record's title, name, description and ID", () => {
   assert.ok(matchesFilter(r, "baseline , regr"));
   assert.ok(matchesFilter({ ...r, title: "Table One" }, "table one"));
   assert.ok(!matchesFilter(r, "nothing"));
+  assert.ok(matchesFilter({ ...r, tags: ["Rates"] }, "rates"));
 });
