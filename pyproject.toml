@@ -145,13 +145,15 @@ dev = [
 ]
 
 [project.scripts]
-chartbook = "chartbook.cli:main"
+chartbook = "chartbook._launcher:main"
 
 # A kind of store, found by the scheme of the store's URL (chartbook.store.store_for_url)
 [project.entry-points."chartbook.stores"]
 s3 = "chartbook.stores.s3:S3Store"
 
 [project.entry-points."chartbook.backends"]
+# The launcher finds which ChartBook on this computer runs the command, and runs chartbook.cli:main
+# here where that is this one (chartbook._launcher)
 databricks = "chartbook.backends.databricks:DatabricksBackend"
 
 [project.urls]
