@@ -45,6 +45,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
 - `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
 - The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
+- **Where a snapshot that a project reads is in the store's trash, `chartbook run` says so** and gives `chartbook store gc --undo`. It said to build it again.
+- `chartbook add` of an ID that no store has a snapshot of says so, with the IDs the stores hold. A slip was written into `chartbook.toml` and only the next run said that something was missing.
+- `chartbook store add` says when `CHARTBOOK_STORE` is set, since commands then use that store alone. A command run in a folder with no `chartbook.toml` says where to go.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed

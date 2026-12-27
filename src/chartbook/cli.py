@@ -145,7 +145,7 @@ class _Main(_Group):
 
     def parse_args(self, ctx, args):
         if args and args[0] == "build" and not ctx.resilient_parsing:
-            raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the build script, which renders the site; `chartbook docs build` renders it alone.", ctx)
+            raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the project's build script; `chartbook docs build` renders its site.", ctx)
         if args and args[0] == "pin" and not ctx.resilient_parsing:
             from chartbook import missing
 
@@ -4857,6 +4857,14 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
         if not refused:
             click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
+            try:
+                nowhere = not repository and not stored.unreachable and pipeline not in stored.ids
+            except (StoreError, OSError, ValueError):
+                nowhere = False  # a store that cannot be read: said by the pin
+            if nowhere:
+                # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
+                held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
+                click.echo(f"No store has a snapshot of {pipeline} ({held}). If that is not the ID you meant, delete the line and add the right one.", err=True)
 
 
 @main.command()
@@ -9989,6 +9997,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     read from the folder the command is typed in, and written to the
     catalog absolute; one that begins with ~ is written as typed.
     """
+    import os
+
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
@@ -10002,8 +10012,6 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         if store_kind(typed) == "folder" and not typed.lower().startswith("file://") and not typed.startswith("~") and not Path(typed).is_absolute():
             # A relative folder typed here is the working directory's, as any path typed at a command is, and
             # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
-            import os
-
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore
@@ -10043,6 +10051,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     click.echo(f"Added {name} to {path}")
     for line in said:
         click.echo(line)
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
+        click.echo("CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.", err=True)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)
 
@@ -10178,7 +10188,7 @@ def _store_selection(command, all_stores=False):
                     return
                 raise SystemExit(1)
             else:
-                raise click.ClickException("Select a store with --store NAME")
+                raise click.ClickException(f"Select a store with --store NAME: {', '.join(entry.name for entry in configured.entries)}")
         else:
             entries = configured.entries
         failures, away = [], []

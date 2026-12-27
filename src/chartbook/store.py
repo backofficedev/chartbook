@@ -3225,6 +3225,16 @@ class FolderStore(Store):
             found.append(TrashRunFound(name, path, ran_at, record))
         return sorted(found, key=lambda run: (run.ran_at, run.name))
 
+    def in_trash(self, pipeline: str, commit: str) -> bool:
+        """Whether a snapshot of *pipeline* at *commit* is in the trash, by the name of its folder: ``<time>_<commit, 12 digits>``."""
+        named, commit = pipeline_folder(pipeline), (commit or "")[:12]
+        if len(commit) < 7:
+            return False
+        return any(
+            "_chartbook" not in found.parts[-3:] and found.parent.name == named
+            for run in self.trash_runs() for found in run.folder.glob(f"*/*/*_{commit}*")
+        )
+
     def empty_trash(self, dry_run: bool = False, days: Optional[float] = None, now: Optional[float] = None) -> list[tuple[TrashRunFound, int, int]]:
         """Remove for good the trash runs older than *days* (:data:`chartbook.snapshot.TRASH_DAYS`), each with how many files and bytes it held.
 

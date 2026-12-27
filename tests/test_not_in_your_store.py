@@ -2221,6 +2221,26 @@ class TestNoOrder:
         assert "acme/rates:out" in lock.read_lock(report).assets
 
 
+    def test_one_in_the_trash_is_put_back_and_not_built_again(self, work):
+        line = missing.Wanted("acme/mid", "a" * 40)
+        listing = missing.Listing("acme/report", work / "report", stores=[str(work / "mine")], wanted=[line], in_trash=[line])
+        said = missing.said(listing, here=work / "report")
+        assert said[1] == (
+            "`chartbook store gc` moved the snapshot of acme/mid at aaaaaaa to the store's trash. To put back what the last gc "
+            "moved: `chartbook store gc --undo`. Then run this again. What follows builds it anew."
+        )
+
+    def test_add_of_one_that_no_store_has_says_how_to_take_it_out(self, work, theirs, mine, monkeypatch):
+        """A slip in the ID was written into the manifest, and the project did not build from then on."""
+        store = mine()
+        _ready(_pipeline(work, "rates"), theirs)
+        (work / "rates" / "out.csv").write_text("a,b\nrates,1\n", encoding="utf-8", newline="\n")
+        snapshot.make(work / "rates", store=store)
+        _ready(_pipeline(work, "report"), theirs)
+        said = _run(work, monkeypatch, "add", "acme/ratse").output
+        assert "No store has a snapshot of acme/ratse (the stores hold acme/rates). If that is not the ID you meant, delete the line" in said, said
+
+
 class TestTheOtherCommands:
     def test_pin_makes_the_list_too(self, work, theirs, mine, monkeypatch):
         commits = _chain(work, theirs)

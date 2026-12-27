@@ -179,6 +179,8 @@ class Listing:
         top: The top of the pipeline's own git repository, if it is in one.
         away: The names of the catalog's stores that could not be reached,
             each of which may have what is not found.
+        in_trash: Those of the lines whose snapshot ``store gc`` moved to
+            a store's trash, where it still is.
     """
 
     root: str
@@ -188,6 +190,7 @@ class Listing:
     stores: list[str] = field(default_factory=list)
     top: Optional[Path] = None
     away: list[str] = field(default_factory=list)
+    in_trash: list = field(default_factory=list)
 
 
 @dataclass
@@ -923,6 +926,13 @@ def find(
             return sorted(set(reads)), untold, builds
 
         visit(_Place(directory, directory, str(directory / MANIFEST_NAME)))
+    trashes = [store for store in ([entry.store for entry in entries] if entries else [looked_in]) if hasattr(store, "in_trash")]
+    for line in listing.wanted:
+        try:
+            if line.commit and any(store.in_trash(line.pipeline, line.commit) for store in trashes):
+                listing.in_trash.append(line)
+        except OSError:
+            continue  # a store that cannot be read now
     return listing
 
 
@@ -1301,6 +1311,12 @@ def said(
         else "Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.",
         "",
     ]
+    if listing.in_trash:
+        shown = ", ".join(f"{_plain(line.pipeline)} at {line.commit[:7]}" for line in listing.in_trash[:5])
+        lines[1:1] = [
+            f"`chartbook store gc` moved {'the snapshot' if len(listing.in_trash) == 1 else 'snapshots'} of {shown} to the store's trash. "
+            f"To put back what the last gc moved: `chartbook store gc --undo`. Then run this again. What follows builds it anew."
+        ]
     #: What the commands above a line have made or moved: clones, worktrees, and repositories now on another commit
     cloned: dict = {}
     worktrees: dict = {}

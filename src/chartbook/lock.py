@@ -2803,7 +2803,7 @@ def _sync_body(
                 f"leaves the note."
                 if report.written else
                 f"The store's note of {lock_path} for `gc` could not be written: {without_credentials(str(error)).rstrip('.')}. "
-                f"The lockfile is as it was."
+                f"The lockfile is as it was; `chartbook lock inputs` again, once the store can be written, leaves the note."
             ) from None
     else:
         _, report.unrooted = note_other_branches(project_dir, root, the_store, take_back=True)
