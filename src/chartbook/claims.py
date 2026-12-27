@@ -732,7 +732,7 @@ class ClaimData:
         if self.table is None:
             raise TypeError(
                 f"{self._noun} {self.ref!r} has format {self.data_format!r}, not a keyed CSV table (table_path). "
-                f"Access values via claim['<key>']."
+                f"Access values via {self._noun.lower()}['<key>']."
             )
         return self.table.to_dataframe()
 

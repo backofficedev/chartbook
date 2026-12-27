@@ -93,6 +93,7 @@ import os
 import posixpath
 import platform
 import re
+import sys
 import subprocess
 import unicodedata
 import warnings
@@ -1329,9 +1330,14 @@ def _said_unread(pipeline: str, unread: list) -> str:
         f"A snapshot holds a table or a query's rows as a file, and would have none for {'it' if one else 'them'}: "
         f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
     )
+    from chartbook._installs import install_line
+
+    newer = f"upgrade ChartBook's (`{install_line(upgrade=True)}`)"
+    if sys.version_info < (3, 11) and "uv tool" in newer:
+        newer = "give ChartBook a newer Python, since DuckDB 2 needs 3.11 (`uv tool upgrade --python 3.13 chartbook-cli`)"
     lines.append(
         f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where a "
-        f"newer DuckDB than ChartBook's ({duckdb.__version__}) wrote the file, upgrade ChartBook's, or have the build "
+        f"newer DuckDB than ChartBook's ({duckdb.__version__}) wrote the file, {newer}, or have the build "
         f"write the table as parquet too and declare that. Where the table or the query is at fault, put it right, or "
         f"take the dataframe out of chartbook.toml; then build, commit, and snapshot again."
     )

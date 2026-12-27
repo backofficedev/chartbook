@@ -1378,12 +1378,12 @@ class TestAnotherPipelineReadsThem:
 
 def test_the_projects_template_asks_for_the_versions_chartbook_needs():
     """Found by a second review: the template still asked for polars 1.20, which DuckDB 1.5's lazy
-    frames do not work with; and polars' Arrow IPC files hold string_view, which pyarrow reads from 16."""
+    frames do not work with; and polars' Arrow IPC files hold string_view, which pyarrow casts from 18."""
     import re
 
     root = Path(__file__).parent.parent
     floors = dict(re.findall(r'"(polars|pyarrow)>=([\d.]+)"', (root / "pyproject.toml").read_text(encoding="utf-8")))
-    assert floors == {"polars": "1.33", "pyarrow": "16"}
+    assert floors == {"polars": "1.33", "pyarrow": "18"}
     template = root / "template" / "{{cookiecutter.project_slug}}"
     for name in ("requirements.txt", "pixi.toml", "environment.yml", "pyproject.toml"):
         text = (template / name).read_text(encoding="utf-8")

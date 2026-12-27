@@ -305,6 +305,8 @@ def _number(x) -> Optional[float]:
         return x if math.isfinite(x) else None
     if isinstance(x, str):
         try:
+            # Python 3.10 reads a fraction of 3 or 6 digits alone, and pandas writes 9
+            x = re.sub(r"\.(\d+)", lambda found: "." + found[1][:6].ljust(6, "0"), x, count=1)
             return datetime.fromisoformat(x.replace("Z", "").replace(" ", "T")).timestamp()
         except ValueError:
             return None

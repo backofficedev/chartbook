@@ -35,6 +35,10 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook run` says which pictures of a note a catalog will not show: those written as a file and not as `cb:chart/NAME`. They were missing there, and nothing said so.
 - The title of a Plotly figure in a notebook is shown, and the preview of a dataframe with no `date_col` no longer calls its last rows the newest.
 - Where a project reads one that has no `origin` in git, the steps to build that one say what to name its folder. Built in a clone of another name it was another pipeline, and the same steps were printed again.
+- **A project that `chartbook init` makes with uv can use Python 3.14.** Its `pyproject.toml` named exact versions of matplotlib, pandas and others that have none for 3.14, and `chartbook run` ended in a compiler's log. It gives the lowest versions now, as `requirements.txt` did, and `uv.lock` holds the exact ones. An answer that is not a Python version is refused before anything is made.
+- Where a project's DuckDB is newer than ChartBook's and wrote a file ChartBook cannot read, `chartbook snapshot` gives the command that mends it. DuckDB 2 needs Python 3.11, so a `chartbook-cli` on Python 3.10 needs a newer Python.
+- `chartbook[sql]` and `chartbook-cli` need pyarrow 18 or later (was 16): `data.sql()` over text in an Arrow file failed with 16 and 17.
+- On Python 3.10, the small picture of a chart with dates from pandas has its points where the dates are, and `license_expiration` is `YYYY-MM-DD` on every Python.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed

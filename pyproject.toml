@@ -46,7 +46,7 @@ dependencies = [
 sql = [
     "duckdb>=1.5",
     "polars>=1.33",
-    "pyarrow>=16",
+    "pyarrow>=18",
 ]
 # The store in an S3 bucket: [store] url = "s3://bucket/prefix"
 s3 = [
@@ -186,7 +186,7 @@ extra-dependencies = [
     "chartbook-cli @ {root:uri}/packages/chartbook-cli",
     # What it needs
     "polars>=1.33",
-    "pyarrow>=16",
+    "pyarrow>=18",
     "duckdb>=1.5",
     "numpy>=1.26",
     "Jinja2>=3.1.4",

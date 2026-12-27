@@ -1678,6 +1678,8 @@ def parse_expiration(value: Any) -> Optional[date]:
         text = value.strip()
         if text.lower() in NO_EXPIRATION_VALUES:
             return None
+        if not re.match(r"\d{4}-\d{2}-\d{2}", text):  # `20301231`, which Python reads from 3.11 on
+            raise ValueError(f"{text!r} is not YYYY-MM-DD")
         try:
             return date.fromisoformat(text)
         except ValueError:
