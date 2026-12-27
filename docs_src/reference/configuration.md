@@ -314,6 +314,18 @@ docs_path = "./docs_src/charts/revenue_trend.md"
 
 A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.) or a static image/PDF (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.pdf`). For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) lets `chartbook export tex` (`\cbchart`) embed a static graphic in LaTeX while the catalog renders the interactive HTML.
 
+**What a catalog can show.** A pipeline's own site shows every one of these. A catalog is made from a store that other people may write to, so it is stricter:
+
+| The chart's file | In a catalog |
+|---|---|
+| `.html` that Plotly wrote | Drawn, interactive |
+| Other `.html` that holds all it needs | Drawn, in a frame of its own with no access to the web |
+| `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair), and Altair with `inline=True` too, since it makes code as it runs | Not drawn |
+| `.svg`, which can hold a script | Not drawn |
+| `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
+
+Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
+
 A chart's `depends_on` names the data it draws (see {ref}`config-universal`), and one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string) gives its write-up; not both.
 
 `keep = true` says every version of the chart is kept in the store; it is the one value the key takes, and it is left out otherwise. The same key goes on an asset of any kind: {doc}`../guide/keeping-costly-outputs`.

@@ -60,6 +60,15 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook add` of an ID that no store has a snapshot of says so, with the IDs the stores hold. A slip was written into `chartbook.toml` and only the next run said that something was missing.
 - `chartbook store add` says when `CHARTBOOK_STORE` is set, since commands then use that store alone. A command run in a folder with no `chartbook.toml` says where to go.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
+- **A catalog says so where it does not show a chart.** An `.html` chart that loads its scripts from the web (Bokeh, folium, Altair), or that Altair wrote with `inline=True`, was an empty white box. Its page now says why it is not drawn, and shows the chart's `preview_path` in its place where that is a picture. An SVG chart says the same. The pipeline's own site draws them, as before ({doc}`reference/configuration`).
+- **A value cited from a pinned snapshot says which one it is of.** In a catalog the text showed the pinned value, and the link's title and page gave the newest. The title now gives the pinned value, its commit and date, and what the newest snapshot says where that differs. The link opens the pinned snapshot's own page where the catalog has its site. An embedded claim shows what the pinned snapshot said.
+- **What an asset declares is on its page:** its license, when that expires, restrictions, access and contact, its Excel file, and a chart's publications, series, start date, seasonal adjustment, mnemonic and clearance dates. They were on no page.
+- A review of a whole dependency is shown on the page of the pipeline that recorded it. A notebook's reviews are shown too. On a phone a review can be read: its comment was one letter to a line.
+- A model's page shows the hash of the data it was trained on, where it said "hash" and nothing after it. Its scores are written one way, and those that are words, or true or false, are shown.
+- The page of a files asset gives how many files it has of each type, their partition columns and the first lines of one. The cards of a catalog's pipelines count notes and files assets.
+- In a catalog, the columns of a Markdown table keep their alignment, and a dataframe in a notebook looks as it does on the pipeline's own site.
+- A list of snapshots no longer says "declared differently: tex" of a table whose data alone changed.
+- Sites are tidier: a pipeline with nothing to draw has no empty lineage box, and a lineage fits its page; a table's note begins at the table's edge; a note whose first heading is its name has one title; an embedded claim has its sentence; the quick search shows words and no Markdown; a column's type has one name on every page.
 
 ### Fixed
 
