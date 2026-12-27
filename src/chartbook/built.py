@@ -400,23 +400,29 @@ _A_SITES_SCRIPT = re.compile(r"assets/index-[\w-]+\.(js|css)")
 
 
 def _is_this_projects(directory: Path, whose: str) -> bool:
-    """Whether a site's list names this project, strictly: two that share a title and have IDs of their own are two.
+    """Whether a site's list names this project, strictly: two that share a title are two.
 
     Stricter than what a build of a site asks before it replaces one
     (:func:`chartbook.incremental.why_ask_before_replacing`): taken wrongly
-    for this project's, a site that a build read could change unseen. Where
-    both have an ID with a scope, the first of each is compared, and else
-    any name they share is enough.
+    for this project's, a site that a build read could change unseen. A
+    project with an ID, given or from its git remote, is known by it, and
+    one with none by the whole of what its lists say.
     """
+    from chartbook import tomlfile
+    from chartbook.identity import derive_pipeline_id
     from chartbook.incremental import _project_names
 
-    def scoped(names) -> str:
-        return next((name for name in names if re.fullmatch(r"[\w.-]+/[\w./-]+", name)), "")
-
-    theirs, ours = [name for name in whose.split(" | ") if name], _project_names(directory)
-    if scoped(theirs) and scoped(ours):
-        return scoped(theirs) == scoped(ours)
-    return bool(set(theirs) & set(ours)) or not (theirs or ours)
+    theirs = [name for name in whose.split(" | ") if name]
+    try:
+        project = tomlfile.read(directory / "chartbook.toml").get("project")
+        project = project if isinstance(project, dict) else {}
+        given = project.get("id")
+        own = given if isinstance(given, str) and given.strip() else derive_pipeline_id(project, directory)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+    if own is given or "/" in own:
+        return " ".join(own.split()) in theirs
+    return theirs == _project_names(directory)
 
 
 def _review_files(directory: Path) -> set:

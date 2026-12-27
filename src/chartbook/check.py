@@ -1640,14 +1640,14 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                         )
                     except (KeyError, ValueError):
                         continue
-                    directory = location.path
+                    # One that is linked is read in the folder the link names, whatever its entry says
+                    linked = _linked_dir(pipeline_dir, location.id) if location.found_in == "dependencies" else None
+                    directory = linked or location.path
                     if directory is None and location.found_in == "dependencies":
                         # A git dependency: its checkout, if it has been fetched
                         directory = _dependency_dir(
                             pipeline_dir, location.id, dependencies[location.id]
                         )
-                    if directory is None:
-                        directory = _linked_dir(pipeline_dir, location.id)
                     if directory is None:
                         # Named by its ID alone: the lockfile holds what its pinned snapshot has, of the kinds it locks
                         said = _not_pinned_said(pipeline_dir, location.id, dependencies.get(location.id), reference)
@@ -2416,7 +2416,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                             dep_entry, dep_key = dv, dk
                             break
                 if isinstance(dep_entry, dict):
-                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry) or _linked_dir(pipeline_dirs[pipeline_id], dep_key)
+                    dep_dir = _linked_dir(pipeline_dirs[pipeline_id], dep_key) or _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry)
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name

@@ -315,18 +315,26 @@ def test_a_site_that_a_build_begins_to_list_is_not_source_after_it(walks):
     assert built._differences(walks, built.read(walks))[0] == []
 
 
-def test_whose_a_site_is_goes_by_the_id_where_both_have_one(monkeypatch, tmp_path):
-    from chartbook import incremental
+@pytest.mark.parametrize("project, remote, own, others", [
+    ('name = "Homework 3"', "ann/hw_a", ["Homework 3 | ann/hw_a"], ["Homework 3 | bob/hw_b", "Homework 3", ""]),
+    ('name = "Returns/Yields"', "ann/hw_a", ["Returns/Yields | ann/hw_a"], ["Returns/Yields | bob/hw_b", "Returns/Yields"]),
+    ('name = "CRSP"\nid = "acme/crsp"', "acme/all", ["acme/crsp | CRSP | acme/all"], ["acme/fed | CRSP | acme/all", "CRSP"]),
+    ('name = "T"\nid = "a4"', "", ["a4 | T"], ["b4 | T", "T"]),
+    ('name = "T"', "", ["T"], ["b4 | T", "T | bob/t", ""]),
+    ("", "", [""], ["Another"]),
+])
+def test_whose_a_site_is_goes_by_the_id_where_there_is_one(tmp_path, project, remote, own, others):
+    folder = tmp_path / "p"
+    folder.mkdir()
+    _git(folder, "init", "-q")
+    if remote:
+        _git(folder, "remote", "add", "origin", f"https://github.com/{remote}.git")
+    (folder / "chartbook.toml").write_text(f'[project]\ntype = "pipeline"\n{project}\n', encoding="utf-8", newline="\n")
+    from chartbook.incremental import _project_names
 
-    ours = ["Homework 3", "ann/hw_a"]
-    monkeypatch.setattr(incremental, "_project_names", lambda folder, beside="": ours)
-    assert built._is_this_projects(tmp_path, "Homework 3 | ann/hw_a") and built._is_this_projects(tmp_path, "Homework 3")
-    assert not built._is_this_projects(tmp_path, "Homework 3 | bob/hw_b")  # two of one title
-    ours = ["acme/crsp", "acme/pipeline"]  # two in one repository, in folders of one name
-    assert not built._is_this_projects(tmp_path, "acme/fed | acme/pipeline") and built._is_this_projects(tmp_path, "acme/crsp | CRSP")
-    assert not built._is_this_projects(tmp_path, "")
-    ours = []
-    assert built._is_this_projects(tmp_path, "") and not built._is_this_projects(tmp_path, "Another")
+    assert " | ".join(_project_names(folder)) == own[0]  # what a build of it writes
+    assert all(built._is_this_projects(folder, name) for name in own)
+    assert not [name for name in others if built._is_this_projects(folder, name)]
 
 
 def test_an_earlier_versions_script_that_its_upgrade_removed_is_not_missed(walks):

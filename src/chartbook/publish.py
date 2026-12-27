@@ -494,18 +494,6 @@ def _check_publish_crossrefs(
         )
 
 
-def reviewed_with_tests(manifest: dict) -> set:
-    """The claims and tables that name tests (``verified_by``), as ``(kind, name)``.
-
-    A review is of the entry with its tests, and the staged entry has none:
-    a review of one would be called stale there, which it is not. So it is not staged.
-    """
-    return {
-        (kind, name) for kind, section in (("claim", "claims"), ("table", "tables"))
-        for name, entry in (manifest.get(section) or {}).items() if isinstance(entry, dict) and entry.get("verified_by")
-    }
-
-
 def links_not_staged(publish_dir: Path, base_dir: Path) -> list:
     """The project's files that a staged write-up links to and that are not staged, each as ``(write-up, link)``: dead links in the published site."""
     from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
@@ -539,7 +527,8 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
     from chartbook import tomlfile
     from chartbook.refs import parse_asset_ref
 
-    omitted = _omitted_local_assets(manifest) | reviewed_with_tests(manifest)
+    omitted = _omitted_local_assets(manifest)
+    own_id = (manifest.get("project") or {}).get("id")
     review_files = reviews_mod.discover_review_files(manifest, base_dir)
     if not review_files:
         return
@@ -570,7 +559,7 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
             if isinstance(asset_str, str) and asset_str.strip():
                 try:
                     parsed = parse_asset_ref(asset_str.strip(), require_kind=False)
-                    if parsed.is_local and (parsed.kind, parsed.name) in omitted:
+                    if (parsed.is_local or (own_id and parsed.pipeline_id == own_id)) and (parsed.kind, parsed.name) in omitted:
                         drop = True
                 except ValueError:
                     pass
@@ -743,8 +732,12 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
     project = manifest.get("project")
     if isinstance(project, dict):
         project.pop("includes", None)
-        if not project.get("_reviews_declared"):
-            project.pop("reviews", None)  # the loader's empty list, which written out would say that there are none
+        if project.get("reviews"):
+            # A review file is not staged where every review in it is of an asset that is not: it is not named either
+            project["reviews"] = [
+                pattern for pattern in project["reviews"]
+                if isinstance(pattern, str) and any(publish_dir.glob(pattern.removeprefix("./")))
+            ]
         project.pop("claims", None)
         if not (isinstance(written, str) and written.strip()):
             if str(project.get("site_url", "")).lower().startswith("file:"):

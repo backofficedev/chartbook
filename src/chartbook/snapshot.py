@@ -5169,8 +5169,9 @@ def _rows_since(directory: Path, taken: Snapshot, store: Store, put_from: Option
         moved = {
             name for name, record in taken.assets.items()
             if name in before.assets and record.get("content_hash") != before.assets[name].get("content_hash")
+            and not (record.get("rows") and record["rows"] == before.assets[name].get("rows"))  # the same rows, in other bytes
         }
-        for name, sources in kept_from_what_moved(_read_manifest_file(directory), moved) if moved else ():
+        for name, sources in kept_from_what_moved(read_merged_manifest(directory)[0], moved) if moved else ():
             if name in taken.assets and name in before.assets:
                 told.append((taken.assets[name]["id"], kept_said(sources)))
     except (OSError, ValueError):

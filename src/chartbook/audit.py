@@ -2162,7 +2162,7 @@ def format_audit_report(report: AuditReport) -> str:
             cur_count = len(_by_reviewer(own.current_definition)) + len(_by_reviewer(own.current_value))
             if own.open_hole:
                 lines.append(
-                    "  Reviews:        0 current (OPEN HOLE — val: STALE, value refreshed since last value review)"
+                    "  Reviews:        0 current (OPEN HOLE — val: STALE, the claim changed since its last value review)"
                     if own.value_refreshed_since_review else "  Reviews:        0 current (OPEN HOLE — unreviewed)"
                 )
                 for said in _stale_pipeline_said(own.stale_pipeline):
