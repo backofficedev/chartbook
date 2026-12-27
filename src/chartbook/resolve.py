@@ -2999,7 +2999,8 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
     if not away and isinstance(folder, Path) and not folder.is_dir() and get_store_setting()[1] != "default":
-        why, advice = f"the store it is looked for in, {folder}, is not there (a drive to mount, a sync to start, or another folder to name)", "."
+        why += f", and its folder, {folder}, is not there (a drive to mount, a sync to start, or another folder to name)"
+        advice = "."
     elif away:
         why += (
             f"; and the store{'s' if len(away) > 1 else ''} {', '.join(away)} could not be reached, and may have it. Read it again "
