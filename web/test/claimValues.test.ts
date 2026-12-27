@@ -88,5 +88,5 @@ test("an embedded rows table heads a column with its unit, as the table's page d
 
 test("a year or a ZIP code is no amount: only a value with a unit has its thousands grouped", () => {
   assert.deepEqual([fmtNum(2012), fmtNum(60601), fmtNum(1234567, true)], ["2012", "60601", "1,234,567"]);
-  assert.equal(valueRows({ sales: { value: 1234567, unit: "USD", n: 5400 }, year: 2012 }).map((r) => [r.value, ...r.details].join(" ")).join("; "), "1,234,567 n = 5,400; 2012");
+  assert.equal(valueRows({ sales: { value: 1234567, unit: "USD", n: 5400, se: 45000 }, year: 2012 }).map((r) => [r.value, ...r.details].join(" ")).join("; "), "1,234,567 SE 45,000 n = 5,400; 2012");
 });

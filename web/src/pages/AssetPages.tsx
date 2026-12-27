@@ -362,7 +362,7 @@ function cell(v: unknown, dtype: string) {
     if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount
     // a number too small for four decimals is shown by its digits, not as 0
     if (Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return v.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    return v.toLocaleString("en-US", { maximumFractionDigits: 4, useGrouping: false });
   }
   return String(v);
 }

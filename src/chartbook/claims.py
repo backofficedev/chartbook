@@ -1019,13 +1019,15 @@ def parse_csv_payload(
             units.validate_bounds_spec(uspec, bounds=b_str, range_spec=r_dict, where=f"{where}.{col}")
             validated_bounds[col] = bspec
 
-    # A column with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would lose their zeros.
-    # One with a unit or bounds is of numbers, whatever its cells look like
-    codes = {
-        col for i, col in enumerate(headers)
-        if col not in canonical_units and col not in validated_bounds
-        and any(len(row) > i and _CODE_RE.match(row[i].strip()) for row in rows_raw[1:])
-    }
+    # A column of digits alone with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would
+    # lose their zeros. One with a unit or bounds, or with a 0.42 or a -3, is of numbers, whatever its cells look like
+    codes = set()
+    for i, col in enumerate(headers):
+        if col in canonical_units or col in validated_bounds:
+            continue
+        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell]
+        if all(cell.isascii() and cell.isdigit() for cell in cells) and any(map(_CODE_RE.match, cells)):
+            codes.add(col)
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
         if not raw_row or all(not cell.strip() for cell in raw_row):

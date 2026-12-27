@@ -299,7 +299,9 @@ def figure_from_html(html: str) -> Optional[dict]:
                     frames, _ = value(added.end())
                 except (ValueError, IndexError, RecursionError):
                     frames = None
-                if isinstance(frames, list) and frames and all(isinstance(frame, dict) for frame in frames):
+                if isinstance(frames, list) and frames and all(
+                    isinstance(frame, dict) and all(isinstance(t, dict) for t in frame.get("data") or []) for frame in frames
+                ):
                     figure["frames"] = frames
             return figure
     return None

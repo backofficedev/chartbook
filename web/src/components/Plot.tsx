@@ -83,12 +83,16 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     if (!fig || !el.current) return;
     let live = true;
     const node = el.current;
-    loadPlotly().then((Plotly) => {
+    loadPlotly().then(async (Plotly) => {
       if (!live) return;
       const t = themed(fig, compact);
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
-      Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
+      await Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
+    }).catch((e) => {
+      // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
+      console.error(e);
+      if (live) setErr("This chart could not be drawn from its file.");
     });
     return () => {
       live = false;

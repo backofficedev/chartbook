@@ -60,22 +60,23 @@ export interface ValueRow {
 export function valueRow(part: string, v: unknown): ValueRow {
   const details: string[] = [];
   if (isEstimate(v)) {
-    if (v.se != null) details.push(`SE ${fmtNum(v.se)}`);
-    if (Array.isArray(v.ci) && v.ci.length === 2) details.push(`CI [${fmtNum(v.ci[0])}, ${fmtNum(v.ci[1])}]`);
+    const amount = !!v.unit;
+    if (v.se != null) details.push(`SE ${fmtNum(v.se, amount)}`);
+    if (Array.isArray(v.ci) && v.ci.length === 2) details.push(`CI [${fmtNum(v.ci[0], amount)}, ${fmtNum(v.ci[1], amount)}]`);
     if (v.p_value != null) details.push(`p = ${fmtNum(v.p_value)}`);
     if (v.n != null) details.push(`n = ${fmtNum(v.n, true)}`);
     if (v.bounds) details.push(`bounds ${cellText(v.bounds)}`);
-    return { part, value: fmtNum(v.value, !!v.unit), unit: typeof v.unit === "string" ? v.unit : "", details };
+    return { part, value: fmtNum(v.value, amount), unit: typeof v.unit === "string" ? v.unit : "", details };
   }
   if (isVector(v)) {
     if (v.bounds) details.push(`bounds ${cellText(v.bounds)}`);
     const unit = typeof v.unit === "string" ? v.unit : "";
     const vec = v.values;
     if (vec && typeof vec === "object" && !Array.isArray(vec)) {
-      const labelled = Object.entries(vec).map(([label, val]) => [label, fmtNum(val)] as [string, string]);
+      const labelled = Object.entries(vec).map(([label, val]) => [label, fmtNum(val, !!unit)] as [string, string]);
       return { part, value: labelled.map(([l, x]) => `${l}: ${x}`).join(", "), unit, details, labelled };
     }
-    return { part, value: Array.isArray(vec) ? `[${vec.map((x: unknown) => fmtNum(x)).join(", ")}]` : fmtNum(vec), unit, details };
+    return { part, value: Array.isArray(vec) ? `[${vec.map((x: unknown) => fmtNum(x, !!unit)).join(", ")}]` : fmtNum(vec, !!unit), unit, details };
   }
   if (Array.isArray(v)) return { part, value: `[${v.map((x: unknown) => fmtNum(x)).join(", ")}]`, unit: "", details };
   return { part, value: fmtNum(v), unit: "", details };

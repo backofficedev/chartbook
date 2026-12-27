@@ -136,6 +136,7 @@ test("a size or a colour given for each point is data, and stays as the author m
 });
 
 const line = (color?: string, more = {}) => ({ type: "scatter", mode: "lines", x: [1, 2], y: [1, 2], ...(color && { line: { color } }), ...more });
+const DARK = { ...PALETTE, surface: "#111111", ink: "#fafafa", ink2: "#a3a3a3" };
 const colors = (fig: any) => fig.data.map((t: any) => t.line?.color ?? t.marker?.color);
 
 test("a group has one colour in every panel, the legend's, and two groups never share one", () => {
@@ -158,8 +159,8 @@ test("what the author chose stays: a colour, a width of 0, a fill, a shape's; bl
   assert.equal(light.data[2].line.color, "black");
   assert.deepEqual(light.layout.shapes[0].line, { color: "red", dash: "dash", width: 2 });
   assert.deepEqual([light.layout.shapes[1].fillcolor, light.layout.shapes[1].opacity, light.layout.shapes[2].fillcolor], ["orange", 0.3, PALETTE.ink3]);
-  const dark = themeFigure(figure, false, { ...PALETTE, surface: "#111111", ink: "#fafafa" });
-  assert.equal(dark.data[2].line.color, "#fafafa");
+  const dark = themeFigure(figure, false, DARK);
+  assert.equal(dark.data[2].line.color, DARK.ink2);
   const own = themeFigure({ data: [line(), line()], layout: { colorway: ["#112233", "#445566"] } }, false, PALETTE);
   assert.deepEqual(colors(own), ["#112233", "#445566"]);
 });
@@ -187,4 +188,38 @@ test("a heatmap keeps the colours of the template that goes", () => {
   const template = { data: { heatmap: [{ colorscale: scale }] }, layout: { colorscale: { sequential: scale } } };
   const themed = themeFigure({ data: [{ type: "heatmap", z: [[1]] }], layout: { template } }, false, PALETTE);
   assert.deepEqual([themed.data[0].colorscale, themed.layout.colorscale.sequential], [scale, scale]);
+});
+
+test("only a black, white or grey that the page hides is replaced, never two groups by one colour, nor what is see-through", () => {
+  const drawn = (list: string[], palette = PALETTE) => colors(themeFigure({ data: list.map((c) => line(c)), layout: {} }, false, palette));
+  const kept = ["rgb(247,251,255)", "rgb(222,235,247)", "#ffff00", "rgba(255,255,255,0)", "rgba(255, 255, 255, 0.3)", "#112233"];
+  assert.deepEqual(drawn(kept), kept);
+  assert.deepEqual(drawn(["rgba(0,0,0,0)", "#001a66"], DARK), ["rgba(0,0,0,0)", "#001a66"]);
+  assert.deepEqual(drawn(["white", "#000", "rgba(0,0,0,1)"], DARK), ["white", DARK.ink2, DARK.ink2]);
+  assert.deepEqual(drawn(["#fff", "black"]), [PALETTE.ink2, "black"]);
+});
+
+test("a small dot is not covered by its edge, and an outline the author drew stays", () => {
+  const dot = (marker: any) => themeFigure({ data: [{ type: "scatter", mode: "markers", x: [1], y: [1], marker }], layout: {} }, false, PALETTE).data[0].marker;
+  assert.deepEqual([dot({ size: 1 }).line.width, dot({ size: 12 }).line.width, dot({}).line.width], [0, 1, 1]);
+  const ringed = { color: "white", line: { color: "red", width: 2 } };
+  assert.deepEqual([dot(ringed).color, dot(ringed).line], ["white", ringed.line]);
+  const bar = themeFigure({ data: [{ type: "bar", x: [1], y: [1], marker: ringed }], layout: {} }, false, PALETTE).data[0].marker;
+  assert.deepEqual([bar.color, bar.line], ["white", ringed.line]);
+});
+
+test("a line over a histogram or a box has a colour of its own", () => {
+  const of = (type: string, marker?: any) => colors(themeFigure({ data: [{ type, x: [1, 2], ...(marker && { marker }) }, line()], layout: {} }, false, PALETTE));
+  for (const type of ["histogram", "box", "violin", "bar"]) {
+    assert.deepEqual(of(type), PALETTE.series.slice(0, 2));
+    assert.deepEqual(of(type, { color: "#636efa" }), PALETTE.series.slice(0, 2));
+  }
+});
+
+test("a stacked animation of plotly.py 5 stays stacked, and a broken value in a file is not read as one", () => {
+  const bar = { type: "bar", x: [1], y: [2], alignmentgroup: "True", offsetgroup: "A" };
+  const themed = themeFigure({ data: [bar], layout: { barmode: "relative" }, frames: [{ name: "1", data: [bar, null, 5] }] }, false, PALETTE);
+  assert.ok(!("offsetgroup" in themed.frames?.[0].data[0]));
+  const odd = { data: [line(undefined, { mode: 5 })], layout: { shapes: [{ type: "line", line: { color: 5 } }] }, frames: [{ data: [{ mode: 5 }] }, null] };
+  assert.doesNotThrow(() => themeFigure(odd as any, false, PALETTE));
 });

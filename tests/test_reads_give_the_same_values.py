@@ -82,6 +82,12 @@ def test_a_column_of_codes_with_a_leading_zero_stays_text():
     assert table.rows_by_key["b"] == {"row": "b", "fips": "36061", "n": 3, "zero": 1, "rate": None, "month": 10}
 
 
+def test_a_column_of_numbers_with_one_code_in_it_stays_of_numbers():
+    """A long table of `item,value`: as text, a paper that cites its 0.42 no longer passed."""
+    table = claims.parse_csv_payload("item,value\nzip,01001\nbeta,0.42\nneg,-3\n", "item", units_map={}, bounds_map={}, where="t")
+    assert [row["value"] for row in table.rows_by_key.values()] == [1001, 0.42, -3]
+
+
 def test_a_paper_may_cite_a_code_as_it_is_or_as_the_number_it_was():
     from chartbook.units import check_prose_match
 
