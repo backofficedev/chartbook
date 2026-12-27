@@ -6,9 +6,10 @@ from click.testing import CliRunner
 from chartbook.claims import _plain_key, parse_csv_payload
 from chartbook.cli import main
 from chartbook.identity import ID_COMPONENT_PATTERN
+from chartbook.manifest import normalize_tags
 
 
-@pytest.mark.parametrize("words, code", [("São Paulo", "sao_paulo"), ("S&P 500", "s_p_500"), ("東京", "code_1"), ("Baa-Aaa", "baa-aaa")])
+@pytest.mark.parametrize("words, code", [("São Paulo", "sao_paulo"), ("S&P 500", "s_p_500"), ("東京", "code_1"), ("Baa-Aaa", "baa-aaa"), ("Łódź", "lodz"), ("Straße", "strasse"), ("ØRE", "ore")])
 def test_a_key_that_is_no_part_of_an_address_is_refused_with_one_to_use(words, code):
     assert _plain_key(words) == code and ID_COMPONENT_PATTERN.match(code)
     if ID_COMPONENT_PATTERN.match(words):
@@ -21,23 +22,18 @@ def test_a_key_that_is_no_part_of_an_address_is_refused_with_one_to_use(words, c
     assert repr(code) in str(said.value)
 
 
-def test_a_second_build_answered_with_enter_says_that_nothing_was_built(tmp_path, monkeypatch):
+def test_a_second_build_replaces_the_site_and_asks_nothing(tmp_path, monkeypatch):
+    """It asked each time whether to overwrite what ChartBook itself had written, and Enter meant no."""
     (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x"\nname = "X"\n', encoding="utf-8", newline="\n")
     (tmp_path / "README.md").write_text("# X\n", encoding="utf-8", newline="\n")
     monkeypatch.chdir(tmp_path)
     first = CliRunner().invoke(main, ["docs", "build", "./docs"])
     assert first.exit_code == 0, first.output
-    before = (tmp_path / "docs" / "index.html").read_bytes()
-    result = CliRunner().invoke(main, ["docs", "build", "./docs"], input="\n")
-    assert result.exit_code == 0 and "Nothing was built" in result.output
-    assert (tmp_path / "docs" / "index.html").read_bytes() == before
+    (tmp_path / "README.md").write_text("# X\n\nWritten since.\n", encoding="utf-8", newline="\n")
+    result = CliRunner().invoke(main, ["docs", "build", "./docs"])
+    assert result.exit_code == 0 and "overwrite" not in result.output, result.output
+    assert any("Written since." in p.read_text(encoding="utf-8", errors="replace") for p in (tmp_path / "docs").rglob("*") if p.is_file())
 
 
-def test_the_store_that_has_it_is_added_and_takes_no_others_place(monkeypatch):
-    """``CHARTBOOK_STORE`` is read in place of every store of the catalog: with one dependency in each of two, it sent its reader in circles."""
-    from chartbook.store import other_store_said
-
-    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
-    assert "chartbook store add NAME FOLDER" in other_store_said() and "CHARTBOOK_STORE" not in other_store_said(one=False)
-    monkeypatch.setenv("CHARTBOOK_STORE", "/team")
-    assert other_store_said(one=False) == "point CHARTBOOK_STORE at the one that has them"
+def test_an_apostrophe_does_not_end_a_word_of_a_tag():
+    assert normalize_tags(["driver's licences", "o'neill", "short-term funding"]) == ["Driver's Licences", "O'Neill", "Short-Term Funding"]

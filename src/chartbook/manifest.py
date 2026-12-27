@@ -792,7 +792,8 @@ def normalize_tags(tags: list, where: str = "") -> list:
     ```
     """
     _require_list_of_strings(tags, where, "tags", '["Rates", "Treasury"]')
-    return [tag.title() for tag in tags]
+    # str.title takes an apostrophe for the end of a word: "driver's" became "Driver'S"
+    return [re.sub(r"(?<=\w)(['\u2019])(S|T|D|M|Re|Ve|Ll)\b", lambda m: m[0].lower(), tag.title()) for tag in tags]
 
 
 def validate_doc_fields(

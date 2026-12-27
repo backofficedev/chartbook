@@ -1988,7 +1988,7 @@ class SphinxWriter:
                 groups[-1].append(entry)
             else:
                 groups.append([entry])
-            joins = entry.get("changes") == 0
+            joins = entry.get("changes") == 0 and not entry.get("details")
         return groups
 
     def _pinned_by(self) -> dict:

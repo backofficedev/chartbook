@@ -317,6 +317,17 @@ class TestAProjectWithOnlyTheClient:
             "chartbook-cli (tool) is not on this computer. Install it once: uv tool install chartbook-cli",
         ]
 
+    def test_where_the_tool_is_from_before_0_9_the_version_says_how_to_replace_it(self, client, tmp_path):
+        """`uv tool install chartbook-cli` alone is refused there: the old one has the same command."""
+        old = tmp_path / "tools" / "chartbook"
+        command = Path(_launcher.command_in(str(old), sys.platform))
+        command.parent.mkdir(parents=True)
+        command.write_text("", encoding="utf-8", newline="\n")
+        command.chmod(0o755)
+        (old / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "chartbook" }]\n', encoding="utf-8", newline="\n")
+        done = _run(client, "--version", UV_TOOL_DIR=str(old.parent))
+        assert done.stdout.splitlines()[1].endswith("Install it once: uv tool uninstall chartbook, then uv tool install chartbook-cli")
+
     def test_with_no_tool_help_is_shown_and_then_what_to_install(self, client):
         done = _run(client, "--help")
         assert done.returncode == 0

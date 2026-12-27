@@ -552,6 +552,8 @@ export function DiagnosticsPage() {
   if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
   const rows = d.rows;
   const complete = rows.filter((r) => !r.missing.length).length;
+  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests
+  const policy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
   const shown = all ? rows : rows.filter((r) => r.missing.length);
   const byPipeline = new Map<string, DiagnosticRow[]>();
   for (const row of shown) byPipeline.set(row.pipeline, [...(byPipeline.get(row.pipeline) ?? []), row]);
@@ -559,7 +561,11 @@ export function DiagnosticsPage() {
     <>
       <PageHeader
         title="Diagnostics"
-        description="What each pipeline and asset declares in its chartbook.toml, against the fields this catalog's policy requires."
+        description={
+          policy
+            ? "What each pipeline and asset declares in its chartbook.toml, against the fields this catalog's policy requires."
+            : "What each pipeline and asset could still say of itself in its chartbook.toml. This catalog has no policy, so none of these fields is required."
+        }
       />
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         <Stat label="Complete" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
@@ -574,7 +580,7 @@ export function DiagnosticsPage() {
           Everything
         </Chip>
       </div>
-      {!shown.length && <Empty>Every pipeline and asset declares every field the policy requires.</Empty>}
+      {!shown.length && <Empty>Every pipeline and asset declares every {policy ? "field the policy requires" : "suggested field"}.</Empty>}
       <div className="space-y-8">
         {[...byPipeline].map(([id, list]) => (
           <section key={id}>
@@ -594,7 +600,7 @@ export function DiagnosticsPage() {
         ))}
       </div>
       <section className="mt-12">
-        <SectionTitle>What the policy requires</SectionTitle>
+        <SectionTitle>{policy ? "What the policy requires" : "The suggested fields"}</SectionTitle>
         <Card className="divide-y divide-line">
           {Object.entries(d.required)
             .filter(([, fields]) => fields.length)
@@ -612,7 +618,7 @@ export function DiagnosticsPage() {
             ))}
         </Card>
         <p className="mt-3 text-[12.5px] text-ink-3">
-          A catalog's <code className="font-mono">catalog.toml</code> sets these under <code className="font-mono">[policy.required]</code>; without it, they are ChartBook's defaults.
+          A catalog's <code className="font-mono">catalog.toml</code> can require fields of its own choice, under <code className="font-mono">[policy.required]</code>.
         </p>
       </section>
     </>

@@ -396,3 +396,14 @@ export function tableMeta(t: Rec): string {
 
 export const shortHash = (h?: string) => (h ? h.replace("sha256:", "").slice(0, 10) : "");
 export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+/**
+ * The rows *d* had when *r* was made from it. In a catalog *d* is shown as its newest snapshot has it, and *r*
+ * read the one its lockfile pins: where the two differ, the count is the pinned one's.
+ */
+export function rowsRead(r: Rec, d: Rec): string | undefined {
+  const pin = r.pinned_inputs?.[d.id];
+  if (typeof pin !== "string" || !d.content_hash || pin === d.content_hash) return d.row_count != null ? counted(d.row_count, "row") : undefined;
+  const then = (d.snapshots ?? []).find((s) => s.content_hash === pin);
+  return then?.row_count != null ? `${counted(then.row_count, "row")}, in an earlier snapshot` : "an earlier snapshot";
+}

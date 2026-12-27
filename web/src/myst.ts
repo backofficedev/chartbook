@@ -139,6 +139,8 @@ function visitParents(n: MystNode, f: (parent: MystNode) => void) {
 
 const START = "chartbookHtmlStart";
 const OPEN = "chartbookHtmlOpen";
+/** The elements htmlPlugin makes nothing of while they are empty, and what each is */
+const MADE_HERE: Record<string, string> = { strong: "strong", b: "strong", em: "emphasis", i: "emphasis", code: "htmlCode" };
 const CLOSE = "chartbookHtmlClose";
 
 /**
@@ -154,6 +156,8 @@ export const markHtmlPairsPlugin = () => (tree: MystNode) =>
       const opens = c.type === "html" ? opensOnly(c.value ?? "") : "";
       const closes = c.type === "html" ? closesOnly(c.value ?? "") : "";
       if (closes) out.push({ type: CLOSE, tag: closes });
+      // htmlPlugin drops an empty one of these, and with it what makes its words bold: it is made here
+      else if (MADE_HERE[opens]) out.push({ type: START }, { type: MADE_HERE[opens], children: [] }, { type: OPEN, tag: opens });
       else if (opens) out.push({ type: START }, c, { type: OPEN, tag: opens });
       else out.push(c);
     }

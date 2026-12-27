@@ -605,3 +605,27 @@ def test_a_notebooks_pictures_show_on_the_catalogs_own_page_of_it(tmp_path, monk
     }  # no SVG from a store, and what the snapshot does not hold is left as written
     assert (site / "_files" / "acme--upstream" / "72c812f6913f" / "assets" / "a b.png").read_bytes() == b"\x89PNG a picture"
     assert "_notebook_pictures" not in json.dumps(index.published(built))
+
+
+def test_a_catalog_has_what_each_column_declares_and_says_when_only_the_pipelines_own_record_changed(tmp_path, monkeypatch):
+    path, first, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+    real = snapshot._stored_records
+
+    def declared(taken, store):
+        records = real(taken, store)
+        for record in records:
+            if record.get("kind") == "Pipeline":
+                record["description"] = f"As of {taken.commit}"
+        data = next(r for r in records if r.get("kind") == "Dataframe")
+        records.append({
+            "kind": "Series", "id": f"{data['id']}#rate", "dataframe": data["id"], "column": "rate", "declared": True,
+            "description": "The rate", "unit": "percent <b>", "bounds": [1, 2],
+        })
+        return records
+
+    monkeypatch.setattr(snapshot, "_stored_records", declared)
+    built = index.build_index(load_manifest(path.parent))
+    record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+    assert record["series_meta"] == {"rate": {"description": "The rate", "unit": "percent <b>", "bounds": [1, 2]}}
+    own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+    assert (own["snapshots"][0]["changes"], own["snapshots"][0]["details"]) == (0, True)

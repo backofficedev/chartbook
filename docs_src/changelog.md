@@ -24,6 +24,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **The `chartbook` command finds the ChartBook that runs it.** In an environment that has `chartbook-cli`, that is its own. The small `chartbook` hands its commands over: to the `chartbook` command that `CHARTBOOK_TOOL` names, or to a `chartbook-cli` that uv or pipx installed. Where there is none, it says what to install.
 - **A build runs in the project's own `.venv`, whether or not it is active**, where ChartBook was installed by itself. The command is typed in any shell now, and there `python` was not found, or was another project's, whose packages built this one without a word. `chartbook run` says `with the project's .venv`. An environment you activated yourself is used in its place, with a note, unless it is conda's `base` or another project's `.venv`.
 - **Reading a pin takes no DuckDB, pyarrow or numpy.** What does need one of them says so, and names what to add, where it stopped with `No module named 'duckdb'`. `data.sql()` and a dataframe in a DuckDB source name `chartbook[sql]`, a new extra; `format="pandas"` names pyarrow. Where the store does not have the pinned file, and a build of yours can be shown to hold the same rows only by reading them, the read stops and names numpy and pyarrow. It never gives you a file it did not check.
+- **`chartbook docs build` replaces its own site without asking.** It asked each time, and Enter meant no. A folder that holds anything but a ChartBook site is refused, as before. `-f` is still accepted, and changes nothing.
 
 ### Fixed
 
@@ -43,7 +44,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `chartbook lock inputs` says when only a table's display file or preview has changed upstream, and `--update` moves to it.
   - The table's `content_hash`, the dependency's `pinned_hash` and the format (`chartbook/lock/v4`) are as they were. A lockfile from 0.8.0 reads as it did, and names these files once `chartbook lock inputs` or `chartbook run` next pins. 0.8.0 reads a lockfile that names them, and its `chartbook lock inputs --update` writes them out of it. If the store has lost such a file, 0.8.0 does not read that table's data either: it says the table is not fully synced yet.
 - **`chartbook lineage --rehash` reads the data of a dependency pinned from git**, and of one with `mode = "results"`. It passed over their bytes, so a file changed in the store with its size and time as they were was not a gap.
-- **After Ctrl-C, `chartbook run` waits for the script to end**, and a second Ctrl-C stops it. It came back after a quarter of a second, while what the script had started could go on writing.
+- **After Ctrl-C, `chartbook run` waits for the script to end**, and a second Ctrl-C stops it, with all that it started. It came back after a quarter of a second, while what the script had started could go on writing.
 - **Partitions that the store keeps as one file, since their bytes are the same, are read one after the other**, as they are where each has a file. Their rows came in turns, in an order that could change from one read to the next.
 - **`tables.path()` gives another pipeline's table that is a display file alone.** It raised `TypeError`.
 - **`PYTHONPATH` is left to the project.** In an environment made for ChartBook alone, what it names is no longer searched for ChartBook's own libraries. The scripts still have it.
@@ -52,12 +53,19 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A project's own site no longer says "No snapshot of this yet."** where there are some. It says that the catalog lists them.
 - **Search on the site** finds `Zürich` when you type `zurich`, and keeps the words and filters in the address, so that Back from a result brings them back.
 - **On the site:** a `.tex` table's rows are no longer counted with its header; a CSV dataframe is not called parquet; a model is not counted as a chart; a line in the lineage drawing goes around a box it has nothing to do with; and each page has its name in the browser's tab.
-- **A second `chartbook docs build` that you answer with Enter** says that nothing was built.
 - **A table's key or column name that cannot be part of an address** (`São Paulo`, `S&P 500`) is refused with a code to use in its place.
 - **A new project from `chartbook init` installs and builds** where it did not: with pixi or conda (a pinned package that conda-forge does not have), with LaTeX or FRED and no notebooks (`jinja2` and `six` were not listed), and with R (its scripts loaded a package that no channel has). The step that installed about 80 more R packages is gone: `environment.yml` and `pixi.toml` list the ones the examples use.
 - **Where a dependency is in a shared store that you do not read, ChartBook says to add that store**, with `chartbook store add NAME FOLDER`. It said to point `CHARTBOOK_STORE` at it, which takes your own stores away.
 - **On a computer whose tool is from before 0.9, a 0.9 project says how to replace it.** The line it gave for a computer with none is refused by uv, and does nothing under pipx.
 - **`tables.path()` and `chartbook path` give another pipeline's table with a data file from outside any project,** as `tables.load()` does.
+- **A build no longer runs in conda's base where the project's `.venv` is active but not first on `PATH`**, as in a terminal opened inside another one. And where that `.venv` has no working Python any more, `chartbook run` stops and says so.
+- **A chart's page in a catalog gives the row count of the snapshot it was made from.** It gave that of the newest one.
+- **In a catalog's write-ups,** formulas are drawn, and bold, italic and code words are shown so. Raw `<b>`, `<em>` and `<code>` in a project's own pages work too.
+- **A formula on a site is laid out as it should be.** It was drawn by one version of KaTeX and styled by another, so that a subscript could fall to the next line.
+- **A catalog's page of a dataset has each column's units**, as the project's own site does.
+- **A snapshot's "N changed" counts assets.** It counted the pipeline's own record as one, which is now said in words.
+- **Also on the site:** the tab of a dataset and what you trace on the Lineage page are in the address; the Trace box finds `Zürich` for `zurich`; `#rates` finds a tag; a chart's "Made from" names another pipeline's data; the search box can be used by keyboard alone; and Diagnostics does not call a field required where the catalog has no policy.
+- **A tag with an apostrophe** is `Driver's`, where it was `Driver'S`.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
 
 ## [0.8.0] - 2026-12-24

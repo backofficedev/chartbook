@@ -170,7 +170,11 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
       setQ("");
       setKind(null);
       setI(0);
+      const before = document.activeElement as HTMLElement | null;
       setTimeout(() => input.current?.focus(), 0);
+      return () => {
+        if (before?.isConnected) before.focus(); // the button it was opened from, or where the reader was
+      };
     }
   }, [open]);
   useEffect(() => setI(0), [q, kind]);
@@ -190,7 +194,23 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   };
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div className="animate-in w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-pop" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
+        className="animate-in w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+          if (e.key !== "Tab") return;
+          // Tab goes round inside the box, and not to the page behind it
+          const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, a[href]")];
+          const [first, last] = [stops[0], stops[stops.length - 1]];
+          if (document.activeElement !== (e.shiftKey ? first : last)) return;
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }}
+      >
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Search className="size-4 text-ink-3" />
           <input
@@ -201,7 +221,6 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
               if (e.key === "ArrowDown") (e.preventDefault(), setI((v) => Math.min(v + 1, items.length - 1)));
               if (e.key === "ArrowUp") (e.preventDefault(), setI((v) => Math.max(v - 1, 0)));
               if (e.key === "Enter" && items[i]) go(items[i]);
-              if (e.key === "Escape") onClose();
             }}
             placeholder="Search charts, data, models, pipelines and what they say…"
             className="h-12 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"

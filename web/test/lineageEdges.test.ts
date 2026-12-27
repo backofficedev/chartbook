@@ -51,3 +51,26 @@ test("a line past a column goes through a gap between its boxes, never behind on
   assert.equal(edgePath({ x: 230, y: 31 }, { x: 300, y: 95 }, columns, 230, 50).includes("L"), false);
   assert.equal(edgePath({ x: 230, y: 31 }, { x: 600, y: 31 }, [columns[0], { x: 300, tops: [200] }, columns[2]], 230, 50).includes("L"), false);
 });
+
+test("no line is behind a box of a column it passes, wherever the boxes are", () => {
+  const [W, H, STEP, ROW] = [228, 50, 296, 64];
+  for (let a = 0; a < 6; a++)
+    for (let b = 0; b < 6; b++)
+      for (let set = 1; set < 64; set++) {
+        const tops = [0, 1, 2, 3, 4, 5].filter((k) => set & (1 << k)).map((k) => 6 + k * ROW);
+        const d = edgePath({ x: W, y: 31 + a * ROW }, { x: 2 * STEP, y: 31 + b * ROW }, [{ x: 0, tops: [] }, { x: STEP, tops }, { x: 2 * STEP, tops: [] }], W, H);
+        let at = [0, 0];
+        for (const [, op, nums] of d.matchAll(/([MCL])([^MCL]+)/g)) {
+          const v = nums.trim().split(/[ ,]+/).map(Number);
+          const end = v.slice(-2);
+          for (let i = 0; i <= 80 && op !== "M"; i++) {
+            const t = i / 80;
+            const u = 1 - t;
+            const of = (k: number) => (op === "L" ? u * at[k] + t * end[k] : u ** 3 * at[k] + 3 * u * u * t * v[k] + 3 * u * t * t * v[2 + k] + t ** 3 * end[k]);
+            const [x, y] = [of(0), of(1)];
+            if (x > STEP + 1 && x < STEP + W - 1) assert.ok(!tops.some((top) => y > top + 1 && y < top + H - 1), `${d} is at ${x}, ${y}`);
+          }
+          at = end;
+        }
+      }
+});

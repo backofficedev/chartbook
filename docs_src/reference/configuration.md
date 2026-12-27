@@ -1079,7 +1079,7 @@ ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK
 
 ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command of the environment it runs in, so that a `chartbook` in the script is the same one. Where that environment was made for ChartBook alone (`uv tool install`, `pipx` or `uvx`), its commands come last on the script's `PATH`.
 
-Where ChartBook was installed for itself, a script runs in the project's own `.venv` (in its folder, or at the root of its repository), whether or not that is active: `chartbook run` then says `with the project's .venv`. An environment that you activated yourself is used in its place, with a note, unless it is conda's `base` or another project's `.venv`. A project with a conda environment has to have it active.
+Where ChartBook was installed for itself, a script runs in the project's own `.venv` (in its folder, or at the root of its repository), whether or not that is active: `chartbook run` then says `with the project's .venv`. An environment that you activated yourself is used in its place, with a note, where its Python is the `python` your shell finds, unless it is conda's `base` or another project's `.venv`. A `.venv` with no working Python stops the run. A project with a conda environment has to have it active.
 
 **Which ChartBook runs a command.** `chartbook-cli` has the `chartbook` command and all that it needs. The small `chartbook` package, in a project's own environment, has a `chartbook` command too, which hands over to the first of these that it finds:
 

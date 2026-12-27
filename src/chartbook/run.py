@@ -49,6 +49,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1418,7 +1419,7 @@ def _to_its_end(command: Union[str, list], **how) -> int:
     ``subprocess.run`` gives it a quarter of a second, stops the shell
     alone, and comes back: the prompt was there again while the script's
     Python went on writing, beside whatever was run next. So it is waited
-    for, and a second Ctrl-C stops the shell at once.
+    for, and a second Ctrl-C stops it at once, with all that it started.
 
     :raises KeyboardInterrupt: Once a script that Ctrl-C was pressed in has ended.
     """
@@ -1433,8 +1434,33 @@ def _to_its_end(command: Union[str, list], **how) -> int:
                     print("Waiting for the script to stop. Ctrl-C again stops it now.", file=sys.stderr, flush=True)
                     script.wait()
             except KeyboardInterrupt:
-                script.kill()
+                _stop_now(script)
             raise
+
+
+def _stop_now(script: subprocess.Popen) -> None:
+    """Stop a script's shell and every program started from it, which stopping the shell alone leaves running."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(script.pid)], capture_output=True)
+        script.kill()
+        return
+    try:
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    except OSError:
+        listed = ""  # no ps, as in a small container: the shell alone
+    started: dict = {}
+    for line in listed.splitlines():
+        pid, parent = (int(word) for word in line.split())
+        started.setdefault(parent, []).append(pid)
+    found = [script.pid]
+    for pid in found:  # which grows as it is read: a child's own children too
+        found += started.get(pid, [])
+    script.kill()  # first, so that it starts nothing more
+    for pid in found[1:]:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass  # it has ended
 
 
 def _as_cmd_takes_it(directory: Union[str, Path]) -> Union[str, Path]:
@@ -2145,6 +2171,16 @@ def run(
                     ).rstrip(".")
                     break
 
+            own, chosen = _surroundings.for_the_project(step.directory, os.environ)
+            broken = _surroundings.without_python(step.directory) if chosen is None else None
+            if broken is not None:
+                report.failed, report.exit_code = step, 1
+                report.reason = (
+                    f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
+                    f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
+                )
+                break
+
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
             # made of; a git dependency's is the pin's
@@ -2162,7 +2198,6 @@ def run(
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
             where = "" if step.directory == here else f"    in {step.directory}"
-            own, chosen = _surroundings.for_the_project(step.directory, os.environ)
             if own is not None and chosen is None:
                 where += f"{',' if where else '   '} with the project's .venv"
             elif own is not None:

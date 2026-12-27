@@ -52,6 +52,9 @@
     "@types/lodash": "4.17.27",
     "@jupyterlab/apputils": {
       "@types/react": "18.3.31"
+    },
+    "myst-transforms": {
+      "katex": "$katex"
     }
   },
   "engines": {

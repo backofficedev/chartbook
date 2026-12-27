@@ -5,6 +5,7 @@ import { Card, cx, Empty, PageHeader, RecLink, usePaged } from "../components/ui
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch } from "../search";
+import { Addresses, askedBy, viewOf, type Asked, type View } from "../searchView";
 import { paramText } from "../text";
 
 const KIND_ICON: Record<string, any> = {
@@ -35,46 +36,23 @@ function toggleSet(prev: Set<string>, val: string): Set<string> {
   return next;
 }
 
-/** What is searched for: kept in the address, so that Back from a result, or a copied link, brings it back. */
-type View = { query: string; kinds: Set<string>; pipeSet: Set<string>; tag: string | null; sort: "relevance" | "name" };
-type Asked = { q?: string; kind?: string; pipeline?: string; tag?: string; sort?: string };
-
-const listed = (v?: string) => new Set((v ?? "").split(",").filter(Boolean));
-const viewOf = (a: Asked): View => ({
-  query: a.q ?? "",
-  kinds: listed(a.kind),
-  pipeSet: listed(a.pipeline),
-  tag: a.tag || null,
-  sort: a.sort === "name" ? "name" : "relevance",
-});
-const askedBy = (v: View): Asked => ({
-  q: v.query || undefined,
-  kind: [...v.kinds].join(",") || undefined,
-  pipeline: [...v.pipeSet].join(",") || undefined,
-  tag: v.tag ?? undefined,
-  sort: v.sort === "name" ? "name" : undefined,
-});
-const textOfAsked = (a: Asked) => JSON.stringify([a.q ?? "", a.kind ?? "", a.pipeline ?? "", a.tag ?? "", a.sort ?? ""]);
-
 export function SearchPage() {
   const navigate = useNavigate();
   const inAddress = useRouterState({ select: (s) => (s.location.search ?? {}) as Record<string, unknown> });
   const asked: Asked = Object.fromEntries(["q", "kind", "pipeline", "tag", "sort"].map((k) => [k, paramText(inAddress[k])]));
-  const address = textOfAsked(asked);
   const [view, setView] = useState<View>(() => viewOf(asked));
   const { query, kinds, pipeSet, tag, sort } = view;
-  // the addresses this page wrote itself: one that comes back is not a new question, and must not undo what was typed since
-  const written = useRef(new Set<string>());
+  const addresses = useRef<Addresses | null>(null);
+  addresses.current ??= new Addresses(asked);
   const change = (patch: Partial<View>) => {
     const next = { ...view, ...patch };
     setView(next);
-    written.current.add(textOfAsked(askedBy(next)));
+    addresses.current!.wrote(askedBy(next));
     navigate({ to: "/search" as any, search: askedBy(next) as any, replace: true, resetScroll: false });
   };
   useEffect(() => {
-    if (written.current.delete(address)) return;
-    setView((now) => (textOfAsked(askedBy(now)) === address ? now : viewOf(asked)));
-  }, [address]);
+    if (addresses.current!.came(asked)) setView(viewOf(asked));
+  }, [asked.q, asked.kind, asked.pipeline, asked.tag, asked.sort]);
 
   const searchable = useMemo(
     () => [...records.filter((r) => r.kind !== "Catalog"), ...collectionSearchRecords([...notes, ...notebooks])],
