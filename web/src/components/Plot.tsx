@@ -19,6 +19,9 @@ function isDateAxis(fig: Figure) {
   return typeof first === "string" && /^\d{4}-\d{2}-\d{2}/.test(first);
 }
 
+/** The range button that is lit as a chart opens: none where its author gave the axis a range. */
+const opensAt = (fig: Figure) => (Array.isArray(fig.layout?.xaxis?.range) ? "" : "All");
+
 function lastX(fig: Figure): Date | null {
   let best: number | null = null;
   for (const t of fig.data) {
@@ -53,6 +56,7 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     setRange("All");
     if (given) {
       setFig(given);
+      setRange(opensAt(given));
       return;
     }
     if (!chartKey) {
@@ -61,7 +65,11 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     }
     let live = true;
     loadData<Figure>("chart", chartKey).then(
-      (f) => live && setFig(f),
+      (f) => {
+        if (!live) return;
+        setFig(f);
+        setRange(opensAt(f));
+      },
       (e) => live && setErr(String(e)),
     );
     return () => {
@@ -79,7 +87,8 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
       if (!live) return;
       const t = themed(fig, compact);
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
-      Plotly.react(node, t.data, t.layout, { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] });
+      const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
+      Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
     });
     return () => {
       live = false;

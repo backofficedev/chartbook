@@ -262,12 +262,14 @@ def _decode(values):
 #: A call that draws a figure: ``Plotly.newPlot(`` and the id of the element, in quotes. Plotly's own
 #: bundle, which ``write_html`` puts in the file by default, holds ``Plotly.newPlot(`` with no quote after it
 _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
+#: The call after it that gives an animation its frames, to where they begin: plotly.py puts this id in single quotes
+_ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
 #: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
 _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
 
 
 def figure_from_html(html: str) -> Optional[dict]:
-    """The figure (``data`` and ``layout``) a Plotly HTML file draws; None if there is none, or it cannot be read.
+    """The figure (``data``, ``layout``, and the ``frames`` of an animation) a Plotly HTML file draws; None if there is none, or it cannot be read.
 
     The file is anyone's who can write to a store, in a catalog: whatever it
     holds, this returns a figure whose traces are objects, or None.
@@ -286,11 +288,20 @@ def figure_from_html(html: str) -> Optional[dict]:
         try:
             _, i = value(match.end() - 1)  # the element's id
             data, i = value(i)
-            layout, _ = value(i)
+            layout, i = value(i)
         except (ValueError, IndexError, RecursionError):
             continue
         if isinstance(data, list) and isinstance(layout, dict) and all(isinstance(t, dict) for t in data):
-            return {"data": data, "layout": layout}
+            figure = {"data": data, "layout": layout}
+            added, after = _ADD_FRAMES.search(html, i), _NEW_PLOT.search(html, i)
+            if added is not None and (after is None or added.start() < after.start()):
+                try:
+                    frames, _ = value(added.end())
+                except (ValueError, IndexError, RecursionError):
+                    frames = None
+                if isinstance(frames, list) and frames and all(isinstance(frame, dict) for frame in frames):
+                    figure["frames"] = frames
+            return figure
     return None
 
 
@@ -317,7 +328,7 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
     lines = []
     categories: dict[str, int] = {}
-    for trace in figure.get("data", [])[:4]:
+    for trace in figure.get("data", [])[:8]:
         kind = trace.get("type", "scatter")
         if kind not in ("scatter", "scattergl", "bar"):
             continue
@@ -410,9 +421,10 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     out["coverage"] = {"from": first.isoformat(), "to": last.isoformat(), "columns": coverage}
     sparks = {}
     drawn = [c for c in frame.columns[:SPARK_COLUMNS] if c != date_col and frame.schema[c].is_numeric()]
-    if drawn and dates.n_unique() < len(frame):
+    frame = frame.filter(pl.col(date_col).is_not_null())  # a row with no date has no place on the line
+    if drawn and frame[date_col].n_unique() < len(frame):
         # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
-        frame = frame.filter(pl.col(date_col).is_not_null()).group_by(date_col).agg(pl.col(drawn).cast(pl.Float64).fill_nan(None).mean()).sort(date_col)
+        frame = frame.group_by(date_col).agg(pl.col(drawn).cast(pl.Float64).fill_nan(None).mean()).sort(date_col)
     for column in drawn:
         values = frame[column].drop_nulls()
         if len(values) < 4:

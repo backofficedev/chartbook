@@ -1,6 +1,6 @@
 import { decodeReferences } from "./search.ts";
 
-export type PlotFigure = { data: any[]; layout: any };
+export type PlotFigure = { data: any[]; layout: any; frames?: any[] };
 
 export type PlotPalette = {
   ink: string;
@@ -12,11 +12,40 @@ export type PlotPalette = {
   series: string[];
 };
 
-function alpha(hex: string, a: number) {
-  const h = hex.replace("#", "");
-  const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+/** A colour's red, green and blue: of `#rgb`, `#rrggbb`, `rgb(…)`, black and white. Null for one spelled otherwise. */
+function rgb(color: string): number[] | null {
+  const text = ({ black: "#000", white: "#fff" } as Record<string, string>)[color.trim().toLowerCase()] ?? color.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text)?.[1];
+  if (hex) {
+    const n = parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const parts = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i.exec(text);
+  return parts ? parts.slice(1, 4).map(Number) : null;
 }
+
+function alpha(color: string, a: number): string | undefined {
+  const c = rgb(color);
+  return c ? `rgba(${c.join(",")},${a})` : undefined; // undefined: Plotly's own, half as strong as the line
+}
+
+function luminance(c: number[]): number {
+  const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** An author's colour, or the ink where it could not be seen on this page: a black line in dark mode. */
+function seen(color: string, surface: string, ink: string): string {
+  const [c, ground] = [rgb(color), rgb(surface)];
+  if (!c || !ground) return color;
+  const [low, high] = [luminance(c), luminance(ground)].sort((a, b) => a - b);
+  return (high + 0.05) / (low + 0.05) < 1.35 ? ink : color;
+}
+
+/** The colours plotly.py gives the series of a figure whose author chose none, in its order. */
+const PLOTLY_COLORS = ["#636efa", "#ef553b", "#00cc96", "#ab63fa", "#ffa15a", "#19d3f3", "#ff6692", "#b6e880", "#ff97ff", "#fecb52"];
+
+const oneColor = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 
 /** A figure's own title as words, for a page that has no other name for it: Plotly's `<b>` and `<br>` are not text. */
 export function plainTitle(title: unknown): string {
@@ -32,15 +61,48 @@ export function plainTitle(title: unknown): string {
  */
 const byPoint = (value: unknown) => Array.isArray(value) || (typeof value === "object" && value !== null && "bdata" in value);
 
-/** The author's figure, in the site's type, grid and hues. The data are untouched. */
+/** A trace's own colour, the one its legend entry has; undefined where it has none, or one for each point. */
+function ownColor(t: any): string | undefined {
+  const [line, marker] = [oneColor(t.line?.color), oneColor(t.marker?.color)];
+  return (t.type ?? "scatter") === "bar" ? marker : (t.mode ?? "lines").includes("lines") ? line ?? marker : marker ?? line;
+}
+
+/**
+ * The author's figure, in the site's type and grid. The data are untouched.
+ *
+ * A colour that says which group a trace is of, or that its author chose, still says so:
+ * plotly.py's own colours become the site's one for one, so that a group has one colour in
+ * every panel and in the legend, and any other colour stays. A figure with more groups than
+ * the site has hues keeps its own.
+ */
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
+  const template = fig.layout?.template;
+  const given = fig.layout?.colorway ?? template?.layout?.colorway;
+  const colorway: string[] | null =
+    Array.isArray(given) && given.length && given.every((c) => typeof c === "string") && given.some((c, i) => c.toLowerCase() !== PLOTLY_COLORS[i]) ? given : null;
+
+  const drawn = (t: any) => ["bar", "scatter", "scattergl"].includes(t.type ?? "scatter");
+  const framed: any[] = (Array.isArray(fig.frames) ? fig.frames : []).flatMap((f) => (Array.isArray(f?.data) ? f.data : []));
+  const groups = [...new Set([...fig.data, ...framed].filter(drawn).map((t) => ownColor(t)?.toLowerCase()))].filter((c) => c && PLOTLY_COLORS.includes(c)) as string[];
+  const bare = fig.data.filter((t) => drawn(t) && !ownColor(t) && !byPoint(t.marker?.color)).length;
+  const ours = groups.length + bare <= series.length;
+  /** The site's colour for one of the figure's. */
+  const hue = (color: string) => {
+    const slot = ours ? groups.indexOf(color.toLowerCase()) : -1;
+    return slot < 0 ? seen(color, surface, ink) : series[slot];
+  };
+  let next = 0;
+  /** The colour of a trace that names none: the next one, as Plotly gives them. */
+  const nextHue = () => {
+    const i = next++;
+    if (colorway) return seen(colorway[i % colorway.length], surface, ink);
+    return ours ? series[groups.length + i] : PLOTLY_COLORS[(groups.length + i) % PLOTLY_COLORS.length];
+  };
 
   // plotly.py 5 gives each trace of a stacked figure an offsetgroup of its own, by which this plotly.js sets them side by side
   const stacked = ["relative", "stack"].includes(fig.layout?.barmode);
-  let slot = 0;
   const data = fig.data.map((t) => {
-    const c = series[slot++ % series.length];
     const out = { ...t };
     if (stacked && t.alignmentgroup === "True") {
       delete out.offsetgroup;
@@ -48,21 +110,44 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     }
     const type = t.type ?? "scatter";
     if (type === "bar") {
-      out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : c, line: { width: 0 } };
-      out.opacity = 0.85;
+      const own = ownColor(t);
+      out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : own ? hue(own) : nextHue(), line: { width: 0 } };
+      out.opacity = t.opacity ?? 0.85;
     } else if (type === "scatter" || type === "scattergl") {
       const mode = t.mode ?? "lines";
-      if (mode.includes("lines")) out.line = { ...t.line, color: c, width: compact ? 1.5 : 2 };
+      const own = ownColor(t);
+      const c = own ? hue(own) : byPoint(t.marker?.color) && !mode.includes("lines") ? series[0] : nextHue();
+      // A width the author gave stays: 0 is the edge of a band, which is not drawn
+      if (mode.includes("lines")) out.line = { ...t.line, color: c, width: t.line?.width ?? (compact ? 1.5 : 2) };
       if (mode.includes("markers")) {
-        const size = byPoint(t.marker?.size) ? t.marker.size : Math.max(Number(t.marker?.size) || 0, 7);
-        const color = byPoint(t.marker?.color) ? t.marker.color : c;
+        const size = t.marker?.size ?? 7;
+        const dot = oneColor(t.marker?.color);
+        const color = byPoint(t.marker?.color) ? t.marker.color : dot ? hue(dot) : c;
         out.marker = { ...t.marker, color, size, line: { color: surface, width: 1 } };
       }
-      if (t.fill && t.fill !== "none") out.fillcolor = alpha(c, 0.12);
+      if (t.fill && t.fill !== "none") out.fillcolor = t.fillcolor ?? alpha(c, 0.12);
+    } else if (!t.colorscale && !t.coloraxis && template?.data?.[type]?.[0]?.colorscale) {
+      out.colorscale = template.data[type][0].colorscale; // the template goes, and a heatmap's colours are its
     }
     out.hoverlabel = { ...t.hoverlabel, bordercolor: lineStrong };
     return out;
   });
+
+  // A frame changes what it names and nothing else, so only a colour it gives is translated
+  const frames = Array.isArray(fig.frames) && fig.frames.length
+    ? fig.frames.map((f) => ({
+        ...f,
+        ...(f?.layout && { layout: { ...f.layout, title: undefined } }),
+        ...(Array.isArray(f?.data) && {
+          data: f.data.map((t: any) => {
+            if (!t || !drawn(t)) return t;
+            const out = { ...t };
+            for (const part of ["line", "marker"]) if (oneColor(t[part]?.color)) out[part] = { ...t[part], color: hue(t[part].color) };
+            return out;
+          }),
+        }),
+      }))
+    : undefined;
 
   const axis = (a: any = {}, isX: boolean) => ({
     ...a,
@@ -88,7 +173,11 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     spikedash: "solid",
   });
 
+  // Plotly writes where a slider or a button stands into the layout it is given: a copy, or the next drawing starts from there
   const layout: any = { ...fig.layout };
+  for (const k of ["sliders", "updatemenus"]) if (layout[k]) layout[k] = JSON.parse(JSON.stringify(layout[k]));
+  layout.colorway = colorway ?? (ours ? series : PLOTLY_COLORS);
+  layout.colorscale = layout.colorscale ?? template?.layout?.colorscale;
   for (const k of Object.keys(layout)) {
     if (/^xaxis\d*$/.test(k)) layout[k] = axis(layout[k], true);
     if (/^yaxis\d*$/.test(k)) layout[k] = axis(layout[k], false);
@@ -120,12 +209,16 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   }
   layout.hoverlabel = { bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
   layout.legend = { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(0,0,0,0)", font: { size: 12, color: ink2 }, itemclick: "toggle" };
-  layout.showlegend = data.filter((t) => t.showlegend !== false).length > 1;
+  // As Plotly decides: the author's word, or more than one entry; a pie's slices are named nowhere else
+  layout.showlegend =
+    fig.layout?.showlegend ?? (data.filter((t) => t.showlegend !== false).length > 1 || data.some((t) => t.showlegend === true || (t.type === "pie" && t.showlegend !== false)));
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
-    s.type === "rect"
+    s.type === "rect" && !s.fillcolor && !s.line?.color
       ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
-      : { ...s, line: { ...s.line, color: ink3, width: 1, dash: "dot" } },
+      : s.fillcolor || s.line?.color
+        ? { ...s, line: { ...s.line, ...(s.line?.color ? { color: seen(s.line.color, surface, ink) } : { width: 0 }) } } // a colour its author chose
+        : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
   );
-  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => ({ ...a, font: { ...a.font, size: 11, color: ink3 }, bgcolor: "rgba(0,0,0,0)" }));
-  return { data, layout };
+  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? seen(a.font.color, surface, ink) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
+  return frames ? { data, layout, frames } : { data, layout };
 }

@@ -927,18 +927,18 @@ def _plain_key(text: str) -> str:
     return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
 
 
-def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
+def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool, is_code: bool = False) -> Any:
     text = raw_val.strip()
     if is_key_col:
         return text
     if text == "":
         return None
+    if is_code:
+        return text
     if text.lower() in ("nan", "inf", "-inf", "+inf", "infinity", "-infinity"):
         if has_unit:
             raise ValueError(f"non-finite value {text!r}")
         return text
-    if _CODE_RE.match(text) and not has_unit:
-        return text  # a code (a FIPS or ZIP code): as a number it would lose its zeros
     if _INT_RE.match(text):
         return int(text)
     if _FLOAT_RE.match(text):
@@ -1019,6 +1019,13 @@ def parse_csv_payload(
             units.validate_bounds_spec(uspec, bounds=b_str, range_spec=r_dict, where=f"{where}.{col}")
             validated_bounds[col] = bspec
 
+    # A column with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would lose their zeros.
+    # One with a unit or bounds is of numbers, whatever its cells look like
+    codes = {
+        col for i, col in enumerate(headers)
+        if col not in canonical_units and col not in validated_bounds
+        and any(len(row) > i and _CODE_RE.match(row[i].strip()) for row in rows_raw[1:])
+    }
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
         if not raw_row or all(not cell.strip() for cell in raw_row):
@@ -1034,6 +1041,7 @@ def parse_csv_payload(
                     cell_text,
                     is_key_col=(col in key_cols),
                     has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
+                    is_code=(col in codes),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err

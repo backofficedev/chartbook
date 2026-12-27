@@ -39,14 +39,27 @@ def test_a_folder_of_parts_is_read_as_pandas_reads_it_wherever_it_is(tmp_path):
     assert int(read["big"].iloc[0]) == 2**53 + 1 and read["grade"].cat.ordered
 
 
-def test_parts_that_pandas_would_read_less_of_are_left_to_the_scan(tmp_path):
-    import polars as pl
+@pytest.mark.parametrize("later", [
+    {"a": [2], "b": [3]}, {"a": [2.5]}, {"a": ["2"]}, {"b": [2]},
+])
+def test_parts_that_differ_are_left_to_the_scan(tmp_path, later):
+    """Pandas goes by the first file: another's extra column it drops, and its types it changes, without a word."""
+    folder = tmp_path / "parts"
+    folder.mkdir()
+    for number, columns in enumerate(({"a": [1]}, later)):
+        pd.DataFrame(columns).to_parquet(folder / f"{number}.parquet")
+    files = sorted(str(file) for file in folder.glob("*.parquet"))
+    assert formats._parts_as_pandas(files) is None
+    (folder / "README.txt").write_text("parts\n", encoding="utf-8")  # so the folder is read as its parts
+    with pytest.raises(Exception) as refused:
+        formats.to_pandas(_location(folder))
+    assert not isinstance(refused.value, (TypeError, AttributeError))
 
-    for number, frame in enumerate((pd.DataFrame({"a": [1]}), pd.DataFrame({"a": [2], "b": [3]}))):
-        frame.to_parquet(tmp_path / f"{number}.parquet")
-    files = sorted(str(file) for file in tmp_path.glob("*.parquet"))
-    assert formats._parts_as_pandas(files, pl.LazyFrame({"a": [1], "b": [1]})) is None  # `b` is of the second file only
-    assert formats._parts_as_pandas([str(tmp_path / "none.parquet")], pl.LazyFrame({"a": [1]})) is None
+
+def test_a_file_whose_name_looks_like_a_pattern_is_read(tmp_path):
+    path = tmp_path / "run [1].parquet"
+    pd.DataFrame({"a": [1, 2]}).to_parquet(path)
+    assert formats.to_pandas(_location(path))["a"].tolist() == [1, 2]
 
 
 def _csv(frame, **units) -> str:
@@ -61,10 +74,19 @@ def test_a_gap_in_a_pandas_table_is_an_empty_cell():
     assert _csv(pd.DataFrame({"row": ["a"], 2024: [1.5]})) == "row,2024\na,1.5\n"  # a column that is a number keeps its values
 
 
-def test_a_code_with_a_leading_zero_stays_text():
-    table = claims.parse_csv_payload("row,fips,n,zero,rate\na,01001,12,0,0.5\n", "row", units_map={}, bounds_map={}, where="t")
-    row = table.rows_by_key["a"]
-    assert [row[name] for name in ("fips", "n", "zero", "rate")] == ["01001", 12, 0, 0.5]
+def test_a_column_of_codes_with_a_leading_zero_stays_text():
+    """The whole of it, or one column would hold both text and numbers. With a unit, or bounds, it is of numbers."""
+    text = "row,fips,n,zero,rate,month\na,01001,12,0,0.5,01\nb,36061,3,1,,10\n"
+    table = claims.parse_csv_payload(text, "row", units_map={}, bounds_map={"month": {"min": 1, "max": 12}}, where="t")
+    assert table.rows_by_key["a"] == {"row": "a", "fips": "01001", "n": 12, "zero": 0, "rate": 0.5, "month": 1}
+    assert table.rows_by_key["b"] == {"row": "b", "fips": "36061", "n": 3, "zero": 1, "rate": None, "month": 10}
+
+
+def test_a_paper_may_cite_a_code_as_it_is_or_as_the_number_it_was():
+    from chartbook.units import check_prose_match
+
+    assert check_prose_match("01001", "01001").ok and check_prose_match("01001", "1001").ok and check_prose_match("36061", "36061").ok
+    assert not check_prose_match("01001", "1002").ok and not check_prose_match("Texas", "12").ok
 
 
 def test_a_missing_date_is_not_written_in_a_claim():

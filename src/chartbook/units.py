@@ -1105,6 +1105,11 @@ def check_prose_match(
         )
 
     # --- Numeric matching ---
+    if isinstance(stored_value, str) and stored_value.isascii() and stored_value.isdigit():
+        # A code (01001): the same digits, or, as a paper from before codes were text has it, the same number
+        if label.strip() == stored_value:
+            return MatchResult(ok=True, expected_display=stored_value)
+        stored_value = int(stored_value)
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
         return MatchResult(
             ok=False,

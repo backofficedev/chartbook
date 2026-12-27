@@ -68,7 +68,7 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
     // A PDF is not drawn in a card: it says what it is, as an empty box would look like a chart that failed
     return (
       <div style={{ height }} className="grid place-items-center bg-surface-2 text-[12px] font-medium text-ink-3">
-        {r.file_kind === "pdf" ? "PDF" : null}
+        {r.file_kind === "pdf" ? "PDF" : r.figure ? "No small picture" : null}
       </div>
     );
   }

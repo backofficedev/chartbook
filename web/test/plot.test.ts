@@ -131,6 +131,60 @@ test("a size or a colour given for each point is data, and stays as the author m
   assert.deepEqual([scatter.marker.size, scatter.marker.color, scatter.marker.sizeref], [people, people, 2250]);
   assert.deepEqual([listed.marker.size, listed.marker.color], [[4, 40], ["red", "grey"]]);
   assert.deepEqual(bar.marker.color, people);
-  assert.deepEqual([plain.marker.size, plain.marker.color], [7, PALETTE.series[3]]); // one look for the whole series is the site's
+  assert.deepEqual([plain.marker.size, plain.marker.color], [3, "pink"]); // its author chose them
   assert.deepEqual(bubbles.layout.coloraxis.colorscale, [[0, "#000"], [1, "#fff"]]);
+});
+
+const line = (color?: string, more = {}) => ({ type: "scatter", mode: "lines", x: [1, 2], y: [1, 2], ...(color && { line: { color } }), ...more });
+const colors = (fig: any) => fig.data.map((t: any) => t.line?.color ?? t.marker?.color);
+
+test("a group has one colour in every panel, the legend's, and two groups never share one", () => {
+  const facets = themeFigure({ data: [line("#636EFA"), line("#636efa"), line("#EF553B"), line("#EF553B")], layout: {} }, false, PALETTE);
+  assert.deepEqual(colors(facets), [PALETTE.series[0], PALETTE.series[0], PALETTE.series[1], PALETTE.series[1]]);
+  const plotly = ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"];
+  assert.deepEqual(colors(themeFigure({ data: plotly.map((c) => line(c)), layout: {} }, false, PALETTE)), plotly); // more than the site has
+  assert.equal(new Set(colors(themeFigure({ data: plotly.map(() => line()), layout: {} }, false, PALETTE))).size, 10);
+  assert.deepEqual(colors(themeFigure({ data: [line(), line()], layout: {} }, false, PALETTE)), PALETTE.series.slice(0, 2));
+});
+
+test("what the author chose stays: a colour, a width of 0, a fill, a shape's; black can be read in the dark", () => {
+  const figure = {
+    data: [line(undefined, { line: { width: 0 } }), line(undefined, { line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(255,0,0,0.2)" }), line("black")],
+    layout: { shapes: [{ type: "line", line: { color: "red", dash: "dash", width: 2 } }, { type: "rect", fillcolor: "orange", opacity: 0.3 }, { type: "rect" }] },
+  };
+  const light = themeFigure(figure, false, PALETTE);
+  assert.deepEqual(light.data.map((t: any) => t.line.width), [0, 0, 2]);
+  assert.equal(light.data[1].fillcolor, "rgba(255,0,0,0.2)");
+  assert.equal(light.data[2].line.color, "black");
+  assert.deepEqual(light.layout.shapes[0].line, { color: "red", dash: "dash", width: 2 });
+  assert.deepEqual([light.layout.shapes[1].fillcolor, light.layout.shapes[1].opacity, light.layout.shapes[2].fillcolor], ["orange", 0.3, PALETTE.ink3]);
+  const dark = themeFigure(figure, false, { ...PALETTE, surface: "#111111", ink: "#fafafa" });
+  assert.equal(dark.data[2].line.color, "#fafafa");
+  const own = themeFigure({ data: [line(), line()], layout: { colorway: ["#112233", "#445566"] } }, false, PALETTE);
+  assert.deepEqual(colors(own), ["#112233", "#445566"]);
+});
+
+test("the legend is shown where Plotly shows it", () => {
+  const shown = (data: any[], layout = {}) => themeFigure({ data, layout }, false, PALETTE).layout.showlegend;
+  assert.equal(shown([{ type: "pie", labels: ["a", "b"], values: [1, 2] }]), true);
+  assert.equal(shown([line()]), false);
+  assert.equal(shown([line(undefined, { showlegend: true })]), true);
+  assert.equal(shown([line(), line()], { showlegend: false }), false);
+  assert.equal(shown([line(), line(undefined, { showlegend: false })]), false);
+});
+
+test("an animation keeps its frames, in the colours of its groups, and a slider starts where the chart does", () => {
+  const layout = { sliders: [{ active: 0, steps: [{ label: "2019" }, { label: "2020" }] }] };
+  const themed = themeFigure({ data: [line("#EF553B")], layout, frames: [{ name: "2020", data: [line("#EF553B", { y: [3, 4] })], layout: { title: { text: "2020" } } }] }, false, PALETTE);
+  assert.equal(themed.frames?.[0].name, "2020");
+  assert.deepEqual([themed.frames?.[0].data[0].line.color, themed.frames?.[0].data[0].y], [themed.data[0].line.color, [3, 4]]);
+  themed.layout.sliders[0].active = 1; // as Plotly does when it is moved
+  assert.equal(layout.sliders[0].active, 0);
+});
+
+test("a heatmap keeps the colours of the template that goes", () => {
+  const scale = [[0, "#0d0887"], [1, "#f0f921"]];
+  const template = { data: { heatmap: [{ colorscale: scale }] }, layout: { colorscale: { sequential: scale } } };
+  const themed = themeFigure({ data: [{ type: "heatmap", z: [[1]] }], layout: { template } }, false, PALETTE);
+  assert.deepEqual([themed.data[0].colorscale, themed.layout.colorscale.sequential], [scale, scale]);
 });

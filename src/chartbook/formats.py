@@ -1519,9 +1519,9 @@ def to_pandas(location, where: Optional[str] = None):
     sources, folder = _sources(Path(location.path), read, location.files, location.listed, inside)
     if isinstance(sources, str) and is_glob_pattern(sources):
         return _pandas_of(frame, where)
-    if isinstance(sources, list) and not _key_names(sources, folder, *([_by_location(inside)] if inside else [])):
+    if folder is not None and isinstance(sources, list) and not _key_names(sources, folder, *([_by_location(inside)] if inside else [])):
         # Parts of a folder with no key, pinned or listed: as pandas reads the folder, with its index and its types
-        whole = _parts_as_pandas(sources, frame)
+        whole = _parts_as_pandas(sources)
         if whole is not None:
             return whole
     if isinstance(sources, list) and inside:
@@ -1554,8 +1554,13 @@ def to_pandas(location, where: Optional[str] = None):
     return pd.read_parquet(location.path)
 
 
-def _parts_as_pandas(files: list, frame):
-    """The parquet files of a folder as pandas reads them together, which keeps an index and pandas' own types; None where that is not every column the scan reads, or pandas cannot.
+def _parts_as_pandas(files: list):
+    """The parquet files of a folder as pandas reads them together, which keeps an index and pandas' own types; None where they do not all have the same columns, or pandas cannot.
+
+    Pandas goes by the first file: a column that only a later one has it
+    leaves out without a word, and a later one's types it makes the
+    first's. The scan refuses such files, so they are left to it, before
+    any is read.
 
     By way of polars a gap makes a column of whole numbers one of floats,
     which past 2**53 are other numbers. ``partitioning=None``: a folder
@@ -1564,10 +1569,12 @@ def _parts_as_pandas(files: list, frame):
     import pandas as pd
 
     try:
-        table = pd.read_parquet([str(file) for file in files], partitioning=None)
-        columns = {name for name in frame.collect_schema().names() if not name.startswith("__index_level_")}
-        # Pandas goes by the first file's columns, and would leave out what only a later one has
-        return table if columns <= {*map(str, table.columns), *map(str, table.index.names)} else None
+        from pyarrow.parquet import read_schema
+
+        first, *others = ({field.name: field.type for field in read_schema(str(file))} for file in files)
+        if any(other != first for other in others):
+            return None
+        return pd.read_parquet([str(file) for file in files], partitioning=None)
     except Exception:  # noqa: BLE001 - no pyarrow, parts of different types: the scan reads what it can
         return None
 
