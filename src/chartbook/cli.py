@@ -3166,6 +3166,19 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
 
     _one_build_at_a_time(_docs_dir, watch)
 
+    # With every store away it would be an empty site in place of the good one
+    from chartbook.multi_store import Stores, away_said
+
+    try:
+        entries = Stores.configured().entries
+        away = [entry for entry in entries if entry.away]
+    except (ValueError, OSError):
+        entries, away = [], []  # said by what reads it below
+    if away and len(away) == len(entries) and (output_dir / "index.html").is_file():
+        said = "; ".join(away_said(entry) for entry in away)
+        click.echo(click.style("Error: ", fg="red", bold=True) + f"{said}. The site there is as it was. Build it again once {'the store' if len(away) == 1 else 'one of them'} can be read.", err=True)
+        raise SystemExit(1)
+
     # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
     # the build stops. This command has no option that names another, so the advice is where they are
     from chartbook.incremental import refuse_files_not_chartbooks

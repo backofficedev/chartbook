@@ -58,6 +58,12 @@ class TestPublishFromAnotherDirectory:
         assert (publish_dir / "notebooks" / "explore.ipynb").is_file()
         assert not (publish_dir / "notebooks" / "scratch.ipynb").exists()
         _is_the_revised_manifest(publish_dir / "chartbook.toml", project)
+        # Published again after its site was built in it: the site goes, and the domain it is hosted at stays
+        (publish_dir / "docs").mkdir()
+        for name in ("CNAME", "index.html"):
+            (publish_dir / "docs" / name).write_text(name, encoding="utf-8")
+        publish_pipeline(publish_dir=publish_dir, base_dir=project)
+        assert [entry.name for entry in (publish_dir / "docs").iterdir()] == ["CNAME"]
 
     def test_the_command_takes_its_project_dir_from_anywhere(self, tmp_path, monkeypatch):
         project = _project_with_notebooks(tmp_path)

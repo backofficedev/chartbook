@@ -3662,7 +3662,7 @@ def _results_the_build_wrote(directory: Union[str, Path], code: Code, changes: l
     for line in changes:
         path = line[3:].split(" -> ")[-1]
         local = path[len(prefix):] if prefix and path.startswith(prefix) else path
-        if line[:2] != "??" and local in declared:
+        if line[:2] not in ("??", "UU", "AA", "DD", "AU", "UA", "DU", "UD") and local in declared:  # not in a merge's conflict
             found.append(local)
     return found
 

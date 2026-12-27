@@ -975,20 +975,19 @@ def get_docs_page(
     stores, taken = newest
     asset_id = f"{taken.pipeline}:{ref.name}"
     with stores.reading():
-        record = next(
-            (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Dataframe" and r.get("id") == asset_id),
-            None,
-        )
+        records = [r for r in _stored_records(taken, stores) if isinstance(r, dict)]
+        record = next((r for r in records if r.get("kind") == "Dataframe" and r.get("id") == asset_id), None)
+        series = {r["column"]: r for r in records if r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str)}
         try:
             write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest))
         except KeyError:
             if record is None:
                 raise
             write_up = None  # the page is still its facts and columns
-    return write_up if record is None else _dataframe_page(record, taken, write_up)
+    return write_up if record is None else _dataframe_page(record, taken, write_up, series)
 
 
-def _dataframe_page(record: dict, taken, write_up: Optional[str]) -> str:
+def _dataframe_page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None) -> str:
     """A dataframe's page in Markdown, from its record in a stored index; see :func:`get_docs_page`.
 
     The record is whatever its owner put in the store, so each field is
@@ -1037,8 +1036,19 @@ def _dataframe_page(record: dict, taken, write_up: Optional[str]) -> str:
     columns = record.get("columns") if isinstance(record.get("columns"), list) else []
     columns = [c for c in columns if isinstance(c, dict) and line(c.get("name"))]
     if columns:
-        lines += ["## Columns", "", "| Column | Type |", "|---|---|"]
-        lines += [f"| {_cell(c.get('name'))} | {_cell(c.get('dtype'))} |" for c in columns]
+        # What its owner says of a column, where anything is said of one
+        said = {
+            name: (one.get("unit") or one.get("units"), one.get("description"))
+            for name, one in (series or {}).items() if one.get("unit") or one.get("units") or one.get("description")
+        }
+        said = {c.get("name"): said.get(c.get("name"), (None, None)) for c in columns} if said else {}
+        more = (" Unit | Description |", "---|---|") if said else ("", "")
+        lines += ["## Columns", "", f"| Column | Type |{more[0]}", f"|---|---|{more[1]}"]
+        lines += [
+            f"| {_cell(c.get('name'))} | {_cell(c.get('dtype'))} |"
+            + (" " + " | ".join(_cell(value or "") for value in said[c.get("name")]) + " |" if said else "")
+            for c in columns
+        ]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

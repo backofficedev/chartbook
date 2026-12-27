@@ -407,6 +407,20 @@ def test_cli_get_docs_prints_a_dataframes_whole_page(catalog_with_write_ups):
     )
 
 
+def test_a_dataframes_page_has_the_units_and_words_of_its_columns():
+    from types import SimpleNamespace
+
+    from chartbook.assets import _dataframe_page
+
+    taken = SimpleNamespace(commit="0123456789abcdef", made_at="2026-11-02T22:14:54Z")
+    record = {"id": "p:d", "name": "D", "columns": [{"name": "day", "dtype": "date"}, {"name": "price", "dtype": "f64"}]}
+    series = {"price": {"unit": "USD", "description": "Mean | posted price"}, "day": {}}
+    assert _dataframe_page(record, taken, None, series).endswith(
+        "| Column | Type | Unit | Description |\n|---|---|---|---|\n| day | date |  |  |\n| price | f64 | USD | Mean \\| posted price |\n"
+    )
+    assert _dataframe_page(record, taken, None, {"price": {}}).endswith("| Column | Type |\n|---|---|\n| day | date |\n| price | f64 |\n")
+
+
 def test_dataframe_page_reads_a_stored_record_as_someone_elses_text():
     """Anyone who can write to a shared store wrote the record: what does not print is a space, bars are escaped, wrong shapes are left out."""
     from types import SimpleNamespace

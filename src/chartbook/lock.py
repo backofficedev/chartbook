@@ -2801,6 +2801,9 @@ def _sync_body(
                 f"could not be: {without_credentials(str(error)).rstrip('.')}. The pins are in the store and the lockfile "
                 f"names them; `chartbook lock inputs` again, once the store can be written, "
                 f"leaves the note."
+                if report.written else
+                f"The store's note of {lock_path} for `gc` could not be written: {without_credentials(str(error)).rstrip('.')}. "
+                f"The lockfile is as it was."
             ) from None
     else:
         _, report.unrooted = note_other_branches(project_dir, root, the_store, take_back=True)
@@ -3437,7 +3440,9 @@ def _writable_stores(store):
     listed = getattr(store, "writable_stores", None)
     if listed is None:
         return [store]
-    return list(listed())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # a store that is away was said when the pins were read
+        return list(listed())
 
 
 def _note_targets(store, hashes, snapshots):

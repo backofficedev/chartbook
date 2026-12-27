@@ -245,15 +245,17 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         </div>
 
         <aside className="space-y-8">
-          <Card className="p-4">
-            <div className="mb-2 flex items-center gap-2 text-[12.5px] font-medium text-ink-3">
-              <Terminal className="size-3.5" /> Build it
-            </div>
-            <CodeBlock code={`chartbook run`} lang="bash" />
-            <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
-              Runs <code className="break-all font-mono text-ink-2">{p.scripts?.build ?? "the build"}</code>, after pinning what this pipeline reads.
-            </p>
-          </Card>
+          {p.scripts?.build && (
+            <Card className="p-4">
+              <div className="mb-2 flex items-center gap-2 text-[12.5px] font-medium text-ink-3">
+                <Terminal className="size-3.5" /> Build it
+              </div>
+              <CodeBlock code={`chartbook run`} lang="bash" />
+              <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+                Runs <code className="break-all font-mono text-ink-2">{p.scripts.build}</code>, after pinning what this pipeline reads.
+              </p>
+            </Card>
+          )}
           <div>
             <SectionTitle>Details</SectionTitle>
             <KV

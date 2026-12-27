@@ -761,6 +761,9 @@ def publish_pipeline(
         # Everything of the earlier publish goes; what a person keeps at its top to share it stays (.git, a
         # worktree's .git file, .gitignore, .gitattributes, CNAME), as a site's build keeps them
         kept = {".git", ".gitignore", ".gitattributes", "CNAME"}
+        # The site's own, where the folder is built into docs/ to be hosted: every build leaves it, and so does this
+        domain = publish_dir / "docs" / "CNAME"
+        its_domain = domain.read_bytes() if domain.is_file() and not domain.is_symlink() else None
         for entry in list(publish_dir.iterdir()):
             if entry.name in kept:
                 continue
@@ -768,6 +771,9 @@ def publish_pipeline(
                 _remove_tree(entry)
             else:
                 entry.unlink()
+        if its_domain is not None:
+            domain.parent.mkdir(parents=True, exist_ok=True)
+            domain.write_bytes(its_domain)
     if fresh:
         publish_dir.mkdir(parents=True, exist_ok=True)
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")

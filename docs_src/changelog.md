@@ -39,6 +39,12 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - Where a project's DuckDB is newer than ChartBook's and wrote a file ChartBook cannot read, `chartbook snapshot` gives the command that mends it. DuckDB 2 needs Python 3.11, so a `chartbook-cli` on Python 3.10 needs a newer Python.
 - `chartbook[sql]` and `chartbook-cli` need pyarrow 18 or later (was 16): `data.sql()` over text in an Arrow file failed with 16 and 17.
 - On Python 3.10, the small picture of a chart with dates from pandas has its points where the dates are, and `license_expiration` is `YYYY-MM-DD` on every Python.
+- **A link in a README or a write-up to the file of a declared notebook or note opens its page.** It was a 404 in a published site and in a catalog. A link to another Markdown file, which has no page, is its words alone.
+- **A site committed to git is no reason to build again.** `chartbook snapshot` counted the files of `docs/` as what the pipeline was built from, and each `chartbook docs build` writes them again.
+- `chartbook catalog build` stops where none of the catalog's stores can be reached, and leaves the site there as it was. It put an empty one in its place.
+- `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
+- `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
+- The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.
 
 ### Fixed

@@ -258,7 +258,7 @@ def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
     note = walks / "notes" / "found.md"
     note.write_text("# Found\n\n![Weekday](../_output/weekday.svg)\n", encoding="utf-8", newline="\n")
     _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[notes.found]\npath = "notes/found.md"\n')
-    said = " ".join(_check(walks).split())
+    said = " ".join(_check(walks).replace("\\", "/").split())
     assert "notes/found.md shows _output/weekday.svg as a picture file" in said and "declare it under [charts]" in said, said
     with open(walks / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
         f.write('\n[charts.by_day]\npath = "./_output/weekday.svg"\n')
@@ -268,3 +268,46 @@ def test_a_picture_that_a_catalog_will_not_show_is_said(walks):
     assert any("shows _output/weekday.svg as a picture file" in line for line in lines), lines
     note.write_text("# Found\n\n![Weekday](cb:chart/by_day)\n\n![Badge](https://example.org/a.png)\n", encoding="utf-8", newline="\n")
     assert "picture file" not in _check(walks)
+
+
+def test_a_site_committed_to_git_is_not_what_a_build_was_made_from(walks):
+    (walks / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+    (walks / "docs").mkdir()
+    (walks / "docs" / "guide.md").write_text("mine\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (walks / "docs" / "guide.md").write_text("mine, again\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]  # a folder of one's own is source
+    (walks / "docs" / ".chartbook-built").write_text("", encoding="utf-8")
+    (walks / "docs" / "assets").mkdir()
+    for name in ("index.html", "assets/a.js"):
+        (walks / "docs" / name).write_text("x\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == []
+
+
+def test_a_file_in_conflict_was_not_rewritten_by_the_build(walks):
+    from chartbook.snapshot import Code, _results_the_build_wrote
+
+    _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[tables.t]\npath = "tables/t.tex"\n')
+    code = Code.__new__(Code)
+    object.__setattr__(code, "subdirectory", "")
+    assert _results_the_build_wrote(walks, code, [" M tables/t.tex"]) == ["tables/t.tex"]
+    assert _results_the_build_wrote(walks, code, ["UU tables/t.tex"]) == []
+
+
+def test_a_catalogs_site_stays_when_its_store_is_away(tmp_path, monkeypatch):
+    from chartbook import config
+
+    home = tmp_path / "book"
+    (home / "docs").mkdir(parents=True)
+    (home / "docs" / "index.html").write_text("the good one", encoding="utf-8")
+    (home / "catalog.toml").write_text(
+        f'[project]\ntype = "catalog"\nname = "C"\n\n[stores.class]\nurl = "{(tmp_path / "gone" / "store").as_posix()}"\npipelines = ["walks"]\n',
+        encoding="utf-8", newline="\n",
+    )
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+    result = CliRunner().invoke(main, ["catalog", "build"])
+    assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
+    assert (home / "docs" / "index.html").read_text(encoding="utf-8") == "the good one"
