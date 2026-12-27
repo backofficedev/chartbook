@@ -410,3 +410,15 @@ class TestOnePackageInOneEnvironment:
             [str(TOOL), "lock", "--help"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CHARTBOOK_TOOL": str(TOOL)}
         )
         assert done.returncode == 0 and "Usage: chartbook" in done.stdout
+
+
+def test_the_tool_does_not_look_in_the_projects_pythonpath(tmp_path, monkeypatch):
+    """Packages of another Python there stopped the tool, and a project's own click.py was taken for click."""
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(tmp_path), str(Path(chartbook.__file__).parent.parent)]))
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+    before = list(sys.path)
+    _launcher._leave_the_projects_path()
+    assert sys.path == before  # an environment that is not the command's own is the project's, perhaps
+    monkeypatch.setattr("chartbook._surroundings._made_for_the_command", lambda: True)
+    _launcher._leave_the_projects_path()
+    assert sys.path == before[1:] and os.environ["PYTHONPATH"].startswith(str(tmp_path))

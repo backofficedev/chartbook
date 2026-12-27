@@ -206,7 +206,8 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
             # The tool has no such version: until 0.9 there was one package, with everything in it
             raise RequiresChartbookError(
                 f'{said}Install one that meets it in the project\'s own environment: `pip install "chartbook{value}"`, or '
-                f'`uv add "chartbook{value}"` in a uv project.'
+                f'`uv add "chartbook{value}"` in a uv project. Then type `uv run chartbook`, or activate that environment, '
+                f"so that its own command is the one that runs."
             )
         raise RequiresChartbookError(f"{said}Install one that meets it: {install_said(version=value, upgrade=True)}.")
 
