@@ -1861,7 +1861,7 @@ class TestEachKindOfLine:
     def _commands(work: Path, line: missing.Wanted) -> list[str]:
         listing = missing.Listing("acme/report", work / "report", stores=[str(work / "mine")], wanted=[line])
         said = missing.said(listing, here=work / "report")
-        assert said[3].startswith("1. acme/mid")
+        assert said[3].startswith(f"1. {line.pipeline}")
         assert said[-3:-1] == ["Then here again:", f"     chartbook run --project-dir {_q(work / 'report')}"]
         return said[4:said.index("", 4)]
 
