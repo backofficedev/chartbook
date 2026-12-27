@@ -20,7 +20,7 @@ from chartbook.store import FolderStore
 from tests.fixtures import commit_pipeline
 from tests.small_client import HEAVY, make_environment
 
-ADD_SQL = 'Add it: uv add "chartbook[sql]" (or pip install "chartbook[sql]")'
+ADD_SQL = 'Add it: `pip install "chartbook[sql]"`, or `uv add "chartbook[sql]"` in a uv project'
 
 #: Each read by itself, so that one that stops does not stop the next: what it gave, or what it raised.
 _READS = """\
@@ -231,7 +231,7 @@ def _rebuild(rates: Path, store, frame: pl.DataFrame, **options) -> None:
 
 NOT_CHECKED = (
     "may hold the same rows, and is not read unchecked. Checking a table's rows needs numpy and pyarrow, "
-    "which this project doesn't have. Add them: uv add numpy pyarrow (or pip install numpy pyarrow)"
+    "which this project doesn't have. Add them: `pip install numpy pyarrow`, or `uv add numpy pyarrow` in a uv project"
 )
 
 

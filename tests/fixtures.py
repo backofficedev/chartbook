@@ -103,6 +103,9 @@ def kept_out_of_home(scratch: Path):
         # The organization's settings file, read where the user's is silent:
         # a real one on this machine must not reach a test
         monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(scratch / "system-settings.toml"))
+        # What made the environment the tests run in, uv or not, is nothing to what a message says to type in
+        # one: tests/test_installs.py asks the function itself
+        monkeypatch.setattr("chartbook._installs._made_by_uv", lambda: False)
         # A test is interactive unless it says otherwise, even under `chartbook run`
         monkeypatch.delenv("CHARTBOOK_BATCH", raising=False)
         # Every folder a test builds is trusted to run, as the user's own would

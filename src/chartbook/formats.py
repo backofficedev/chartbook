@@ -1436,7 +1436,9 @@ def need_duckdb(what: str, frames: bool = True) -> None:
     :raises ModuleNotFoundError: If this environment does not have DuckDB, or pyarrow.
     :raises ImportError: If its polars is an earlier one.
     """
-    add = 'uv add "chartbook[sql]" (or pip install "chartbook[sql]")'
+    from chartbook._installs import install_said
+
+    add = install_said("sql")
     missing = _missing("duckdb", *(("pyarrow",) if frames else ()))
     if missing is not None:
         raise ModuleNotFoundError(

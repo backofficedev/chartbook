@@ -256,12 +256,15 @@ def _not_a_tool_said(command: str, named: bool) -> str:
             f"{TOOL_ENV_VAR} names {command}, and its environment, {sys.prefix}, has no ChartBook tool, only the client.\n"
             f"Set it to the chartbook command of the tool's environment, or unset it to have the tool looked for."
         )
-    return (
-        f"The ChartBook tool at {command} is not whole: packages it needs are missing from {sys.prefix}.\n"
-        f"Install it again, by what installed it:\n\n"
-        f"    uv tool install --reinstall {TOOL_PACKAGE}\n\n"
-        f"    pipx reinstall {TOOL_PACKAGE}"
-    )
+    return f"The ChartBook tool at {command} is not whole: packages it needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}"
+
+
+def _mend_said(environment: str) -> str:
+    """How to install the tool in an environment again, with the extras and the other packages it was asked to have."""
+    from chartbook._installs import lines_to_mend
+
+    lines = lines_to_mend(environment)
+    return f"Install it again{', by what installed it' if len(lines) > 1 else ''}:\n\n" + "\n\n".join(f"    {line}" for line in lines)
 
 
 # --- Handing over --------------------------------------------------------------
@@ -288,10 +291,7 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
     except OSError as error:
         # A tool whose own Python is gone is one of these: the command is there, and what it is run by is not
         raise NotTheToolError(
-            f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n"
-            f"Install it again, by what installed it:\n\n"
-            f"    uv tool install --reinstall {TOOL_PACKAGE}\n\n"
-            f"    pipx reinstall {TOOL_PACKAGE}"
+            f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n{_mend_said(_environment_of(command))}"
         ) from None
     raise AssertionError("os.execve returned")  # pragma: no cover - it replaces the process or raises
 
@@ -322,10 +322,12 @@ def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
 
 def _how_to_install() -> str:
     """What to do on a computer with no tool; where this very client was installed as one, how to put the tool in its place."""
-    from chartbook._installs import is_a_tool, lines_to_the_tool
+    from chartbook._installs import is_a_broken_tool, is_a_tool, lines_to_the_tool
 
     if not is_a_tool():
         return INSTALL_IT
+    if is_a_broken_tool():
+        return f"Packages the tool needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}\n"
     lines = "\n".join(f"    {line}" for line in lines_to_the_tool())
     return f"The package `chartbook` is now only what a project's scripts read data with. Put the tool in its place:\n\n{lines}\n"
 

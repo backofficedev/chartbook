@@ -6,8 +6,12 @@ import sys
 import chartbook_cli
 import pytest
 
-from chartbook import _installs, _launcher, manifest
+from chartbook import _installs, _launcher, _surroundings, manifest
 from chartbook.__about__ import __version__
+
+
+#: The function itself, which tests/fixtures.py answers for in every test
+MADE_BY_UV = _installs._made_by_uv
 
 
 @pytest.fixture
@@ -42,6 +46,19 @@ class TestInAnyOtherEnvironment:
         assert _installs.install_said(upgrade=True) == "`pip install -U chartbook`, or `uv sync --upgrade-package chartbook` in a uv project"
 
 
+    def test_one_that_uv_made_has_no_pip(self, here, monkeypatch):
+        """The pip a shell finds there is another environment's, and would install into that one."""
+        monkeypatch.setattr(_installs, "_made_by_uv", MADE_BY_UV)
+        (here / "pyvenv.cfg").write_text("home = /usr/bin\nuv = 0.13.6\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line(upgrade=True) == "uv pip install -U chartbook-cli"
+        assert _installs.install_line(again=True) == "uv pip install --reinstall chartbook-cli"
+        _client(monkeypatch)
+        assert _installs.install_said("sql") == '`uv pip install "chartbook[sql]"`, or `uv add "chartbook[sql]"` in a uv project'
+        assert _installs.add_said("numpy", "pyarrow") == "`uv pip install numpy pyarrow`, or `uv add numpy pyarrow` in a uv project"
+        (here / "pyvenv.cfg").write_text("home = /opt/uv/bin\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line("sql") == 'pip install "chartbook[sql]"'
+
+
 class TestAToolOfUvs:
     """`uv tool install` installs what it is asked for and nothing else: one extra named alone takes out the others."""
 
@@ -59,6 +76,24 @@ class TestAToolOfUvs:
         assert _installs.install_line(upgrade=True) == "uv tool upgrade chartbook-cli"
         _uv(here, '{ name = "chartbook-cli", extras = ["sphinx"], specifier = "==0.9.0" }', '{ name = "chartbook", specifier = "==0.9.0" }')
         assert _installs.install_line(upgrade=True) == 'uv tool install --upgrade "chartbook-cli[sphinx]"'
+
+    @pytest.mark.parametrize("receipt, typed", [
+        ('git = "https://x.org/it?rev=v1.2#0a1b"', '--with "plugin @ git+https://x.org/it@v1.2"'),
+        ('git = "ssh://git@x.org/it.git?subdirectory=py&branch=main"', '--with "plugin @ git+ssh://git@x.org/it.git@main#subdirectory=py"'),
+        ('url = "https://x.org/plugin-1-py3-none-any.whl"', '--with "plugin @ https://x.org/plugin-1-py3-none-any.whl"'),
+        ('extras = ["pdf"], directory = "/a b/it"', '--with "/a b/it[pdf]"'),
+        ('editable = "/src/it"', "--with-editable /src/it"),
+        ('specifier = ">=1,<2"', '--with "plugin>=1,<2"'),
+        ('index = "https://x.org/simple"', '--with "plugin @ (where you had it from)"'),
+    ])
+    def test_another_package_is_named_with_where_it_came_from(self, here, receipt, typed):
+        """By its name alone, the package index would be asked for one, and may have somebody else's."""
+        _uv(here, '{ name = "chartbook-cli" }', f'{{ name = "plugin", {receipt} }}')
+        assert _installs.install_line(again=True) == f"uv tool install --reinstall {typed} chartbook-cli"
+
+    def test_uvx_has_no_tool_to_upgrade(self, here, monkeypatch):
+        monkeypatch.setattr(_surroundings, "_made_for_the_command", lambda: True)
+        assert _installs.install_line(upgrade=True) == "uv tool install --upgrade chartbook-cli"
 
     def test_one_that_cannot_be_read_is_said_the_plain_way(self, here):
         (here / "uv-receipt.toml").write_text("not toml", encoding="utf-8", newline="\n")
@@ -89,6 +124,29 @@ class TestAClientThatWasInstalledAsATool:
     def test_anywhere_else_there_is_nothing_to_take_out(self, here, monkeypatch):
         _client(monkeypatch)
         assert _launcher._how_to_install() == _launcher.INSTALL_IT
+
+
+class TestAToolThatHasLostPackages:
+
+    def test_it_is_put_in_again_with_what_it_had(self, here, monkeypatch, tmp_path):
+        """Its own command finds only the client there, which is no `chartbook` of before 0.9 to take out."""
+        _client(monkeypatch)
+        _uv(here, '{ name = "chartbook-cli", extras = ["s3"], specifier = "==0.9.0" }', '{ name = "six" }')
+        again = '    uv tool install --reinstall --with six "chartbook-cli[s3]==0.9.0"'
+        assert _launcher._how_to_install().endswith(f"\n\n{again}\n") and "uninstall" not in _launcher._how_to_install()
+        assert _launcher._not_a_tool_said("chartbook", named=False).endswith(f"\n\n{again}")
+
+    def test_one_that_does_not_start_is_read_from_here(self, tmp_path):
+        """By a project's own `chartbook`, whose environment is another."""
+        (tmp_path / "bin").mkdir()
+        command = tmp_path / "bin" / "chartbook"
+        command.write_text("#!/nowhere/python\n", encoding="utf-8", newline="\n")
+        command.chmod(0o755)
+        for write, again in ((_uv, "uv tool install --reinstall"), (_pipx, "pipx install --force")):
+            write(tmp_path, *(['{ name = "chartbook-cli", extras = ["sphinx"] }'] if write is _uv else ["chartbook-cli[sphinx]"]))
+            with pytest.raises(_launcher.NotTheToolError) as raised:
+                _launcher.hand_over(str(command), [], "win32")
+            assert str(raised.value).endswith(f'Install it again:\n\n    {again} "chartbook-cli[sphinx]"')
 
 
 def test_two_versions_in_one_environment_stop(monkeypatch):
