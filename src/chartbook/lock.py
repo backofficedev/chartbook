@@ -3098,10 +3098,12 @@ def whose_trash(store, pipeline: str, commit: str) -> Optional[str]:
     """Whose store has a snapshot of *pipeline* at *commit* in its trash (``store gc`` moved it there): its owner, empty for this user; None where none has."""
     from chartbook.config import get_person, same_person
 
+    if not pipeline or not commit:
+        return None  # a lockfile of before 0.3.0 names no pipeline of a git dependency
     owners = []
     for one in [entry.store for entry in getattr(store, "entries", None) or ()] or [store]:
         try:
-            if commit and hasattr(one, "in_trash") and one.in_trash(pipeline, commit):
+            if hasattr(one, "in_trash") and one.in_trash(pipeline, commit):
                 owners.append(one.owner())
         except (StoreError, OSError):
             continue  # a store that cannot be read now

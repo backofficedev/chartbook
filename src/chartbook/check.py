@@ -848,10 +848,23 @@ def _pinned_asset_names(pipeline_dir: Path, key: str) -> Optional[set[str]]:
         locked = lock.read_lock(pipeline_dir)
     except lock.LockError:
         return None
-    if locked is None or not any(listed.get("id") == key for listed in locked.dependencies):
-        return None
+    listed = next((listed for listed in locked.dependencies if listed.get("id") == key), None) if locked is not None else None
     prefix = f"{key}:"
-    return {asset_id[len(prefix):] for asset_id in locked.assets if asset_id.startswith(prefix)}
+    pinned = {asset_id: record for asset_id, record in locked.assets.items() if asset_id.startswith(prefix)} if listed is not None else {}
+    if listed is None or not lock.holds_a_pin(listed, pinned):
+        return None  # listed and not pinned: no store had a snapshot of it yet
+    return {asset_id[len(prefix):] for asset_id in pinned}
+
+
+def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
+    """The folder that ``chartbook link`` has reads of a dependency follow, whose pin is then not in use; None where it is not linked."""
+    from chartbook import links
+
+    try:
+        link = links.link_of(pipeline_dir, key)
+    except (ValueError, OSError):
+        return None  # said by what reads the links
+    return Path(link[1]) if link else None
 
 
 def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
@@ -1634,6 +1647,8 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                             pipeline_dir, location.id, dependencies[location.id]
                         )
                     if directory is None:
+                        directory = _linked_dir(pipeline_dir, location.id)
+                    if directory is None:
                         # Named by its ID alone: the lockfile holds what its pinned snapshot has, of the kinds it locks
                         said = _not_pinned_said(pipeline_dir, location.id, dependencies.get(location.id), reference)
                         if said:
@@ -1672,7 +1687,7 @@ def _not_pinned_said(pipeline_dir: Path, key: str, entry: Any, reference) -> str
     if reference.kind not in LOCKED_KINDS or (isinstance(entry, dict) and entry.get("mode") and reference.kind != "claim"):
         return ""
     pinned = _pinned_asset_names(pipeline_dir, key)
-    if pinned is None:
+    if pinned is None or (reference.kind != "claim" and _pinned_in_results_mode(pipeline_dir, key)):
         return ""
     prefix = "" if reference.kind == "dataframe" else f"{reference.kind}/"
     names = sorted(name[len(prefix):] for name in pinned if name.startswith(prefix) and (prefix or "/" not in name))
@@ -1682,6 +1697,17 @@ def _not_pinned_said(pipeline_dir: Path, key: str, entry: Any, reference) -> str
         f"{reference.explicit_str()!r} names a {reference.kind} that the snapshot of {key!r} pinned in chartbook.lock does not "
         f"have. Its {KIND_TABLES[reference.kind]} are: {', '.join(names) or '(none)'}. If a newer snapshot has it: chartbook lock inputs --update {key}"
     )
+
+
+def _pinned_in_results_mode(pipeline_dir: Path, key: str) -> bool:
+    """Whether the pin in the lockfile was made with ``mode = "results"``, whatever the manifest says now: it holds no dataframe or model."""
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return False
+    return locked is not None and any(listed.get("id") == key and listed.get("mode") for listed in locked.dependencies)
 
 
 #: Backward-compatible alias for :func:`check_depends_on_lineage`.
@@ -2390,7 +2416,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                             dep_entry, dep_key = dv, dk
                             break
                 if isinstance(dep_entry, dict):
-                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry)
+                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry) or _linked_dir(pipeline_dirs[pipeline_id], dep_key)
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name

@@ -53,6 +53,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -375,19 +376,47 @@ def _written_in_sites(directory: Path, listed) -> set:
     another project's site, which a build may read. The list is looked for on
     disk: git may ignore it where it tracks the site.
     """
-    from chartbook.incremental import SITE_LIST, _project_names, _spelled, read_site_list
+    from chartbook.incremental import SITE_LIST, _spelled, read_site_list
 
     listed = list(listed)
     folders = {parent.as_posix() for one in listed for parent in PurePosixPath(one).parents} - {"."}
     written = set()
     for site in folders:
         whose, its = read_site_list(directory / site) or ("", ())
-        if its and set(whose.split(" | ")) & set(_project_names(directory, whose)):
+        if its and _is_this_projects(directory, whose):
             written.update(
                 one for one in listed
-                if one.startswith(f"{site}/") and (one == f"{site}/{SITE_LIST}" or _spelled(one[len(site) + 1:]) in its)
+                if one.startswith(f"{site}/") and (
+                    one == f"{site}/{SITE_LIST}" or _spelled(one[len(site) + 1:]) in its
+                    # An earlier version's script, by the hash in its name: gone with the build that made the list
+                    or (_A_SITES_SCRIPT.fullmatch(one[len(site) + 1:]) and not (directory / one).exists())
+                )
             )
     return written
+
+
+#: The script and styles of a React site, whose names change with the version that built it
+_A_SITES_SCRIPT = re.compile(r"assets/index-[\w-]+\.(js|css)")
+
+
+def _is_this_projects(directory: Path, whose: str) -> bool:
+    """Whether a site's list names this project, strictly: two that share a title and have IDs of their own are two.
+
+    Stricter than what a build of a site asks before it replaces one
+    (:func:`chartbook.incremental.why_ask_before_replacing`): taken wrongly
+    for this project's, a site that a build read could change unseen. Where
+    both have an ID with a scope, the first of each is compared, and else
+    any name they share is enough.
+    """
+    from chartbook.incremental import _project_names
+
+    def scoped(names) -> str:
+        return next((name for name in names if re.fullmatch(r"[\w.-]+/[\w./-]+", name)), "")
+
+    theirs, ours = [name for name in whose.split(" | ") if name], _project_names(directory)
+    if scoped(theirs) and scoped(ours):
+        return scoped(theirs) == scoped(ours)
+    return bool(set(theirs) & set(ours)) or not (theirs or ours)
 
 
 def _review_files(directory: Path) -> set:
@@ -892,10 +921,11 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
     # What the build itself wrote (a log) is not as it was when the build began, and is no longer held to that
     rewrote = {name.removesuffix(" (new)") for name in _names_of(note.get("rewrote"))}
     # And a site that had no list when the build began, and has one now, is no longer source
-    rewrote |= _written_in_sites(directory, was)
+    of_a_site = _written_in_sites(directory, was)
+    rewrote |= of_a_site
     for name in sorted(was):
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
-        if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
+        if name not in source and name not in of_a_site and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
         elif name not in source and isinstance(was[name], dict) and name not in rewrote and not _is_nobodys(name) and (directory / name).is_file():
             # Ignored by git since the build, which may have read it: it is to be as the build found it

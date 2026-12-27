@@ -42,6 +42,45 @@ def test_depends_on_a_name_that_the_pinned_snapshot_lacks_is_refused(monkeypatch
     assert not said("dataframe/yields")
 
 
+def test_what_is_listed_and_not_pinned_or_is_linked_is_not_held_to_a_pin(monkeypatch, tmp_path):
+    """Found by a reviewer: a correct `depends_on` was refused where no snapshot is pinned yet, and where the dependency is linked."""
+    from chartbook import check, lock
+
+    waiting = SimpleNamespace(dependencies=[{"id": "acme/up", "via": "store"}], assets={})
+    monkeypatch.setattr(lock, "read_lock", lambda folder: waiting)
+    assert check._pinned_asset_names(tmp_path, "acme/up") is None and check._pinned_asset_names(tmp_path, "acme/none") is None
+    waiting.assets["acme/up:curve"] = {"content_hash": "sha256:" + "0" * 64}
+    assert check._pinned_asset_names(tmp_path, "acme/up") == {"curve"}
+
+    from chartbook.refs import parse_asset_ref
+
+    extra = parse_asset_ref("acme/up:dataframe/extra")
+    assert check._not_pinned_said(tmp_path, "acme/up", {}, extra)
+    waiting.dependencies[0]["mode"] = "results"  # until it is pinned again, it holds no dataframe
+    assert not check._not_pinned_said(tmp_path, "acme/up", {}, extra)
+
+    monkeypatch.delenv("CI", raising=False)
+    up, reader = tmp_path / "up", tmp_path / "reader"
+    for folder, text in ((up, 'id = "acme/up"\n\n[dataframes.extra]\npath = "extra.csv"\n'), (reader, 'id = "acme/reader"\n\n[dependencies]\n"acme/up" = {}\n')):
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text(f'[project]\ntype = "pipeline"\nname = "P"\n{text}', encoding="utf-8", newline="\n")
+    assert check._linked_dir(reader, "acme/up") is None
+    from chartbook.links import add
+
+    add(reader, "acme/up", up)
+    assert check._linked_dir(reader, "acme/up").resolve() == up.resolve()
+
+
+def test_a_git_pin_of_an_old_lockfile_is_looked_for_in_no_trash():
+    from chartbook import lock
+
+    class Store:
+        def in_trash(self, pipeline, commit):
+            raise AssertionError("asked")
+
+    assert lock.in_trash_said(Store(), None, "a" * 40) == "" == lock.in_trash_said(Store(), "acme/up", "")
+
+
 def test_a_chart_has_no_button_that_uploads_it():
     drawn = (Path(__file__).parents[1] / "web" / "src" / "components" / "Plot.tsx").read_text(encoding="utf-8")
     assert drawn.count("Plotly.react(") == 1 == drawn.count("showSendToCloud: false")

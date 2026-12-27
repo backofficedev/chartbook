@@ -315,6 +315,35 @@ def test_a_site_that_a_build_begins_to_list_is_not_source_after_it(walks):
     assert built._differences(walks, built.read(walks))[0] == []
 
 
+def test_whose_a_site_is_goes_by_the_id_where_both_have_one(monkeypatch, tmp_path):
+    from chartbook import incremental
+
+    ours = ["Homework 3", "ann/hw_a"]
+    monkeypatch.setattr(incremental, "_project_names", lambda folder, beside="": ours)
+    assert built._is_this_projects(tmp_path, "Homework 3 | ann/hw_a") and built._is_this_projects(tmp_path, "Homework 3")
+    assert not built._is_this_projects(tmp_path, "Homework 3 | bob/hw_b")  # two of one title
+    ours = ["acme/crsp", "acme/pipeline"]  # two in one repository, in folders of one name
+    assert not built._is_this_projects(tmp_path, "acme/fed | acme/pipeline") and built._is_this_projects(tmp_path, "acme/crsp | CRSP")
+    assert not built._is_this_projects(tmp_path, "")
+    ours = []
+    assert built._is_this_projects(tmp_path, "") and not built._is_this_projects(tmp_path, "Another")
+
+
+def test_an_earlier_versions_script_that_its_upgrade_removed_is_not_missed(walks):
+    from chartbook.incremental import write_site_list
+
+    (walks / "docs" / "assets").mkdir(parents=True)
+    for name in ("index.html", "assets/index-D3pU-zg_.js", "assets/mine.js"):
+        (walks / "docs" / name).write_text("0.8.0\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    for name in ("index-D3pU-zg_.js", "mine.js"):
+        (walks / "docs" / "assets" / name).unlink()
+    write_site_list(walks / "docs", walks, ["index.html", "assets/index-Cixstzeh.js"])
+    assert built._differences(walks, built.read(walks))[0] == ["docs/assets/mine.js (gone)"]
+
+
 def test_the_site_of_another_project_is_source(walks, tmp_path):
     """A build may read another project's `index.json`, copied in with the list its site has."""
     from chartbook.incremental import write_site_list
