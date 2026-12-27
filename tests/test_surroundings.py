@@ -70,6 +70,8 @@ class TestIsApart:
         _environment(project / ".venv")
         assert not surroundings.is_apart(project, active)
         assert surroundings.project_python(project, "pytest", active) == sys.executable
+        # Nor where this one has no pytest: one that passed elsewhere would say nothing of what the builds use
+        assert surroundings.project_python(project, "a_module_nobody_has", active) == sys.executable
 
     def test_a_conda_environment_activated_over_a_venv(self, project, tmp_path, monkeypatch):
         prefix = _environment(tmp_path / "env", "uv-receipt.toml")
@@ -172,6 +174,26 @@ class TestProjectPython:
         path = self._on_path(tmp_path / "commands")
         assert surroundings.project_python(project, "pytest", {"PATH": path}) == sys.executable
         assert Path(surroundings.project_python(project, self.LACKED, {"PATH": path})).parent == Path(path)
+
+    def test_condas_base_comes_after_the_tools_own(self, tool, project, tmp_path):
+        """It is active in every shell of many computers."""
+        base = _environment(tmp_path / "conda")
+        given = {"CONDA_PREFIX": str(base), "CONDA_DEFAULT_ENV": "base"}
+        assert surroundings.project_python(project, "pytest", given) == sys.executable
+        assert surroundings.project_python(project, self.LACKED, given) == str(base / BIN / PYTHON)
+        given["CONDA_DEFAULT_ENV"] = "research"
+        assert surroundings.project_python(project, "pytest", given) == str(base / BIN / PYTHON)
+
+    def test_the_folder_above_that_is_not_trusted_is_named(self, tool, project, monkeypatch):
+        member = project / "packages" / "member"
+        member.mkdir(parents=True)
+        assert surroundings.passed_over(member) is None
+        _environment(project / ".venv")
+        monkeypatch.setattr(config, "trust_of", lambda folder: None)
+        assert surroundings.passed_over(member) == project.resolve()
+        assert surroundings.passed_over(project) is None
+        monkeypatch.setattr(config, "trust_of", lambda folder: "run")
+        assert surroundings.passed_over(member) is None
 
     def test_a_relative_entry_of_path_is_made_absolute(self, tool, project, tmp_path, monkeypatch):
         self._on_path(tmp_path / "commands")
