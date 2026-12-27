@@ -402,7 +402,7 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
     gone, new_ones = _columns_changed(before, after, taken, store, read)
     if gone or new_ones:
         parts = [f"{', '.join(map(repr, names))} {'is' if len(names) == 1 else 'are'} {how}" for names, how in ((gone, "gone"), (new_ones, "new")) if names]
-        return f"its columns changed: {'; '.join(parts)}{counted}"
+        return f"its columns changed: {'; '.join(parts)}" + (f"; {new}" if compared.newer else counted)
     told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it')}" + (f"; {new}" if compared.newer else "")
     if compared.index_column:
         from chartbook.resolve import _held
