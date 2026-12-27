@@ -169,6 +169,10 @@ class Change:
         if self.kind == "Table":
             # How its data is kept, said by its definition's hash where it matters
             handled |= {"tier", "data_format", "key_cols", "data_path", "preview_path"}
+            # What its .tex file draws: read from the file, never declared
+            if "tex" in self.fields and not said:
+                said.append("rendered differently")
+            handled.add("tex")
         elif self.kind == "Review":
             if "current" in self.fields or "status" in self.fields:
                 _, after_current = self.fields.get("current", (None, None))

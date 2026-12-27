@@ -366,12 +366,20 @@ def _without_blank_ends(lines: list) -> list:
     return lines[start:stop]
 
 
+#: How a pipe table's rule says a column's alignment
+_ALIGNED = {"left": ":---", "center": ":---:", "right": "---:"}
+
+
 def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list:
     """A table as a pipe table: each cell its inline text, a header row first."""
     rows: list = []
+    marks: list = []
     row = None
     for i in range(start, end):
         kind = tokens[i].type
+        if kind == "th_open":
+            # The column's alignment, which the reader gives as a style (text-align:right): one of the marks here, or none
+            marks.append(_ALIGNED.get(str(tokens[i].attrs.get("style", "")).rpartition(":")[2], "---"))
         if kind == "tr_open":
             row = []
         elif kind == "tr_close" and row is not None:
@@ -383,7 +391,7 @@ def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list
         return []
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows]
-    lines = ["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width]
+    lines = ["| " + " | ".join(rows[0]) + " |", "|" + "".join(f"{mark}|" for mark in (marks + ["---"] * width)[:width])]
     lines += ["| " + " | ".join(r) + " |" for r in rows[1:]]
     return lines
 

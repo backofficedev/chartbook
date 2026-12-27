@@ -22,6 +22,7 @@ import re
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
+from chartbook.reviews import PIPELINE_SCOPE
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -104,10 +105,27 @@ _HUB_KINDS = {
 }
 
 
+#: What a link to a value of a claim or table reads of its record (:func:`chartbook.writers.values.part_title`), and an embed draws
+_PINNED_FIELDS = ("values", "table", "body", "content_hash")
+
+
+def _pins(pipelines) -> set:
+    """Each snapshot a pipeline of the catalog pins of another: its ID, commit and time made (None where the pin names none)."""
+    pins = set()
+    for pipeline in pipelines:
+        for dep in pipeline.get("dependencies") or []:
+            location = dep.get("location") if isinstance(dep, dict) else None
+            if isinstance(location, dict) and all(isinstance(v, str) for v in (dep.get("id"), location.get("commit"))):
+                moment = dep.get("snapshot")
+                pins.add((dep["id"], location["commit"], moment if isinstance(moment, str) else None))
+    return pins
+
+
 def enrich(records, stores, notes=None, *, unpublished_out=None):
     found, unreadable = snapshot.readable_snapshots(stores)
     whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
+    pins = _pins(pipelines)
     for pipeline in pipelines:
         versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
@@ -232,6 +250,16 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             write_up = _write_up(latest, history[0][0], stores)
             if write_up:
                 hub["write_up"] = write_up
+            if latest["kind"] in ("Claim", "Table"):
+                # What it said in each snapshot that another pipeline pins: a citation there is of that value, not the newest
+                pinned = {
+                    entry["name"]: {k: kept_for_a_page(record[k]) for k in _PINNED_FIELDS if k in record}
+                    for taken, record, _ in history[1:]
+                    if (pipeline["id"], taken.commit, taken.made_at) in pins or (pipeline["id"], taken.commit, None) in pins
+                    for entry in hub["snapshots"] if (entry["commit"], entry["made_at"]) == (taken.commit, taken.made_at)
+                }
+                if pinned:
+                    hub["_pinned"] = pinned
             if history[0][0] is not versions[0]:
                 # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
@@ -340,7 +368,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 or rid.count(":") != 1
                 or not isinstance(asset, str)
                 or not isinstance(target_hash, str)
-                or scope not in ("value", "definition")
+                or scope not in ("value", "definition", PIPELINE_SCOPE)
+                or (scope == PIPELINE_SCOPE and in_the_catalog(asset) not in named_as.values())
             ):
                 continue
             resolved_asset = plain_line(in_the_catalog(asset), 300)
