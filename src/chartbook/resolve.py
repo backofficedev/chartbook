@@ -2191,6 +2191,9 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
     pinned (``made_by = "pin"``), which holds it where git tracks it. One
     git ignores is in none.
 
+    From a script in no pipeline there is no pin: it is the newest snapshot's,
+    as the table's data is (:func:`_outside_any_pipeline`).
+
     :raises AssetNotPinnedError: Where the lockfile names it and the store
         does not have it, or has it in part, or with other bytes.
     """
@@ -2200,7 +2203,10 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
     from chartbook.snapshot import companion_record, files_where_whole, safe_relative
     from chartbook.store import StoreError, record_companions
 
-    manifest_dir = find_manifest_dir(*start_dirs)
+    try:
+        manifest_dir = find_manifest_dir(*start_dirs)
+    except ManifestNotFoundError:
+        return _newest_companion(asset, which)
     raw = _read_raw_manifest(manifest_dir / MANIFEST_NAME)
     try:
         dependencies = validate_dependencies(raw.get("dependencies") or {}, manifest_dir)
@@ -2233,6 +2239,27 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
         if kept.files:
             return Path(kept.files[0].location)
     return None
+
+
+def _newest_companion(asset: AssetRef, which: str) -> Optional[Path]:
+    """A structured table's display file or preview in the newest snapshot of its pipeline, for a script in none; None where that has none, or the store has not all of it."""
+    from chartbook.snapshot import companion_record, files_where_whole, not_whole, safe_relative
+    from chartbook.store import StoreError, default_store
+
+    _, _, newest, _ = _newest_outside(asset)
+    if newest is None:
+        return None
+    store = default_store()
+    record, _ = _record_in(asset, newest, _snapshots_in(store), store)
+    part = (record or {}).get(which)
+    companion = companion_record(record, which, part) if isinstance(part, dict) else None
+    plain = safe_relative(part.get("path")) if companion else None
+    if plain is None or not store.has(companion["content_hash"], newest.pipeline) or not_whole(store, companion, newest.pipeline):
+        return None
+    try:
+        return Path(files_where_whole(store, companion, newest.pipeline, Path(plain).name, (newest.commit, newest.made_at)).one.location)
+    except (StoreError, ValueError):
+        return None
 
 
 def _companion_named(
@@ -2780,8 +2807,25 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
     return location, why, newest, True
 
 
+def _newest_outside(asset: AssetRef):
+    """:func:`_newest_snapshot_of` for a script in no pipeline: the catalog's file is read only where several repositories claim the ID."""
+    location, why, newest, settled = _newest_snapshot_of(asset)
+    if location is None and _claimed_by_several(why):
+        notes, catalog = _catalog_notes()
+        location, why, newest, settled = _newest_snapshot_of(asset, notes=notes)
+        if location is None:
+            why = _outside_a_pipeline(why, asset.pipeline_id, catalog)
+    return location, why, newest, settled
+
+
 def _held_in(asset: AssetRef, newest, found: list, store):
-    """The asset, or a version of it (``@hash``, ``@label``), as a snapshot holds it; None, and why, where it does not.
+    """The asset, or a version of it, where a snapshot has it (:func:`_record_in`); None, and why, where it does not."""
+    record, why = _record_in(asset, newest, found, store)
+    return (None, why) if record is None else (_held(store, record, newest.pipeline), "")
+
+
+def _record_in(asset: AssetRef, newest, found: list, store):
+    """The record of an asset, or of a version of it (``@hash``, ``@label``), as a snapshot holds it; None, and why, where it does not.
 
     A version is found among the snapshots of the snapshot's repository, by
     the labels it records, or by four or more digits of its hash.
@@ -2827,7 +2871,7 @@ def _held_in(asset: AssetRef, newest, found: list, store):
             f"the store does not have the bytes of {name} from its newest snapshot. `chartbook store verify` says "
             f"more; its owner can run `chartbook snapshot` again"
         )
-    return _held(store, record, newest.pipeline), ""
+    return record, ""
 
 
 def _refuse_working_in_a_batch(asset: AssetRef, why: str, folder: Path) -> None:
@@ -2943,22 +2987,19 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     found from the calling file before the working directory.
     """
     _refuse_a_batch_read_outside_a_pipeline(asset)
-    location, why, _, settled = _newest_snapshot_of(asset)
+    from chartbook.store import other_store_said
+
+    location, why, _, settled = _newest_outside(asset)
     if location is not None:
         return location
-    if _claimed_by_several(why):
-        notes, catalog = _catalog_notes()  # the catalog's file is read only where several repositories claim the ID
-        location, why, _, settled = _newest_snapshot_of(asset, notes=notes)
-        if location is not None:
-            return location
-        why = _outside_a_pipeline(why, asset.pipeline_id, catalog)
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
     error = AssetNotPinnedError(
         str(asset),
         "no_snapshot",
-        f"{asset} cannot be read: {why}. Its owner makes a snapshot with `chartbook snapshot`; on "
-        f"another machine, the store must be the one theirs syncs with or shares ([store] url).",
+        f"{asset} cannot be read: {why}. Its owner makes a snapshot with `chartbook snapshot`. If that is done, "
+        f"it is in a store that is not read here: {other_store_said()}"
+        + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder."),
     )
     return working(asset, why, error)
 

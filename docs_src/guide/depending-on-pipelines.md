@@ -103,7 +103,7 @@ Build it first, with the commands below, one at a time. They end with a snapshot
 
 Then here again:
      chartbook run --project-dir /Users/you/treasury-rate-forecasts
-Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.
+Where a store is shared, nothing has to be built: add the one that has it to your catalog with `chartbook store add NAME FOLDER`, or wait for its sync to finish.
 ```
 
 For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.

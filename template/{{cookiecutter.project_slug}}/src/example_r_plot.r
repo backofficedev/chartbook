@@ -9,20 +9,10 @@ pdf(NULL)
 # library(Cairo)
 # CairoPNG(file = path(OUTPUT_DIR, "example_r_plot.png"))
 
-#### <<< Load .env
-library(fs)
-library(dotenv)
-
-if (file.exists(".env")) {
-  dotenvpath <- path(".env")
-} else {
-  dotenvpath <- path("../.env")
-}
-load_dot_env(dotenvpath)
-DATA_DIR <- Sys.getenv("DATA_DIR")
-OUTPUT_DIR <- Sys.getenv("OUTPUT_DIR")
-#### >>>
-
+# The folders src/settings.py uses, unless DATA_DIR and OUTPUT_DIR are set.
+# doit runs this script in the project's folder.
+DATA_DIR <- Sys.getenv("DATA_DIR", unset = "_data")
+OUTPUT_DIR <- Sys.getenv("OUTPUT_DIR", unset = "_output")
 
 # Print the value to stdout
 # cat("DATA_DIR:", DATA_DIR, "\n")

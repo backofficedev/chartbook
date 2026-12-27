@@ -1065,3 +1065,19 @@ def test_another_pipelines_table_that_is_a_display_file_alone(tmp_path, monkeypa
     for read in (tables.load, tables.data_path):
         with pytest.raises(TypeError, match=r"is a display file alone \(shown\.tex\).* Use tables\.path\('acme/up:table/shown'\)"):
             read("acme/up:table/shown", project_dir=reader)
+
+
+def test_outside_any_pipeline_it_is_the_newest_snapshots(work, mix, store, monkeypatch, tmp_path):  # noqa: F811
+    """A script in no project reads the newest snapshot of a table's data, and was refused its display file as if the name were a bare one."""
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(store.root))
+    _make(mix, store)
+    _draw(mix, "two")
+    _commit(mix)
+    _make(mix, store, 1)
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    given = tables.path(REF, project_dir=nowhere)
+    assert given.name == "ts.tex" and given.read_bytes() == (mix / "out" / "ts.tex").read_bytes()
+    said = _cli("path", REF)
+    assert said.exit_code == 0 and Path(said.output.strip()) == given, said.output

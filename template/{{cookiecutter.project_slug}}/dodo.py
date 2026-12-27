@@ -447,24 +447,6 @@ def task_compile_latex_docs():
 ##############################################################
 
 
-def task_install_r_packages():
-    """Install R packages"""
-    file_dep = [
-        "r_requirements.txt",
-        "./src/install_packages.r",
-    ]
-    targets = [OUTPUT_DIR / "R_packages_installed.txt"]
-
-    return {
-        "actions": [
-            "Rscript ./src/install_packages.r",
-        ],
-        "targets": targets,
-        "file_dep": file_dep,
-        "clean": True,
-    }
-
-
 def task_example_r_script():
     """Example R plots"""
     file_dep = [

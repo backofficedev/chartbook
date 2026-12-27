@@ -38,13 +38,14 @@ Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a 
 | import numpy, pyarrow, duckdb, openpyxl, requests or jinja2 | the same name |
 | import yaml | `pyyaml` |
 | import dateutil | `python-dateutil` |
+| call pandas' `to_latex()` or `.style` | `jinja2` |
 | call `data.sql()`, or read a DuckDB source | `"chartbook[sql]"`, in place of `chartbook` |
 
 ```bash
 uv add pandas pyarrow    # or add them to requirements.txt
 ```
 
-If you miss one, the build stops with a message such as `No module named 'pandas'`. pip leaves the old packages where they are, so with pip you see it only in a new environment: make one and build there to be sure.
+If you miss one, the build stops with a message such as `No module named 'pandas'`, once the old packages are gone. With uv, the `uv sync` below takes them out. pip leaves them where they are, so with pip you see it only in a new environment: make one and build there to be sure.
 
 **2. Install 0.9.0, build, and commit.** A build of `python …` or `doit` runs in the project's `.venv`, whether or not it is active. If the project uses a conda environment, or a virtual environment by another name, activate it first.
 
@@ -55,6 +56,7 @@ If you miss one, the build stops with a message such as `No module named 'pandas
 :sync: uv
 ```bash
 uv add "chartbook>=0.9.0"
+uv sync                  # takes out what ChartBook used to bring
 chartbook run
 git add chartbook.lock pyproject.toml uv.lock
 git commit -m "Move to ChartBook 0.9"

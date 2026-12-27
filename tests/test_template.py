@@ -117,7 +117,6 @@ def test_minimal_project_generation(template_dir, temp_dir):
     assert not (project_dir / "chartbook.toml").exists()
     assert not (project_dir / "docs_src").exists()
     assert not (project_dir / ".github").exists()
-    assert not (project_dir / "r_requirements.txt").exists()
     assert not (project_dir / ".latexmkrc").exists()
 
     # Data pull scripts should NOT exist
@@ -147,7 +146,6 @@ def test_full_project_generation(template_dir, temp_dir):
     assert (project_dir / "chartbook.toml").exists()
     assert (project_dir / "docs_src").exists()
     assert (project_dir / ".github").exists()
-    assert (project_dir / "r_requirements.txt").exists()
     assert (project_dir / ".latexmkrc").exists()
 
     # Site pages should exist
@@ -172,7 +170,6 @@ def test_full_project_generation(template_dir, temp_dir):
 
     # R files should exist
     assert (project_dir / "src" / "example_r_plot.r").exists()
-    assert (project_dir / "src" / "install_packages.r").exists()
     assert (project_dir / "src" / "04_example_regressions.Rmd").exists()
 
     # Stata files should exist
@@ -374,13 +371,11 @@ def test_r_only(template_dir, temp_dir):
     project_path = generate_project(template_dir, temp_dir, context)
     project_dir = Path(project_path)
 
-    assert (project_dir / "r_requirements.txt").exists()
     assert (project_dir / "src" / "example_r_plot.r").exists()
-    assert (project_dir / "src" / "install_packages.r").exists()
     assert (project_dir / "src" / "04_example_regressions.Rmd").exists()
     # Conda projects should have environment.yml
     assert (project_dir / "environment.yml").exists()
-    # The R examples read these directories from .env
+    # The R example takes these two folders from .env where they are set, and needs neither
     env_example = (project_dir / ".env.example").read_text(encoding="utf-8")
     assert "DATA_DIR=_data" in env_example
     assert "OUTPUT_DIR=_output" in env_example
@@ -942,7 +937,6 @@ def test_r_with_pixi_works(template_dir, temp_dir):
     project_dir = Path(project_path)
 
     # Should have R files and pixi.toml
-    assert (project_dir / "r_requirements.txt").exists()
     assert (project_dir / "pixi.toml").exists()
     assert (project_dir / "src" / "example_r_plot.r").exists()
 
@@ -1482,3 +1476,26 @@ def _floor_of(floor: str, version: str) -> bool:
     if this.is_devrelease:
         return not asked.is_prerelease and asked < this
     return asked == this
+
+
+@pytest.mark.parametrize("manager, name", [("pip", "requirements.txt"), ("uv", "pyproject.toml"), ("conda", "environment.yml"), ("pixi", "pixi.toml")])
+def test_what_the_scripts_import_through_another_package_is_listed(template_dir, temp_dir, manager, name):
+    """pandas' to_latex() imports jinja2, and pandas-datareader six; neither is brought by what does, and notebooks hid the first."""
+    context = {**MINIMAL_CONTEXT, "environment_manager": manager, "include_latex_reports": True, "include_fred": True}
+    listed = (Path(generate_project(template_dir, temp_dir, context)) / name).read_text(encoding="utf-8")
+    for package in ("jinja2", "six"):
+        assert re.search(rf'^[\s"-]*{package}\b', listed, re.MULTILINE), f"{package} is not in {name}"
+
+
+@pytest.mark.parametrize("fred", [True, False])
+def test_the_r_example_loads_only_what_the_environment_has(template_dir, temp_dir, fred):
+    """dotenv is on no conda channel, and no example needs it."""
+    context = {**MINIMAL_CONTEXT, "environment_manager": "pixi", "include_r_scripts": True, "include_fred": fred}
+    project = Path(generate_project(template_dir, temp_dir, context))
+    listed = (project / "pixi.toml").read_text(encoding="utf-8")
+    scripts = [*(project / "src").glob("*.r"), *(project / "src").glob("*.Rmd")]
+    assert len(scripts) == 2
+    for script in scripts:
+        for package in re.findall(r"^library\((\w+)\)", script.read_text(encoding="utf-8"), re.MULTILINE):
+            assert f"r-{package} = " in listed or package == "fs", f"{script.name} loads {package}"  # fs comes with tidyverse
+    assert "rmarkdown" in listed and "install_r_packages" not in (project / "dodo.py").read_text(encoding="utf-8")

@@ -31,3 +31,13 @@ def test_a_second_build_answered_with_enter_says_that_nothing_was_built(tmp_path
     result = CliRunner().invoke(main, ["docs", "build", "./docs"], input="\n")
     assert result.exit_code == 0 and "Nothing was built" in result.output
     assert (tmp_path / "docs" / "index.html").read_bytes() == before
+
+
+def test_the_store_that_has_it_is_added_and_takes_no_others_place(monkeypatch):
+    """``CHARTBOOK_STORE`` is read in place of every store of the catalog: with one dependency in each of two, it sent its reader in circles."""
+    from chartbook.store import other_store_said
+
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    assert "chartbook store add NAME FOLDER" in other_store_said() and "CHARTBOOK_STORE" not in other_store_said(one=False)
+    monkeypatch.setenv("CHARTBOOK_STORE", "/team")
+    assert other_store_said(one=False) == "point CHARTBOOK_STORE at the one that has them"

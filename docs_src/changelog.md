@@ -54,6 +54,10 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **On the site:** a `.tex` table's rows are no longer counted with its header; a CSV dataframe is not called parquet; a model is not counted as a chart; a line in the lineage drawing goes around a box it has nothing to do with; and each page has its name in the browser's tab.
 - **A second `chartbook docs build` that you answer with Enter** says that nothing was built.
 - **A table's key or column name that cannot be part of an address** (`São Paulo`, `S&P 500`) is refused with a code to use in its place.
+- **A new project from `chartbook init` installs and builds** where it did not: with pixi or conda (a pinned package that conda-forge does not have), with LaTeX or FRED and no notebooks (`jinja2` and `six` were not listed), and with R (its scripts loaded a package that no channel has). The step that installed about 80 more R packages is gone: `environment.yml` and `pixi.toml` list the ones the examples use.
+- **Where a dependency is in a shared store that you do not read, ChartBook says to add that store**, with `chartbook store add NAME FOLDER`. It said to point `CHARTBOOK_STORE` at it, which takes your own stores away.
+- **On a computer whose tool is from before 0.9, a 0.9 project says how to replace it.** The line it gave for a computer with none is refused by uv, and does nothing under pipx.
+- **`tables.path()` and `chartbook path` give another pipeline's table with a data file from outside any project,** as `tables.load()` does.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
 
 ## [0.8.0] - 2026-12-24

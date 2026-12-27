@@ -1,6 +1,7 @@
 """What is said to install or upgrade ChartBook: a line that works where it is read, and takes nothing away."""
 
 import json
+import os
 import sys
 
 import chartbook_cli
@@ -123,7 +124,27 @@ class TestAClientThatWasInstalledAsATool:
 
     def test_anywhere_else_there_is_nothing_to_take_out(self, here, monkeypatch):
         _client(monkeypatch)
+        monkeypatch.setenv("UV_TOOL_DIR", str(here / "uv"))
+        monkeypatch.setenv("PIPX_HOME", str(here / "pipx"))
         assert _launcher._how_to_install() == _launcher.INSTALL_IT
+
+    @pytest.mark.parametrize("by", ["uv", "pipx"])
+    def test_an_older_tool_is_taken_out_first_when_a_project_asks(self, here, monkeypatch, by):
+        """uv refuses a second `chartbook` command, and pipx leaves the old one in its place and says "done"."""
+        _client(monkeypatch)
+        monkeypatch.setenv("UV_TOOL_DIR", str(here / "uv"))
+        monkeypatch.setenv("PIPX_HOME", str(here / "pipx"))
+        older = here / "uv" / "chartbook" if by == "uv" else here / "pipx" / "venvs" / "chartbook"
+        command = _launcher.command_in(str(older))
+        os.makedirs(os.path.dirname(command))
+        open(command, "w", encoding="utf-8", newline="\n").close()
+        _uv(older, '{ name = "chartbook", extras = ["sphinx"] }') if by == "uv" else _pipx(older, "chartbook[sphinx]")
+        said = _launcher._how_to_install()
+        lines = {
+            "uv": '    uv tool uninstall chartbook\n    uv tool install "chartbook-cli[sphinx]"\n',
+            "pipx": '    pipx uninstall chartbook\n    pipx install "chartbook-cli[sphinx]"\n',
+        }
+        assert "from before 0.9" in said and said.endswith(f"\n\n{lines[by]}")
 
 
 class TestAToolThatHasLostPackages:
