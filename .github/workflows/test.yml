@@ -152,6 +152,87 @@ jobs:
     - name: Install them, and run projects with them
       run: uv run --no-project tests/installed/check.py _installed_check --python ${{ matrix.python-version }} ${{ matrix.polars && format('--polars {0}', matrix.polars) || '' }}
 
+    # What check.py starts, it starts from Python. These are typed: the quickstart in each of Windows' shells,
+    # the tool from uv in one and from pipx in the other, and a project of 0.8.0 brought to this version
+    - name: The quickstart in Windows PowerShell, with uv
+      if: runner.os == 'Windows'
+      shell: powershell
+      env: &typed
+        UV_FIND_LINKS: ${{ github.workspace }}\_installed_check
+        PIP_FIND_LINKS: ${{ github.workspace }}\_installed_check
+        QUICKSTART: ${{ github.workspace }}\docs_src\_examples\quickstart
+        GIT_AUTHOR_NAME: t
+        GIT_AUTHOR_EMAIL: t@example.invalid
+        GIT_COMMITTER_NAME: t
+        GIT_COMMITTER_EMAIL: t@example.invalid
+      run: |
+        function Worked { if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" } }
+        function Says($said, $wanted) { if (-not $said.Contains($wanted)) { throw "'$wanted' is not in: $said" } }
+        $version = (Get-Item _installed_check\chartbook-*.whl).Name.Split('-')[1]
+        $env:UV_TOOL_DIR = "$env:RUNNER_TEMP\uv tools"
+        $env:UV_TOOL_BIN_DIR = "$env:RUNNER_TEMP\uv commands"
+        $env:PATH = "$env:UV_TOOL_BIN_DIR;$env:PATH"
+        uv tool install "chartbook-cli==$version"; Worked
+        cd (mkdir "$env:RUNNER_TEMP\My Files\my-pipeline")
+        Copy-Item "$env:QUICKSTART\*" . -Recurse -Force
+        git init -q; uv venv; Worked
+        .venv\Scripts\Activate.ps1
+        uv pip install "chartbook==$version" pandas pyarrow matplotlib; Worked
+        $said = chartbook --version | Out-String; Worked; $said
+        Says $said "chartbook $version (client, in this project)"
+        Says $said "chartbook-cli $version (tool, "
+        chartbook trust; Worked
+        chartbook run; Worked
+        git add -A; git commit -qm "First pipeline"; Worked
+        chartbook snapshot; Worked
+        chartbook ls; Worked
+        chartbook docs build -f; Worked
+        "--- With no tool on the computer"
+        $tools = $env:UV_TOOL_DIR; $env:UV_TOOL_DIR = "$env:RUNNER_TEMP\none"
+        cmd /c "chartbook run 2> said.txt"
+        if ($LASTEXITCODE -ne 1) { throw "exit code $LASTEXITCODE, not 1" }
+        Says (Get-Content said.txt -Raw) "uv tool install chartbook-cli"
+        $env:UV_TOOL_DIR = $tools
+        "--- A project of 0.8.0, by the upgrade page"
+        deactivate
+        cd (mkdir "$env:RUNNER_TEMP\My Files\older")
+        Copy-Item "$env:QUICKSTART\*" . -Recurse -Force
+        git init -q; uv venv; Worked
+        .venv\Scripts\Activate.ps1
+        uv pip install "chartbook==0.8.0" pandas matplotlib; Worked
+        chartbook --version; chartbook trust; Worked
+        chartbook run; Worked
+        git add -A; git commit -qm "Built by 0.8.0"; Worked
+        uv pip install "chartbook==$version" pandas pyarrow matplotlib; Worked
+        chartbook run; Worked
+        chartbook run --check; Worked
+        $changed = git status --short | Out-String
+        if ($changed) { throw "The upgrade changed: $changed" }
+
+    - name: The quickstart in cmd, with pipx
+      if: runner.os == 'Windows'
+      shell: cmd
+      env: *typed
+      run: |
+        for %%f in (_installed_check\chartbook-*.whl) do for /f "tokens=2 delims=-" %%v in ("%%~nf") do set "VERSION=%%v"
+        set "UV_TOOL_DIR=%RUNNER_TEMP%\none"
+        pipx install "chartbook-cli==%VERSION%" || exit /b 1
+        mkdir "%RUNNER_TEMP%\My Files\with-pipx" || exit /b 1
+        cd /d "%RUNNER_TEMP%\My Files\with-pipx"
+        xcopy /e /q /h "%QUICKSTART%" . || exit /b 1
+        git init -q
+        python -m venv .venv || exit /b 1
+        call .venv\Scripts\activate.bat
+        pip install -q "chartbook==%VERSION%" pandas pyarrow matplotlib || exit /b 1
+        chartbook --version || exit /b 1
+        chartbook --version | findstr /c:"chartbook-cli %VERSION% (tool, " || exit /b 1
+        chartbook trust || exit /b 1
+        chartbook run || exit /b 1
+        git add -A
+        git commit -qm "First pipeline" || exit /b 1
+        chartbook snapshot || exit /b 1
+        chartbook docs build -f || exit /b 1
+
   # The React shell (web/), as a release builds it: hatch_build.py runs `npm ci` and `npm run build`
   # (a type check, then Vite) into the sdist, and a wheel is built from the sdist without npm. The
   # tests above need none of it: an editable install skips the hook, and they give the writer a
