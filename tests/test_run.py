@@ -597,7 +597,7 @@ class TestRunThenSnapshot:
         with pytest.raises(RunError) as e:
             run.run(work / "upstream", echo=_quiet, snapshot=True)
         assert "upstream has changes that are not committed:" in str(e.value)
-        assert "?? upstream/pull.py" in str(e.value)
+        assert "?? pull.py" in str(e.value)
         assert str(e.value).endswith("Nothing was built.")
         assert not (work / "upstream_runs.log").exists()
 

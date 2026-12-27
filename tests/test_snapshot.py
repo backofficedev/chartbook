@@ -271,26 +271,26 @@ class TestEverythingMustBeCommitted:
             snapshot.make(maker)
         said = str(e.value)
         assert "acme/maker has changes that are not committed:" in said
-        assert " M maker/chartbook.toml" in said
+        assert " M chartbook.toml" in said
         assert "everything in the pipeline's folder must be committed first." in said
         assert not (default_store().root / "snapshots").exists()
 
     def test_a_new_file_git_does_not_ignore(self, maker):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
-        with pytest.raises(SnapshotError, match=r"\?\? maker/pull.py"):
+        with pytest.raises(SnapshotError, match=r"\?\? pull.py"):
             snapshot.make(maker)
 
     def test_a_staged_change(self, maker, work):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
         _git(work, "add", "-A")
-        with pytest.raises(SnapshotError, match="A  maker/pull.py"):
+        with pytest.raises(SnapshotError, match="A  pull.py"):
             snapshot.make(maker)
 
     def test_a_deleted_file(self, maker, work):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
         _commit(work)
         (maker / "pull.py").unlink()
-        with pytest.raises(SnapshotError, match=" D maker/pull.py"):
+        with pytest.raises(SnapshotError, match=" D pull.py"):
             snapshot.make(maker)
 
     def test_many_are_cut_short(self, maker):
@@ -298,7 +298,7 @@ class TestEverythingMustBeCommitted:
             (maker / f"new_{number:02}.py").write_text("", encoding="utf-8", newline="\n")
         with pytest.raises(SnapshotError) as e:
             snapshot.make(maker)
-        assert "?? maker/new_09.py" in str(e.value) and "new_10.py" not in str(e.value)
+        assert "?? new_09.py" in str(e.value) and "new_10.py" not in str(e.value)
         assert "and 4 more" in str(e.value)
 
     def test_what_git_ignores_does_not_count(self, maker):
@@ -1314,7 +1314,7 @@ class TestCommands:
         result = self._run("snapshot", "--as-is")
         assert result.exit_code == 1
         assert result.output.startswith("Error: acme/maker has changes that are not committed:")
-        assert "  ?? maker/pull.py" in result.output.splitlines()
+        assert "  ?? pull.py" in result.output.splitlines()
 
     def test_pin_says_which_snapshot(self, user, maker, work, monkeypatch):
         commit = _git(work, "rev-parse", "HEAD")

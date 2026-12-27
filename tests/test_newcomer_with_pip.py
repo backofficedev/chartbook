@@ -144,6 +144,33 @@ def test_a_gitignore_that_a_refusal_asked_for_is_no_reason_to_build_again(walks)
     assert built._differences(walks, note)[0] == []
 
 
+def test_a_log_the_build_writes_can_be_ignored_after_it(walks):
+    """The run says to take such a file out of git's view, and the snapshot after that was refused for it."""
+    _write(walks, 'build = "echo built"', 'build = "echo built >> build.log"')
+    (walks / "build.log").write_text("begun\n", encoding="utf-8", newline="\n")
+    (walks / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    said = []
+    assert run.run(walks, "build", echo=said.append).exit_code == 0
+    assert any("changed source files: build.log" in line for line in said)
+    _git(walks, "rm", "-q", "--cached", "build.log")
+    (walks / ".gitignore").write_text("/_data/\nbuild.log\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == []
+
+
+def test_the_files_of_a_refusal_are_named_from_the_pipelines_folder(walks):
+    sub = walks / "sub"
+    sub.mkdir()
+    for name in ("chartbook.toml", "_data"):
+        (walks / name).rename(sub / name)
+    _git(walks, "add", "sub/chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError) as refused:
+        require_committed(sub, "walks")
+    assert "\n  ?? _data/walks.csv" in str(refused.value) and "sub/" not in str(refused.value), refused.value
+
+
 def test_a_store_that_is_not_there_is_said_to_a_script(tmp_path, monkeypatch):
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError

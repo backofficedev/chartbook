@@ -286,9 +286,10 @@ function buildLineageGraph(
     }
   };
 
-  for (const r of records) {
+  const focused = activeFocusId ? byId.get(activeFocusId) : undefined;
+  for (const r of focused && isGone(focused) ? [...records, focused] : records) {
     if (!ASSET_KINDS.has(r.kind)) continue;
-    const sub = r.kind === "Dataframe" ? "Data" : r.kind;
+    const sub = isGone(r) ? "No longer made" : r.kind === "Dataframe" ? "Data" : r.kind;
     allNodes.set(r.id, { id: r.id, label: r.name, sub, rec: r, color: pipelineColor(r.pipeline) });
     for (const i of r.inputs ?? []) {
       const input = byId.get(i);

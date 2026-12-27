@@ -3610,7 +3610,9 @@ def require_committed(
                 f"{pipeline} has changes that are not committed: the build rewrote {', '.join(rewritten)}. "
                 f"Review the diff (`git diff`) and commit, then snapshot."
             )
-        shown = "\n".join(f"  {line}" for line in changes[:10])
+        # From the pipeline's folder, where a person types them, and not from the repository's top
+        within = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+        shown = "\n".join(f"  {line[:3]}{' -> '.join(path.removeprefix(within) for path in line[3:].split(' -> '))}" for line in changes[:10])
         more = f"\n  and {len(changes) - 10} more" if len(changes) > 10 else ""
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
@@ -3744,7 +3746,7 @@ def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
     if ignore:
         shown = ", ".join(f"`{line}`" for line in ignore[:8]) + (f" and {len(ignore) - 8} more" if len(ignore) > 8 else "")
         said = (
-            f" First commit any of these that you made by hand (`git add FILE`, then `git commit`). The rest is what your build "
+            f" First commit any of these that you made by hand (`git add FILE`, then `git commit FILE`). The rest is what your build "
             f"writes, which git should not hold: for that, write {shown} in the .gitignore beside chartbook.toml, a line each, "
             f"and commit it."
         )

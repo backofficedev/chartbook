@@ -778,7 +778,7 @@ def finished(building: Building) -> dict:
         except OSError:
             continue
     _take_the_environments_lock(building)
-    note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs)
+    note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs, rewrote=changed_by_the_build(building))
     if building.kept:
         path = note_path(directory)
         on_disk = _read(path) or {}
@@ -828,6 +828,17 @@ def changed_by_the_build(building: Building) -> list:
     return changed
 
 
+def _names_of(said: object) -> list:
+    """The names a note lists; none where it has no such list."""
+    return [name for name in said if isinstance(name, str)] if isinstance(said, list) else []
+
+
+def _is_nobodys(name: str) -> bool:
+    """Whether a file is the computer's or an environment's, which no build reads as its source."""
+    parts = name.split("/")
+    return ".venv" in parts or "__pycache__" in parts or parts[-1] == ".DS_Store"
+
+
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
     from chartbook.lock import LOCK_FILE
@@ -851,11 +862,13 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
         except OSError:
             of_source.append(f"{name} (gone)")
 
+    # What the build itself wrote (a log) is not as it was when the build began, and is no longer held to that
+    rewrote = {name.removesuffix(" (new)") for name in _names_of(note.get("rewrote"))}
     for name in sorted(was):
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
         if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
-        elif name not in source and isinstance(was[name], dict) and (directory / name).is_file():
+        elif name not in source and isinstance(was[name], dict) and name not in rewrote and not _is_nobodys(name) and (directory / name).is_file():
             # Ignored by git since the build, which may have read it: it is to be as the build found it
             try:
                 if _is_another(directory / name, was[name], since, is_root_lock=False):

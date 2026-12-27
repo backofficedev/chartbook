@@ -421,7 +421,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Dataframe");
   // a link to a column (cb:df#rate) opens the columns, with its row marked
   const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
-  const asked = DATA_TABS.find((t) => t === search?.tab);
+  const asked = DATA_TABS.find((t) => t === search?.tab && !(t === "use" && r && isGone(r)));
   const activePart = paramText(search?.part);
   const again = useFollowedAgain();
   const [tab, show] = useState<DataTab>(asked ?? "overview");
@@ -656,7 +656,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           )
         ))}
 
-      {tab === "use" && (
+      {tab === "use" && !isGone(r) && (
         <div className="max-w-3xl space-y-6">
           <p className="text-[14.5px] leading-relaxed text-ink-2">
             Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
@@ -852,7 +852,11 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
 }
 
 function CitedBy({ r }: { r: Rec }) {
-  const cites = r.cited_by ?? [];
+  // a note that is no longer there cites nothing that is
+  const cites = (r.cited_by ?? []).filter((id) => {
+    const by = byId.get(id);
+    return isGone(r) || !by || !isGone(by);
+  });
   if (!cites.length) return null;
   return (
     <div>
