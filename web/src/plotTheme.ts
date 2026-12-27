@@ -54,6 +54,12 @@ const PLOTLY_COLORS = ["#636efa", "#ef553b", "#00cc96", "#ab63fa", "#ffa15a", "#
 
 const oneColor = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 
+/** How tall a notebook's figure is drawn: as its author set it (a figure of several panels is squashed in less), within reason (a frame may be as tall); else 380. */
+export function figureHeight(fig: any): number {
+  const own = fig?.layout?.height;
+  return typeof own === "number" && Number.isFinite(own) ? Math.min(Math.max(own, 100), 4000) : 380;
+}
+
 /** A figure's own title as words, for a page that has no other name for it: Plotly's `<b>` and `<br>` are not text. */
 export function plainTitle(title: unknown): string {
   const text = typeof title === "string" ? title : (title as { text?: unknown } | null | undefined)?.text;

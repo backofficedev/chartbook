@@ -506,13 +506,66 @@ def _text(value) -> str:
     return "".join(value) if isinstance(value, list) else str(value)
 
 
-_SCRIPT_ELEMENT = re.compile(r"<script\b[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL)
+_CODE_ELEMENT = re.compile(r"<(script|style)\b", re.IGNORECASE)
+_END_OF_CODE = {name: re.compile(f"</{name}", re.IGNORECASE) for name in ("script", "style")}
+
+
+def _without_code(html: str) -> str:
+    """An HTML output with no script or style element of it; in one pass, since a store's notebook may be written to make a search slow."""
+    kept, at = [], 0
+    while (found := _CODE_ELEMENT.search(html, at)) is not None:
+        kept.append(html[at:found.start()])
+        ends = _END_OF_CODE[found[1].lower()].search(html, found.end())
+        closed = html.find(">", ends.end()) if ends is not None else -1
+        if closed < 0:
+            return "".join(kept)  # a browser takes all the rest for the script
+        at = closed + 1
+    kept.append(html[at:])
+    return "".join(kept)
 
 
 def _plotly_loader(html: str) -> bool:
     """Whether an HTML output is only Plotly's notebook loader (``init_notebook_mode``, the first ``fig.show()``
     of a notebook): scripts that load plotly.js and draw nothing, which a frame would show as an empty box."""
-    return "plotly" in html.lower() and not _SCRIPT_ELEMENT.sub("", html).strip()
+    return "plotly" in html.lower() and not _without_code(html).strip()
+
+
+#: The first line of Plotly's library, in an output that holds all of it
+_PLOTLY_ITSELF = re.compile(r"\* plotly\.js\b")
+#: What runs once a figure is drawn, where it is an author's own (``post_script``): not an animation's frames and
+#: start, nor what plotly.py's notebook renderer adds
+_AUTHORS_SCRIPT = re.compile(
+    r"\.then\(function\(\)\s{0,9}\{\s*(?=\S)(?!Plotly\.(?:addFrames|animate)\(|"
+    r"var gd = document\.getElementById\([^)]{0,99}\);\s{0,99}var x = new MutationObserver)"
+)
+#: The height of the box a figure is drawn in, where it is in pixels
+_BOX_HEIGHT = re.compile(r"""<div\b[^<>]{0,200}?\bstyle=["']height:\s?(\d{2,5})(?:\.\d{1,9})?px""", re.IGNORECASE)
+
+
+def _figure_of_output(html: str) -> Optional[dict]:
+    """The figure of an HTML output that is one Plotly chart whose library is not in it; else None, and it is drawn in its frame.
+
+    ``fig.show()`` in a classic notebook takes the library from an output
+    before it, through Jupyter's loader; ``to_html(include_plotlyjs=False)``
+    from the page; ``"cdn"`` from the web. No frame has the first two, and one
+    in a catalog loads nothing from the web: each was an empty box. In its
+    frame stay one that holds the library; one with words, a picture or
+    another chart beside it, which the figure alone would lose; and one from
+    the web that runs a script of its author's.
+    """
+    if _PLOTLY_ITSELF.search(html) or (first := _NEW_PLOT.search(html)) is None or _NEW_PLOT.search(html, first.end()):
+        return None
+    around = _without_code(html)
+    if re.search(r"<(?:img|svg|canvas|iframe|table|input|button|select)\b", around, re.IGNORECASE) or re.sub(r"<[^<>]*>", "", around).strip():
+        return None
+    if _AUTHORS_SCRIPT.search(html, first.end()) and _from_the_web(html):
+        return None
+    figure = figure_from_html(html)
+    if figure is None or _deeper_than(figure, MAX_WIDGET_DEPTH):
+        return None
+    if _number(figure["layout"].get("height")) is None and (box := _BOX_HEIGHT.search(around)) is not None:
+        figure["layout"]["height"] = int(box[1])
+    return figure
 
 
 def _output(output: dict) -> Optional[dict]:
@@ -533,6 +586,9 @@ def _output(output: dict) -> Optional[dict]:
             html = _text(value)
             if _plotly_loader(html):
                 return None  # it shows nothing: the page draws each figure with its own Plotly
+            figure = _figure_of_output(html)
+            if figure is not None:
+                return {"t": "plotly", "v": figure}
             # HTML that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a sandboxed frame
             return {"t": "html", "v": html, "script": "<script" in html.lower()}
         if mime == "image/svg+xml":

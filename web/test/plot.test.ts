@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { plainTitle, themeFigure } from "../src/plotTheme.ts";
+import { figureHeight, plainTitle, themeFigure } from "../src/plotTheme.ts";
 
 const PALETTE = {
   ink: "#0a0a0a",
@@ -228,4 +228,11 @@ test("a stacked animation of plotly.py 5 stays stacked, and a broken value in a 
   assert.ok(!("offsetgroup" in themed.frames?.[0].data[0]));
   const odd = { data: [line(undefined, { mode: 5 })], layout: { shapes: [{ type: "line", line: { color: 5 } }] }, frames: [{ data: [{ mode: 5 }] }, null] };
   assert.doesNotThrow(() => themeFigure(odd as any, false, PALETTE));
+});
+
+test("a notebook's figure is as tall as its author made it, within reason", () => {
+  assert.equal(figureHeight({ layout: { height: 1000 } }), 1000);
+  assert.equal(figureHeight({ layout: { height: 20 } }), 100);
+  assert.equal(figureHeight({ layout: { height: 1e9 } }), 4000);
+  for (const odd of [undefined, null, {}, { layout: null }, { layout: { height: "500" } }, { layout: { height: NaN } }]) assert.equal(figureHeight(odd), 380);
 });
