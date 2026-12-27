@@ -90,7 +90,7 @@ Use consistent verb prefixes to indicate function behavior:
 | `find_*` | Searching across data structures | `find_latest_source_modification()` |
 | `resolve_*` | Converting paths/references to final form | `resolve_platform_path()` |
 | `validate_*` | Validation (returns bool or raises exception) | `validate_config_file()` |
-| `normalize_*` | Standardizing data format | `normalize_tags()` |
+| `normalize_*` | Standardizing data format | `normalize_review_value()` |
 | `create_*` | Creating new objects/files | `create_config()` |
 | `build_*` | Assembling complex structures | `build_diagnostics()` |
 | `generate_*` | Generating output/transformations | `generate_docs()` |

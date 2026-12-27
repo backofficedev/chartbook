@@ -308,7 +308,7 @@ class TestWhichSnapshotsHaveASite:
         manifest = load_manifest(path.parent)
         built = index.build_index(manifest)
         asked = []
-        monkeypatch.setattr(versions, "render", lambda taken, store=None: asked.append(taken.commit) or versions.Rendered(tmp_path / "none", True))
+        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True: asked.append(taken.commit) or versions.Rendered(tmp_path / "none", True))
         monkeypatch.setattr(versions, "_too_deep", lambda rendered, targets: "")
         versions.render_listed(built, store=manifest["stores"])
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
@@ -562,7 +562,7 @@ class TestAVersionBuiltByTheReactWriter:
         site = tmp_path / "site"
         site.mkdir()
         (site / "index.html").write_text("<html></html>", encoding="utf-8", newline="\n")
-        monkeypatch.setattr(versions, "render", lambda taken, store=None: versions.Rendered(site, built=True))
+        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True: versions.Rendered(site, built=True))
         versions.render_listed(built, store=manifest["stores"])
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
         assert all("writer" not in e for e in own["snapshots"])

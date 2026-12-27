@@ -130,9 +130,9 @@ class TestModelsTable:
         ]
         assert [ref.is_local for ref in model["_depends_on"]] == [True, False, False]
 
-    def test_tags_are_normalized_like_everything_else(self, pipeline_project):
+    def test_tags_are_kept_as_written(self, pipeline_project):
         assert self._load_with(pipeline_project, tags=["yield curve"])["tags"] == [
-            "Yield Curve"
+            "yield curve"
         ]
 
     def test_a_pipeline_without_models_has_an_empty_table(self, pipeline_project):
@@ -355,7 +355,7 @@ class TestModelRecord:
         assert record["size_bytes"] == model_file.stat().st_size
         assert record["inputs"] == ["test_pipeline:dataframe_0"]
         assert record["metrics"] == METRICS
-        assert record["tags"] == ["Forecast"]
+        assert record["tags"] == ["forecast"]
         assert record["docs"]["path"] == "docs_src/models/forecaster.md"
         assert record["docs"]["content_hash"].startswith("sha256:")
         assert "files" not in record
