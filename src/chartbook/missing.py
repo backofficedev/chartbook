@@ -181,6 +181,8 @@ class Listing:
             each of which may have what is not found.
         in_trash: Those of the lines whose snapshot ``store gc`` moved to
             a store's trash, where it still is.
+        in_theirs: The same, where that store is another person's: each
+            line with the store's owner, who alone can put it back.
     """
 
     root: str
@@ -191,6 +193,7 @@ class Listing:
     top: Optional[Path] = None
     away: list[str] = field(default_factory=list)
     in_trash: list = field(default_factory=list)
+    in_theirs: list = field(default_factory=list)
 
 
 @dataclass
@@ -926,13 +929,12 @@ def find(
             return sorted(set(reads)), untold, builds
 
         visit(_Place(directory, directory, str(directory / MANIFEST_NAME)))
-    trashes = [store for store in ([entry.store for entry in entries] if entries else [looked_in]) if hasattr(store, "in_trash")]
     for line in listing.wanted:
-        try:
-            if line.commit and any(store.in_trash(line.pipeline, line.commit) for store in trashes):
-                listing.in_trash.append(line)
-        except OSError:
-            continue  # a store that cannot be read now
+        owner = lock.whose_trash(looked_in, line.pipeline, line.commit or "")
+        if owner:
+            listing.in_theirs.append((line, owner))
+        elif owner is not None:
+            listing.in_trash.append(line)
     return listing
 
 
@@ -1311,6 +1313,11 @@ def said(
         else "Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.",
         "",
     ]
+    for line, owner in reversed(listing.in_theirs[:5]):
+        lines[1:1] = [
+            f"`chartbook store gc` moved the snapshot of {_plain(line.pipeline)} at {line.commit[:7]} to the trash of a store of {_plain(owner)}, "
+            f"who alone can put it back, with `chartbook store gc --undo`. What follows builds it anew."
+        ]
     if listing.in_trash:
         shown = ", ".join(f"{_plain(line.pipeline)} at {line.commit[:7]}" for line in listing.in_trash[:5])
         lines[1:1] = [

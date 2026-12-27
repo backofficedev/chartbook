@@ -1634,6 +1634,10 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                             pipeline_dir, location.id, dependencies[location.id]
                         )
                     if directory is None:
+                        # Named by its ID alone: the lockfile holds what its pinned snapshot has, of the kinds it locks
+                        said = _not_pinned_said(pipeline_dir, location.id, dependencies.get(location.id), reference)
+                        if said:
+                            problems.append(Problem(src_toml, f"{section}.{asset_id}", "depends_on", said))
                         continue
                     try:
                         dep_table = KIND_TABLES[reference.kind]
@@ -1653,6 +1657,31 @@ def check_depends_on_lineage(manifest: dict, base_dir: Path) -> list[Problem]:
                             )
                         )
     return problems
+
+
+def _not_pinned_said(pipeline_dir: Path, key: str, entry: Any, reference) -> str:
+    """Why a ``depends_on`` names nothing the snapshot pinned of a dependency has; empty where it does, or where that cannot be told.
+
+    Told of the kinds a lockfile always holds (:data:`chartbook.lock.LOCKED_KINDS`):
+    a chart or a note is in it only where its owner says so. A dependency
+    read in ``results`` mode has its claims and tables pinned, and no dataframe.
+    """
+    from chartbook.lock import LOCKED_KINDS
+    from chartbook.refs import KIND_TABLES
+
+    if reference.kind not in LOCKED_KINDS or (isinstance(entry, dict) and entry.get("mode") and reference.kind != "claim"):
+        return ""
+    pinned = _pinned_asset_names(pipeline_dir, key)
+    if pinned is None:
+        return ""
+    prefix = "" if reference.kind == "dataframe" else f"{reference.kind}/"
+    names = sorted(name[len(prefix):] for name in pinned if name.startswith(prefix) and (prefix or "/" not in name))
+    if reference.name.partition("@")[0] in {name.partition("@")[0] for name in names}:
+        return ""
+    return (
+        f"{reference.explicit_str()!r} names a {reference.kind} that the snapshot of {key!r} pinned in chartbook.lock does not "
+        f"have. Its {KIND_TABLES[reference.kind]} are: {', '.join(names) or '(none)'}. If a newer snapshot has it: chartbook lock inputs --update {key}"
+    )
 
 
 #: Backward-compatible alias for :func:`check_depends_on_lineage`.

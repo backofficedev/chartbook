@@ -3094,6 +3094,33 @@ def one_to_move_to(entry: dict, folder: Optional[Union[str, Path]], store: Store
     return any(taken.pipeline == theirs and not taken.same_moment(commit, made) for taken in snapshots())
 
 
+def whose_trash(store, pipeline: str, commit: str) -> Optional[str]:
+    """Whose store has a snapshot of *pipeline* at *commit* in its trash (``store gc`` moved it there): its owner, empty for this user; None where none has."""
+    from chartbook.config import get_person, same_person
+
+    owners = []
+    for one in [entry.store for entry in getattr(store, "entries", None) or ()] or [store]:
+        try:
+            if commit and hasattr(one, "in_trash") and one.in_trash(pipeline, commit):
+                owners.append(one.owner())
+        except (StoreError, OSError):
+            continue  # a store that cannot be read now
+    if not owners:
+        return None
+    return "" if any(not owner or same_person(owner, get_person() or "") for owner in owners) else owners[0]
+
+
+def in_trash_said(store, pipeline: str, commit: str) -> str:
+    """Where a snapshot that is missed is in a store's trash: that it is, and who puts it back with what; else empty."""
+    from chartbook.missing import _plain
+
+    owner = whose_trash(store, pipeline, commit)
+    if owner is None:
+        return ""
+    said = f"`chartbook store gc` moved its snapshot at {commit[:7]} to the store's trash, and `chartbook store gc --undo` puts back what the last gc moved"
+    return f"{said}." if not owner else f"{said}: the store is {_plain(owner)}'s, who alone can do that."
+
+
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
     in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None,
@@ -3130,6 +3157,9 @@ def not_in_store_said(
         lines = [f"{counted}, and no build is read in {'its' if one else 'their'} place while {waiting} is in the store in part: {names}"]
     else:
         lines = [f"{counted}, and no build of yours at {commit[:7]} stands in: {names}"]
+    binned = in_trash_said(store, (entry.get("location") or {}).get("pipeline") or key, commit)
+    if binned:
+        lines.append(f"  {binned}")
     build = build_it_said(entry, folder)
     if build:
         lines.append(f"  To build it yourself: {build}.")
@@ -5004,6 +5034,9 @@ def _newest_in_store(
         claim = f"; snapshots from {', '.join(others)} claim its ID too, and are not taken" if others and there else ""
         # Its repository goes on under another ID, perhaps: said beside why there is nothing here
         elsewhere = {} if at else _under_another_id(pipeline_id, accepted, known, "", found, named, store)
+        binned = in_trash_said(store, pipeline_id, at) if at else ""
+        if binned:
+            return None, f"the store at {store} has no snapshot of {pipeline_id}{where}{dated}. {binned}", elsewhere
         if there:
             remedy = (
                 "If that is not its first commit, correct first_commit in its [dependencies] entry, or take it out"

@@ -3068,6 +3068,7 @@ def _refuse_an_empty_site(catalog_path, site):
     import json
 
     from chartbook.multi_store import Stores, away_said
+    from chartbook.store import StoreError
 
     if catalog_path.name != "catalog.toml":
         return  # the settings name a pipeline: its site is of its own folder
@@ -3076,7 +3077,15 @@ def _refuse_an_empty_site(catalog_path, site):
     except (ValueError, OSError):
         return  # said by what reads the stores
     away = [entry for entry in entries if entry.away]
-    if not away or any(not entry.away and (getattr(entry.store, "root", None) is None or entry.store.root.is_dir()) for entry in entries):
+
+    def holds_any(entry) -> bool:
+        try:
+            return bool(entry.store.all_snapshot_files())
+        except (StoreError, OSError):
+            return False
+
+    # One's own store with nothing in it yet, beside the shared one that is away, shows no pipeline either
+    if not away or any(not entry.away and holds_any(entry) for entry in entries):
         return
     try:
         records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
@@ -4583,6 +4592,8 @@ class _StoredIds:
     def __init__(self, project_dir):
         self.project_dir = project_dir
         self._store = self._ids = None
+        #: Whether a snapshot is there that cannot be read, whose pipeline is not among :attr:`ids`
+        self.unread = False
 
     def _stores(self):
         if self._store is None:
@@ -4603,7 +4614,8 @@ class _StoredIds:
     def ids(self) -> list:
         if self._ids is None:
             from chartbook.snapshot import readable_snapshots
-            self._ids = sorted({taken.pipeline for taken in readable_snapshots(self._stores())[0]})
+            found, unreadable = readable_snapshots(self._stores())
+            self._ids, self.unread = sorted({taken.pipeline for taken in found}), bool(unreadable)
         return self._ids
 
 
@@ -4858,7 +4870,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         if not refused:
             click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
             try:
-                nowhere = not repository and not stored.unreachable and pipeline not in stored.ids
+                nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
             except (StoreError, OSError, ValueError):
                 nowhere = False  # a store that cannot be read: said by the pin
             if nowhere:
@@ -10051,7 +10063,12 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     click.echo(f"Added {name} to {path}")
     for line in said:
         click.echo(line)
-    if os.environ.get("CHARTBOOK_STORE", "").strip():
+    alone = os.environ.get("CHARTBOOK_STORE", "").strip()
+    try:
+        in_use = bool(alone) and str(store_for_url(alone)) == str(candidate)
+    except (ValueError, StoreError, OSError):
+        in_use = False
+    if alone and not in_use:
         click.echo("CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.", err=True)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)

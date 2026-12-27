@@ -299,6 +299,40 @@ def test_a_site_committed_to_git_is_not_what_a_build_was_made_from(walks):
     assert built._differences(walks, built.read(walks))[0] == ["docs/guide.md"]
 
 
+def test_a_site_that_a_build_begins_to_list_is_not_source_after_it(walks):
+    """A site an earlier version built was source when the build began, and its list came with the build."""
+    from chartbook.incremental import SITE_LIST, write_site_list
+
+    (walks / ".gitignore").write_text(f"/_data/\n{SITE_LIST}\n", encoding="utf-8", newline="\n")
+    (walks / "docs").mkdir()
+    (walks / "docs" / "index.html").write_text("0.8.0\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (walks / "docs" / "index.html").write_text("0.9.0\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["docs/index.html"]
+    write_site_list(walks / "docs", walks, ["index.html"])  # which git ignores here: it is read all the same
+    assert built._differences(walks, built.read(walks))[0] == []
+
+
+def test_the_site_of_another_project_is_source(walks, tmp_path):
+    """A build may read another project's `index.json`, copied in with the list its site has."""
+    from chartbook.incremental import write_site_list
+
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "chartbook.toml").write_text('[project]\ntype = "pipeline"\nid = "acme/other"\nname = "Other"\n', encoding="utf-8")
+    site = walks / "inputs" / "site"
+    site.mkdir(parents=True)
+    (site / "index.json").write_text("1\n", encoding="utf-8", newline="\n")
+    write_site_list(site, other, ["index.json"])
+    _git(walks, "add", "-A")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    (site / "index.json").write_text("2\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, built.read(walks))[0] == ["inputs/site/index.json"]
+
+
 def test_a_file_in_conflict_was_not_rewritten_by_the_build(walks):
     from chartbook.snapshot import Code, _results_the_build_wrote
 
@@ -321,6 +355,14 @@ def test_a_catalogs_site_stays_when_its_store_is_away(tmp_path, monkeypatch):
     )
     monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
     monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+    result = CliRunner().invoke(main, ["catalog", "build"])
+    assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
+    # A store of one's own that holds nothing yet shows no pipeline either
+    (home / "mine").mkdir()
+    listed = (home / "catalog.toml").read_text(encoding="utf-8")
+    (home / "catalog.toml").write_text(
+        listed.replace("[stores.class]", f'[stores.mine]\nurl = "{(home / "mine").as_posix()}"\n\n[stores.class]'), encoding="utf-8", newline="\n",
+    )
     result = CliRunner().invoke(main, ["catalog", "build"])
     assert result.exit_code == 1 and "The site there is as it was" in result.output, result.output
     assert (home / "docs" / "index.html").read_text(encoding="utf-8") == "the good one"

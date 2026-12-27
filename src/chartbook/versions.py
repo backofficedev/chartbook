@@ -957,7 +957,7 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
             else ""
         )
         line = (
-            f'{style_tag}<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
+            f'{style_tag}<div class="{_LED_BACK}"{"" if newest else f" data-earlier={chr(34)}{html.escape(taken.commit[:7])}{chr(34)}"} style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
             f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
             f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'

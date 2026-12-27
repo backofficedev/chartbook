@@ -2230,6 +2230,25 @@ class TestNoOrder:
             "moved: `chartbook store gc --undo`. Then run this again. What follows builds it anew."
         )
 
+    def test_one_in_the_trash_of_anothers_store_names_who_can_put_it_back(self, work):
+        line = missing.Wanted("acme/mid", "a" * 40)
+        listing = missing.Listing("acme/report", work / "report", stores=[str(work / "mine")], wanted=[line], in_theirs=[(line, "lee@example.org")])
+        assert "to the trash of a store of lee@example.org, who alone can put it back" in missing.said(listing, here=work / "report")[1]
+
+    def test_what_is_in_the_trash_is_said_with_who_puts_it_back(self, work, theirs, mine, monkeypatch):
+        commits = _chain(work, theirs)
+        _away(work, "rates", "mid")
+        store = mine()
+        monkeypatch.setattr(FolderStore, "in_trash", lambda self, pipeline, at: pipeline == "acme/mid" and commits["mid"].startswith(at[:7]))
+        ours = "`chartbook store gc` moved the snapshot of acme/mid at " + commits["mid"][:7]
+        assert any(line.startswith(ours) and "To put back what the last gc moved" in line for line in _said(_run(work, monkeypatch, "lock", "inputs")))
+        checked = _run(work, monkeypatch, "lock", "--check").output
+        assert f"moved its snapshot at {commits['mid'][:7]} to the store's trash, and `chartbook store gc --undo` puts back" in checked, checked
+        monkeypatch.setattr(FolderStore, "owner", lambda self: "lee@example.org")
+        assert any(line.startswith(ours) and "of lee@example.org, who alone" in line for line in _said(_run(work, monkeypatch, "lock", "inputs")))
+        assert lock.in_trash_said(store, "acme/mid", commits["mid"]).endswith("the store is lee@example.org's, who alone can do that.")
+        assert lock.in_trash_said(store, "acme/rates", commits["mid"]) == ""
+
     def test_add_of_one_that_no_store_has_says_how_to_take_it_out(self, work, theirs, mine, monkeypatch):
         """A slip in the ID was written into the manifest, and the project did not build from then on."""
         store = mine()
@@ -2239,6 +2258,10 @@ class TestNoOrder:
         _ready(_pipeline(work, "report"), theirs)
         said = _run(work, monkeypatch, "add", "acme/ratse").output
         assert "No store has a snapshot of acme/ratse (the stores hold acme/rates). If that is not the ID you meant, delete the line" in said, said
+        # With a snapshot there that cannot be read, which may be the one, nothing is said of the ID
+        for record in store.all_snapshot_files():
+            record.write_text("{", encoding="utf-8")
+        assert "No store has a snapshot" not in _run(work, monkeypatch, "add", "acme/other").output
 
 
 class TestTheOtherCommands:

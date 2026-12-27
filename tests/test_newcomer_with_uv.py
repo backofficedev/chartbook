@@ -1,5 +1,6 @@
 """What a newcomer who works with uv ran into."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +17,34 @@ def test_a_declared_dependency_is_not_called_unpinnable_while_a_store_is_away():
     declared = {"bike_share": {}}
     assert _unpinnable_bare_name(declared, "bike_share", _stored(unreachable=["class"])) is None
     assert "cannot be pinned" in _unpinnable_bare_name(declared, "bike_share", _stored())
+
+
+def test_depends_on_a_name_that_the_pinned_snapshot_lacks_is_refused(monkeypatch, tmp_path):
+    """A dataset renamed upstream left `depends_on` naming nothing, and the catalog drew the data from what was gone."""
+    from chartbook import check
+    from chartbook.refs import parse_asset_ref
+
+    held = {"curve", "summary_2", "claim/peak", "model/fit@champion", "table/summary"}
+    monkeypatch.setattr(check, "_pinned_asset_names", lambda folder, key: held)
+
+    def said(name, entry=None):
+        return check._not_pinned_said(tmp_path, "acme/bonds", entry or {}, parse_asset_ref(f"acme/bonds:{name}"))
+
+    assert said("dataframe/yields") == (
+        "'acme/bonds:dataframe/yields' names a dataframe that the snapshot of 'acme/bonds' pinned in chartbook.lock does not have. "
+        "Its dataframes are: curve, summary_2. If a newer snapshot has it: chartbook lock inputs --update acme/bonds"
+    )
+    assert "Its claims are: peak." in said("claim/top")
+    assert not said("dataframe/curve") and not said("claim/peak") and not said("model/fit")
+    # Not told of what a lockfile need not hold, nor where only claims and tables are pinned
+    assert not said("chart/nope") and not said("note/nope") and not said("dataframe/yields", {"mode": "results"})
+    monkeypatch.setattr(check, "_pinned_asset_names", lambda folder, key: None)
+    assert not said("dataframe/yields")
+
+
+def test_a_chart_has_no_button_that_uploads_it():
+    drawn = (Path(__file__).parents[1] / "web" / "src" / "components" / "Plot.tsx").read_text(encoding="utf-8")
+    assert drawn.count("Plotly.react(") == 1 == drawn.count("showSendToCloud: false")
 
 
 def test_a_name_that_cannot_be_told_offers_no_id_that_may_not_exist():

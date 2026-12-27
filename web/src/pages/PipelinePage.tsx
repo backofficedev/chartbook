@@ -2,7 +2,7 @@ import { counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, tableMeta, type Rec } from "../data";
+import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
 import { navOf, SiteNav } from "../components/SiteNav";
@@ -94,6 +94,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
+  const gone = goneOf(p);
   const byKind = new Map<string, Rec[]>();
   for (const r of a) {
     const k: string = r.kind === "Notebook" ? "Note" : r.kind;
@@ -241,7 +242,29 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
             </Card>
           )}
           {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}
-          {tab === "snapshots" && <Snapshots snaps={p.snapshots} />}
+          {tab === "snapshots" && (
+            <>
+              <Snapshots snaps={p.snapshots} />
+              {gone.length > 0 && (
+                <section className="mt-10">
+                  <SectionTitle>No longer made</SectionTitle>
+                  <ul className="space-y-1.5 text-[13.5px]">
+                    {gone.map((r) => {
+                      const loc = linkOf(r);
+                      return (
+                        <li key={r.id}>
+                          <Link to={loc.to as any} params={loc.params as any} className="text-accent hover:underline">
+                            {r.name}
+                          </Link>{" "}
+                          <span className="text-ink-3">{r.kind.toLowerCase()}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
         </div>
 
         <aside className="space-y-8">

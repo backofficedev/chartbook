@@ -40,12 +40,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook[sql]` and `chartbook-cli` need pyarrow 23.0.1 or later (was 16): with an earlier one, `data.sql()` over text in an Arrow file failed or crashed Python.
 - On Python 3.10, the small picture of a chart with dates from pandas has its points where the dates are, and `license_expiration` is `YYYY-MM-DD` on every Python.
 - **A link in a README or a write-up to the file of a declared notebook or note opens its page.** It was a 404 in a published site and in a catalog.
-- **A site committed to git is no reason to build again.** `chartbook snapshot` counted the files that ChartBook wrote in `docs/` as what the pipeline was built from, and each `chartbook docs build` writes them again.
+- **A site committed to git is no reason to build again.** `chartbook snapshot` counted the files that ChartBook wrote in `docs/` as what the pipeline was built from, and each `chartbook docs build` writes them again. Your own files there still count, and so does another project's site that you copied in.
 - `chartbook catalog build` stops where the catalog's stores cannot be reached, and leaves the site there as it was. It put an empty one in its place.
 - `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
 - `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
 - The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
-- **Where a snapshot that a project reads is in the store's trash, `chartbook run` says so** and gives `chartbook store gc --undo`. It said to build it again.
+- **Where a snapshot that a project reads is in the store's trash, `chartbook run` says so**, and so do `lock --check`, `lock inputs --update` and `data.load`, with `chartbook store gc --undo` or whose store it is. They said to build it again, or to wait for a sync.
+- **An interactive chart in a React site no longer has Plotly's button that uploads the chart, with its data, to Plotly's servers.** 0.8.0's sites have it: build them again.
+- **`run --check` reports a `depends_on` that names a dataframe, model or claim that the pinned snapshot does not have**, for a dependency named by its ID. It passed, and the catalog drew the lineage from an asset that was gone.
+- An earlier snapshot's own site says that its "Use it" code reads the newest snapshot, and gives the lines that read this one.
+- A pipeline's Snapshots tab leads to the pages of what it no longer makes.
 - `chartbook add` of an ID that no store has a snapshot of says so, with the IDs the stores hold. A slip was written into `chartbook.toml` and only the next run said that something was missing.
 - `chartbook store add` says when `CHARTBOOK_STORE` is set, since commands then use that store alone. A command run in a folder with no `chartbook.toml` says where to go.
 - `chartbook add` no longer says to delete a dependency from `chartbook.toml` where the store that has it cannot be reached. Doing so lost its pin.

@@ -336,6 +336,7 @@ class TestAVersionsPageLeadsBack:
         versions._lead_back(site, catalog, "acme/rates", taken, newest=False)  # given once
         said = page.read_text(encoding="utf-8")
         assert said.count(versions._LED_BACK) == 1 and said.index(versions._LED_BACK) < said.index("as built")
+        assert ' data-earlier="4f2a91c"' in said  # what the site's own pages tell an earlier snapshot by
         assert "an earlier snapshot of <code>acme/rates</code>: commit <code>4f2a91c</code>, made 2026-01-01 00:00 UTC" in said
         (link,) = re.findall(r'<a href="([^"]+)"', said)
         assert (page.parent / link).resolve() == (catalog / "cb/dataframes/acme--rates/curve.html").resolve()

@@ -56,7 +56,7 @@ import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional, Union
 
 SCHEMA = "chartbook/built/v1"
@@ -371,17 +371,22 @@ def _written_in_sites(directory: Path, listed) -> set:
 
     Only what a site's own list names (:func:`chartbook.incremental.read_site_list`):
     a person's data in ``docs/`` beside the site is source as any other, and
-    so is all of a site with no list, which an earlier version built.
+    so is all of a site with no list, which an earlier version built, and of
+    another project's site, which a build may read. The list is looked for on
+    disk: git may ignore it where it tracks the site.
     """
-    from chartbook.incremental import SITE_LIST, _spelled, read_site_list
+    from chartbook.incremental import SITE_LIST, _project_names, _spelled, read_site_list
 
     listed = list(listed)
+    folders = {parent.as_posix() for one in listed for parent in PurePosixPath(one).parents} - {"."}
     written = set()
-    for name in listed:
-        site, _, file = name.rpartition("/")
-        if site and file == SITE_LIST:
-            its = (read_site_list(directory / site) or ("", ()))[1]
-            written.update(one for one in listed if one == name or one.startswith(f"{site}/") and _spelled(one[len(site) + 1:]) in its)
+    for site in folders:
+        whose, its = read_site_list(directory / site) or ("", ())
+        if its and set(whose.split(" | ")) & set(_project_names(directory, whose)):
+            written.update(
+                one for one in listed
+                if one.startswith(f"{site}/") and (one == f"{site}/{SITE_LIST}" or _spelled(one[len(site) + 1:]) in its)
+            )
     return written
 
 
@@ -886,6 +891,8 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
 
     # What the build itself wrote (a log) is not as it was when the build began, and is no longer held to that
     rewrote = {name.removesuffix(" (new)") for name in _names_of(note.get("rewrote"))}
+    # And a site that had no list when the build began, and has one now, is no longer source
+    rewrote |= _written_in_sites(directory, was)
     for name in sorted(was):
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
         if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):

@@ -217,6 +217,8 @@ declare global {
 }
 
 export const site: Site = window.__CHARTBOOK__;
+/** The commit this whole site is of, where a catalog keeps it as an earlier snapshot's (chartbook.versions writes it in the line at the top). */
+export const earlierCommit = document.querySelector<HTMLElement>("[data-earlier]")?.dataset.earlier;
 /** What the newest snapshots hold: every list, count, search and drawing. What a pipeline no longer has keeps its page, by its address. */
 export const records = site.records.filter((r) => !isGone(r));
 export const byId = new Map(site.records.map((r) => [r.id, r]));
@@ -291,6 +293,8 @@ for (const r of site.records) {
   else assetsByPipeline.set(r.pipeline, [r]);
 }
 export const assetsOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter((r) => !isGone(r));
+/** What a pipeline made once and its newest snapshot does not have: its pages stay, and its Snapshots tab leads to them. */
+export const goneOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter(isGone);
 
 let feed: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] | undefined;
 

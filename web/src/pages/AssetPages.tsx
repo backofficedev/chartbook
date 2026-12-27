@@ -3,7 +3,7 @@ import { counted, paramText, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -661,6 +661,15 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           <p className="text-[14.5px] leading-relaxed text-ink-2">
             Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
           </p>
+          {earlierCommit && (
+            <>
+              <p className="text-[14.5px] leading-relaxed text-ink-2">
+                This page is of an earlier snapshot, and the code below reads the newest unless your project pins another. To read this one, put its
+                commit in your project's chartbook.toml, then run <code>chartbook lock inputs --update</code>.
+              </p>
+              <CodeBlock title="chartbook.toml" code={`[dependencies]\n"${r.id.split(":")[0]}" = { commit = "${earlierCommit}" }`} />
+            </>
+          )}
           <CodeBlock
             title="Python"
             code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.lock\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
@@ -860,7 +869,7 @@ function CitedBy({ r }: { r: Rec }) {
   if (!cites.length) return null;
   return (
     <div>
-      <SectionTitle>Cited by</SectionTitle>
+      <SectionTitle>{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
       <ul className="space-y-1.5 text-[13px]">
         {cites.map((id) => {
           const target = byId.get(id);
