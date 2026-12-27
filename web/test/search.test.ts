@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advancedSearch, decodeReferences, search, snippet } from "../src/search.ts";
+import { advancedSearch, decodeReferences, folded, matchesFilter, score, search, snippet } from "../src/search.ts";
 
 const rec = (over: Record<string, any>) => ({ kind: "Dataframe", id: "p:data/x", key: "k", name: "X", ...over }) as any;
 
@@ -94,4 +94,17 @@ test("advancedSearch handles multi-word, fuzzy subsequence, type/pipeline/tag fi
   assert.equal(filtered.kindCounts.get("Chart"), 1);
   assert.equal(filtered.kindCounts.get("Pipeline"), 1);
   assert.equal(filtered.pipelineCounts.get("pipeA"), 1);
+});
+
+test("an accent is not needed, and one typed is not in the way", () => {
+  const zurich = rec({ name: "Zürich rents", docs_text: "Łódź, São Paulo and Straße 9, S\u00e3o again" });
+  assert.equal(score(zurich, folded("zurich")), 0);
+  assert.equal(search([zurich], "Zurich").length, 1);
+  assert.equal(search([rec({ name: "Zurich rents" })], "Zürich").length, 1);
+  assert.equal(search([zurich], "lodz")[0]._snippet?.match, "Łódź");
+  assert.equal(search([zurich], "strasse")[0]._snippet?.match, "Straße");
+  assert.equal(search([zurich], "sao paulo")[0]._snippet?.match, "São Paulo");
+  assert.equal(search([rec({ docs_text: "Zu\u0308rich, written as two" })], "zu")[0]._snippet?.match, "Zu\u0308");
+  assert.equal(matchesFilter(zurich, "ZURICH"), true);
+  assert.equal(folded("हिन्दी が"), "हिन्दी が"); // a vowel sign is not an accent
 });

@@ -283,7 +283,7 @@ def _without_html(character: str) -> str:
     return character
 
 
-def _as_text(value: object) -> str:
+def _as_text(value: object, as_written: bool = False) -> str:
     """Text someone else wrote, made safe to set into a page: it shows as written and is never read as markup.
 
     The text is one line of what can be seen (:func:`chartbook.identity.plain_line`).
@@ -296,10 +296,14 @@ def _as_text(value: object) -> str:
     character reference as its character and never read it as syntax: no
     role, directive, link, list, table cell or HTML element can start in
     the text, decoded or not, and it cannot leave an HTML attribute either.
+
+    :param as_written: Keep HTML's own characters, as references too: for the
+        React site, which reads them once, sets what it read as text, and
+        never as HTML. ``S&P 500`` is not "S and P 500" there.
     """
     from chartbook.identity import plain_line
 
-    text = " ".join("".join(_without_html(c) for c in plain_line(value)).split())
+    text = " ".join("".join(c if as_written else _without_html(c) for c in plain_line(value)).split())
     return "".join(f"&#{ord(c)};" if c in string.punctuation else c for c in text)
 
 
@@ -467,10 +471,10 @@ def _one_printed_line(value: object) -> str:
     return plain_line(value) if isinstance(value, str) else ""
 
 
-def _texts(value: object) -> list:
+def _texts(value: object, as_written: bool = False) -> list:
     """A list of someone else's values, or one, as text each (:func:`_as_text`); what is not text, or shows nothing, is left out."""
     values = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-    return [text for text in (_as_text(item) for item in values[:200] if isinstance(item, str)) if text]
+    return [text for text in (_as_text(item, as_written) for item in values[:200] if isinstance(item, str)) if text]
 
 
 def _links(value: object) -> list:
@@ -505,7 +509,7 @@ def _local_or_id(record: dict) -> str:
     return (record.get("ref") or {}).get("name") or record["id"]
 
 
-def _from_the_store(record: dict) -> dict:
+def _from_the_store(record: dict, as_written: bool = False) -> dict:
     """A pipeline's record from the store, as the writer shows it: what it says of itself as text, and plain web links.
 
     Anyone who can write to the store wrote these, through the snapshot's
@@ -522,15 +526,15 @@ def _from_the_store(record: dict) -> dict:
     from chartbook.hubs import dependency_records
     shown["dependencies"] = dependency_records(record.get("dependencies", []))
     for key in ("name", "description", "maintainer"):
-        if _as_text(record.get(key)):
-            shown[key] = _as_text(record[key])
-    shown.setdefault("name", _as_text(record["id"]))
+        if _as_text(record.get(key), as_written):
+            shown[key] = _as_text(record[key], as_written)
+    shown.setdefault("name", _as_text(record["id"], as_written))
     for key in ("repo_url", "site_url"):
         if web_link(record.get(key)):
             shown[key] = web_link(record[key])
     for key in ("contributors", "os_compatibility"):
-        if _texts(record.get(key)):
-            shown[key] = _texts(record[key])
+        if _texts(record.get(key), as_written):
+            shown[key] = _texts(record[key], as_written)
     if isinstance(record.get("write_up"), str):
         # Its README from the snapshot (chartbook.hubs), kept as written: a writer that shows it makes it inert first
         shown["write_up"] = record["write_up"]
@@ -582,6 +586,9 @@ class SphinxWriter:
     :param enable_data_download: Whether pages link to downloads.
     """
 
+    #: Whether text from a store keeps HTML's own characters (:func:`_as_text`): not in a theme that may decode it into HTML
+    WORDS_AS_WRITTEN = False
+
     #: Whether the theme's ``_templates`` folder belongs in the site tree: Sphinx reads its HTML templates there.
     THEME_TEMPLATES_IN_SITE = True
     #: Whether a pipe in code in a table's cell is written ``\|`` (:func:`_literal`): markdown-it reads it back, Python-Markdown shows it.
@@ -600,7 +607,7 @@ class SphinxWriter:
     def __post_init__(self):
         self.unpublished_ids: set[str] = set(self.index.get("unpublished_ids") or ())
         self.records = {
-            record["id"]: _from_the_store(record) if _is_from_the_store(record) else record
+            record["id"]: _from_the_store(record, self.WORDS_AS_WRITTEN) if _is_from_the_store(record) else record
             for record in self.index.get("records", [])
         }
         self._reversed = reverse(self.records)

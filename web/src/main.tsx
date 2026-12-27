@@ -20,6 +20,7 @@ document.documentElement.dataset.look = LOOKS.includes(site.look ?? "") ? site.l
 
 // The manifest's favicon, and the settings' accent colour (the writer checked both); index.css derives the accent's shades
 if (site.brand?.favicon) {
+  document.querySelector('link[rel="icon"]')?.remove();
   const icon = document.createElement("link");
   icon.rel = "icon";
   icon.href = site.brand.favicon;

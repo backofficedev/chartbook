@@ -50,7 +50,7 @@ from typing import Callable, Iterable, Optional, Union
 
 from chartbook import lock, snapshot
 from chartbook.gitcache import GitCache, GitError, default_git_cache
-from chartbook.store import Store, StoreError, StoreNotAvailableError, without_companions
+from chartbook.store import Store, StoreError, StoreNotAvailableError, other_store_said, without_companions
 
 #: How far up the walk goes before it stops reading (as the walk for cycles: :data:`chartbook.lineage.DEEPEST`).
 DEEPEST = 64
@@ -1541,8 +1541,7 @@ def said(
         lines.append(f"Or `chartbook run --upstream{where}`, which builds and snapshots {these} itself.")
     # The other way on, and the likelier one where people share a store: nothing to build at all
     lines.append(
-        f"Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has "
-        f"{'it' if one else 'them'}, or wait for its sync to finish."
+        f"Where a store is shared, nothing has to be built: {other_store_said(one)}, or wait for its sync to finish."
     )
     return lines
 

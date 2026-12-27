@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { counted } from "../text";
 import { ago, assetsOf, byId, charts, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { RecentWork } from "../components/Recent";
@@ -13,7 +14,6 @@ export function Home() {
   const queues = pipelines.map((p) => newest.filter((c) => c.pipeline === p.id));
   const recent: typeof charts = [];
   for (let i = 0; recent.length < 6 && queues.some((q) => q.length > i); i++) for (const q of queues) if (q[i] && recent.length < 6) recent.push(q[i]);
-  const maintainer = pipelines.map((p) => p.maintainer).find(Boolean);
 
   return (
     <>
@@ -27,8 +27,8 @@ export function Home() {
         </div>
         <h1 className="title-serif max-w-3xl text-[44px] leading-[1.05] text-ink md:text-[58px]">{siteName}</h1>
         <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-ink-2">
-          Every chart, dataset and model from {pipelines.length} pipelines, documented where it was made and kept as of each snapshot.
-          {maintainer && <> Maintained by {maintainer}.</>}
+          Every chart, dataset and model from {counted(pipelines.length, "pipeline")}, documented where it was made and kept as of each snapshot.
+          {site.maintainer && <> Maintained by {site.maintainer}.</>}
         </p>
       </section>
 
@@ -38,7 +38,7 @@ export function Home() {
         <SectionTitle
           aside={
             <Link to="/charts" className="inline-flex items-center gap-1 font-medium text-ink-2 hover:text-ink">
-              All {charts.length} charts <ArrowRight className="size-3.5" />
+              All charts ({charts.length}) <ArrowRight className="size-3.5" />
             </Link>
           }
         >

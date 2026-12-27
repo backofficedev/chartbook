@@ -96,13 +96,15 @@ def command_in(environment: str, platform: str = sys.platform) -> str:
     return posixpath.join(environment, "bin", "chartbook")
 
 
-def tool_places(environ: Mapping[str, str], home: str, platform: str = sys.platform) -> list[str]:
+def tool_places(environ: Mapping[str, str], home: str, platform: str = sys.platform, package: str = TOOL_PACKAGE) -> list[str]:
     """The environments a tool installed for every project may be in, in the order they are looked at.
 
     uv's folder of tools, then pipx's, then ChartBook's own. Where a
     variable moves one of them, only the folder it names is looked in, as
     uv and pipx do. Otherwise each default place either has had is: both
     go on using an older one where it is there.
+
+    :param package: The tool's package, or ``chartbook``, which was the tool until 0.9.
     """
     paths = _paths(platform)
     data = environ.get("XDG_DATA_HOME", "")
@@ -132,8 +134,8 @@ def tool_places(environ: Mapping[str, str], home: str, platform: str = sys.platf
             pipx.append(paths.join(support if platform == "darwin" else data, "pipx"))
 
     return [
-        *(paths.join(folder, TOOL_PACKAGE) for folder in uv),
-        *(paths.join(folder, "venvs", TOOL_PACKAGE) for folder in pipx),
+        *(paths.join(folder, package) for folder in uv),
+        *(paths.join(folder, "venvs", package) for folder in pipx),
         paths.join(home, ".chartbook", "tool"),
     ]
 
@@ -320,12 +322,25 @@ def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
 # --- The command ---------------------------------------------------------------
 
 
+def _an_older_tool(environ: Mapping[str, str], home: str, platform: str = sys.platform) -> str:
+    """The environment of a ``chartbook`` of before 0.9 that uv or pipx installed as the tool; empty where there is none."""
+    for environment in tool_places(environ, home, platform, "chartbook")[:-1]:  # the last is ChartBook's own folder
+        if os.path.isfile(command_in(environment, platform)):
+            return environment
+    return ""
+
+
 def _how_to_install() -> str:
-    """What to do on a computer with no tool; where this very client was installed as one, how to put the tool in its place."""
+    """What to do on a computer with no tool; where this very client was installed as one, or an older ChartBook was, how to put the tool in its place."""
     from chartbook._installs import is_a_broken_tool, is_a_tool, lines_to_the_tool
 
     if not is_a_tool():
-        return INSTALL_IT
+        older = _an_older_tool(os.environ, os.path.expanduser("~"))
+        if not older:
+            return INSTALL_IT
+        # Its command has the name of the new one, which uv then does not install, and pipx leaves in its place
+        lines = "\n".join(f"    {line}" for line in lines_to_the_tool(older))
+        return f"The one installed at {_shown(older)} is from before 0.9, and this project needs a newer one. Put it in its place:\n\n{lines}\n"
     if is_a_broken_tool():
         return f"Packages the tool needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}\n"
     lines = "\n".join(f"    {line}" for line in lines_to_the_tool())

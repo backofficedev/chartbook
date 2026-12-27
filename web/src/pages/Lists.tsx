@@ -1,3 +1,4 @@
+import { counted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
@@ -40,7 +41,7 @@ export function ChartsPage() {
   );
   return (
     <>
-      <PageHeader title="Charts" description={`${charts.length} charts${site.mode === "catalog" ? ` from ${new Set(charts.map((c) => c.pipeline)).size} pipelines` : ""}, each with the data it was drawn from.`} />
+      <PageHeader title="Charts" description={`${counted(charts.length, "chart")}${site.mode === "catalog" ? ` from ${counted(new Set(charts.map((c) => c.pipeline)).size, "pipeline")}` : ""}, each with the data it was drawn from.`} />
       <div className="mb-8 flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
@@ -244,7 +245,7 @@ export function FilesPage() {
               <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{f.name}</span>
               <span className="block truncate text-[12.5px] text-ink-3">{f.description}</span>
             </span>
-            <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{f.file_count != null ? `${fmtInt(f.file_count)} files` : ""}</span>
+            <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{f.file_count != null ? counted(f.file_count, "file") : ""}</span>
           </RecLink>
         ))}
       </Card>
@@ -324,7 +325,7 @@ export function NotesPage() {
                         </div>
                       </div>
                       <span className="shrink-0 whitespace-nowrap">
-                        <Badge>{c.items.length} notes</Badge>
+                        <Badge>{counted(c.items.length, "note")}</Badge>
                       </span>
                     </div>
                     <div className="mt-auto flex items-center justify-between pt-4 text-[12px] text-ink-3">
@@ -380,7 +381,7 @@ export function TablesPage() {
     <>
       <PageHeader
         title="Tables"
-        description={`${tables.length} table${tables.length === 1 ? "" : "s"}${site.mode === "catalog" ? ` across ${pipelines.length} pipelines` : ""}: results as the paper shows them, each value checked where it is cited.`}
+        description={`${counted(tables.length, "table")}${site.mode === "catalog" ? ` across ${counted(new Set(tables.map((t) => t.pipeline)).size, "pipeline")}` : ""}: results as the paper shows them, each value checked where it is cited.`}
       />
       {tables.length > 0 && <FilterBox q={q} setQ={setQ} />}
       {shown.length ? (
@@ -428,7 +429,7 @@ export function ClaimsPage() {
     <>
       <PageHeader
         title="Claims"
-        description={`${claims.length} verified claim${claims.length === 1 ? "" : "s"}${site.mode === "catalog" ? ` across ${pipelines.length} pipelines` : ""}, with typed values, provenance, and cross-links.`}
+        description={`${counted(claims.length, "claim")}${site.mode === "catalog" ? ` across ${counted(new Set(claims.map((c) => c.pipeline)).size, "pipeline")}` : ""}, with typed values, provenance, and cross-links.`}
       />
       <div className="mb-8 flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -471,7 +472,7 @@ export function ClaimsPage() {
               fmt === "csv" && c.table
                 ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                 : c.values && Object.keys(c.values).length
-                  ? `${Object.keys(c.values).length} values`
+                  ? counted(Object.keys(c.values).length, "value")
                   : "prose";
             const preview = decodeReferences((c.description || c.body || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
             return (
@@ -507,7 +508,7 @@ export function ClaimsPage() {
 export function PipelinesPage() {
   return (
     <>
-      <PageHeader title="Pipelines" description={`${pipelines.length} pipelines, each with the charts, data and models it makes.`} />
+      <PageHeader title="Pipelines" description={`${counted(pipelines.length, "pipeline")}, each with the charts, data and models it makes.`} />
       <PipelineGrid />
     </>
   );

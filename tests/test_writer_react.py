@@ -441,10 +441,32 @@ class TestTheStore:
         ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
         shown = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Pipeline")
         assert shown["name"] == "Case Study - FedWatch (2006), v3.0"
-        assert shown["maintainer"] == "J. O’Neil"  # HTML's own characters are look-alikes
+        assert shown["maintainer"] == "J. O'Neil"
         assert shown["contributors"] == ["A-B", "C_D"] and shown["os_compatibility"] == ["linux/mac"]
-        assert shown["description"].startswith("Fama-French and ") and shown["description"].endswith("; 50% *not em*")
-        assert "<b>" not in shown["description"]  # HTML's own characters stay look-alikes, as on a Sphinx page
+        # exact, HTML's own characters included: the shell sets this as text, never as HTML
+        assert shown["description"] == "Fama-French & <b>bold</b>; 50% *not em*"
+
+    def test_a_store_write_up_keeps_its_characters_as_references_and_never_as_html(self, tmp_path, shell):
+        index = self._index()
+        chart = next(r for r in index["records"] if r["kind"] == "Chart")
+        chart["write_up"] = "The S&P 500, AT&T's \"rate\" <img src=x onerror=alert(1)>\n\n**A<b>B** and `a<b>&c`\n"
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        text = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Chart")["docs_text"]
+        assert "S&#38;P 500&#44; AT&#38;T&#39;s" in text and "‹" not in text and "S and P" not in text
+        # the only tags are the writer's own; a tag of the text is written as references
+        prose = text.replace("`a<b>&c`", "")  # code is text already, and is left as written
+        assert prose != text
+        assert set(re.findall(r"<[^>]*>", prose)) <= {"<strong>", "</strong>", "<code>", "</code>", "<em>", "</em>", "<br>"}
+        assert "<img" not in text and "onerror=" not in text
+
+    def test_the_home_page_names_the_catalogs_own_maintainer(self, tmp_path, shell):
+        for maintainer in ("Gina Grad", "", None):
+            index = self._index()
+            manifest = {"project": {"type": "catalog", "name": "C", **({} if maintainer is None else {"maintainer": maintainer})}}
+            writer = ReactWriter(index, theme="catalog")
+            writer.manifest = manifest
+            writer.write(tmp_path / "html", shell=shell)
+            assert _site(tmp_path / "html")["maintainer"] == (maintainer or "")
 
     def test_a_snapshot_links_its_own_site_only_where_the_catalog_built_it(self, tmp_path, shell):
         from chartbook.versions import site_path

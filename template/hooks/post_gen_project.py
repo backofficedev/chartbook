@@ -131,7 +131,6 @@ if not include_r:
     remove_files_by_pattern("src", "*.r")
     remove_files_by_pattern("src", "*.R")
     remove_files_by_pattern("src", "*.Rmd")
-    remove_file("r_requirements.txt")
 
 # Remove Stata-related files if not selected
 if not include_stata:

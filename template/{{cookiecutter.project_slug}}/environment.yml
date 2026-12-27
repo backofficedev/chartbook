@@ -10,11 +10,12 @@ dependencies:
   - fabric==3.2.2
   - holidays
   - ipython
+  - jinja2  # pandas needs it for to_latex()
   - matplotlib==3.9.2
   - numpy>=1.26.4
   - openpyxl==3.1.5
   - pandas-datareader==0.10.0
-  - pandas-market-calendars==4.4.1
+  - pandas-market-calendars==4.4.2
   - pandas==2.2.3
   - paramiko==3.5.0
   - plotly==5.24.1
@@ -28,6 +29,7 @@ dependencies:
   - scikit-learn==1.5.2
   - scipy>=1.12.0
   - seaborn==0.13.2
+  - six  # pandas-datareader imports it and does not ask for it
   - statsmodels==0.14.4
   - xlrd==2.0.1
   - xlwings==0.33.3
@@ -54,6 +56,7 @@ dependencies:
   - r-arrow
   - r-fixest
   - r-ggplot2
+  - r-rmarkdown
   - r-tidyverse
   - r-zoo
   - r-stargazer

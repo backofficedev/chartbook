@@ -115,6 +115,7 @@ from chartbook.store import LINKS as STORE_LINKS
 from chartbook.store import (
     COMPANIONS, record_companions, without_companions,
     ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
+    other_store_said,
 )
 
 #: The lockfile's name, beside ``chartbook.toml``.
@@ -3132,7 +3133,7 @@ def not_in_store_said(
         # This check fetches nothing, so it names what this pipeline lacks and no more
         lines.append("  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.")
     lines.append(
-        f"  Where a store is shared: point CHARTBOOK_STORE at the one that has {'it' if one else 'them'}; in a "
+        f"  Where a store is shared: {other_store_said(one)}; in a "
         f"synced folder, wait for the sync to finish, here and on the machine that made the pin."
     )
     if movable:
@@ -3937,8 +3938,8 @@ def verify(
                         key,
                         asset_id,
                         f"is pinned at {content_hash[:19]}… and the store at {store} "
-                        f"does not have it. {NOT_SYNCED_YET}. Otherwise point CHARTBOOK_STORE "
-                        f"at the store that has it; or {remedy}.",
+                        f"does not have it. {NOT_SYNCED_YET}. Otherwise {other_store_said()}; or "
+                        f"{remedy}.",
                         "not_in_store" if plain else "",
                     )
                 )

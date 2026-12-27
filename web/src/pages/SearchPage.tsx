@@ -1,6 +1,6 @@
-import { useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Boxes, ChartLine, Cpu, Database, FolderOpen, Layers, Quote, Search, Table2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, cx, Empty, PageHeader, RecLink, usePaged } from "../components/ui";
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
@@ -35,19 +35,46 @@ function toggleSet(prev: Set<string>, val: string): Set<string> {
   return next;
 }
 
-export function SearchPage() {
-  const asked = useRouterState({ select: (s) => (s.location.search ?? {}) as { q?: unknown; kind?: unknown } });
-  const routeSearch = { q: paramText(asked.q), kind: paramText(asked.kind) };
-  const [query, setQuery] = useState(() => routeSearch.q ?? "");
-  const [kinds, setKinds] = useState<Set<string>>(() => (routeSearch.kind ? new Set([routeSearch.kind]) : new Set()));
-  const [pipeSet, setPipeSet] = useState<Set<string>>(() => new Set());
-  const [tag, setTag] = useState<string | null>(null);
-  const [sort, setSort] = useState<"relevance" | "name">("relevance");
+/** What is searched for: kept in the address, so that Back from a result, or a copied link, brings it back. */
+type View = { query: string; kinds: Set<string>; pipeSet: Set<string>; tag: string | null; sort: "relevance" | "name" };
+type Asked = { q?: string; kind?: string; pipeline?: string; tag?: string; sort?: string };
 
+const listed = (v?: string) => new Set((v ?? "").split(",").filter(Boolean));
+const viewOf = (a: Asked): View => ({
+  query: a.q ?? "",
+  kinds: listed(a.kind),
+  pipeSet: listed(a.pipeline),
+  tag: a.tag || null,
+  sort: a.sort === "name" ? "name" : "relevance",
+});
+const askedBy = (v: View): Asked => ({
+  q: v.query || undefined,
+  kind: [...v.kinds].join(",") || undefined,
+  pipeline: [...v.pipeSet].join(",") || undefined,
+  tag: v.tag ?? undefined,
+  sort: v.sort === "name" ? "name" : undefined,
+});
+const textOfAsked = (a: Asked) => JSON.stringify([a.q ?? "", a.kind ?? "", a.pipeline ?? "", a.tag ?? "", a.sort ?? ""]);
+
+export function SearchPage() {
+  const navigate = useNavigate();
+  const inAddress = useRouterState({ select: (s) => (s.location.search ?? {}) as Record<string, unknown> });
+  const asked: Asked = Object.fromEntries(["q", "kind", "pipeline", "tag", "sort"].map((k) => [k, paramText(inAddress[k])]));
+  const address = textOfAsked(asked);
+  const [view, setView] = useState<View>(() => viewOf(asked));
+  const { query, kinds, pipeSet, tag, sort } = view;
+  // the addresses this page wrote itself: one that comes back is not a new question, and must not undo what was typed since
+  const written = useRef(new Set<string>());
+  const change = (patch: Partial<View>) => {
+    const next = { ...view, ...patch };
+    setView(next);
+    written.current.add(textOfAsked(askedBy(next)));
+    navigate({ to: "/search" as any, search: askedBy(next) as any, replace: true, resetScroll: false });
+  };
   useEffect(() => {
-    setQuery(typeof routeSearch.q === "string" ? routeSearch.q : "");
-    setKinds(typeof routeSearch.kind === "string" && routeSearch.kind ? new Set([routeSearch.kind]) : new Set());
-  }, [routeSearch.q, routeSearch.kind]);
+    if (written.current.delete(address)) return;
+    setView((now) => (textOfAsked(askedBy(now)) === address ? now : viewOf(asked)));
+  }, [address]);
 
   const searchable = useMemo(
     () => [...records.filter((r) => r.kind !== "Catalog"), ...collectionSearchRecords([...notes, ...notebooks])],
@@ -75,18 +102,13 @@ export function SearchPage() {
   const paged = usePaged(items, 25, filterKey);
   const hasFilters = Boolean(query.trim() || kinds.size || pipeSet.size || tag);
 
-  const clearAll = () => {
-    setQuery("");
-    setKinds(new Set());
-    setPipeSet(new Set());
-    setTag(null);
-  };
+  const clearAll = () => change({ query: "", kinds: new Set(), pipeSet: new Set(), tag: null });
 
   return (
     <>
       <PageHeader
         title="Search"
-        description="Fuzzy and full-text search across every asset, pipeline, and write-up."
+        description="Every asset and pipeline, by name, description, tag, ID, or the words of its write-up."
       />
 
       <div className="mb-6 flex flex-col gap-4">
@@ -95,7 +117,7 @@ export function SearchPage() {
             <Search className="size-4 shrink-0 text-ink-3" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => change({ query: e.target.value })}
               placeholder="Search names, descriptions, tags, IDs, or full text…"
               className="flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
             />
@@ -103,7 +125,7 @@ export function SearchPage() {
               <button
                 type="button"
                 aria-label="Clear search query"
-                onClick={() => setQuery("")}
+                onClick={() => change({ query: "" })}
                 className="rounded p-0.5 text-ink-3 hover:bg-surface-2 hover:text-ink"
               >
                 <X className="size-3.5" />
@@ -116,7 +138,7 @@ export function SearchPage() {
               <button
                 key={mode}
                 type="button"
-                onClick={() => setSort(mode)}
+                onClick={() => change({ sort: mode })}
                 aria-pressed={sort === mode}
                 className={cx(
                   "rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition",
@@ -127,23 +149,13 @@ export function SearchPage() {
               </button>
             ))}
           </div>
-
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearAll}
-              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] font-medium text-ink-2 hover:border-line-strong hover:text-ink"
-            >
-              Clear filters
-            </button>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Type</span>
           <button
             type="button"
-            onClick={() => setKinds(new Set())}
+            onClick={() => change({ kinds: new Set() })}
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
               kinds.size === 0 ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
@@ -158,7 +170,7 @@ export function SearchPage() {
               <button
                 key={k}
                 type="button"
-                onClick={() => setKinds((prev) => toggleSet(prev, k))}
+                onClick={() => change({ kinds: toggleSet(kinds, k) })}
                 className={cx(
                   "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
                   on ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
@@ -177,7 +189,7 @@ export function SearchPage() {
             <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Pipeline</span>
             <button
               type="button"
-              onClick={() => setPipeSet(new Set())}
+              onClick={() => change({ pipeSet: new Set() })}
               className={cx(
                 "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
                 pipeSet.size === 0 ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
@@ -192,7 +204,7 @@ export function SearchPage() {
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => setPipeSet((prev) => toggleSet(prev, p.id))}
+                  onClick={() => change({ pipeSet: toggleSet(pipeSet, p.id) })}
                   className={cx(
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
                     on ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
@@ -215,7 +227,7 @@ export function SearchPage() {
               <button
                 key={t}
                 type="button"
-                onClick={() => setTag((prev) => (prev === t ? null : t))}
+                onClick={() => change({ tag: tag === t ? null : t })}
                 className={cx(
                   "rounded-md px-2 py-0.5 text-[12px] transition",
                   tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2",
@@ -232,6 +244,11 @@ export function SearchPage() {
         <span>
           <span className="tnum font-medium text-ink">{items.length}</span> {items.length === 1 ? "result" : "results"}
         </span>
+        {hasFilters && (
+          <button type="button" onClick={clearAll} className="font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+            Clear search and filters
+          </button>
+        )}
       </div>
 
       {items.length ? (

@@ -3,6 +3,17 @@
 import type { Rec } from "./data";
 import { withoutMarkers } from "./text.ts";
 
+// Letters that are not a letter and an accent to Unicode, though a reader types them so
+const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss" };
+
+/**
+ * Text as the search compares it: lowercase, Latin accents taken off, so that "zurich" finds "Zürich" and
+ * "Zürich" finds "Zurich". Only the accents U+0300 to U+036F: a mark of another script is part of its letter.
+ */
+export function folded(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[łøđß]/g, (c) => PLAIN[c]);
+}
+
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
 /**
@@ -27,18 +38,18 @@ export function textOf(r: Rec): string {
 const lowered = new WeakMap<Rec, string>();
 function wordsOf(r: Rec) {
   let w = lowered.get(r);
-  if (w === undefined) lowered.set(r, (w = decodeReferences(textOf(r)).toLowerCase()));
+  if (w === undefined) lowered.set(r, (w = folded(decodeReferences(textOf(r)))));
   return w;
 }
 
-/** How well a record matches *q* (lowercased): 0 is best; -1 is no match. 5 is a match in its text only. */
+/** How well a record matches *q* (folded): 0 is best; -1 is no match. 5 is a match in its text only. */
 export function score(r: Rec, q: string) {
-  const name = r.name.toLowerCase();
+  const name = folded(r.name);
   if (name.startsWith(q)) return 0;
   if (name.includes(q)) return 1;
-  if ((r.tags ?? []).some((t) => t.toLowerCase().includes(q))) return 2;
-  if ((r.description ?? "").toLowerCase().includes(q)) return 3;
-  if (r.id.toLowerCase().includes(q)) return 4;
+  if ((r.tags ?? []).some((t) => folded(t).includes(q))) return 2;
+  if (folded(r.description ?? "").includes(q)) return 3;
+  if (folded(r.id).includes(q)) return 4;
   if (wordsOf(r).includes(q)) return 5;
   return -1;
 }
@@ -50,35 +61,33 @@ const plain = (s: string) =>
     .split("\n").map(withoutMarkers).join("\n") // emphasis and code markers; an underscore inside a word stays
     .replace(/\s+/g, " ");
 
-const escaped = (q: string) => q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Where *text* first says *q*, case aside, as an index of *text* itself (lowercasing can change a string's length: İ). */
+/** Where *text* first says the folded *q*, as an index of *text* itself (folding can change a string's length: İ, ß). */
 function find(text: string, q: string): number {
   if (!q) return -1;
-  const at = text.search(new RegExp(escaped(q), "i"));
-  if (at >= 0) return at;
-  // q came lowercased (İ is i̇, two units), which a RegExp's case folding does not match: lowercase
-  // the text a character at a time, keeping where each lowered unit came from
-  let lowered = "";
-  const from: number[] = [];
+  const whole = folded(text);
+  if (whole.length === text.length && !/[ßİ\u0300-\u036f]/.test(text)) return whole.indexOf(q); // as nearly always: unit for unit
+  let all = "";
+  const from: number[] = []; // where in the text each folded unit came from
   for (let i = 0; i < text.length; ) {
     const ch = String.fromCodePoint(text.codePointAt(i)!);
-    const low = ch.toLowerCase();
+    const low = folded(ch);
     for (let k = 0; k < low.length; k++) from.push(i);
-    lowered += low;
+    all += low;
     i += ch.length;
   }
-  const hit = lowered.indexOf(q);
+  const hit = all.indexOf(q);
   return hit < 0 ? -1 : from[hit];
 }
 
-/** How many units of *text* from *at* the lowercased *q* covers (fewer than q.length where İ lowercased is two). */
+/** How many units of *text* from *at* the folded *q* covers, an accent written after its last letter included. */
 function matched(text: string, at: number, q: string): number {
-  let lowered = 0;
+  let units = 0;
   let i = at;
-  while (i < text.length && lowered < q.length) {
+  while (i < text.length) {
     const ch = String.fromCodePoint(text.codePointAt(i)!);
-    lowered += ch.toLowerCase().length;
+    const n = folded(ch).length;
+    if (units >= q.length && n) break;
+    units += n;
     i += ch.length;
   }
   return i - at;
@@ -106,7 +115,7 @@ export function snippet(r: Rec, q: string): { before: string; match: string; aft
 
 /** The records that match *query*, best first, at most *limit*; a match in the text only carries its snippet. */
 export function search(records: Rec[], query: string, limit = 12): (Rec & { _snippet?: ReturnType<typeof snippet> })[] {
-  const q = query.trim().toLowerCase();
+  const q = folded(query.trim());
   return records
     .map((r) => [score(r, q), r] as const)
     .filter(([n]) => n >= 0)
@@ -118,7 +127,7 @@ export function search(records: Rec[], query: string, limit = 12): (Rec & { _sni
 /** Whether a record's words hold what a list page's filter box says: its title, name, description and ID, as the page shows them. */
 export function matchesFilter(r: { id: string; name?: string; description?: string; title?: string }, q: string): boolean {
   if (!q) return true;
-  return decodeReferences(`${r.title ?? ""} ${r.name ?? ""} ${r.description ?? ""} ${r.id}`).toLowerCase().includes(q.toLowerCase());
+  return folded(decodeReferences(`${r.title ?? ""} ${r.name ?? ""} ${r.description ?? ""} ${r.id}`)).includes(folded(q));
 }
 
 function isSubsequence(needle: string, haystack: string): boolean {
@@ -150,10 +159,10 @@ function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number;
   const exact = score(r, q);
   if (exact >= 0) return { rank: exact };
   if (tokens.length > 1) {
-    const name = r.name.toLowerCase();
-    const tags = (r.tags ?? []).join(" ").toLowerCase();
-    const desc = (r.description ?? "").toLowerCase();
-    const id = r.id.toLowerCase();
+    const name = folded(r.name);
+    const tags = folded((r.tags ?? []).join(" "));
+    const desc = folded(r.description ?? "");
+    const id = folded(r.id);
     const words = wordsOf(r);
     const meta = `${name} ${tags} ${desc} ${id}`;
     if (tokens.every((t) => meta.includes(t) || words.includes(t))) {
@@ -162,15 +171,15 @@ function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number;
     }
   }
   const compact = q.replace(/\s+/g, "");
-  const localId = (r.id.split("/").pop() ?? r.id).toLowerCase();
-  if (compact.length >= 3 && (isSubsequence(compact, r.name.toLowerCase()) || isSubsequence(compact, localId))) {
+  const localId = folded(r.id.split("/").pop() ?? r.id);
+  if (compact.length >= 3 && (isSubsequence(compact, folded(r.name)) || isSubsequence(compact, localId))) {
     return { rank: 7 };
   }
   return { rank: -1 };
 }
 
 export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): AdvancedSearchResult {
-  const q = (opts.query ?? "").trim().toLowerCase();
+  const q = folded((opts.query ?? "").trim());
   const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
   const kinds = opts.kinds;
   const pipeSet = opts.pipelines;

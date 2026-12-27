@@ -178,17 +178,19 @@ def add_said(*packages: str) -> str:
     return f"`{'uv pip' if _made_by_uv() else 'pip'} install {named}`, or `uv add {named}` in a uv project"
 
 
-def lines_to_the_tool() -> list:
+def lines_to_the_tool(environment: str = "") -> list:
     """For a client installed as a tool, which ``chartbook`` was until 0.9: what puts the tool in its place.
 
     The old one is taken out first. Both have a ``chartbook`` command: uv
     does not install a second, and one that is forced in goes when the
     first is taken out. A tool that has lost packages, and so looks like a
     client, is put in again.
+
+    :param environment: The environment it was installed in; this one by default.
     """
-    if is_a_broken_tool():
+    if not environment and is_a_broken_tool():
         return lines_to_mend(sys.prefix)
-    by, asked = installer(), _asked_for()
+    by, asked = installer(environment), _asked_for(environment)
     asked = asked._replace(extras=asked.extras & _TOOL_EXTRAS)
     if by == "pipx":
         return ["pipx uninstall chartbook", f"pipx install {_requirement(TOOL_PACKAGE, asked.extras)}"]

@@ -43,6 +43,8 @@ Error: backofficedev/us_rates_outlook: post-build check failed:
   '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
 ```
 
+Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
+
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
 ```{image} ../_static/screenshots/guide-claim-light.png
@@ -72,6 +74,8 @@ depends_on = ["treasury_rate_forecasts:table/forecast_eval"]
 ```
 
 You can address any cell using its `key_cols` values and column name (`table/rmse_by_horizon#ar1/20/rmse`)—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
+
+Keys and column names are parts of that address, so they take letters A to Z, digits, `.`, `_` and `-` only. Where a row is a city, a country or a firm, add a column of short codes and make that the key: `sao_paulo` in `city_id`, with `São Paulo` in `city` for people to read.
 
 ```{image} ../_static/screenshots/guide-table-light.png
 :alt: Rendered Table 1 page in the catalog with its underlying data tab, source, and upstream dependency
