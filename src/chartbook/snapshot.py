@@ -1326,10 +1326,10 @@ def _said_unread(pipeline: str, unread: list) -> str:
         f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
     )
     lines.append(
-        f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where the "
-        f"file was written by another version of DuckDB than this environment's ({duckdb.__version__}), build and "
-        f"snapshot in one environment. Where the table or the query is at fault, put it right, or take the dataframe "
-        f"out of chartbook.toml; then build, commit, and snapshot again."
+        f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where a "
+        f"newer DuckDB than ChartBook's ({duckdb.__version__}) wrote the file, upgrade ChartBook's, or have the build "
+        f"write the table as parquet too and declare that. Where the table or the query is at fault, put it right, or "
+        f"take the dataframe out of chartbook.toml; then build, commit, and snapshot again."
     )
     return "\n".join(lines)
 
