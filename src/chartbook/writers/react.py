@@ -272,15 +272,50 @@ _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:
 #: (:mod:`chartbook.framepolicy`) even where the file holds its own scripts
 _VEGA_EMBED_RE = re.compile(r"\bvegaEmbed\s*\(")
 #: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
-_EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s*(?:[\w$\s{},*]{1,500}\bfrom\s*)?\(?\s*["'](?:https?:|//)""")
-#: What runs nothing: a comment of the page, or of a script where one can begin
-_COMMENT_RE = re.compile(r"<!--.*?-->|(?:(?<=[\s;{}>])|^)/\*.*?\*/|^[ \t]*//[^\n]*", re.DOTALL | re.MULTILINE)
+_EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s{0,50}(?:[\w$\s{},*]{1,300}\bfrom\s{0,50})?\(?\s{0,50}["'](?:https?:|//)""")
+_COMMENT_OR_SCRIPT = re.compile(r"<!--|<script\b", re.IGNORECASE)
+_END_OF_SCRIPT = re.compile(r"</script", re.IGNORECASE)
+#: A comment of a script, where one can begin: a line of its own, or a short one after a space or a sign. A long one is
+#: left in, since a string may hold what looks like the beginning of one
+_SCRIPT_COMMENT = re.compile(r"^[ \t]{0,200}//[^\n]*|(?:(?<=[\s;{}])|^)/\*(?:[^*]|\*(?!/)){0,2000}\*/", re.MULTILINE)
+
+
+def _scripts_of(html: str) -> tuple[list[str], list[str]]:
+    """The tags of a page's scripts and the text in them, none of a comment's; in one pass, since a store's file may be written to make a search slow."""
+    tags, texts, at = [], [], 0
+    while (found := _COMMENT_OR_SCRIPT.search(html, at)) is not None:
+        if found.group() == "<!--":
+            end = html.find("-->", found.end())
+            if end < 0:
+                break  # a browser takes all the rest for the comment
+            at = end + 3
+            continue
+        opened = html.find(">", found.end())
+        if opened < 0:
+            break
+        tags.append(html[found.start():min(opened + 1, found.start() + 5000)])
+        ends = _END_OF_SCRIPT.search(html, opened)
+        at = ends.end() if ends is not None else len(html)
+        texts.append(html[opened + 1:ends.start() if ends is not None else len(html)])
+    return tags, texts
+
+
+def _from_the_web(html: str) -> bool:
+    """Whether a page has a ``<script src="https://...">``."""
+    return any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in _scripts_of(html)[0])
 
 
 def draws_with_blocked_scripts(html: str) -> bool:
     """Whether an HTML chart needs scripts that its frame does not run: from the web, or whose code is made from text."""
-    html = _COMMENT_RE.sub("", html)
-    return any(found.search(html) for found in (_EXTERNAL_SCRIPT_RE, _EXTERNAL_IMPORT_RE, _VEGA_EMBED_RE))
+    tags, texts = _scripts_of(html)
+    if any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in tags):
+        return True
+    for text in texts:
+        if _EXTERNAL_IMPORT_RE.search(text) or _VEGA_EMBED_RE.search(text):
+            text = _SCRIPT_COMMENT.sub("", text)
+            if _EXTERNAL_IMPORT_RE.search(text) or _VEGA_EMBED_RE.search(text):
+                return True
+    return False
 
 
 def figure_from_html(html: str) -> Optional[dict]:
@@ -2436,7 +2471,7 @@ class ReactWriter(SphinxWriter):
             shown["too_large"] = size
             return shown
         shown["figure"] = True
-        if _EXTERNAL_SCRIPT_RE.search(html):
+        if _from_the_web(html):
             shown["external_script"] = True
         shown["size"] = size
         return shown

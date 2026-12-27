@@ -67,7 +67,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The first snapshot of a pipeline is refused where the store has the same ID in other capitals. Every catalog over that store stopped. Where a store has both already, the catalog names the one to leave out.
 - `chartbook audit --impact` of a misspelled asset of another pipeline says so. It said that nothing depends on it.
 - `chartbook run --check` warns of columns that differ only in capitals: `data.sql("select beta …")` may give `Beta`, since SQL does not tell them apart.
-- **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch has a newer one, and whose it is where this branch has none.
+- **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch, or one that is gone, has a newer one.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - With `mode = "results"`, `chartbook lock inputs` and `lock inputs --update` no longer undo each other over a table whose display file git ignores.
 - `chartbook audit --impact` lists each place where the paper uses the asset with `\cbval`, `\cbtable` or `\cbchart`. It looked at `\cbcheck` alone, and could say that nothing depends on a chart the paper shows.
@@ -75,7 +75,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook restore` puts back a model's scores too,** the file at its `metrics_path`. In a fresh clone a kept model came back without them, and `chartbook run` then stopped.
 - After a build with a linked dependency that failed, a kept output that it did not make no longer has to be made again.
 - `chartbook snapshot` says when the newest snapshot was of a commit that you have not pulled. What a dependency's update says of data that ends sooner, or whose columns changed, is that, not "earlier rows changed".
-- `chartbook store gc` keeps the snapshot of a commit that had a git tag after the project's folder is moved.
+- `chartbook store gc` keeps the snapshot of a commit that had a git tag when it was made, after the project's folder is moved.
 - A file with git's conflict marks in it is said to have them.
 - A catalog shows the tags of snapshots made with 0.8.0 as their `chartbook.toml` has them. A project that had not changed since stayed under `Gdp`, apart from those under `GDP`.
 - `chartbook publish` names the dataframes in a DuckDB source, whose rows it does not stage, and no longer counts them as staged. `create-data-glimpses` names them too.
