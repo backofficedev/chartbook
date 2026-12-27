@@ -75,16 +75,10 @@ class NotTheToolError(Exception):
 
 
 def has_tool() -> bool:
-    """Whether this environment has the tool, and not the client alone.
-
-    While both are one package, that is whether the libraries that only the
-    tool needs can be found. None is imported, which would slow every
-    command. All are asked for: a project may well have DuckDB and Jinja2
-    of its own.
-    """
+    """Whether this environment has the tool, and not the client alone: whether ``chartbook-cli`` is installed in it."""
     from importlib.util import find_spec
 
-    return all(find_spec(name) is not None for name in ("duckdb", "jinja2", "markdown_it", "cookiecutter", "openpyxl"))
+    return find_spec("chartbook_cli") is not None
 
 
 # --- Where a tool may be -------------------------------------------------------
@@ -196,6 +190,7 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
     """
     if has_tool():
         environ.pop(HANDED_OVER_ENV_VAR, None)
+        _check_the_two_are_one_version()
         return None
     steps, handed_over = _handed_over(environ)
     named = environ.get(TOOL_ENV_VAR, "").strip()
@@ -222,6 +217,27 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
     return found
 
 
+def _check_the_two_are_one_version() -> None:
+    """Stop where the tool's package and ChartBook's code are of two versions.
+
+    ``pip install -U chartbook`` beside chartbook-cli leaves them so, and
+    a library the later one needs may be missing.
+
+    :raises NotTheToolError: If they are.
+    """
+    import chartbook_cli
+
+    from chartbook.__about__ import __version__
+
+    if chartbook_cli.__version__ != __version__:
+        from chartbook._installs import install_said
+
+        raise NotTheToolError(
+            f"This environment has chartbook {__version__} and {TOOL_PACKAGE} {chartbook_cli.__version__}, and the two must be one version.\n"
+            f"Upgrade {TOOL_PACKAGE}, which brings the other: {install_said(upgrade=True)}"
+        )
+
+
 def _handed_over(environ: Mapping[str, str]) -> tuple:
     """How many times this command has been handed over, and to which command the last time."""
     steps, _, command = environ.get(HANDED_OVER_ENV_VAR, "").partition(" ")
@@ -240,12 +256,15 @@ def _not_a_tool_said(command: str, named: bool) -> str:
             f"{TOOL_ENV_VAR} names {command}, and its environment, {sys.prefix}, has no ChartBook tool, only the client.\n"
             f"Set it to the chartbook command of the tool's environment, or unset it to have the tool looked for."
         )
-    return (
-        f"The ChartBook tool at {command} is not whole: packages it needs are missing from {sys.prefix}.\n"
-        f"Install it again, by what installed it:\n\n"
-        f"    uv tool install --reinstall {TOOL_PACKAGE}\n\n"
-        f"    pipx reinstall {TOOL_PACKAGE}"
-    )
+    return f"The ChartBook tool at {command} is not whole: packages it needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}"
+
+
+def _mend_said(environment: str) -> str:
+    """How to install the tool in an environment again, with the extras and the other packages it was asked to have."""
+    from chartbook._installs import lines_to_mend
+
+    lines = lines_to_mend(environment)
+    return f"Install it again{', by what installed it' if len(lines) > 1 else ''}:\n\n" + "\n\n".join(f"    {line}" for line in lines)
 
 
 # --- Handing over --------------------------------------------------------------
@@ -272,10 +291,7 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
     except OSError as error:
         # A tool whose own Python is gone is one of these: the command is there, and what it is run by is not
         raise NotTheToolError(
-            f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n"
-            f"Install it again, by what installed it:\n\n"
-            f"    uv tool install --reinstall {TOOL_PACKAGE}\n\n"
-            f"    pipx reinstall {TOOL_PACKAGE}"
+            f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n{_mend_said(_environment_of(command))}"
         ) from None
     raise AssertionError("os.execve returned")  # pragma: no cover - it replaces the process or raises
 
@@ -304,6 +320,18 @@ def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
 # --- The command ---------------------------------------------------------------
 
 
+def _how_to_install() -> str:
+    """What to do on a computer with no tool; where this very client was installed as one, how to put the tool in its place."""
+    from chartbook._installs import is_a_broken_tool, is_a_tool, lines_to_the_tool
+
+    if not is_a_tool():
+        return INSTALL_IT
+    if is_a_broken_tool():
+        return f"Packages the tool needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}\n"
+    lines = "\n".join(f"    {line}" for line in lines_to_the_tool())
+    return f"The package `chartbook` is now only what a project's scripts read data with. Put the tool in its place:\n\n{lines}\n"
+
+
 def _shown(folder: str) -> str:
     """A folder as a line shows it, with ``~`` for the user's own."""
     home = os.path.expanduser("~")
@@ -329,7 +357,10 @@ def _say_versions(command: Optional[str]) -> int:
         pass
     print(f"chartbook {__version__} (client, in this project)", flush=True)
     if command is None:
-        print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: uv tool install {TOOL_PACKAGE}")
+        from chartbook._installs import is_a_tool, lines_to_the_tool
+
+        lines = ", then ".join(lines_to_the_tool()) if is_a_tool() else f"uv tool install {TOOL_PACKAGE}"
+        print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: {lines}")
         return 0
     try:
         asked = subprocess.run(
@@ -378,8 +409,8 @@ def main() -> int:
                 finally:
                     if sys.stdout is not None:
                         sys.stdout.flush()
-                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
-            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
+                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
+            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
             return 1
         if command is None:
             return _run_here()

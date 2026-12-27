@@ -214,11 +214,10 @@ def test_this_environment_has_the_tool_and_finding_out_imports_nothing_of_it():
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, encoding="utf-8", check=True, env=env)
     has, loaded = json.loads(done.stdout)
     assert has is True
-    # A project with DuckDB and Jinja2 of its own is still a client
-    for one in ("markdown_it", "cookiecutter", "openpyxl"):
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(importlib.util, "find_spec", lambda name, one=one: None if name == one else True)
-            assert not _launcher.has_tool()
+    # Whatever libraries a project has of its own, it is a client until chartbook-cli is installed in it
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(importlib.util, "find_spec", lambda name: None if name == "chartbook_cli" else True)
+        assert not _launcher.has_tool()
     assert not {"click", "tomlkit", "polars", "duckdb", "jinja2", "pyarrow", "numpy"} & set(loaded), loaded
 
 

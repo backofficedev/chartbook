@@ -189,8 +189,8 @@ class TestPinUpdateAndAddRaiseTheLine:
         monkeypatch.setattr("chartbook.__about__.__version__", "0.5.1")
         with pytest.raises(manifest.RequiresChartbookError) as told:
             manifest.require_chartbook(tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8")))
-        assert "requires ChartBook >=0.8.0" in str(told.value) and '`pip install -U "chartbook>=0.8.0"`' in str(told.value)
-        assert '`uv add "chartbook>=0.8.0"`' in str(told.value)
+        assert "requires ChartBook >=0.8.0" in str(told.value) and '`pip install -U "chartbook-cli>=0.8.0"`' in str(told.value)
+        assert '`uv add "chartbook-cli>=0.8.0"`' in str(told.value)
 
     def test_an_earlier_lockfile_written_again_raises_it(self, report, rates, store):
         snapshot.make(rates, store=store)
@@ -667,8 +667,8 @@ class TestAFileOfALaterVersion:
     """This ChartBook, given a file a later one wrote, says so and how to get that one: the next upgrade is told as this one could not be."""
 
     ADVICE = (
-        f". A later ChartBook than this one ({__version__}) wrote it. Install it: `pip install -U chartbook`, or "
-        f"`uv sync --upgrade-package chartbook` in a uv project"
+        f". A later ChartBook than this one ({__version__}) wrote it. Install it: `pip install -U chartbook-cli`, or "
+        f"`uv sync --upgrade-package chartbook-cli` in a uv project"
     )
 
     def later(self, taken: snapshot.Snapshot) -> None:

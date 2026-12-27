@@ -195,11 +195,20 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        raise RequiresChartbookError(
-            f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook "
-            f'{__version__}. Install one that meets it: `pip install -U "chartbook{value}"`, or '
-            f'`uv add "chartbook{value}"` in a uv project.'
+        from chartbook._installs import install_said
+
+        said = (
+            f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook {__version__}. "
         )
+        wanted = SpecifierSet(value)
+        later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
+        if any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later):
+            # The tool has no such version: until 0.9 there was one package, with everything in it
+            raise RequiresChartbookError(
+                f'{said}Install one that meets it in the project\'s own environment: `pip install "chartbook{value}"`, or '
+                f'`uv add "chartbook{value}"` in a uv project.'
+            )
+        raise RequiresChartbookError(f"{said}Install one that meets it: {install_said(version=value, upgrade=True)}.")
 
 
 def later_form_said(found, reads: str) -> str:
@@ -216,10 +225,9 @@ def later_form_said(found, reads: str) -> str:
     ours = is_form.fullmatch(reads)
     if not theirs or not ours or theirs.group(1) != ours.group(1) or int(theirs.group(2)) <= int(ours.group(2)):
         return ""
-    return (
-        f". A later ChartBook than this one ({__version__}) wrote it. Install it: `pip install -U chartbook`, or "
-        f"`uv sync --upgrade-package chartbook` in a uv project"
-    )
+    from chartbook._installs import install_said
+
+    return f". A later ChartBook than this one ({__version__}) wrote it. Install it: {install_said(upgrade=True)}"
 
 
 def _versions_before(since: str) -> list:

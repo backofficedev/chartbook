@@ -269,7 +269,7 @@ def task_sphinx():
 
 
 def task_build_package():
-    """Build the wheel and the sdist into dist/, for publishing.
+    """Build the wheel and the sdist of both packages into dist/, for publishing.
 
     `uv build` calls the hatchling backend, whose hook records the commit the
     template is at (`hatch_build.py`) and stops where it cannot: build from a
@@ -281,7 +281,7 @@ def task_build_package():
         raise RuntimeError(f"{about} does not say __version__, so the package's file names cannot be known.")
     version = str(Version(said.group(1)))  # as hatchling names the files: 0.3.0-rc1 is 0.3.0rc1
     return {
-        "actions": ["uv build"],
+        "actions": ["uv build", "uv build --package chartbook-cli"],
         # What goes into the package (see pyproject.toml and hatch_build.py),
         # and the commit, which the package records
         "file_dep": git_files(
@@ -291,10 +291,13 @@ def task_build_package():
             PROJECT_ROOT / "README.md",
             PROJECT_ROOT / "LICENSE.md",
             PROJECT_ROOT / "hatch_build.py",
+            PROJECT_ROOT / "packages",
         ),
         "targets": [
             PROJECT_ROOT / "dist" / f"chartbook-{version}.tar.gz",
             PROJECT_ROOT / "dist" / f"chartbook-{version}-py3-none-any.whl",
+            PROJECT_ROOT / "dist" / f"chartbook_cli-{version}.tar.gz",
+            PROJECT_ROOT / "dist" / f"chartbook_cli-{version}-py3-none-any.whl",
         ],
         "uptodate": [unchanged("commit", git_head)],
         "task_dep": ["sphinx"],

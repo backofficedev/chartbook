@@ -10,14 +10,43 @@ import tomli
 PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
 
 
-def _project():
-    with open(PYPROJECT, "rb") as f:
+TOOL = PYPROJECT.parent / "packages" / "chartbook-cli"
+
+
+def _project(pyproject=PYPROJECT):
+    with open(pyproject, "rb") as f:
         return tomli.load(f)["project"]
+
+
+def _tool():
+    """chartbook-cli, which is chartbook and what the tool needs besides."""
+    return _project(TOOL / "pyproject.toml")
+
+
+def _names(requirements) -> set:
+    from packaging.requirements import Requirement
+
+    return {Requirement(r).name.lower().replace("_", "-") for r in requirements}
 
 
 def test_the_command_is_the_launchers():
     """It finds which ChartBook on this computer runs the command (chartbook._launcher)."""
     assert _project()["scripts"] == {"chartbook": "chartbook._launcher:main"}
+    # uv and pipx put on PATH the commands of the package they were asked for, and of no other
+    assert _tool()["scripts"] == _project()["scripts"]
+
+
+def test_the_two_packages_are_one_version():
+    """The tool's is written out, since its sdist has no src/chartbook to read it from; and it takes exactly that client."""
+    from chartbook.__about__ import __version__
+
+    tool = _tool()
+    assert tool["version"] == __version__
+    assert [r for r in tool["dependencies"] if r.startswith("chartbook")] == [f"chartbook=={__version__}"]
+    said = (TOOL / "src" / "chartbook_cli" / "__init__.py").read_text(encoding="utf-8")
+    assert f'__version__ = "{__version__}"' in said
+    assert tool["requires-python"] == _project()["requires-python"]
+    assert (TOOL / "LICENSE.md").read_bytes() == (PYPROJECT.parent / "LICENSE.md").read_bytes()
 
 
 def test_the_sql_extra_is_duckdb_and_what_its_frames_need():
@@ -29,23 +58,24 @@ def test_the_sql_extra_is_duckdb_and_what_its_frames_need():
 
     sql = _project()["optional-dependencies"]["sql"]
     assert [Requirement(r).name for r in sql] == ["duckdb", "polars", "pyarrow"]
-    assert set(sql) <= set(_project()["dependencies"])
+    assert set(sql) <= set(_tool()["dependencies"])
     assert f"polars>={formats._POLARS_FOR_DUCKDB}" in sql
 
 
 def test_the_extras_are_a_store_a_warehouse_and_the_optional_site_tools():
-    """The user-facing extras are DuckDB, cloud stores, warehouse drivers, and optional
-    site generators (Sphinx and MkDocs, since React is the default in 0.7.0);
-    the contributor toolchain is the `dev` dependency group, not an extra.
+    """A project's are what its own scripts may read. The site generators beside React (Sphinx and MkDocs)
+    are the tool's; the contributor toolchain is the `dev` dependency group, not an extra.
     """
-    extras = _project()["optional-dependencies"]
-    assert set(extras) == {"sql", "s3", "databricks", "sphinx", "mkdocs"}
+    extras, tools = _project()["optional-dependencies"], _tool()["optional-dependencies"]
+    assert set(extras) == {"sql", "s3", "databricks"}
+    assert set(tools) == {"s3", "databricks", "sphinx", "mkdocs"}
+    assert tools["s3"] == ["chartbook[s3]"] and tools["databricks"] == ["chartbook[databricks]"]
     assert [r.split(">")[0] for r in extras["s3"]] == ["boto3"]
     assert [r.split(">")[0] for r in extras["databricks"]] == ["databricks-sql-connector[pyarrow]"]
-    assert [r.split(">")[0] for r in extras["mkdocs"]] == ["mkdocs", "mkdocs-material", "mkdocs-jupyter"]
+    assert [r.split(">")[0] for r in tools["mkdocs"]] == ["mkdocs", "mkdocs-material", "mkdocs-jupyter"]
     sphinx_names = {
         r.split(">")[0].split("<")[0].split("=")[0].strip().lower().replace("_", "-")
-        for r in extras["sphinx"]
+        for r in tools["sphinx"]
     }
     assert {"sphinx", "myst-nb", "myst-parser", "ablog", "sphinx-book-theme", "pydata-sphinx-theme"} <= sphinx_names
 
@@ -62,16 +92,22 @@ def test_a_backend_is_an_entry_point():
     }
 
 
-def test_everything_is_a_base_dependency():
-    """One install includes data loading, Markdown AST/templates, and init — without Sphinx or plotting."""
-    names = {
-        requirement.split(">")[0].split("<")[0].split("=")[0].strip().lower()
-        for requirement in _project()["dependencies"]
+def test_the_client_is_small():
+    """Its list is exact: each package here goes into every project that uses ChartBook, beside what the project chose."""
+    from packaging.requirements import Requirement
+
+    needs = _project()["dependencies"]
+    assert _names(needs) == {"click", "tomli", "tomli-w", "tomlkit", "packaging", "python-decouple", "polars"}
+    # No upper limit on any: a project's own versions are its own
+    assert {spec.operator for r in needs for spec in Requirement(r).specifier} == {">="}
+
+
+def test_the_tool_has_the_rest():
+    """One install of it runs, locks, snapshots and builds a site: without Sphinx or plotting."""
+    names = _names(_tool()["dependencies"])
+    assert names == {
+        "chartbook", "polars", "pyarrow", "duckdb", "numpy", "jinja2", "markdown-it-py", "cookiecutter", "openpyxl",
     }
-    assert {"polars", "numpy", "jinja2", "markdown-it-py", "cookiecutter", "click"} <= names
-    assert {"sphinx", "plotly", "matplotlib", "kaleido", "pluggy", "fredapi", "pandas-datareader"}.isdisjoint(names)
-    # A read as pandas uses the project's own; cruft is a tool whoever follows the template installs
-    assert {"pandas", "cruft"}.isdisjoint(names)
 
 
 def test_every_package_the_code_imports_is_declared():
@@ -82,7 +118,10 @@ def test_every_package_the_code_imports_is_declared():
     from packaging.requirements import Requirement
 
     project = _project()
-    declared = [*project["dependencies"], *(r for extra in project["optional-dependencies"].values() for r in extra)]
+    declared = [
+        r for one in (project, _tool())
+        for r in (*one["dependencies"], *(r for extra in one["optional-dependencies"].values() for r in extra))
+    ]
     names = {Requirement(r).name.lower().replace("-", "_") for r in declared}
     # What a package is imported as, where that is not its name
     names |= {"markdown_it", "decouple", "databricks"}
@@ -100,7 +139,7 @@ def test_every_package_the_code_imports_is_declared():
                 found = [node.module]
             else:
                 continue
-            for name in {one.split(".")[0] for one in found} - {"chartbook"} - set(sys.stdlib_module_names):
+            for name in {one.split(".")[0] for one in found} - {"chartbook", "chartbook_cli"} - set(sys.stdlib_module_names):
                 if name.lower() not in names:
                     undeclared.setdefault(name, file.relative_to(package).as_posix())
     assert undeclared == {}
@@ -119,7 +158,7 @@ def test_the_quickstarts_install_line_names_what_its_script_imports():
     tree = ast.parse(script.read_text(encoding="utf-8"))
     imported = {alias.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module.split(".")[0] for node in tree.body if isinstance(node, ast.ImportFrom)}
-    needed = imported - set(sys.stdlib_module_names) - {Requirement(r).name for r in _project()["dependencies"]}
+    needed = imported - set(sys.stdlib_module_names) - {Requirement(r).name for r in _tool()["dependencies"]}
     lines = re.findall(r"^(?:uv )?pip install (.*)$", (docs / "getting-started.md").read_text(encoding="utf-8"), re.M)
     assert len(lines) == 3
     for line in lines:
@@ -192,7 +231,7 @@ def test_the_sdist_keeps_the_source_layout():
 
 def test_cookiecutter_is_a_dependency_of_its_own():
     """`chartbook init` renders with it directly, and the template's questions need 2.2's __prompts__."""
-    assert "cookiecutter>=2.2" in _project()["dependencies"]
+    assert "cookiecutter>=2.2" in _tool()["dependencies"]
 
 
 def _hook_module(monkeypatch):
@@ -581,10 +620,13 @@ def _tasks(module):
 
 
 def test_the_release_build_task_is_a_plain_build():
-    """`doit build_package` is `uv build`, which calls the hatchling backend: the hook itself stops a build
+    """`doit build_package` is `uv build`, once for each package, which calls the hatchling backend: the hook itself stops a build
     that cannot record its commit, so there is no setting to remember (the maintainer asked why there was
     one; there is not)."""
-    assert _dodo().task_build_package()["actions"] == ["uv build"]
+    task = _dodo().task_build_package()
+    assert task["actions"] == ["uv build", "uv build --package chartbook-cli"]
+    made = {Path(target).name.split("-")[0] for target in task["targets"]}
+    assert made == {"chartbook", "chartbook_cli"} and len(task["targets"]) == 4
 
 
 def test_plain_doit_runs_each_suite_once():
@@ -614,8 +656,18 @@ def test_the_dev_group_gives_the_suite_what_the_matrix_gives_it():
         # The distribution name alone, as PEP 503 compares it
         return {re.split(r"[\[<>=!~; ]", requirement, maxsplit=1)[0].lower().replace("_", "-") for requirement in requirements}
 
+    # An install command's `pip` is the first on PATH: it put a package in the developer's own environment
+    assert not {"pre-install-commands", "post-install-commands"} & set(document["tool"]["hatch"]["envs"]["hatch-test"])
     matrix = names(document["tool"]["hatch"]["envs"]["hatch-test"]["extra-dependencies"])
     dev = names(document["dependency-groups"]["dev"])
+    # The dev group has the tool itself, and so what it needs; Hatch does not read uv's workspace, and is told
+    tool = _tool()
+    needed = {*tool["dependencies"], *tool["optional-dependencies"]["sphinx"]}
+    needed = {r for r in needed if not r.startswith("chartbook==")}
+    told = set(document["tool"]["hatch"]["envs"]["hatch-test"]["extra-dependencies"])
+    assert needed <= told, f"missing from hatch-test: {sorted(needed - told)}"
+    assert "chartbook-cli" in dev
+    dev |= names(needed)
     assert matrix <= dev, f"missing from the dev group: {sorted(matrix - dev)}"
     # And what `uv run pytest -n …` needs, which the page and the CI workflow type: one of hatch's own
     # defaults for its test environments, so no extra dependency there names it

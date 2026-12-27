@@ -1505,7 +1505,9 @@ def get_site_look(where: Optional[dict] = None) -> dict:
         )
         hint = ""
         if owner == "sphinx":
-            hint = ' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'
+            from chartbook._installs import install_line
+
+            hint = f' Set writer = "sphinx" (and install with `{install_line("sphinx")}` if needed) to use it.'
         elif owner:
             hint = f' Set writer = "{owner}" to use it.'
         raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.{hint}")

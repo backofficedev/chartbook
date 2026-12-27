@@ -460,7 +460,7 @@ def test_check_names_a_site_that_is_not_a_table_once(pipeline_project, no_enviro
 
 def test_sphinx_theme_without_writer_suggests_setting_sphinx(no_environment):
     _settings(config.get_global_settings_path(), {"theme": "report"})
-    with pytest.raises(ValueError, match=r'Set writer = "sphinx".*chartbook\[sphinx\]'):
+    with pytest.raises(ValueError, match=r'Set writer = "sphinx".*chartbook-cli\[sphinx\]'):
         get_site_look()
 
 
@@ -492,7 +492,7 @@ def test_sphinx_writer_without_extra_fails_with_install_hint(pipeline_project, m
     monkeypatch.chdir(pipeline_project)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code != 0
-    assert 'pip install "chartbook[sphinx]"' in result.output
+    assert 'pip install "chartbook-cli[sphinx]"' in result.output
 
 
 def test_generate_docs_sphinx_without_extra_fails_with_install_hint(pipeline_project, monkeypatch, capsys):
@@ -509,7 +509,7 @@ def test_generate_docs_sphinx_without_extra_fails_with_install_hint(pipeline_pro
             should_remove_existing=True,
         )
     assert exited.value.code == 1
-    assert 'pip install "chartbook[sphinx]"' in capsys.readouterr().err
+    assert 'pip install "chartbook-cli[sphinx]"' in capsys.readouterr().err
 
 
 def test_publish_works_without_sphinx_installed(pipeline_project, no_environment, monkeypatch):

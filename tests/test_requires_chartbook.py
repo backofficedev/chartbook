@@ -51,8 +51,8 @@ class TestTheRequirement:
             require_chartbook(_requiring(">=99.0"), "rates/chartbook.toml")
         assert str(error.value) == (
             f"rates/chartbook.toml requires ChartBook >=99.0 ([project] requires_chartbook), and this is ChartBook "
-            f'{__version__}. Install one that meets it: `pip install -U "chartbook>=99.0"`, or '
-            f'`uv add "chartbook>=99.0"` in a uv project.'
+            f'{__version__}. Install one that meets it: `pip install -U "chartbook-cli>=99.0"`, or '
+            f'`uv add "chartbook-cli>=99.0"` in a uv project.'
         )
 
     def test_an_upper_bound_is_honoured(self):

@@ -1418,8 +1418,8 @@ class TestTheQuestions:
 
         `chartbook>=0.1.0` let in versions older than the newest release,
         and a fixed floor goes out of date with each one. And no file may
-        pin a Polars older than the one ChartBook needs, or the environment
-        does not resolve.
+        keep out the Polars the tool needs, or an environment with both does
+        not resolve.
         """
         import chartbook
         import tomli
@@ -1454,7 +1454,9 @@ class TestTheQuestions:
             }
         assert found
 
-        ours = tomli.loads((Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        # The tool's, which is the higher: the project may have chartbook-cli, or chartbook[sql], in its environment
+        tool = Path(__file__).parent.parent / "packages" / "chartbook-cli" / "pyproject.toml"
+        ours = tomli.loads(tool.read_text(encoding="utf-8"))["project"]
         polars_floor = next(
             Version(spec.version)
             for spec in next(Requirement(d) for d in ours["dependencies"] if d.startswith("polars")).specifier
