@@ -130,10 +130,11 @@ class TestWhatDiffers:
     def test_both_are_said_what_it_was_built_from_first(self, demo, store):
         assert _run().exit_code == 0
         _change(demo / "out.csv", "a,b\n1,2\n3,4\n")
-        _change(demo / ".gitignore", IGNORED + "/other\n")
+        _change(demo / ".gitignore", IGNORED + "/other\n")  # which no build reads
+        _change(demo / "load.py", "x = 1\n")
         _committed(demo)
         assert _snapshot().output.splitlines() == [
-            "Error: acme/demo: these differ from what it was built from: .gitignore.",
+            "Error: acme/demo: these differ from what it was built from: load.py (new).",
             "  And these differ from what its build left: out.csv.",
             AGAIN.format(""),
         ]

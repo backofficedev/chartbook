@@ -313,7 +313,7 @@ class TestAProjectWithOnlyTheClient:
         done = _run(client, "--version")
         assert done.returncode == 0 and done.stderr == ""
         assert done.stdout.splitlines() == [
-            f"chartbook {__version__} (client, in this project)",
+            f"chartbook {__version__} (client, in this environment)",
             "chartbook-cli (tool) is not on this computer. Install it once: uv tool install chartbook-cli",
         ]
 
@@ -339,7 +339,7 @@ class TestAProjectWithOnlyTheClient:
         done = _run(client, "--version", CHARTBOOK_TOOL=str(TOOL))
         assert done.returncode == 0, done.stderr
         first, second = done.stdout.splitlines()
-        assert first == f"chartbook {__version__} (client, in this project)"
+        assert first == f"chartbook {__version__} (client, in this environment)"
         assert second.startswith(f"chartbook-cli {__version__} (tool, ")
         helped = _run(client, "lock", "--help", CHARTBOOK_TOOL=str(TOOL))
         assert helped.returncode == 0 and "Usage: chartbook" in helped.stdout and helped.stderr == ""

@@ -414,7 +414,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const again = useFollowedAgain();
   const [tab, show] = useState<DataTab>(asked ?? "overview");
   useEffect(() => {
-    if (asked) show(asked);
+    show(asked ?? "overview");
   }, [asked, activePart, r?.id, again]);
   // The tab is kept in the address, so that Back, a reload or a copied link opens it
   const navigate = useNavigate();
@@ -428,6 +428,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const cols: { name: string; dtype: string }[] = r.columns ?? r.preview?.columns ?? [];
   const covBy = new Map<string, any>((r.coverage?.columns ?? []).map((c: any) => [c.name, c]));
   const docs: Record<string, string> = r.series_docs ?? {};
+  const hasShape = cols.some((c) => r.sparks?.[c.name]);
   const loc = r.location ?? { kind: "" };
 
   return (
@@ -555,10 +556,10 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   <th className="px-5 py-3 font-medium">Column</th>
                   <th className="px-3 py-3 font-medium">Type</th>
                   <th className="px-3 py-3 font-medium">Unit</th>
-                  <th className="px-3 py-3 font-medium">Shape</th>
-                  <th className="px-3 py-3 font-medium">Filled</th>
-                  <th className="px-3 py-3 font-medium">Last date with a value</th>
-                  <th className="px-5 py-3 font-medium">Description</th>
+                  {hasShape && <th className="px-3 py-3 font-medium">Shape</th>}
+                  {covBy.size > 0 && <th className="px-3 py-3 font-medium">Filled</th>}
+                  {covBy.size > 0 && <th className="px-3 py-3 font-medium">Last date with a value</th>}
+                  <th className="min-w-56 px-5 py-3 font-medium">Description</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -579,8 +580,8 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                           <span className="ml-1.5"><Badge tone="neutral">{r.series_meta[c.name].bounds}</Badge></span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5">{r.sparks?.[c.name] && <Spark values={r.sparks[c.name]} />}</td>
-                      <td className="tnum px-3 py-2.5 text-ink-2">
+                      {hasShape && <td className="px-3 py-2.5">{r.sparks?.[c.name] && <Spark values={r.sparks[c.name]} />}</td>}
+                      {covBy.size > 0 && <td className="tnum px-3 py-2.5 text-ink-2">
                         {cv && (
                           <span className="flex items-center gap-2">
                             <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface-3">
@@ -589,8 +590,8 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                             {Math.round(cv.fill * 100)}%
                           </span>
                         )}
-                      </td>
-                      <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>
+                      </td>}
+                      {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>}
                       <td className="px-5 py-2.5 text-ink-2">{docs[c.name] ?? r.series_meta?.[c.name]?.description ?? ""}</td>
                     </tr>
                   );

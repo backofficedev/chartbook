@@ -54,3 +54,10 @@ export function withoutTitle(text: string, title: string): string {
   const same = (s: string) => withoutMarkers(s).replace(/\s+/g, " ").trim().toLowerCase();
   return first && same(first[1]) === same(title) ? text.slice(first[0].length) : text;
 }
+
+/**
+ * Whether what stands between two dollars holds a link, so that they are prices: "$5 [margins](cb:chart/margins) or $6".
+ * "$E[r_i](1+g)$" holds none. As chartbook.writers.stored reads it (_LINK_IN_MATH).
+ */
+export const holdsALink = (body: string) =>
+  /(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]+:|\.{0,2}\/|#|[^()\s]*\.(?:md|html?|ipynb)\b)|(?:^|\s)!?\[[^[\]]+\]\([^()\s]+\)/i.test(body);

@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
+from chartbook.__about__ import __version__
+
 # What every script goes through is written with os.path, not Path: a test that says it is on Windows, to see the
 # command a script is run by, could make no Path here
 _WINDOWS = sys.platform == "win32"
@@ -90,6 +92,9 @@ def _is_another_projects(prefix: str, directory: Union[str, Path]) -> bool:
     folder = os.path.dirname(os.path.abspath(prefix))
     if os.path.basename(os.path.abspath(prefix)) != ".venv" or _same(folder, directory):
         return False
+    if Path(directory).resolve().is_relative_to(Path(folder).resolve()):
+        # One of a folder above it, as a uv workspace has: activated, it is this project's too, unless it has its own
+        return _python_in(Path(directory) / ".venv") is not None
     return any(os.path.isfile(os.path.join(folder, name)) for name in ("chartbook.toml", "pyproject.toml"))
 
 
@@ -114,8 +119,70 @@ def without_python(directory: Union[str, Path]) -> Optional[Path]:
     """The project's ``.venv`` where it has no Python any more, as after the one it was made from was removed; else None."""
     if not is_apart(directory):
         return None
-    kept = [one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and (one / "pyvenv.cfg").is_file()]
-    return kept[0] if kept and not any(_python_in(one) for one in kept) else None
+    places = _environments_of(Path(directory).resolve())
+    if any(_python_in(one) for one in places):
+        return None
+    return next((one for one in places if one.name == ".venv" and (one / "pyvenv.cfg").is_file()), None)
+
+
+#: Where a line starts Python, or a tool that is a Python package's, by its bare name or its path
+_STARTS_PYTHON = re.compile(
+    r"(?:^|[;&|({`])[ \t]*(?:(?:then|do|else|if|while|until|time|exec|env|call|nohup)[ \t]+|\w+=(?:x|[^\s`(]*)[ \t]+)*"
+    r"(?:[^\s;&|()`]*[\\/])?(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make)(?:\.exe)?(?=$|[\s;&|)`])",
+    re.MULTILINE | re.IGNORECASE,
+)
+#: One that brings an environment of its own, and makes a broken one again
+_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|({@])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)[ \t]+(?:run|sync|install)\b")
+#: Commands of a shell and of other languages, none of which starts Python
+_NO_PYTHON = frozenset(
+    "rscript r stata stata-mp stata-se statamp-64 julia matlab octave sas node npm npx latexmk pdflatex xelatex lualatex tectonic bibtex biber duckdb "
+    "docker git curl wget cd echo printf set export true false test [ [[ : mkdir cp mv rm rmdir ls cat touch ln pwd sleep date grep sed awk sort head "
+    "tail tee wc find chmod tar zip unzip gzip gunzip exit wait trap fi done esac } ) for copy move del md rd rem rsync cmp diff".split()
+)
+
+
+def needs_a_python(script: str) -> bool:
+    """Whether a script may use the Python environment it is run in, so that a project's broken one matters.
+
+    It does where it starts Python by its name. Else one with ``uv run`` in
+    it does not. Any other is taken to, as ``bash build.sh`` and ``just``
+    may, unless each of its commands is known to be of something else: a
+    build in the wrong Python writes data that looks right, and one that is
+    refused for no reason says how to make the environment again.
+    """
+    whole = re.sub(r"[\\^]\r?\n", " ", script)  # a command that goes on in the next line
+    whole = re.sub(r"'[^'\n]*'", "x", whole)
+    whole = re.sub(r"(?m)(?:^|(?<=\s))(?:#|::).*$", "", whole)
+    # Text in double quotes is no command, unless one is in it, or it is the path of one
+    whole = re.sub(r'"((?:\\.|[^"\\\n])*)"', lambda text: text[1] if "$(" in text[1] or "`" in text[1] else re.split(r"[\\/]", text[1])[-1].split(" ")[0] or "x", whole)
+    if _STARTS_PYTHON.search(whole):
+        return True
+    if makes_its_own(whole):
+        return False
+    for command in re.split(r"&&|\|\||[;|&\n]|\$\(|`", re.sub(r"\d*[<>]+&?\s*[^\s;&|]*|&>\s*\S+", " ", whole)):
+        words = command.replace("(", " ").replace("{", " ").split()
+        while words and (words[0] in ("then", "do", "else", "if", "elif", "while", "until", "time", "!", "call", "env") or re.match(r"@?\w+=", words[0])):
+            words = words[1:]
+        name = re.split(r"[\\/]", words[0].lstrip("@"))[-1].rstrip(")").lower().removesuffix(".exe") if words else ""
+        if name and name not in _NO_PYTHON:
+            return True
+    return False
+
+
+def makes_its_own(script: str) -> bool:
+    """Whether a script has ``uv run`` or the like in it, which puts a broken environment right."""
+    return _BRINGS_ITS_OWN.search(script) is not None
+
+
+def in_use(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[Path]:
+    """The environment a script of the project runs in, where it is the project's own or one that was chosen; else None."""
+    own, chosen = for_the_project(directory, environment)
+    if chosen or own or not is_apart(directory, environment):
+        return chosen or own
+    # Its own is active: there is nothing to choose, and it is the one in use
+    first = _first_on_path(environment)
+    mine = next((one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and _python_in(one)), None)
+    return mine if mine is not None and _same(first, mine) else None
 
 
 def for_the_project(directory: Union[str, Path], environment: Mapping[str, str]) -> tuple:
@@ -227,9 +294,38 @@ def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) 
     if asked.stdout.strip() != "True":
         return ""
     return (
-        f". The Python it runs, {python}, has no `chartbook` package, which the project's code imports: add it to the "
-        f"project (`uv add chartbook`, or `pip install chartbook` in that environment)"
+        f". The first Python it finds, {python}, has no `chartbook` package, which the project's code imports. If that is "
+        f"where it stopped (\"No module named 'chartbook'\"), {add_it(directory)}"
     )
+
+
+def add_it(directory: Union[str, Path], upgrade: bool = False) -> str:
+    """How the ``chartbook`` package is put in a project's environment, as its files say it is kept."""
+    from chartbook import tomlfile
+
+    folder = Path(directory)
+    try:
+        # One that holds only a tool's settings ([tool.ruff]) is no project of uv's, which refuses to add to it
+        project = "project" in tomlfile.read(folder / "pyproject.toml")
+    except (OSError, ValueError):
+        project = False
+    if project or (folder / "uv.lock").is_file():
+        return "type `uv add \"chartbook>=" + ".".join(__version__.split(".")[:2]) + "\"`" if upgrade else "type `uv add chartbook`"
+    flag = "-U " if upgrade else ""
+    return f"activate that environment and type `pip install {flag}chartbook` (one that uv made: `uv pip install {flag}chartbook`)"
+
+
+def older_client(prefix: Union[str, Path]) -> Optional[str]:
+    """The version of the ``chartbook`` package in an environment, where it is of an earlier release than this command (0.8 beside 0.9); else None."""
+    here = Path(prefix)
+    found = [*here.glob("lib/python*/site-packages/chartbook-*.dist-info"), *here.glob("Lib/site-packages/chartbook-*.dist-info")]
+    versions = [one.name[len("chartbook-"):-len(".dist-info")] for one in found]
+    try:
+        numbers = [tuple(int(part) for part in version.split(".")[:2]) for version in versions]
+        ours = tuple(int(part) for part in __version__.split(".")[:2])
+    except ValueError:
+        return None
+    return versions[0] if len(versions) == 1 and numbers[0] < ours else None
 
 
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:

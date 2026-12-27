@@ -210,13 +210,14 @@ print("\nNext steps:")
 print("  cd {{ cookiecutter.project_slug }}")
 # `uv run` needs no environment made or activated first
 typed = "uv run chartbook" if environment_manager == "uv" else "chartbook"
+# No note stands after a command on its line: zsh, the shell of a Mac, takes a `#` there for one more argument
 if include_chartbook:
-    print(f"  {typed} docs build    # its site already, with nothing built yet")
-
+    print(f"  {typed} docs build")
 
 if environment_manager == "pip":
-    print("  python -m venv .venv")
-    print("  source .venv/bin/activate  # Windows: .venv\\Scripts\\activate")
+    # A Mac has `python3`, and `python` only in an environment; Windows has `python`
+    print("  python -m venv .venv" if os.name == "nt" else "  python3 -m venv .venv")
+    print("  .venv\\Scripts\\activate" if os.name == "nt" else "  source .venv/bin/activate")
     print("  pip install -r requirements.txt")
 elif environment_manager == "uv":
     pass  # `uv run` creates and syncs .venv automatically
@@ -229,10 +230,14 @@ elif environment_manager == "pixi":
     print("  pixi shell")
 
 if include_chartbook:
-    print(f"  {typed} run           # runs the build script, whose final task renders the site")
-    print(f"  {typed} docs open     # opens the site")
-    print(f"  {typed} run --check   # what chartbook.toml still needs")
+    print(f"  {typed} run")
+    print(f"  {typed} docs open")
+    print(f"  {typed} run --check")
+    print("\nThe first builds the project's site, with nothing in it yet. The run builds the rest, and the site again.")
+    print("The last one says what chartbook.toml still needs.")
 elif environment_manager == "uv":
     print("  uv run doit")
 else:
     print("  doit")
+if environment_manager == "pip":
+    print("\nOn Windows, .venv\\Scripts\\activate is what activates the environment.")

@@ -4,7 +4,8 @@
 // IR, a chart or HTML table only in a sandboxed frame.
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
-import { byId, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { MathBox } from "./MathBox";
+import { boxedMath, byId, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf } from "../exhibit";
 import { useMyst } from "../mystLoader";
 import { cellText, columnHead, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
@@ -67,7 +68,8 @@ function toReact(node: Node, key: number): ReactNode {
  */
 export function MathRun({ tex, render }: { tex: string; render: (tex: string) => string }) {
   const doc = new DOMParser().parseFromString(`<body>${render(tex)}</body>`, "text/html");
-  return <>{Array.from(doc.body.childNodes).map((c, i) => toReact(c, i))}</>;
+  const drawn = Array.from(doc.body.childNodes).map((c, i) => toReact(c, i));
+  return boxedMath ? <MathBox>{drawn}</MathBox> : <>{drawn}</>;
 }
 
 /** A cell's runs: text as text, bold and italic as <strong> and <em>, a superscript as <sup>, math as KaTeX or, until KaTeX loads, its TeX. */

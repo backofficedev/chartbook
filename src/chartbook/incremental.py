@@ -33,6 +33,7 @@ import json
 import os
 import shutil
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -42,6 +43,7 @@ from importlib import metadata
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
+from chartbook.replacing import replace_when_let
 from chartbook.utils import glob_files, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
@@ -66,8 +68,11 @@ OWN_FILE = ".chartbook-built"
 
 _OWN_TEXT = (
     "ChartBook made this folder, and a later build replaces what is in it.\n"
-    "Keep no file of your own here.\n"
+    "A file of your own that is not on the list in .chartbook-files stays in a site; keep none in a build directory.\n"
 )
+
+#: The list of the files a build wrote in a site, beside its mark: the next build removes these, and no other.
+SITE_LIST = ".chartbook-files"
 
 # What an operating system leaves in any folder someone opens: no file of anyone's
 _NOBODYS_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
@@ -635,6 +640,194 @@ def held(directory: Path, kept: Iterable[str] = ()) -> list[str]:
     if not directory.is_dir():
         return []
     return sorted(entry.name for entry in directory.iterdir() if entry.name not in _NOBODYS_FILES and entry.name not in kept)
+
+
+def _spelled(relative) -> str:
+    """A path in a site as its list has it: with ``/``, and each accent in one form, since a disk may give back another."""
+    return unicodedata.normalize("NFC", Path(relative).as_posix())
+
+
+def _project_names(project_dir: Path, beside: str = "") -> list:
+    """What a site's list calls the project it is of: its ``id``, given or from its git remote, and its title; none that it does not have.
+
+    One of them is enough to know it by: a fork has another ID and the
+    same title, and a title may change. The name of its folder is another
+    in each clone, and is not among them.
+
+    :param beside: What a list calls its project. Where that has an ID and
+        this project gives one itself, the two say it, and the title is
+        left out: projects made from one template may share it.
+    """
+    from chartbook import tomlfile
+    from chartbook.identity import derive_pipeline_id
+
+    for file in ("chartbook.toml", "catalog.toml"):
+        try:
+            project = tomlfile.read(Path(project_dir) / file).get("project")
+        except (OSError, ValueError):
+            continue
+        project = project if isinstance(project, dict) else {}
+        names = [project.get("id"), None if project.get("id") and "/" in beside.split(" | ")[0] else project.get("name")]
+        try:
+            derived = derive_pipeline_id({**project, "id": ""}, project_dir)
+            names.append(derived if "/" in derived else "")
+        except (ValueError, TypeError, AttributeError):
+            pass
+        return list(dict.fromkeys(" ".join(name.split()).replace(" | ", " ") for name in names if isinstance(name, str) and name.strip()))
+    return []
+
+
+def read_site_list(site: Path) -> Optional[tuple]:
+    """The project a site is of, and the files a build wrote in it; None where no build left a list (before 0.9.0)."""
+    try:
+        lines = (Path(site) / SITE_LIST).read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        return None
+    if len(lines) < 2 or not lines[1].startswith("project: "):
+        return None
+    return lines[1].removeprefix("project: "), {line for line in lines[2:] if line}
+
+
+def write_site_list(site: Path, project_dir: Path, files: Iterable) -> None:
+    """Leave :data:`SITE_LIST` in a site: the *files* a build writes there, by their paths in it."""
+    names = {_spelled(file) for file in files} | {".nojekyll", OWN_FILE, "index.json", ASSISTANT_FILE}
+    # A name with a line break in it would be two: it is left out, and so never removed
+    text = "\n".join([
+        "The files ChartBook wrote here. The next build replaces these, and leaves any other.",
+        f"project: {' | '.join(_project_names(project_dir))}",
+        *sorted(name for name in names if len(name.splitlines()) == 1),
+    ])
+    Path(site).mkdir(parents=True, exist_ok=True)
+    file = Path(site) / SITE_LIST
+    try:
+        if file.read_text(encoding="utf-8") == text + "\n":
+            return  # as it is: a build that changes no page touches no file
+    except (OSError, ValueError):
+        pass
+    # Whole or not at all: a page that a list cut short does not name would be taken for a person's
+    partial = Path(site) / f"{SITE_LIST}.new"
+    partial.write_text(text + "\n", encoding="utf-8", newline="\n")
+    replace_when_let(partial, file)
+
+
+#: The folders in a site that a build makes for itself: a file there with the name of one of its own is an earlier build's
+_FOLDERS_OF_A_BUILD = frozenset({"cb", "_sources", "_static", "_images", "_downloads", "_sphinx_design_static", "assets", "vendor", "versions", "search"})
+_NAMES_OF_A_BUILD = frozenset({".buildinfo", "objects.inv", "sitemap.xml.gz"})
+_SAID_IN_A_BUILDS = (b"chartbook-freshness.js", b"__CHARTBOOK__", b"Search.setIndex(")
+
+
+def is_an_earlier_builds(site: Path, file: Path) -> bool:
+    """Whether a file that a site's list does not name is by its look a build's all the same.
+
+    ``git checkout`` takes the list back and leaves the new pages, and a
+    merge may take one side's list.
+    """
+    if file.parts[0] in ("cb", "_sources", "versions") or file.parts[:2] in (("data", "charts"), ("data", "notebooks")) or file.name in _NAMES_OF_A_BUILD:
+        return True
+    try:
+        with open(Path(site) / file, "rb") as f:
+            start = f.read(1 << 18)
+    except OSError:
+        return False
+    return any(words in start for words in _SAID_IN_A_BUILDS)
+
+
+def set_aside(site: Path, written: Iterable) -> list:
+    """Rename a person's files that stand where a build is to write, to ``NAME.yours``; the pairs of paths, before and after.
+
+    One whose name a page has, or another case of it where the disk has one
+    file for both; and a file or a link where a folder is to be, or the
+    reverse. In the folders that a build makes for itself, and where it
+    looks like a page of a build, a file of the same name is one that an
+    earlier build left, and is written over.
+    """
+    site = Path(site)
+    pages, folders = {}, {}
+    for file in map(Path, written):
+        pages[_spelled(file).casefold()] = file
+        for folder in file.parents:
+            folders[_spelled(folder).casefold()] = folder
+
+    def stands(theirs: Path, ours: Optional[Path]) -> bool:
+        if ours is None:
+            return False
+        try:
+            return _spelled(theirs) == _spelled(ours) or os.path.samefile(site / theirs, site / ours)
+        except OSError:
+            return False  # a disk that tells one case from the other
+
+    moved = []
+    for file in files_of_a_person(site):
+        for path in (*reversed(file.parents[:-1]), file):
+            name = _spelled(path).casefold()
+            if path != file:
+                in_the_way = stands(path, pages.get(name))  # a folder where a page is to be
+            elif stands(path, folders.get(name)):
+                in_the_way = True
+            else:
+                in_the_way = stands(path, pages.get(name)) and file.parts[0] not in _FOLDERS_OF_A_BUILD and not is_an_earlier_builds(site, file)
+            if not in_the_way:
+                continue
+            if not os.path.lexists(site / path):
+                break  # it went with the folder it is in
+            number = ""
+            while os.path.lexists(site / path.with_name(f"{path.name}.yours{number}")):
+                number = (number or 1) + 1
+            aside = path.with_name(f"{path.name}.yours{number}")
+            os.rename(site / path, site / aside)
+            moved.append((path, aside))
+            break
+    return moved
+
+
+def files_of_a_person(site: Path) -> list:
+    """The files in a site that no build wrote, by their paths in it: none where no list says which are a build's.
+
+    What is under :data:`KEPT_IN_A_SITE` is not among them: every build leaves it.
+    """
+    listed = read_site_list(site)
+    if listed is None:
+        return []
+    kept = frozenset(KEPT_IN_A_SITE)
+    theirs = []
+    # A link to a folder is one of theirs too, and nothing is written through it
+    links = [Path(root) / name for root, names, _ in os.walk(site) for name in names if os.path.islink(os.path.join(root, name))]
+    for file in sorted([*_walk_files(Path(site)), *links]):
+        relative = file.relative_to(site)
+        if relative.name in _NOBODYS_FILES or relative.name in (SITE_LIST, f"{SITE_LIST}.new") or _is_under(relative, kept):
+            continue
+        if _spelled(relative) not in listed[1]:
+            theirs.append(relative)
+    return theirs
+
+
+def why_ask_before_replacing(site: Path, project_dir: Path) -> str:
+    """Why a person is asked before a build replaces a site: it is another project's, or what in it is theirs is not known. Empty when it is this project's own."""
+    if not held(site, _NO_REASON_IN_A_SITE):
+        return ""
+    listed = read_site_list(site)
+    if listed is None:
+        return (
+            f"{site} holds a site that an earlier version of ChartBook built, or a build that was stopped. "
+            f"A build replaces everything in it but .git and CNAME, with any file you put there yourself."
+        )
+    if listed[0] and not set(listed[0].split(" | ")) & set(_project_names(project_dir, listed[0])):
+        whose = listed[0].split(" | ")[0]
+        return f"{site} holds the site of another project, {whose}, or of this one under an earlier name. A build replaces it with this one's."
+    return ""
+
+
+def remove_listed(site: Path, spare: Iterable) -> None:
+    """Remove what earlier builds wrote in a site that has a list, and the folders that leaves empty; *spare* and what every build keeps stay."""
+    site = Path(site)
+    stay = frozenset(KEPT_IN_A_SITE) | {OWN_FILE, SITE_LIST} | {Path(path).as_posix() for path in spare}
+    for file in _walk_files(site):
+        if not _is_under(file.relative_to(site), stay):
+            file.unlink()
+    for root, _, _ in os.walk(site, topdown=False):
+        folder = Path(root)
+        if folder != site and not _is_under(folder.relative_to(site), stay) and not any(folder.iterdir()):
+            folder.rmdir()
 
 
 def remove_own(directory: Path, keep: Iterable[str] = (), ignore_errors: bool = True) -> None:

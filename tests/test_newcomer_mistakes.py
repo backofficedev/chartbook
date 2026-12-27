@@ -33,6 +33,12 @@ def _said(manifest: dict) -> list:
     ({"dataframes": {"big": {"path": "x", "date_colum": "i"}}}, ["date_col"]),
     ({"charts": {"a": {"path": "x", "last_cleared_by": "me", "color": "red"}}}, []),  # anyone may add a field
     ({"dataframes": {"path": {"path": "x"}}, "my_table": {"a": 1}}, []),
+    ({"dataframes": {}, "dataframe": {"big": {"path": "x"}}}, ["dataframes"]),  # the template has an empty [dataframes]
+    ({"dataframes": {"a": {"path": "x", "series_id": "GDP", "csv_path": "y", "long_description": "z", "data_start_date": "2"}}}, []),
+    ({"dataframes": {"a": {"path": "x", "date_column": "i"}}}, ["date_col"]),
+    ({"dataframes": {"a": {"path": "x", "publisher": "BEA", "leader": "z", "valued": 1, "seasonally_adjusted": True}}, "stories": {}, "reviewers": {}}, []),
+    ({"dataframes": {"a": {"path": "x", "published": False, "depend_on": ["b"], "locked": True}}}, ["publish", "depends_on", "lock"]),
+    ({"dataframes": {"a": {"path": "x", "provider": "BEA"}}}, ["providers"]),
 ])
 def test_a_name_nearly_right_is_said(manifest, meant):
     assert _said(manifest) == meant
@@ -42,6 +48,80 @@ def test_the_check_says_it(tmp_path):
     (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x"\n\n[dataframe.big]\npath = "x.csv"\n', encoding="utf-8", newline="\n")
     with pytest.warns(UserWarning, match=r"\[dataframe\] is not read by ChartBook. Did you mean 'dataframes'"):
         load_manifest(tmp_path)
+
+
+def test_a_file_named_where_the_text_goes_is_said(tmp_path):
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/x"\n\n[dataframes.big]\npath = "x.csv"\ndocs = "notes/big.md"\n\n'
+        '[dataframes.small]\npath = "y.csv"\ndocs = "See notes.md"\n', encoding="utf-8", newline="\n",
+    )
+    with pytest.warns(UserWarning, match=r"\[dataframes.big\] is the text of a write-up.*Did you mean `docs_path`") as said:
+        load_manifest(tmp_path)
+    assert not any("dataframes.small" in str(one.message) for one in said)
+
+
+def test_the_check_says_the_misspelling_when_it_is_why_the_rest_does_not_load(tmp_path):
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/x"\n\n[dataframe.fred]\npath = "x.csv"\n\n[charts.c]\npath = "c.html"\n'
+        'depends_on = ["dataframe/fred"]\n', encoding="utf-8", newline="\n",
+    )
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
+    assert said.exit_code == 1 and "Did you mean 'dataframes'?" in said.output and "not declared" in said.output, said.output
+
+
+@pytest.mark.parametrize("text", ['"Comment; free text"\nhello\nx\n', "Name; role\nBob\nAnn\n", '"a;b"\n"1;2"\n'])
+def test_one_column_with_a_semicolon_in_its_name_is_read(tmp_path, text):
+    file = tmp_path / "one.csv"
+    file.write_text(text, encoding="utf-8", newline="\n")
+    assert formats.scan(file).collect().width == 1
+
+
+def test_a_check_says_that_a_csv_has_semicolons(tmp_path):
+    folder = _repository(tmp_path / "x")
+    (folder / "a.csv").write_text("i;v\n1;2\n", encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)])
+    assert "[dataframes.a]" in said.output and "separated by semicolons" in said.output, said.output
+    (folder / "chartbook.toml").write_text('[project]\nid = "acme/x"\n\n[dataframes.set]\npath = "a*.csv"\n', encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)])
+    assert "[dataframes.set]" in said.output and "separated by semicolons" in said.output, said.output
+
+
+def _shell_lines(page: Path):
+    """Each line of a page that people paste into a shell, with its number."""
+    inside = None
+    for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
+        fence = re.match(r"\s*(```+)\s*\{?([\w-]*)", line)
+        if fence:
+            inside = None if inside is not None else fence[2]
+        elif inside in ("bash", "sh", "zsh", "shell") or (inside == "console" and line.lstrip().startswith("$ ")):
+            yield number, line
+
+
+def test_no_command_that_people_paste_has_a_comment_on_its_line():
+    """zsh, the shell of a Mac, takes ``# or: pipx install ...`` for more arguments: the guide's first command failed."""
+    top = Path(__file__).parent.parent
+    pages = [
+        top / "README.md", *top.glob("packages/*/README.md"), *top.glob("docs_src/*.md"), *top.glob("docs_src/guide/**/*.md"),
+        *top.glob("docs_src/tutorials/**/*.md"), *top.glob("template/{{*/README.md"),
+    ]
+    found = [
+        f"{page.relative_to(top)}:{number}: {line.strip()}" for page in pages if page.name != "changelog.md"
+        for number, line in _shell_lines(page) if re.search(r"(?:^|\s)#\s", line)
+    ]
+    assert len(pages) > 15 and not found, "\n".join(found)
+    hook = (top / "template" / "hooks" / "post_gen_project.py").read_text(encoding="utf-8")
+    assert not re.search(r"""print\(f?"  [^"]*\s#\s""", hook)
+
+
+def test_an_environment_with_an_older_client_is_named(tmp_path):
+    assert _surroundings.older_client(tmp_path) is None
+    (tmp_path / "lib" / "python3.12" / "site-packages" / "chartbook-0.8.0.dist-info").mkdir(parents=True)
+    assert _surroundings.older_client(tmp_path) == "0.8.0"
+    assert "uv add" not in _surroundings.add_it(tmp_path) and "pip install -U chartbook" in _surroundings.add_it(tmp_path, upgrade=True)
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 90\n", encoding="utf-8")
+    assert "uv add" not in _surroundings.add_it(tmp_path)  # uv: "Project is missing a [project] table"
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    assert "uv add chartbook" in _surroundings.add_it(tmp_path)
 
 
 def _repository(folder: Path) -> Path:
@@ -90,7 +170,7 @@ def test_a_script_that_lacks_the_package_is_told_how_to_add_it(tmp_path, monkeyp
     for name in ("VIRTUAL_ENV", "CONDA_PREFIX", "PYTHONPATH"):
         monkeypatch.delenv(name, raising=False)
     report = run.run(folder, "build", echo=lambda line: None)
-    assert report.exit_code != 0 and "has no `chartbook` package" in report.reason and "uv add chartbook" in report.reason
+    assert report.exit_code != 0 and "has no `chartbook` package" in report.reason and "pip install chartbook" in report.reason
     (folder / "src" / "build.py").write_text("raise SystemExit(3)\n", encoding="utf-8", newline="\n")
     assert "package" not in run.run(folder, "build", echo=lambda line: None).reason
 
@@ -127,8 +207,8 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as manifest:
         manifest.write(f"\n[scripts]\nbuild = '\"{Path(sys.executable).as_posix()}\" build.py'\n")
     first = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
-    assert first.exit_code == 0 and "chartbook lock outputs`, commit" not in first.output, first.output
+    assert first.exit_code == 0 and "lock outputs --update`, commit" not in first.output, first.output
     (folder / "in.txt").write_text("i,v\n1,3\n", encoding="utf-8", newline="\n")
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
-    assert "if the data was meant to change, `chartbook lock outputs`, commit, then `chartbook snapshot`." in second.output
+    assert "if the data was meant to change, `chartbook lock outputs --update`, commit, then `chartbook snapshot`." in second.output

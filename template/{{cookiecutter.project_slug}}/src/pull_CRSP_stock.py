@@ -202,6 +202,7 @@ def load_CRSP_index_files(data_dir=DATA_DIR):
 def _demo():
     df_msf = load_CRSP_monthly_file(data_dir=DATA_DIR)
     df_msix = load_CRSP_index_files(data_dir=DATA_DIR)
+    return df_msf, df_msix
 
 
 if __name__ == "__main__":

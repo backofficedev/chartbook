@@ -179,7 +179,7 @@ jobs:
         .venv\Scripts\Activate.ps1
         uv pip install "chartbook==$version" pandas pyarrow matplotlib; Worked
         $said = chartbook --version | Out-String; Worked; $said
-        Says $said "chartbook $version (client, in this project)"
+        Says $said "chartbook $version (client, in this environment)"
         Says $said "chartbook-cli $version (tool, "
         chartbook trust; Worked
         chartbook run; Worked

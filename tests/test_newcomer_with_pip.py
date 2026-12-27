@@ -1,0 +1,223 @@
+"""What someone new to ChartBook, with pip and a virtual environment, was told that led them wrong."""
+
+import re
+import subprocess
+
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook import built, lock, run
+from chartbook.cli import main
+from chartbook.identity import clear_git_remote_cache
+from chartbook.snapshot import SnapshotError, _ignore_hint, require_committed
+from chartbook.writers.react import PREVIEW_COLUMNS, describe_frame
+
+
+def _git(folder, *words):
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *words], cwd=folder, check=True, capture_output=True)
+
+
+@pytest.fixture
+def walks(tmp_path):
+    """A pipeline with no ID of its own, whose one dataframe is built and not ignored."""
+    folder = tmp_path / "walks"
+    (folder / "_data").mkdir(parents=True)
+    (folder / "chartbook.toml").write_text(
+        '[project]\nname = "Walks"\n\n[scripts]\nbuild = "echo built"\n\n[dataframes.walks]\npath = "_data/walks.csv"\ndate_col = "date"\n',
+        encoding="utf-8", newline="\n",
+    )
+    (folder / "_data" / "walks.csv").write_text("date,v\n2020-01-01,1\n", encoding="utf-8", newline="\n")
+    _git(folder, "init", "-q")
+    return folder
+
+
+def _write(folder, old, new):
+    file = folder / "chartbook.toml"
+    text = file.read_text(encoding="utf-8")
+    assert old in text
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def _check(folder):
+    return CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)]).output
+
+
+def test_a_misspelled_path_is_not_a_reason_to_drop_its_lock(walks):
+    """The one thing to type took the fingerprint out of the lock, and the check then said OK."""
+    lock.lock_outputs(walks)
+    _write(walks, "path =", "pth =")
+    said = _check(walks)
+    assert "has no `path`" in said and "takes it out of the lock" not in said, said
+    _write(walks, 'pth = "_data/walks.csv"', "")  # with nothing left of it that could be one
+    assert "has no `path`" in _check(walks)
+    text = (walks / "chartbook.toml").read_text(encoding="utf-8")
+    (walks / "chartbook.toml").write_text(text.split("[dataframes.walks]")[0], encoding="utf-8", newline="\n")
+    assert "takes it out of the lock" in _check(walks)
+
+
+def test_a_date_column_that_is_not_there_is_no_change_to_lock(walks):
+    lock.lock_outputs(walks)
+    _write(walks, 'date_col = "date"', 'date_col = "Date"')
+    said = _check(walks)
+    assert "It has 'date'" in said and "lock outputs --update walks" not in said, said
+
+
+def test_what_the_build_makes_is_to_be_ignored_and_not_committed(walks):
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError, match=r"what your build writes, which git should not hold.*write `/_data/` in the .gitignore"):
+        require_committed(walks, "walks")
+    assert "`.venv/`, `/_data/`" in _ignore_hint(["?? a/.venv/x.py", "?? a/_data/b.csv", "?? a/notes.md"], {"a/_data/b.csv": "/_data/"})
+    assert _ignore_hint(["?? log.txt"], {}) == " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+
+
+def test_no_folder_that_holds_code_or_claims_is_to_be_ignored(walks):
+    """A line for `src/` hid each script written there afterwards, and one for the claims' folder stopped the check."""
+    _write(
+        walks, 'date_col = "date"\n',
+        'date_col = "date"\n\n[dataframes.out]\npath = "src/out.csv"\n\n[dataframes.raw]\npath = "data/raw/*.csv"\n\n'
+        '[notebooks.look]\npath = "nb/look.ipynb"\n\n[claims.mean]\ndata_path = "results/numbers.toml"\n',
+    )
+    for name in ("src/a.py", "src/out.csv", "data/raw/1.csv", "data/crosswalk.csv", "nb/look.ipynb", "results/numbers.toml"):
+        (walks / name).parent.mkdir(parents=True, exist_ok=True)
+        (walks / name).write_text("x\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "chartbook.toml", "src/a.py")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError) as refused:
+        require_committed(walks, "walks")
+    assert "write `/_data/`, `/data/raw/*.csv`, `/src/out.csv` in the .gitignore beside" in str(refused.value), refused.value
+
+
+def test_the_line_for_a_folder_hides_none_of_that_name_deeper_down(walks):
+    """`data/` hid the code in `src/data/`, and a snapshot was made of a commit without it."""
+    _write(walks, "_data/walks.csv", "data/walks.csv")
+    _write(walks, 'date_col = "date"\n', 'date_col = "date"\n\n[dataframes.odd]\npath = "#1.csv"\n\n[notebooks.n]\npath = "_output/n.ipynb"\n\n'
+           '[tables.t]\npath = "_output/t.tex"\ndata_path = "results/t.csv"\n')
+    (walks / "_data").rename(walks / "data")
+    for name in ("#1.csv", "_output/n.ipynb", "_output/t.tex", "results/t.csv", "src/data/load.py"):
+        (walks / name).parent.mkdir(parents=True, exist_ok=True)
+        (walks / name).write_text("x\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError) as refused:
+        require_committed(walks, "walks")
+    lines = re.search(r"write (.*) in the .gitignore", str(refused.value))[1].replace("`", "").split(", ")
+    assert lines == ["/#1.csv", "/_output/", "/data/"]
+    (walks / ".gitignore").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    left = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=walks, check=True, capture_output=True, text=True).stdout.split("\n")
+    assert left == ["?? .gitignore", "?? results/t.csv", "?? src/data/load.py", ""]
+
+
+def test_data_that_was_added_to_git_already_can_come_out_again(walks):
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    _git(walks, "add", "-A")
+    with pytest.raises(SnapshotError, match=r"First commit any .*made by hand.*`/_data/`.*`git rm --cached -f FILE`"):
+        require_committed(walks, "walks")
+    (walks / "_data" / "walks.csv").write_text("date,a\n2024-01-01,2\n", encoding="utf-8", newline="\n")  # built again since
+    with pytest.raises(SnapshotError, match=r"`/_data/`.*`git rm --cached -f FILE`"):
+        require_committed(walks, "walks")
+    _git(walks, "rm", "--cached", "-f", "_data/walks.csv")
+    assert (walks / "_data" / "walks.csv").exists()
+
+
+def test_a_file_the_build_read_is_held_to_it_after_git_ignores_it(walks):
+    (walks / "conf.local").write_text("X=1\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    note = built.read(walks)
+    (walks / ".gitignore").write_text("/_data/\nconf.local\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, note)[0] == []
+    (walks / "conf.local").write_text("X=22\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, note)[0] == ["conf.local"]
+
+
+def test_a_gitignore_that_a_refusal_asked_for_is_no_reason_to_build_again(walks):
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    note = built.read(walks)
+    assert built._differences(walks, note)[0] == []
+    (walks / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, note)[0] == []
+
+
+def test_a_store_that_is_not_there_is_said_to_a_script(tmp_path, monkeypatch):
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "not mounted"))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(AssetNotPinnedError, match="not mounted, is not there"):
+        data.load("acme/rates:yields")
+
+
+def test_a_first_reader_with_no_store_is_told_how_to_name_one(tmp_path, monkeypatch):
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(tmp_path / "none.toml"))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(AssetNotPinnedError, match="Its owner makes a snapshot with `chartbook snapshot`"):
+        data.load("acme/rates:yields")
+
+
+def test_a_folder_not_in_git_says_what_to_type(tmp_path):
+    (tmp_path / "chartbook.toml").write_text("[project]\n", encoding="utf-8")
+    with pytest.raises(SnapshotError, match="Type `git init`"):
+        require_committed(tmp_path, "x")
+
+
+def test_an_id_that_changed_with_the_remote_or_the_folder_is_said_once(walks):
+    def notes(folder):
+        said = []
+        clear_git_remote_cache()  # asked once by each command
+        assert run.run(folder, "build", echo=said.append).exit_code == 0
+        return [line for line in said if line.startswith("note: this pipeline was")]
+
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    assert notes(walks) == []
+    _git(walks, "remote", "add", "origin", "https://github.com/me/my-walks.git")
+    said = notes(walks)
+    assert len(said) == 1 and "was walks at its last build, and is me/my_walks now" in said[0] and 'id = "walks"' in said[0], said
+    assert notes(walks) == []
+    # Another's clone: the lockfile has the ID from before there was a remote, and nothing is wrong
+    _git(walks, "add", "chartbook.lock")
+    _git(walks, "commit", "-qm", "locked")
+    _git(walks.parent, "clone", "-q", str(walks), "clone")
+    clone = walks.parent / "clone"
+    _git(clone, "remote", "set-url", "origin", "https://github.com/me/my-walks.git")
+    (clone / "_data").mkdir()
+    (clone / "_data" / "walks.csv").write_bytes((walks / "_data" / "walks.csv").read_bytes())
+    assert notes(clone) == []
+    _git(walks, "remote", "remove", "origin")
+    _git(walks.parent, "clone", "-q", str(walks), "strolls")
+    strolls = walks.parent / "strolls"
+    _git(strolls, "remote", "remove", "origin")
+    (strolls / "_data").mkdir()
+    (strolls / "_data" / "walks.csv").write_bytes((walks / "_data" / "walks.csv").read_bytes())
+    assert "was walks at its last build, and is strolls now" in notes(strolls)[0]  # as after its folder is renamed
+    _write(walks, "[project]\n", '[project]\nid = "acme/chosen"\n')
+    assert notes(walks) == []  # chosen by the person who wrote it
+
+
+def test_the_dates_are_in_the_preview_of_a_wide_table(tmp_path):
+    names = [f"c{n}" for n in range(PREVIEW_COLUMNS + 3)]
+    pl.DataFrame({**{name: [1] for name in names}, "DATE": ["2020-01-01"]}).write_parquet(tmp_path / "a.parquet")
+    shown = [column["name"] for column in describe_frame(tmp_path / "a.parquet", "DATE")["preview"]["columns"]]
+    assert shown == ["DATE", *names[:PREVIEW_COLUMNS - 1]]
+
+
+def test_the_steps_for_a_mac_name_the_python_it_has():
+    from pathlib import Path
+
+    top = Path(__file__).resolve().parent.parent
+    for page in ("docs_src/getting-started.md", "template/{{cookiecutter.project_slug}}/README.md"):
+        lines = (top / page).read_text(encoding="utf-8").splitlines()
+        assert "python3 -m venv .venv" in lines and "python -m venv .venv" not in lines, page

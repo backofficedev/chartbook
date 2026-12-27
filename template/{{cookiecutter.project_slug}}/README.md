@@ -17,9 +17,11 @@ still builds, and the build says that the reports were not compiled.
 {% if cookiecutter.environment_manager == "pip" %}
 First, create a virtual environment and activate it:
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
 ```
+On Windows, the lines are `python -m venv .venv` and `.venv\Scripts\activate`.
+
 Then install the dependencies:
 ```bash
 pip install -r requirements.txt
@@ -27,8 +29,10 @@ pip install -r requirements.txt
 {% elif cookiecutter.environment_manager == "uv" %}
 This project uses [uv](https://docs.astral.sh/uv/) for dependency management. First, install uv if you haven't already:
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh   # macOS and Linux; for Windows see the link above
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
+That is for macOS and Linux; for Windows, see the link above.
+
 `uv run` creates and syncs `.venv` automatically when needed—no separate install or activation step is required.
 {% elif cookiecutter.environment_manager == "conda" %}
 First, you must have the `conda` package manager installed (e.g., via Anaconda). However, I recommend using `mamba`, via [miniforge](https://github.com/conda-forge/miniforge) as it is faster and more lightweight than `conda`.
@@ -50,8 +54,10 @@ pixi install
 {% endif %}
 {% if cookiecutter.include_chartbook %}Install the `chartbook` command, once on your computer:
 ```bash
-uv tool install chartbook-cli   # or: pipx install chartbook-cli
+uv tool install chartbook-cli
 ```
+Without uv: `pipx install chartbook-cli`.
+
 {% endif %}Finally, run the project tasks:
 ```bash
 {% if cookiecutter.include_chartbook %}{% if cookiecutter.environment_manager == "pixi" %}pixi run chartbook run{% elif cookiecutter.environment_manager == "uv" %}uv run chartbook run{% else %}chartbook run{% endif %}{% else %}{% if cookiecutter.environment_manager == "pixi" %}pixi run doit{% elif cookiecutter.environment_manager == "uv" %}uv run doit{% else %}doit{% endif %}{% endif %}
@@ -99,9 +105,9 @@ says what `chartbook.toml` is missing.
 #### Setting Environment Variables
 
 You can [export your environment variables](https://stackoverflow.com/questions/43267413/how-to-set-environment-variables-from-env-file)
-from your `.env` files like so, if you wish. This can be done easily in a Linux or Mac terminal with the following command:
+from your `.env` files like so, if you wish. This can be done easily in a Linux or Mac terminal with the following commands (`set -a` exports every variable that is set after it):
 ```bash
-set -a  # automatically export all variables
+set -a
 source .env
 set +a
 ```
@@ -115,13 +121,12 @@ Get-Content .env | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environme
 This project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formatting Python code.
 
 ```bash
-# Auto-fix linting issues (e.g., unused imports, undefined names)
 {{ run }}ruff check . --fix
-
-# Format code (consistent style, spacing, line length)
 {{ run }}ruff format .
+```
 
-# Sort imports, then fix linting issues, then format
+Or sort the imports, fix what can be fixed, and format, in one line:
+```bash
 {{ run }}ruff format . && {{ run }}ruff check --select I --fix . && {{ run }}ruff check --fix .
 ```
 
@@ -236,7 +241,10 @@ This project uses conda for environment management. The dependencies are stored 
 To create/update the environment:
 ```bash
 conda env create -f environment.yml
-# or to update an existing environment:
+```
+
+To update one that is there already:
+```bash
 conda env update -f environment.yml
 ```
 
@@ -269,7 +277,10 @@ pixi add <package-name>
 To run commands in the environment:
 ```bash
 pixi run <command>
-# or use predefined tasks:
+```
+
+These tasks are defined already:
+```bash
 pixi run test
 pixi run format
 ```

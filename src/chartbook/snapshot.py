@@ -90,6 +90,7 @@ import contextlib
 import dataclasses
 import json
 import os
+import posixpath
 import platform
 import re
 import subprocess
@@ -3591,7 +3592,8 @@ def require_committed(
     try:
         code = code_of(directory)
     except SnapshotError as error:
-        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.") from None
+        start = " Type `git init` in the project's folder, then commit its files." if isinstance(error, NotInARepository) else ""
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{start}") from None
     if not _manifest_tracked(directory):
         # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code
         raise SnapshotError(
@@ -3614,7 +3616,7 @@ def require_committed(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
             f"everything in the pipeline's folder must be committed first."
-            + _ignore_hint(changes)
+            + _ignore_hint(changes, _what_its_build_makes(directory, code, changes))
             + (
                 f" The build rewrote {', '.join(rewritten)}: review the diff (`git diff`) and commit them."
                 if rewritten else ""
@@ -3672,12 +3674,85 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     return done.returncode == 0
 
 
-def _ignore_hint(changes: list) -> str:
-    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them."""
-    untracked = [line for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
-    if not untracked:
-        return ""
-    return " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+def _for_gitignore(path: str, pattern: bool = False) -> str:
+    """A line of ``.gitignore`` for one file, a folder (``_data/``) or a *pattern* beside it, and for nothing deeper down.
+
+    With no ``/`` before it, ``data/`` is every folder of that name, and
+    hid the code in ``src/data/``; and ``#1.csv`` is a comment.
+    """
+    return "/" + (path if pattern else re.sub(r"([\\*?\[])", r"\\\1", path))
+
+
+def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list) -> dict:
+    """The files that the manifest declares as built, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``.
+
+    Its whole folder (``/_data/``) only where nothing else is in it that git
+    has or should: a line for ``src/`` would hide the code written there
+    next. Else the path as the manifest declares it. The data of claims and
+    tables is not among them, being committed, nor is a notebook, unless it
+    is in a folder for what is built.
+    """
+    from chartbook.run import what_a_build_writes
+    from chartbook.utils import is_glob_pattern
+
+    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+    top = Path(os.path.abspath(directory))
+    made: dict = {}
+    committed = set()
+    try:
+        tables = read_merged_manifest(directory)[0].get("tables") or {}
+        for name, declared, files in what_a_build_writes(directory):
+            line = posixpath.normpath(declared.replace("\\", "/"))
+            theirs = [unicodedata.normalize("NFC", Path(os.path.relpath(file, top)).as_posix()) for file in files]
+            kind, _, local = name.partition("/")
+            table = tables.get(local) if kind == "table" else None
+            # A table's own file, where its data is beside it, is drawn by the build
+            its_data = isinstance(table, dict) and declared == (table.get("data_path") or table.get("path"))
+            by_hand = kind == "notebook" and not re.match(r"_|(?:output|outputs|build|out|results)/", line)
+            if kind == "claim" or its_data or by_hand:
+                committed.update(theirs)
+            elif not line.startswith(("/", "..")) and not os.path.isabs(declared):
+                made.update({file: _for_gitignore(line, is_glob_pattern(line) and files != [top / line]) for file in theirs})
+    except (OSError, ValueError, AttributeError):
+        return {}
+    for file in committed:
+        made.pop(file, None)
+    new = [unicodedata.normalize("NFC", line[3:].rstrip())[len(prefix):] for line in changes if line[:1] in ("?", "A")]
+    whole = {}
+    for folder in {file.split("/")[0] for file in made if "/" in file}:
+        others = [file for file in new if file.startswith(f"{folder}/") and file not in made]
+        try:
+            tracked = [file for file in _git(top, "ls-files", "-z", "--", f":(literal){folder}").split("\0") if file and unicodedata.normalize("NFC", file) not in made]
+        except SnapshotError:
+            tracked = [folder]
+        whole[folder] = not others and not tracked
+    return {prefix + file: _for_gitignore(f"{file.split('/')[0]}/") if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
+
+
+def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
+    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them.
+
+    :param made: What the build makes, by its path from the repository's
+        top, and the line of ``.gitignore`` for it. Such a file was among
+        those that "must be committed", and people committed their data.
+    """
+    made = made or {}
+    new = {unicodedata.normalize("NFC", line[3:].rstrip()): line[:2] for line in changes if line[:1] in ("?", "A") and not line.rstrip().endswith("chartbook.lock")}
+    lines = {path: made.get(path) or (".venv/" if ".venv" in path.split("/") else None) for path in new}
+    ignore = sorted({line for line in lines.values() if line})
+    said = ""
+    if ignore:
+        shown = ", ".join(f"`{line}`" for line in ignore[:8]) + (f" and {len(ignore) - 8} more" if len(ignore) > 8 else "")
+        said = (
+            f" First commit any of these that you made by hand (`git add FILE`, then `git commit`). The rest is what your build "
+            f"writes, which git should not hold: for that, write {shown} in the .gitignore beside chartbook.toml, a line each, "
+            f"and commit it."
+        )
+        if any(new[path][0] == "A" for path, line in lines.items() if line):
+            said += " A file of the build that you have added to git already comes out of it with `git rm --cached -f FILE`, and stays on disk."
+    if any(line is None and new[path] == "??" for path, line in lines.items()):
+        said += " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+    return said
 
 
 def check_within(directory: Union[str, Path], pipeline: str) -> None:

@@ -249,6 +249,7 @@ def _demo():
     crsp = load_CRSP_stock_ciz(data_dir=DATA_DIR)
     ccm = load_CRSP_Comp_Link_Table(data_dir=DATA_DIR)
     ff = load_Fama_French_factors(data_dir=DATA_DIR)
+    return comp, crsp, ccm, ff
 
 
 if __name__ == "__main__":

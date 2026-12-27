@@ -236,3 +236,18 @@ test("a bracket and a parenthesis in a formula are no link, and a link between t
   const [q] = blocks("$p = \\$2.50$ now");
   assert.equal(find(q, "inlineMath")!.value, "p = \\$2.50");
 });
+
+test("no formula is taller than a page", () => {
+  for (const tex of ["a \\above 9999em b", "\\begin{matrix}a\\\\[+9999em]b\\end{matrix}", "\\rule{1em}{9999em}"]) {
+    const html = String(find(blocks(`$${tex}$`)[0], "inlineMath")!.html);
+    const sizes = [...html.matchAll(/:(-?[\d.]+)em/g)].map((m) => Math.abs(Number(m[1])));
+    assert.ok(html.includes("katex") && Math.max(...sizes) < 200, `${tex}: ${Math.max(...sizes)}em`);
+  }
+});
+
+test("a price, a relative link and a later dollar are no formula", () => {
+  const [p] = blocks("It is $5 [margins](margins) in US$, or more.");
+  assert.equal(find(p, "inlineMath"), undefined);
+  assert.equal(text(find(p, "link")!), "margins");
+  assert.equal(find(blocks("$E[x](s:t)$")[0], "inlineMath")!.value, "E[x](s:t)");
+});

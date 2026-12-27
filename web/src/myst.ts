@@ -14,8 +14,14 @@ import {
   resolveReferencesPlugin,
 } from "myst-transforms";
 import katex from "katex";
+import { holdsALink } from "./text.ts";
 import { unified } from "unified";
 import { VFile } from "vfile";
+
+// myst-transforms draws each formula with this same KaTeX and gives it no bound: "\rule{1em}{9999em}" made a page
+// hundreds of thousands of pixels tall. A bound for every formula, which one that names its own keeps
+const draw = katex.renderToString;
+katex.renderToString = (tex, options) => draw(tex, { maxSize: 50, ...options });
 
 export type MystNode = { type: string; children?: MystNode[]; value?: string; [k: string]: any };
 
@@ -319,7 +325,7 @@ function escapeParagraphDollars(para: string): string {
         !/\s/.test(beforeEnd) &&
         !/[0-9]/.test(afterEnd) &&
         // "[r_i](1+g)" is part of a formula; "[margins](cb:chart/margins)" between two prices is a link
-        !/(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]*:|\.{0,2}\/|#|[^()\s]*\.(?:md|html?|ipynb)\b)/i.test(body);
+        !holdsALink(body);
       if (validMath) {
         out += para.slice(i, end + 1);
         i = end + 1;

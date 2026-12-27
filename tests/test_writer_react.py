@@ -811,6 +811,8 @@ class TestRebuildingOnlyWhatChanged:
         assert assets == ["app-new.js"]  # the old release's scripts are gone from the site
 
     def test_a_site_left_by_sphinx_is_replaced_not_kept_beside(self, pipeline_project, shell, monkeypatch):
+        from chartbook import incremental
+
         project = pipeline_project.resolve()
         _set_writer(project, "react")
         monkeypatch.chdir(project)
@@ -818,6 +820,8 @@ class TestRebuildingOnlyWhatChanged:
         stale = project / "docs" / "cb" / "dataframes" / "old.html"  # as if an earlier Sphinx build made it
         stale.parent.mkdir(parents=True)
         stale.write_text("<html></html>", encoding="utf-8", newline="\n")
+        with (project / "docs" / incremental.SITE_LIST).open("a", encoding="utf-8") as listed:
+            listed.write("cb/dataframes/old.html\n")
         self._build(project)
         assert not stale.exists() and not stale.parent.exists()
         assert (project / "docs" / react.DATA_FILE).is_file()

@@ -370,7 +370,7 @@ def _say_versions(command: Optional[str]) -> int:
         sys.stdout.reconfigure(errors="replace")  # a folder's name the terminal has no letters for
     except (AttributeError, ValueError):
         pass
-    print(f"chartbook {__version__} (client, in this project)", flush=True)
+    print(f"chartbook {__version__} (client, in this environment)", flush=True)
     if command is None:
         from chartbook._installs import is_a_tool, lines_to_the_tool
 

@@ -793,6 +793,11 @@ def finished(building: Building) -> dict:
     return note
 
 
+def _but_gitignore(files: dict) -> dict:
+    """No build reads a .gitignore, and a snapshot refused for a line it lacks asks for that line."""
+    return {name: said for name, said in files.items() if name.rpartition("/")[2] != ".gitignore"}
+
+
 def changed_by_the_build(building: Building) -> list:
     """The source files a build changed, added or removed as it ran, by their paths in the folder: the snapshot after it would find each one differs."""
     from chartbook.lock import LOCK_FILE
@@ -803,9 +808,10 @@ def changed_by_the_build(building: Building) -> list:
         return []
     if source is None:
         return []
+    source, was = _but_gitignore(source), _but_gitignore(building.source)
     changed = []
     for name in sorted(source):
-        before = building.source.get(name)
+        before = was.get(name)
         if not isinstance(before, dict):
             changed.append(f"{name} (new)")
             continue
@@ -816,7 +822,7 @@ def changed_by_the_build(building: Building) -> list:
             changed.append(f"{name} (gone)")
 
     changed += [
-        f"{name} (gone)" for name in sorted(building.source)
+        f"{name} (gone)" for name in sorted(was)
         if name not in source and (name == LOCK_FILE or not (building.directory / name).exists())
     ]
     return changed
@@ -831,6 +837,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
     if source is None:
         raise NotHeld("unreadable", detail="git could not list the folder's source files")
     was = note.get("source") if isinstance(note.get("source"), dict) else {}
+    source, was = _but_gitignore(source), _but_gitignore(was)
     since = note.get("hashed_at") if isinstance(note.get("hashed_at"), int) else None
     of_source = []
     for name in sorted(source):
@@ -848,6 +855,13 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
         # Only what is gone from disk (or chartbook.lock whose inputs are now empty)
         if name not in source and (name == LOCK_FILE or not ((directory / name).is_file() or _is_submodule(directory / name))):
             of_source.append(f"{name} (gone)")
+        elif name not in source and isinstance(was[name], dict) and (directory / name).is_file():
+            # Ignored by git since the build, which may have read it: it is to be as the build found it
+            try:
+                if _is_another(directory / name, was[name], since, is_root_lock=False):
+                    of_source.append(name)
+            except OSError:
+                of_source.append(f"{name} (gone)")
     left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
     of_outputs = []
     for name in sorted(built):

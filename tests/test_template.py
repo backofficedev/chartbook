@@ -1362,7 +1362,7 @@ class TestTheQuestions:
     def test_with_uv_every_next_step_is_typed_with_uv_run(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"})
         steps = capfd.readouterr().out.split("Next steps:")[1]
-        typed = [line.strip() for line in steps.splitlines() if "chartbook" in line and not line.strip().startswith("cd ")]
+        typed = [line.strip() for line in steps.splitlines() if line.startswith("  ") and "chartbook" in line and not line.strip().startswith("cd ")]
         assert len(typed) == 4 and all(line.startswith("uv run chartbook ") for line in typed)
 
     def test_with_uv_the_readme_uses_uv_run_without_redundant_sync(self, template_dir, temp_dir):

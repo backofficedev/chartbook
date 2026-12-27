@@ -222,6 +222,10 @@ export const byKey = new Map(records.map((r) => [r.key, r]));
 export const ofKind = (k: Kind) => records.filter((r) => r.kind === k);
 
 export const pipelines = ofKind("Pipeline");
+// Two of one title, as a pipeline whose ID changed is beside itself, are told apart by their IDs
+const titles = new Map<string, Rec[]>();
+for (const p of pipelines) titles.set(p.name, [...(titles.get(p.name) ?? []), p]);
+for (const same of titles.values()) if (same.length > 1) for (const p of same) p.name = `${p.name} (${p.id})`;
 export const charts = ofKind("Chart");
 export const dataframes = ofKind("Dataframe");
 export const models = ofKind("Model");
@@ -235,6 +239,8 @@ export function useNativePlot(r: Rec): boolean {
   return Boolean(r.figure && r.external_script && (site.untrusted || r.from_store));
 }
 
+/** Whether a formula is drawn in a box that it cannot leave (index.css): in a catalog, whose every write-up is from a store. */
+export const boxedMath = Boolean(site.untrusted || site.mode === "catalog");
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
 /** Each pipeline keeps one categorical hue, in a fixed order, everywhere it appears. */

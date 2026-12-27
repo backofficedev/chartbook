@@ -499,6 +499,7 @@ column = "DGS10"              # the column in the data; defaults to the key
 unit = "pct"
 range = { min = 0, max = 25 }
 frequency = "Daily"
+description = "The market yield on ten-year Treasuries"
 docs_path = "./docs_src/series/dgs10.md"
 ```
 
@@ -514,7 +515,7 @@ unit = "pp"
 
 The column a table names may be spelled any way at all, which is how one called `10Y 2Y Spread` gets an address when the data cannot be changed. Every field is optional, and you may add fields of your own.
 
-You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. Series are not shown on the dataframe's page yet.
+You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab.
 
 **A series address is for documentation, not for loading.** `treasury_rates#dgs10` names the column so that a name, units and a write-up can be attached to it. It does not load it: `data.load("treasury_rates#dgs10")` is refused, on purpose. ChartBook says where a dataframe is and which copy you get; picking columns and rows is for polars or SQL.
 

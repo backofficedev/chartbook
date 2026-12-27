@@ -159,9 +159,9 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
                 found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
-                # Its assets, as they are listed: the pipeline's own record says nothing of them
+                # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
-                listing["changes"] = sum(kind != "Pipeline" for kind in kinds)
+                listing["changes"] = sum(kind in _HUB_KINDS for kind in kinds)
                 listing["details"] = "Pipeline" in kinds
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged

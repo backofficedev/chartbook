@@ -744,6 +744,26 @@ def _read_manifest(directory: Path) -> dict:
         raise ValueError(f"{manifest_path}: {error}") from None
 
 
+def _former_id(directory: Path, pipeline: str) -> Optional[str]:
+    """The ID a pipeline had at its last build in this folder, where it is another and no ``id`` in the manifest says which is meant.
+
+    The lockfile's is asked only where neither has a scope, as after the
+    folder was renamed: else it is that of whoever wrote it, before a
+    remote was added or in the repository this one is a fork of.
+    """
+    try:
+        project = _read_manifest(directory).get("project")
+        locked = lock.read_lock(directory)
+    except (OSError, ValueError, lock.LockError):
+        return None
+    if isinstance(project, dict) and project.get("id"):
+        return None
+    had = (built.read(directory) or {}).get("pipeline")
+    if had is None and locked is not None and "/" not in f"{locked.root or ''}{pipeline}":
+        had = locked.root
+    return had if isinstance(had, str) and had and had != pipeline else None
+
+
 def date_cols_missing(directory: Union[str, Path]) -> list[str]:
     """What a build left of each dataframe whose ``date_col`` names no column of it, said in a line each.
 
@@ -1441,7 +1461,23 @@ def _to_its_end(command: Union[str, list], **how) -> int:
 
 
 def _stop_now(script: subprocess.Popen) -> None:
-    """Stop a script's shell and every program started from it, which stopping the shell alone leaves running."""
+    """Stop a script's shell and every program started from it, which stopping the shell alone leaves running.
+
+    Ctrl-C is not listened to meanwhile: a held key sends one every few
+    milliseconds, and the next one ended this before anything was stopped.
+    """
+    try:
+        listened = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except ValueError:  # not the main thread, which no Ctrl-C reaches
+        return _stop_all(script)
+    try:
+        _stop_all(script)
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler if listened is None else listened)
+
+
+def _stop_all(script: subprocess.Popen) -> None:
+    """Stop them, whoever listens to what."""
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(script.pid)], capture_output=True)
         script.kill()
@@ -2022,6 +2058,14 @@ def run(
                     f"Take it out of the script."
                 )
 
+            former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
+            if former is not None:
+                echo(
+                    f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
+                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
+                    f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in {MANIFEST_NAME}."
+                )
+
             # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
             # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
             # be read, is said here: the build's own read would stop at it half-way, with a traceback. A
@@ -2175,13 +2219,15 @@ def run(
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)
             broken = _surroundings.without_python(step.directory) if chosen is None else None
-            if broken is not None:
+            if broken is not None and _surroundings.needs_a_python(command):
                 report.failed, report.exit_code = step, 1
                 report.reason = (
                     f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
                     f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
                 )
                 break
+            if broken is not None and not _surroundings.makes_its_own(command):
+                echo(f"note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
 
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
@@ -2199,6 +2245,21 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
+            used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
+            older = None if used is None else _surroundings.older_client(used)
+            if older is not None:
+                echo(
+                    f"note: {used} has chartbook {older}, which this project's code reads with, and this command is a newer one. "
+                    f"To bring it up to date, {_surroundings.add_it(step.directory, upgrade=True)}."
+                )
+            above = None
+            if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
+                above = _surroundings.passed_over(step.directory)
+            if above is not None:
+                echo(
+                    f"note: the environment in {above} is not used, since that folder is not trusted to run. "
+                    f"If you trust it, run `chartbook trust` there."
+                )
             where = "" if step.directory == here else f"    in {step.directory}"
             if own is not None and chosen is None:
                 where += f"{',' if where else '   '} with the project's .venv"
@@ -2242,13 +2303,20 @@ def run(
                         "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
                         "or put `set +o pipefail` before it)"
                     )
-                elif own is not None or chosen is not None or _surroundings.is_apart(step.directory):
+                elif code not in (127, 9009) and _surroundings.needs_a_python(command) and (
+                    own is not None or chosen is not None or _surroundings.is_apart(step.directory)
+                ):
                     report.reason += _surroundings.no_client_said(step.directory, os.environ)
                 if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
                         ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
-                        "activated for it, and here there is neither"
+                        "activated for it, and here there is neither" + (
+                            f" that is trusted: see the note on {above}" if above is not None else
+                            ". To make one: `uv sync` in a uv project, else "
+                            + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
+                            + ", and install what the project needs in it"
+                        )
                     )
                 report.undeclared = its_own
                 break
@@ -2313,6 +2381,7 @@ def run(
                         # Under --frozen they read the pins, as the build did
                         with _no_links(frozen), _checks_warnings(_said):
                             _post_problems = [] if _step_manifest is None else [
+                                *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),

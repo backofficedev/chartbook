@@ -220,7 +220,8 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") (e.preventDefault(), setI((v) => Math.min(v + 1, items.length - 1)));
               if (e.key === "ArrowUp") (e.preventDefault(), setI((v) => Math.max(v - 1, 0)));
-              if (e.key === "Enter" && items[i]) go(items[i]);
+              // not left to the button that has the focus again once this closes: the same key press opened it anew
+              if (e.key === "Enter" && items[i]) (e.preventDefault(), go(items[i]));
             }}
             placeholder="Search charts, data, models, pipelines and what they say…"
             className="h-12 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
