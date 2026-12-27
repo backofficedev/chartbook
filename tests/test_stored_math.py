@@ -21,6 +21,10 @@ def _shown(text: str) -> str:
     ("worth $E[r_i](1+g)$ now", "worth $E[r_i] (1+g)$ now\n"),
     ("$\\sqrt[3]{x}$", "$\\sqrt[3] {x}$\n"),  # a space, which TeX passes over: braces became what the root is of
     ("$\\text{if x > 0 and y<b}$", "$\\text{if x > 0 and y< b}$\n"),
+    # With no dollars, as a project's own site draws it: its brackets were a link and its stars emphasis
+    ("\\begin{align}\na &= b [c](d) \\\\\ne &= f^{*} g^{*}\n\\end{align}", "$$\n\\begin{align} a &= b [c] (d) \\\\ e &= f^{*} g^{*} \\end{align}\n$$\n"),
+    ("It is $5 [margins](margins) in US$, or more", "It is &#36;5 margins in US&#36;&#44; or more\n"),
+    ("$E[x](s:t)$", "$E[x] (s:t)$\n"),
     ("$a % b$", "&#36;a &#37; b&#36;\n"),
     ("$" + "x" * 2_001 + "$", "&#36;" + "x" * 2_001 + "&#36;\n"),
     # One with its label, and one that ends on its last line: the next formula is still one

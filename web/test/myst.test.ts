@@ -244,3 +244,10 @@ test("no formula is taller than a page", () => {
     assert.ok(html.includes("katex") && Math.max(...sizes) < 200, `${tex}: ${Math.max(...sizes)}em`);
   }
 });
+
+test("a price, a relative link and a later dollar are no formula", () => {
+  const [p] = blocks("It is $5 [margins](margins) in US$, or more.");
+  assert.equal(find(p, "inlineMath"), undefined);
+  assert.equal(text(find(p, "link")!), "margins");
+  assert.equal(find(blocks("$E[x](s:t)$")[0], "inlineMath")!.value, "E[x](s:t)");
+});

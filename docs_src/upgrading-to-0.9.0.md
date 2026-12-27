@@ -24,7 +24,7 @@ chartbook --version
 ```
 
 - **It says 0.8.0:** another environment, often conda's base, has an old one that comes first on your `PATH`. In that environment, type `pip uninstall chartbook`, or `pip install -U chartbook` if something there uses it.
-- **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal.
+- **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal. If you uninstalled the old one last, it took the new one's command with it: `uv tool install --force chartbook-cli` puts it back.
 
 Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one.
 
@@ -42,8 +42,10 @@ Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a 
 | call `data.sql()`, or read a DuckDB source | `"chartbook[sql]"`, in place of `chartbook` |
 
 ```bash
-uv add pandas pyarrow    # or add them to requirements.txt
+uv add pandas pyarrow
 ```
+
+Without uv, add them to `requirements.txt`.
 
 If you miss one, the build stops with a message such as `No module named 'pandas'`, once the old packages are gone. With uv, the `uv sync` below takes them out. pip leaves them where they are, so with pip you see it only in a new environment: make one and build there to be sure.
 
@@ -56,7 +58,7 @@ If you miss one, the build stops with a message such as `No module named 'pandas
 :sync: uv
 ```bash
 uv add "chartbook>=0.9.0"
-uv sync                  # takes out what ChartBook used to bring
+uv sync
 chartbook run
 git add chartbook.lock pyproject.toml uv.lock
 git commit -m "Move to ChartBook 0.9"
@@ -65,9 +67,10 @@ git commit -m "Move to ChartBook 0.9"
 
 :::{tab-item} pip
 :sync: pip
-Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartbook` there. Then:
+Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartbook` there. Activate the project's environment first, so that `pip` is its own (in PowerShell, `.venv\Scripts\Activate.ps1`):
 
 ```bash
+source .venv/bin/activate
 pip install -r requirements.txt
 chartbook run
 git add chartbook.lock requirements.txt
@@ -77,7 +80,17 @@ git commit -m "Move to ChartBook 0.9"
 
 ::::
 
-If you call `data.sql()`, keep the extra in that line: `chartbook[sql]>=0.9.0`. `chartbook.lock` may not have changed.
+If you call `data.sql()`, keep the extra in that line: `chartbook[sql]>=0.9.0`. `chartbook.lock` may not have changed. A project with no dataframes and no dependencies has none: leave that name out of `git add`.
+
+With conda, the line for `chartbook` is in `environment.yml` or `requirements.txt`; with pixi, in `pixi.toml`. Change it there, bring the environment up to date as you do for any package, and build with it active.
+
+**3. Bring the agent files up to date,** if the project has them. A project made by `chartbook init` has its own copy of the Claude skill:
+
+```bash
+chartbook install claude-skill --project
+```
+
+If you ran `chartbook install agents` there, run that again too.
 
 If the project reads a folder or a table from another pipeline, `chartbook run` writes `chartbook.lock` once more in a new form and says so. A folder has one hash in place of a list of its files, so git may show many deleted lines. No pin has moved.
 
@@ -86,8 +99,10 @@ If the project reads a folder or a table from another pipeline, `chartbook run` 
 Add a line that installs the command, before the first `chartbook`:
 
 ```yaml
-- run: uv tool install chartbook-cli     # or: pipx install chartbook-cli
+- run: pipx install chartbook-cli
 ```
+
+GitHub's runners have pipx. Where the job installs uv first, `uv tool install chartbook-cli` works too.
 
 ## To keep everything in one environment
 
@@ -108,11 +123,13 @@ Upgrade together. ChartBook 0.8.0 reads the new lockfile, but its `chartbook loc
 ChartBook no longer brings cruft either. Install it once, as a tool:
 
 ```bash
-uv tool install cruft    # or: pip install cruft
+uv tool install cruft
 ```
+
+Without uv: `pipx install cruft`.
 
 ## If a check now fails
 
-`chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. Run `chartbook lock --check` to see what to do. `chartbook run` prints a warning and goes on, since the table's data is there.
+`chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 
 The {doc}`changelog` has the rest.

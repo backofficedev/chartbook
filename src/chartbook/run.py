@@ -2215,6 +2215,12 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
+            older = None if step.source == "git" or (own is None and chosen is None) else _surroundings.older_client(chosen or own)
+            if older is not None:
+                echo(
+                    f"note: {chosen or own} has chartbook {older}, which this project's code reads with, and this command is a newer one. "
+                    f"To bring it up to date, {_surroundings.add_it(step.directory, upgrade=True)}."
+                )
             above = _surroundings.passed_over(step.directory) if own is None and chosen is None and _surroundings.is_apart(step.directory) else None
             if above is not None:
                 echo(
@@ -2264,7 +2270,9 @@ def run(
                         "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
                         "or put `set +o pipefail` before it)"
                     )
-                elif own is not None or chosen is not None or _surroundings.is_apart(step.directory):
+                elif code not in (127, 9009) and _surroundings.needs_a_python(command) and (
+                    own is not None or chosen is not None or _surroundings.is_apart(step.directory)
+                ):
                     report.reason += _surroundings.no_client_said(step.directory, os.environ)
                 if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
@@ -2335,6 +2343,7 @@ def run(
                         # Under --frozen they read the pins, as the build did
                         with _no_links(frozen), _checks_warnings(_said):
                             _post_problems = [] if _step_manifest is None else [
+                                *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),

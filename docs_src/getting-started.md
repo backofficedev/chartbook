@@ -20,8 +20,10 @@ Add three small files (`chartbook.toml`, `README.md`, and `.gitignore`) beside y
 Install the `chartbook` command once. Every project on your computer uses it:
 
 ```bash
-uv tool install chartbook-cli      # or: pipx install chartbook-cli
+uv tool install chartbook-cli
 ```
+
+Without uv: `pipx install chartbook-cli`.
 
 Then make a folder with its own environment:
 
@@ -59,9 +61,11 @@ mkdir -p my-pipeline/src
 cd my-pipeline
 git init
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
+source .venv/bin/activate
 pip install chartbook pandas pyarrow matplotlib
 ```
+
+In PowerShell on Windows, the line that activates it is `.venv\Scripts\Activate.ps1`.
 :::
 
 ::::
@@ -190,14 +194,16 @@ Each chart page renders the figure beside its description and upstream lineage; 
 
 ## When you change something
 
-Edit the code, then build again with `chartbook run`. If your data has changed, `chartbook run` says that it differs from `chartbook.lock`, and a snapshot is refused until you say that you meant it:
+Edit the code, then build again with `chartbook run`. If your data has changed, `chartbook run` says that it differs from `chartbook.lock`, and a snapshot is refused until you say that you meant it, with `chartbook lock outputs --update`:
 
 ```bash
 chartbook run
-chartbook lock outputs          # only if the data was meant to change
+chartbook lock outputs --update
 git commit -am "What changed"
 chartbook snapshot
 ```
+
+Leave the second line out if the data should not have changed, and find out why it did.
 
 `chartbook run --check` lists what `chartbook.toml` could still say. Errors have to be fixed. What it calls recommended is for your readers, and can wait.
 

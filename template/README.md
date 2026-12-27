@@ -69,15 +69,12 @@ You will be prompted for:
 One of the key benefits of using cruft is the ability to update your project when the template changes:
 
 ```bash
-# Check if your project is up-to-date with the template
 cruft check
-
-# View differences between your project and the latest template
 cruft diff
-
-# Update your project to the latest template version
 cruft update
 ```
+
+The first says whether your project is up to date with the template, the second shows the differences, and the third updates your project.
 
 You can also add `cruft check` to your CI pipeline to ensure projects stay synchronized.
 
@@ -87,11 +84,15 @@ takes the template's own.
 
 ### Example Usage
 
-```bash
-# Generate with all defaults (interactive prompts)
-cruft create https://github.com/backofficedev/chartbook --directory template
+With interactive prompts:
 
-# Generate with custom options
+```bash
+cruft create https://github.com/backofficedev/chartbook --directory template
+```
+
+With the options given:
+
+```bash
 cruft create https://github.com/backofficedev/chartbook --directory template \
   --no-input \
   --overwrite-if-exists \

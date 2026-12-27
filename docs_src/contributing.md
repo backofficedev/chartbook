@@ -40,9 +40,10 @@ Thank you for your interest in contributing to chartbook!
 
 3. **Run Tests**
    ```bash
-   uv run pytest -q -n 8   # the suite on eight cores: some ten minutes, where one process takes an hour or two
-   uv run pytest tests/test_x.py -q   # one file
+   uv run pytest -q -n 8
+   uv run pytest tests/test_x.py -q
    ```
+   The first is the whole suite on eight cores, some ten minutes, where one process takes an hour or two. The second is one file.
 
 4. **Format Code**
    ```bash
@@ -112,12 +113,16 @@ Use consistent verb prefixes to indicate function behavior:
 ### Running Tests Locally
 
 ```bash
-uv run doit test          # the suite on the default Python, on every processor (hatch test --parallel -v; JUnit report in _build/test-results/junit.xml)
-uv run doit test_all      # the matrix: Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13, each in parallel (hatch test --all --parallel)
-uv run pytest -q -n 8     # the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does)
-uv run pytest -q          # the same in one process: an hour or two of tests, by the machine
-uv run hatch test --cover # with coverage
+uv run pytest -q -n 8
 ```
+
+| Command | What it runs |
+|---|---|
+| `uv run doit test` | the suite on the default Python, on every processor (`hatch test --parallel -v`; JUnit report in `_build/test-results/junit.xml`) |
+| `uv run doit test_all` | the matrix: Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13, each in parallel (`hatch test --all --parallel`) |
+| `uv run pytest -q -n 8` | the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does) |
+| `uv run pytest -q` | the same in one process: an hour or two of tests, by the machine |
+| `uv run hatch test --cover` | the suite with coverage |
 
 The matrix is hatch's: `[tool.hatch.envs.hatch-test]` in `pyproject.toml` defines the six environments, which hatch builds in its own environment folder (its data directory, or wherever `[dirs.env] virtual` in hatch's config says; `.hatch/` is git-ignored for that), resolving their dependencies itself. uv owns `.venv` and `uv.lock`, and the `dev` group carries hatch, so `uv run doit` reaches both. The matrix needs the Python versions; hatch downloads any it does not find on the path. A test keeps the `dev` group a superset of what the matrix environments get, so `uv run pytest` and `hatch test` see the same packages.
 
@@ -130,17 +135,21 @@ The matrix is hatch's: `[tool.hatch.envs.hatch-test]` in `pyproject.toml` define
 ### Building Documentation
 
 ```bash
-uv run doit sphinx        # the notebooks, then the site into ./docs (for GitHub Pages)
+uv run doit sphinx
 ```
+
+That runs the notebooks, then builds the site into `./docs` (for GitHub Pages).
 
 ## Building a release
 
 The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git at hand:
 
 ```bash
-uv build                              # chartbook; both: uv run doit build_package, which builds the docs first
-uv build --package chartbook-cli      # the tool, from packages/chartbook-cli
+uv build
+uv build --package chartbook-cli
 ```
+
+The first builds `chartbook`, and the second the tool, from `packages/chartbook-cli`. `uv run doit build_package` builds both, after the docs.
 
 There are two packages, always at one version. All the code is in `chartbook`, with the few requirements a project's environment gets: a new one there goes into every project that uses ChartBook, so think twice. `chartbook-cli` has what only the command needs. A module that a project's script can import may use a library of the tool's only inside the function that needs it, and says what to install where it is missing (`formats.need_duckdb`). `tests/installed/check.py DIST` installs both from their wheels, as people do.
 
@@ -155,9 +164,11 @@ Publishing is by hand, never a doit task: after the tag, from the clean checkout
 ```bash
 uv build
 uv build --package chartbook-cli
-uv publish dist/chartbook-0.9.0.tar.gz dist/chartbook-0.9.0-py3-none-any.whl    # PyPI; the token from UV_PUBLISH_TOKEN, or --token
+uv publish dist/chartbook-0.9.0.tar.gz dist/chartbook-0.9.0-py3-none-any.whl
 uv publish dist/chartbook_cli-0.9.0.tar.gz dist/chartbook_cli-0.9.0-py3-none-any.whl
 ```
+
+That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
 
 `chartbook` goes first, since `chartbook-cli` asks for exactly that version of it. Name the files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
 

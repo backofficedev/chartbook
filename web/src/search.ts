@@ -1,7 +1,7 @@
 // The site's search: names first, then tags, descriptions and IDs, then the words of
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 import type { Rec } from "./data";
-import { withoutMarkers } from "./text.ts";
+import { holdsALink, withoutMarkers } from "./text.ts";
 
 // Letters that are not a letter and an accent to Unicode, though a reader types them so
 const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss" };
@@ -60,7 +60,7 @@ const plain = (s: string) => {
   const kept: string[] = [];
   return s
     .replace(/[\uE000\uE001]/g, "")
-    .replace(/(?<!\\)\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g, (m) => `\uE000${kept.push(m) - 1}\uE001`)
+    .replace(/(?<!\\)\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g, (m) => (holdsALink(m) ? m : `\uE000${kept.push(m) - 1}\uE001`))
     .replace(/!?\[\]\(<?cb:([^)>]*)>?\)/g, (_, to: string) => to.split("/").pop() ?? "") // a link with no words of its own: what it names
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // a link or picture: its words
     .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|^[ \t]*>/gm, "") // a character reference's # is kept: it is read below

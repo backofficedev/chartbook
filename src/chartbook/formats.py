@@ -1077,6 +1077,19 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
     return pl.scan_ndjson(files, schema=merged)
 
 
+def _has_semicolons(sources, options: dict) -> bool:
+    """Whether a CSV that reads as one column has several by its semicolons, in its rows as in its header.
+
+    A column of comments may be named ``Comment; free text``, quoted or not,
+    and its rows then have nothing after a semicolon.
+    """
+    try:
+        rows = pl.scan_csv(sources, **{**options, "separator": ";", "infer_schema_length": 0}).head(20).collect()
+    except Exception:  # noqa: BLE001 - it does not read that way: so its columns are not separated so
+        return False
+    return rows.width > 1 and rows.height > 0 and any(rows[name].null_count() < rows.height for name in rows.columns[1:])
+
+
 def _csv(read: Reading, sources, named=None) -> tuple:
     """A CSV file's scan, and its columns' names: as polars gives them, and as both engines are to give them.
 
@@ -1093,12 +1106,12 @@ def _csv(read: Reading, sources, named=None) -> tuple:
     if isinstance(sources, str) and is_glob_pattern(sources) and not os.path.exists(sources):
         sources = _pattern(sources)
     polars_names = pl.scan_csv(sources, **{**options, "infer_schema_length": 0}).collect_schema().names()
-    if len(polars_names) == 1 and ";" in polars_names[0] and "separator" not in read.options:
+    if len(polars_names) == 1 and ";" in polars_names[0] and "separator" not in read.options and _has_semicolons(sources, options):
         # As a spreadsheet writes one where the comma is the decimal mark: it was one column, named "date;city;rate"
         raise ValueError(
             f"{named if named is not None else sources}: its columns are separated by semicolons, and a CSV's are read as separated by "
             f'commas. Say so in chartbook.toml, in its [dataframes] entry: read_options = {{ separator = ";" }}, with '
-            f"decimal_comma = true beside it for numbers written 1,5."
+            f"decimal_comma = true beside it for numbers written 1,5. If it really is one column, say separator = \",\" there."
         )
     if options.get("has_header", True):
         used = {name for name in polars_names if name != ""}

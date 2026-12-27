@@ -584,6 +584,15 @@ class _Walker:
                 if drawn and content_hash in self.said_gone:
                     continue
                 gap = f"holds {content_hash[:19]}…, which the store does not have"
+                if drawn:
+                    of = next(
+                        (f"{which} file of {name}, {part.get('path') or ''}".rstrip(", ") for name, record in sorted(node.taken.assets.items())
+                         for which, part in record_companions(record) if part.get("content_hash") == content_hash), "display file",
+                    )
+                    gap = (
+                        f"{gap}: the {of}. Its data is there. A new snapshot of {node.pipeline or 'that pipeline'} has the file, and then "
+                        f"`chartbook lock inputs --update` takes it"
+                    )
                 node.gaps.append(gap)
                 if drawn:
                     node.of_displays.append(gap)

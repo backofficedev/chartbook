@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
+from chartbook.__about__ import __version__
+
 # What every script goes through is written with os.path, not Path: a test that says it is on Windows, to see the
 # command a script is run by, could make no Path here
 _WINDOWS = sys.platform == "win32"
@@ -242,9 +244,31 @@ def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) 
     if asked.stdout.strip() != "True":
         return ""
     return (
-        f". The Python it runs, {python}, has no `chartbook` package, which the project's code imports: add it to the "
-        f"project (`uv add chartbook`, or `pip install chartbook` in that environment)"
+        f". The first Python it finds, {python}, has no `chartbook` package, which the project's code imports. If that is "
+        f"where it stopped (\"No module named 'chartbook'\"), {add_it(directory)}"
     )
+
+
+def add_it(directory: Union[str, Path], upgrade: bool = False) -> str:
+    """How the ``chartbook`` package is put in a project's environment, as its files say it is kept."""
+    folder = Path(directory)
+    if (folder / "pyproject.toml").is_file():
+        return "type `uv add \"chartbook>=" + ".".join(__version__.split(".")[:2]) + "\"`" if upgrade else "type `uv add chartbook`"
+    flag = "-U " if upgrade else ""
+    return f"activate that environment and type `pip install {flag}chartbook` (one that uv made: `uv pip install {flag}chartbook`)"
+
+
+def older_client(prefix: Union[str, Path]) -> Optional[str]:
+    """The version of the ``chartbook`` package in an environment, where it is of an earlier release than this command (0.8 beside 0.9); else None."""
+    here = Path(prefix)
+    found = [*here.glob("lib/python*/site-packages/chartbook-*.dist-info"), *here.glob("Lib/site-packages/chartbook-*.dist-info")]
+    versions = [one.name[len("chartbook-"):-len(".dist-info")] for one in found]
+    try:
+        numbers = [tuple(int(part) for part in version.split(".")[:2]) for version in versions]
+        ours = tuple(int(part) for part in __version__.split(".")[:2])
+    except ValueError:
+        return None
+    return versions[0] if len(versions) == 1 and numbers[0] < ours else None
 
 
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:

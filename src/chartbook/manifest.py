@@ -1694,7 +1694,18 @@ def _nearly(word: str, known: Iterable[str], beside: Iterable[str]) -> Optional[
     if word in known:
         return None
     close = difflib.get_close_matches(word.lower(), known, n=1, cutoff=0.8)
-    return close[0] if close and close[0] not in beside else None
+    if not close or close[0] in beside:
+        return None
+    # Of names of several words, the words that differ are compared: `series_id` and `long_description` are
+    # names of someone's own that hold a known one, and `csv_path` is not `docs_path`; `date_column` is `date_col`
+    theirs, ours = (["_".join(part for part in a.split("_") if part not in b.split("_"))] for a, b in ((word.lower(), close[0]), (close[0], word.lower())))
+    if "_" in word or "_" in close[0]:
+        mine, other = theirs[0], ours[0]
+        if not mine or not other:
+            return None
+        if not (mine.startswith(other) or other.startswith(mine) or difflib.SequenceMatcher(None, mine, other).ratio() >= 0.72):
+            return None
+    return close[0]
 
 
 def _warn_misspelled(raw_manifest: dict, source: str) -> None:
@@ -1708,7 +1719,7 @@ def _warn_misspelled(raw_manifest: dict, source: str) -> None:
         warnings.warn(f"{source}: {where} is not read by ChartBook. Did you mean {meant!r}?", UserWarning, stacklevel=4)
 
     for table, entries in raw_manifest.items():
-        meant = _nearly(table, _TOP_TABLES, raw_manifest) if isinstance(entries, (dict, list)) else None
+        meant = _nearly(table, _TOP_TABLES, ()) if isinstance(entries, (dict, list)) else None
         if meant:
             said(f"[{table}]", table, meant)
         if table not in dict(_ENTITY_KINDS) or not isinstance(entries, dict):

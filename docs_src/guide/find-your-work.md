@@ -25,6 +25,7 @@ docs_path = "./docs_src/dataframes/fred.md"
 [dataframes.fred.series.GDPC1]
 name = "Real GDP"
 unit = "USD:B"
+description = "Gross domestic product, in chained dollars"
 
 [charts.gdp_chart]
 name = "GDP Over Time"
@@ -35,7 +36,7 @@ path = "./_output/01_gdp_chart.html"
 docs_path = "./docs_src/charts/gdp_chart.md"
 ```
 
-The `series` table says what one column holds. The site shows its unit beside the column. Its name is in the build's `index.json`, and not on the site yet.
+The `series` table says what one column holds. The site shows its unit and description in the dataframe's Columns tab. Its name is in the build's `index.json`, and not on the site yet.
 
 ### Asset kinds
 

@@ -109,6 +109,7 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
         if as_written:
             reader.inline.ruler.before("escape", "math", _read_math)
             reader.block.ruler.before("fence", "math_block", _read_math_block, {"alt": ["paragraph", "blockquote", "list"]})
+            reader.block.ruler.before("fence", "amsmath", _read_amsmath, {"alt": ["paragraph", "blockquote", "list"]})
         tokens = reader.parse(text)
         lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb, embed=resolve_cb_embed)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
@@ -123,7 +124,11 @@ _LONGEST_MATH = 2_000
 #: The end of a formula of several lines, with the label a page numbers it by
 _END_OF_MATH = re.compile(r"(?<!\\)\$\$(?:\s*\([^()\s]+\))?$")
 #: Between two dollars, the target of a link: "$5 [margins](cb:chart/margins) or $6" is no formula, and "$E[r_i](1+g)$" is one
-_LINK_IN_MATH = re.compile(r"(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]*:|\.{0,2}/|#|[^()\s]*\.(?:md|html?|ipynb)\b)", re.IGNORECASE)
+_LINK_IN_MATH = re.compile(
+    r"(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]+:|\.{0,2}/|#|[^()\s]*\.(?:md|html?|ipynb)\b)|(?:^|\s)!?\[[^\[\]]+\]\([^()\s]+\)", re.IGNORECASE
+)
+#: An amsmath environment, which is a formula with no dollars around it
+_AMSMATH = re.compile(r"\\begin\{((?:align|alignat|equation|gather|multline|eqnarray|flalign)\*?)\}")
 #: Commands of a formula that a catalog's page does not draw from someone else's text: links, definitions, and sizes with no bound
 _NOT_IN_MATH = re.compile(
     r"\\(?:href|url|html[A-Za-z]*|includegraphics|def|gdef|edef|xdef|let|futurelet|global|long|newcommand|renewcommand|providecommand"
@@ -179,6 +184,31 @@ def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
         return True
     token = state.push("math_block", "", 0)
     token.content = "\n".join([*(line(n) for n in range(start + 1, last)), line(last)[: ends.start()]])
+    token.map = [start, last + 1]
+    state.line = last + 1
+    return True
+
+
+def _read_amsmath(state, start: int, end: int, silent: bool) -> bool:
+    """markdown-it's rule for ``\\begin{align} ... \\end{align}`` with no dollars, which a project's own site draws too.
+
+    Read as a paragraph, its brackets and stars were a link and emphasis,
+    and went from the page with no word.
+    """
+    def line(number: int) -> str:
+        return state.src[state.bMarks[number] + state.tShift[number] : state.eMarks[number]].strip()
+
+    begins = None if state.is_code_block(start) else _AMSMATH.match(line(start))
+    if begins is None:
+        return False
+    ends = f"\\end{{{begins[1]}}}"
+    last = next((n for n in range(start, end) if line(n).endswith(ends) or not line(n) or state.sCount[n] < state.blkIndent), None)
+    if last is None or not line(last).endswith(ends):
+        return False
+    if silent:
+        return True
+    token = state.push("math_block", "", 0)
+    token.content = "\n".join(line(n) for n in range(start, last + 1))
     token.map = [start, last + 1]
     state.line = last + 1
     return True

@@ -12,10 +12,10 @@ Coding agents make analysis cheap to produce and hard to trust. A chart appears,
 ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` records the upstream snapshots it reads (`inputs`) and the hashes of its own dataframes (`outputs`), so anyone who clones the repo can check their data without a shared store. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
-uv tool install chartbook-cli     # or: pipx install chartbook-cli
+uv tool install chartbook-cli
 ```
 
-That is the `chartbook` command, installed once for every project. A project whose scripts load data by name also adds the small `chartbook` package to its own environment (`uv add chartbook`, or `pip install chartbook`), which leaves the versions of polars, pandas and the rest to the project.
+That is the `chartbook` command, installed once for every project (without uv: `pipx install chartbook-cli`). A project whose scripts load data by name also adds the small `chartbook` package to its own environment (`uv add chartbook`, or `pip install chartbook`), which leaves the versions of polars, pandas and the rest to the project.
 
 ## What it lets you do
 
@@ -99,10 +99,9 @@ fig.savefig("_output/random_walks.png", dpi=150)
 plt.close(fig)
 ```
 
-Add a `README.md`, and a `.gitignore` that lists `_data/` and `_output/`. Then run it, commit, snapshot, and browse:
+Add a `README.md`, and a `.gitignore` that lists `_data/` and `_output/`. If the folder is not in git yet, type `git init` first. Then run it, commit, snapshot, and browse:
 
 ```bash
-git init            # if the folder is not in git yet: before the first run
 chartbook run
 git add -A && git commit -m "First pipeline"
 chartbook snapshot
@@ -145,9 +144,11 @@ Contributions are welcome. See [CONTRIBUTING](https://backofficedev.github.io/ch
 To work on ChartBook itself you only need [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync          # install editable package and dev toolchain from uv.lock
-uv run doit      # docs, package build, and test matrix
+uv sync
+uv run doit
 ```
+
+`uv sync` installs the package and the development tools from `uv.lock`; `uv run doit` builds the docs and the package, and runs the test matrix.
 
 `uv run doit build_package` skips the test matrix, and `uv run doit test` runs the suite on one Python.
 

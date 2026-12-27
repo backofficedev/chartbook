@@ -3,8 +3,6 @@ from settings import END_DATE, START_DATE, config
 OUTPUT_DIR = config("OUTPUT_DIR")
 DATA_DIR = config("DATA_DIR")
 
-from datetime import datetime
-
 import pandas as pd
 import plotly.graph_objects as go
 from matplotlib import pyplot as plt

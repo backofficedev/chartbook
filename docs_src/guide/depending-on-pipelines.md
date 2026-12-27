@@ -74,10 +74,12 @@ Your own results were built on the old data, so build again and commit:
 
 ```bash
 chartbook run
-chartbook lock outputs         # only if your own dataframes changed, and you meant it
+chartbook lock outputs --update
 git commit -am "Move to the new yield curve"
 chartbook snapshot
 ```
+
+The second line says that your own dataframes were meant to change. Leave it out if `chartbook run` did not say that they had.
 
 The diff of `chartbook.lock` in git shows the upstream commit and the hashes that changed. For a table, that includes the hash of its display file (a `.tex`, say): one drawn again over the same data is an update too.
 
@@ -166,13 +168,13 @@ Only dataframes are locked. A chart or a model often comes out as different byte
 
 ## When git cannot merge `chartbook.lock`
 
-If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side, and let ChartBook write the rest:
+If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side (`--ours` or `--theirs`), and let ChartBook write the rest:
 
 ```bash
-git checkout --ours chartbook.lock     # or --theirs
+git checkout --ours chartbook.lock
 chartbook lock inputs
 chartbook run
-chartbook lock outputs
+chartbook lock outputs --update
 git add chartbook.lock
 ```
 

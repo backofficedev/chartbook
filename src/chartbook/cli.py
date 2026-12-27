@@ -1649,6 +1649,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
         raise SystemExit(1)
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
+        for warning in caught:  # first: a misspelled table is often why the rest does not load
+            click.echo(f"warning: {warning.message}", err=True)
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
@@ -5766,7 +5768,7 @@ def _run_script(
         first = f"put this folder in git, commit, `chartbook run{_in_its_folder(step.directory)}` once more" if step.id in report.not_in_git else "commit"
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
-            first = f"if the data was meant to change, `chartbook lock outputs{_in_its_folder(step.directory)}`, {first}"
+            first = f"if the data was meant to change, `chartbook lock outputs --update{_in_its_folder(step.directory)}`, {first}"
         click.echo(f"  For other pipelines and the catalog: {first}, then `chartbook snapshot{_in_its_folder(step.directory)}`.")
 
 

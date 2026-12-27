@@ -26,8 +26,10 @@ Once the shared folder has synced, your teammates see the snapshot in `chartbook
 A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("team/rates:yields")` reads the newest snapshot there:
 
 ```bash
-export CHARTBOOK_STORE="$HOME/Google Drive/chartbook-store-team"    # PowerShell: $env:CHARTBOOK_STORE = "..."
+export CHARTBOOK_STORE="$HOME/Google Drive/chartbook-store-team"
 ```
+
+In PowerShell that is `$env:CHARTBOOK_STORE = "..."`.
 
 While it is set, that store takes the place of every store in your catalog.
 
