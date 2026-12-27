@@ -12,7 +12,7 @@ import type { Glued } from "../sitePages";
 import { EmbedsDrawnContext, LinksContext, Markdown, MystTree } from "../components/Myst";
 import { drawnEmbeds } from "../embedBudget";
 import { Plot } from "../components/Plot";
-import { plainTitle } from "../plotTheme";
+import { figureHeight, plainTitle } from "../plotTheme";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
 import { ReviewTimeline } from "../components/Reviews";
@@ -167,7 +167,7 @@ function Output({ o }: { o: Out }) {
       return (
         <Card className="p-4">
           {plainTitle(o.v?.layout?.title) && <div className="mb-2 text-[14px] font-medium text-ink">{plainTitle(o.v?.layout?.title)}</div>}
-          <Plot figure={o.v} height={380} compact />
+          <Plot figure={o.v} height={figureHeight(o.v)} compact />
         </Card>
       );
     case "widget":

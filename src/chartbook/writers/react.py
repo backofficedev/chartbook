@@ -515,6 +515,28 @@ def _plotly_loader(html: str) -> bool:
     return "plotly" in html.lower() and not _SCRIPT_ELEMENT.sub("", html).strip()
 
 
+_STYLE_ELEMENT = re.compile(r"<style\b[^>]*>.*?</style\s*>", re.IGNORECASE | re.DOTALL)
+#: What gives an output Plotly from outside it: Jupyter's loader, or a script from the web
+_PLOTLY_FROM_OUTSIDE = re.compile(r"""\brequire\(\s*\[\s*["']plotly["']""")
+
+
+def _figure_of_output(html: str) -> Optional[dict]:
+    """The figure of an HTML output that is one Plotly chart and has no Plotly of its own, which its frame could not draw; else None.
+
+    ``fig.show()`` in a classic notebook takes the library from an output
+    before it, through Jupyter's loader, and ``fig.to_html(include_plotlyjs="cdn")``
+    from the web: a sealed frame has neither, and was an empty box. One with
+    words around the chart, or two charts, stays in its frame, since the
+    figure alone would lose them; so does one that holds the library.
+    """
+    if len(_NEW_PLOT.findall(html)) != 1 or not (_PLOTLY_FROM_OUTSIDE.search(html) or _from_the_web(html)):
+        return None
+    around = _STYLE_ELEMENT.sub("", _SCRIPT_ELEMENT.sub("", html))
+    if re.search(r"<(?:img|svg|canvas|iframe|table|input|button|select)\b", around, re.IGNORECASE) or re.sub(r"<[^>]*>", "", around).strip():
+        return None
+    return figure_from_html(html)
+
+
 def _output(output: dict) -> Optional[dict]:
     kind = output.get("output_type")
     if kind == "stream":
@@ -533,6 +555,9 @@ def _output(output: dict) -> Optional[dict]:
             html = _text(value)
             if _plotly_loader(html):
                 return None  # it shows nothing: the page draws each figure with its own Plotly
+            figure = _figure_of_output(html)
+            if figure is not None:
+                return {"t": "plotly", "v": figure}
             # HTML that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a sandboxed frame
             return {"t": "html", "v": html, "script": "<script" in html.lower()}
         if mime == "image/svg+xml":
