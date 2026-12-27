@@ -978,6 +978,7 @@ class ReactWriter(SphinxWriter):
     """A site for the React shell, from one index. The parameters are :class:`SphinxWriter`'s."""
 
     THEME_TEMPLATES_IN_SITE = False
+    WORDS_AS_WRITTEN = True
     #: In a catalog, what its front page says was worked on lately (:func:`chartbook.build_docs._recent_work`)
     recent = None
     #: Where what the writer read from files is kept between builds (an incremental build's), or None
@@ -1222,7 +1223,7 @@ class ReactWriter(SphinxWriter):
 
         if "write_up" in record:
             resolve = lambda href: self._stored_cb(href, record)  # noqa: E731
-            return inert_markdown(record.get("write_up"), resolve_cb=resolve, resolve_cb_embed=resolve) or None
+            return inert_markdown(record.get("write_up"), resolve_cb=resolve, resolve_cb_embed=resolve, as_written=True) or None
         base = self._base_dir(record)
         if base is None:
             return None
@@ -1584,7 +1585,9 @@ class ReactWriter(SphinxWriter):
                         from chartbook.writers.stored import inert_markdown
 
                         resolve = lambda href, rec=record: self._stored_cb(href, rec)  # noqa: E731
-                        body_text = view["body"] = inert_markdown(body_text, resolve_cb=resolve, resolve_cb_embed=resolve)
+                        body_text = view["body"] = inert_markdown(
+                            body_text, resolve_cb=resolve, resolve_cb_embed=resolve, as_written=True
+                        )
                     from chartbook.config import stored_version_build
 
                     req_kind = not (view.get("from_store") or stored_version_build())
@@ -1696,6 +1699,8 @@ class ReactWriter(SphinxWriter):
             "generator": self.index.get("generator") or {},
             "catalog": {k: catalog[k] for k in ("name", "pipelines", "policy") if k in catalog} if catalog else None,
             "catalog_url": catalog_url,
+            # The catalog's own: a pipeline's is on its page
+            "maintainer": str(((self.manifest or {}).get("project") or {}).get("maintainer") or "") if catalog else "",
             "stores": self.index.get("stores") or [],
             "untrusted": untrusted_source(),
             "recent": self.recent,

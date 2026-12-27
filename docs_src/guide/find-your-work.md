@@ -35,6 +35,8 @@ path = "./_output/01_gdp_chart.html"
 docs_path = "./docs_src/charts/gdp_chart.md"
 ```
 
+The `series` table says what one column holds. The site shows its unit beside the column. Its name is in the build's `index.json`, and not on the site yet.
+
 ### Asset kinds
 
 Every output you declare has an explicit kind:

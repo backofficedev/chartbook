@@ -1,10 +1,10 @@
-import { yearOf } from "../text";
+import { counted, yearOf } from "../text";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../lineageScale";
-import { drawnEdges } from "../lineageEdges";
+import { drawnEdges, edgePath } from "../lineageEdges";
 import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
@@ -44,7 +44,12 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
 // ---- snapshots ------------------------------------------------------------------
 
 export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
-  if (!snaps?.length) return <p className="text-[13.5px] text-ink-3">No snapshot of this yet.</p>;
+  if (!snaps?.length)
+    return (
+      <p className="text-[13.5px] text-ink-3">
+        {site.mode === "catalog" ? "No snapshot of this yet." : "This site shows one version of the pipeline. The catalog lists its snapshots."}
+      </p>
+    );
   return (
     <ol className="relative">
       {snaps.map((s, i) => (
@@ -70,7 +75,7 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
-                {s.row_count != null && <>{fmtInt(s.row_count)} rows</>}
+                {s.row_count != null && <>{counted(s.row_count, "row")}</>}
                 {s.last && <> · through {fmtDate(s.last)}</>}
               </div>
             )}
@@ -496,6 +501,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
       next = top + STEP;
     }
   }
+  const columns = layers.map((layer, l) => ({ x: colX(l), tops: layer.map((n) => at.get(n.id)!.y) }));
   const H = Math.max(64, ...[...at.values()].map((p) => p.y + NODE_H + 8));
 
   const lit = useMemo(() => {
@@ -513,6 +519,15 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     walk(seed, 1);
     return s;
   }, [hover, selectedId, edges]);
+
+  const trace = (id: string) => {
+    setSelectedId(id);
+    setExpandedIds(new Set());
+    setExpandAllTrace(false);
+    setHover(null);
+    setQuery("");
+    setSearchOpen(false);
+  };
 
   const expand = (ids: string[]) => {
     setExpandedIds((prev) => {
@@ -574,6 +589,10 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 setQuery(e.target.value);
                 setSearchOpen(true);
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && searchResults.length) (e.preventDefault(), trace(searchResults[0].id));
+                if (e.key === "Escape") setSearchOpen(false);
+              }}
               placeholder="Trace claim, chart, or dataset…"
               className="w-full rounded-lg border border-line bg-surface-2 py-1.5 pl-8 pr-7 text-[12.5px] text-ink placeholder:text-ink-3 focus:border-line-strong focus:outline-none"
             />
@@ -595,12 +614,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      setSelectedId(n.id);
-                      setExpandedIds(new Set());
-                      setExpandAllTrace(false);
-                      setHover(null);
-                      setQuery("");
-                      setSearchOpen(false);
+                      trace(n.id);
                     }}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2"
                   >
@@ -765,12 +779,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
               const p = at.get(a);
               const q = at.get(b);
               if (!p || !q) return null;
-              const x1 = p.x + NODE_W;
-              const y1 = p.y + NODE_H / 2;
-              const x2 = q.x;
-              const y2 = q.y + NODE_H / 2;
-              const mx = (x1 + x2) / 2;
-              const d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+              const d = edgePath({ x: p.x + NODE_W, y: p.y + NODE_H / 2 }, { x: q.x, y: q.y + NODE_H / 2 }, columns, NODE_W, NODE_H);
               const on = lit ? lit.has(a) && lit.has(b) : true;
               const cross =
                 inPipelineView ||

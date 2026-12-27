@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, paramText, safeDecode, withoutMarkers, yearOf } from "../src/text.ts";
+import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -38,4 +38,15 @@ test("a search parameter the router read as a number or a boolean is text again"
   assert.equal(paramText("trend"), "trend");
   assert.equal(paramText(undefined), undefined);
   assert.equal(paramText({ a: 1 }), undefined);
+});
+
+test("a count agrees with its number", () => {
+  assert.deepEqual([counted(1, "pipeline"), counted(0, "pipeline"), counted(2310, "row")], ["1 pipeline", "0 pipelines", "2,310 rows"]);
+});
+
+test("a write-up's first heading is left out where it is the page's title again", () => {
+  assert.equal(withoutTitle("# My *note*\n\nText\n", "My note"), "\nText\n");
+  assert.equal(withoutTitle("# Another\n\nText", "My note"), "# Another\n\nText");
+  assert.equal(withoutTitle("## My note\n\nText", "My note"), "## My note\n\nText");
+  assert.equal(withoutTitle("Text\n\n# My note", "My note"), "Text\n\n# My note");
 });

@@ -33,6 +33,7 @@ from __future__ import annotations
 import html
 import re
 import string
+from contextvars import ContextVar
 
 #: The most blocks of a write-up a page carries; the rest is said to be in the snapshot's own site
 BLOCKS_SHOWN = 2_000
@@ -46,19 +47,25 @@ _INDENT = "    "
 CANONICAL_CB = re.compile(r"cb:[A-Za-z0-9_./:@+-]+(?:#[A-Za-z0-9_./-]+)?(?:\?[A-Za-z0-9_=&./:+-]+)?\Z")
 
 
+#: Whether :func:`inert` keeps HTML's own characters, in the write-up being written (:func:`inert_markdown`)
+_AS_WRITTEN: ContextVar = ContextVar("as_written", default=False)
+
+
 def inert(text: object) -> str:
     """Text someone else wrote, as Markdown that shows it and is never read as syntax; line breaks become spaces.
 
     As the writer's ``_as_text`` without its limit of one short line: a
     character that does not print is a space, HTML's own characters and
     whatever normalizes to one are look-alikes, and every other ASCII
-    punctuation character is its numeric character reference.
+    punctuation character is its numeric character reference. In a
+    write-up kept as written, HTML's own characters are references too.
     """
     from chartbook.writers.sphinx import _without_html
 
     if not isinstance(text, str):
         return ""
-    shown = "".join(_without_html(c) if c.isprintable() else " " for c in text)
+    kept = _AS_WRITTEN.get()
+    shown = "".join((c if kept else _without_html(c)) if c.isprintable() else " " for c in text)
     shown = " ".join(shown.split())
     return "".join(f"&#{ord(c)};" if c in string.punctuation else c for c in shown)
 
@@ -71,7 +78,7 @@ def fenced(text: object, info: str = "text") -> list:
     return [f"{fence}{info if _INFO.match(info or '') else 'text'}", *shown.rstrip("\n").split("\n"), fence]
 
 
-def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> str:
+def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_written: bool = False) -> str:
     """A write-up from a store as Markdown a catalog's page can hold: its structure kept, its text inert.
 
     When *resolve_cb* is provided (a callable mapping a trusted ``cb:`` href to
@@ -83,9 +90,15 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> s
     When *resolve_cb_embed* is provided (a ``cb:`` href to its canonical form,
     or ``None``), a picture ``![caption](cb:...)`` of a target the site has is
     kept as one, its caption inert; any other picture is its words.
+
+    With *as_written*, ``& < > " '`` and the backtick are kept, as character
+    references: for the React shell, whose reader gives them back as text
+    that it never sets as HTML. A Sphinx or MkDocs theme may decode a title
+    or its search index into HTML, and is given look-alikes.
     """
     if not isinstance(text, str) or not text.strip():
         return ""
+    token = _AS_WRITTEN.set(as_written)
     try:
         from markdown_it import MarkdownIt
 
@@ -94,6 +107,8 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> s
         lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb, embed=resolve_cb_embed)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
         return "\n".join(fenced(text)) + "\n"
+    finally:
+        _AS_WRITTEN.reset(token)
     return "\n".join(lines).strip("\n") + "\n"
 
 

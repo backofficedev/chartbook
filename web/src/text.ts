@@ -44,3 +44,13 @@ export function withoutMarkers(s: string): string {
     .map((part, i) => (i % 2 ? part.replace(/^`+|`+$/g, "") : part.replace(/(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu, "")))
     .join("");
 }
+
+/** A number and what it counts: "1 pipeline", "2,310 pipelines". */
+export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** A write-up without its first heading where that only repeats *title*, which the page has already set above it. */
+export function withoutTitle(text: string, title: string): string {
+  const first = /^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(text);
+  const same = (s: string) => withoutMarkers(s).replace(/\s+/g, " ").trim().toLowerCase();
+  return first && same(first[1]) === same(title) ? text.slice(first[0].length) : text;
+}

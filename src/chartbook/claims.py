@@ -916,6 +916,14 @@ _INT_RE = re.compile(r"^[+-]?\d+\Z")
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
+def _plain_key(text: str) -> str:
+    """A key to suggest for *text*: "São Paulo" is ``sao_paulo``, "S&P 500" is ``s_p_500``."""
+    import unicodedata
+
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
+
+
 def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
     text = raw_val.strip()
     if is_key_col:
@@ -976,7 +984,8 @@ def parse_csv_payload(
     for h in headers:
         if not ID_COMPONENT_PATTERN.match(h):
             raise ValueError(
-                f"{where}: CSV column name {h!r} must match [A-Za-z0-9._-]+ so it can be addressed as '#row/col'."
+                f"{where}: the column name {h!r} is part of an address ('#row/column'), so it takes letters A to Z, "
+                f"digits, '.', '_' and '-' only. Name the column {_plain_key(h)!r}, for example."
             )
     key_cols = [key_col] if isinstance(key_col, str) else list(key_col)
     if not key_cols:
@@ -1030,7 +1039,9 @@ def parse_csv_payload(
                 raise ValueError(f"{where} line {line_no}: empty key in key column {kc!r}.")
             if not ID_COMPONENT_PATTERN.match(cell):
                 raise ValueError(
-                    f"{where} line {line_no}: key {cell!r} in column {kc!r} must match [A-Za-z0-9._-]+."
+                    f"{where} line {line_no}: {cell!r} in the key column {kc!r} is part of an address ('#row/column'), "
+                    f"so it takes letters A to Z, digits, '.', '_' and '-' only. Add a column of short codes "
+                    f"({_plain_key(cell)!r}, for example), name it in key_cols, and keep {kc!r} for people to read."
                 )
             parts.append(cell)
         rkey = "/".join(parts)

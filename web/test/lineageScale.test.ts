@@ -86,6 +86,16 @@ describe("computeInitialLineageState", () => {
 });
 
 describe("buildPipelineGraph", () => {
+  it("counts a model as a model, not as a chart", () => {
+    const all = [
+      { id: "org/a", kind: "Pipeline", name: "A" },
+      { id: "org/a:model/m", kind: "Model", name: "M", pipeline: "org/a" },
+    ];
+    const { nodes } = buildPipelineGraph([all[0]], all);
+    assert.match(JSON.stringify(nodes[0]), /1 model/);
+    assert.doesNotMatch(JSON.stringify(nodes[0]), /chart/);
+  });
+
   it("builds pipeline nodes with asset counts and deduplicated cross-pipeline edges", () => {
     const pipes = [
       { id: "org/a", kind: "Pipeline", name: "Upstream A", description: "Source A" },

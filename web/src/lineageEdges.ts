@@ -36,3 +36,35 @@ export function drawnEdges(
   }
   return out;
 }
+
+export type Point = { x: number; y: number };
+
+/**
+ * The line from a box's right side to another's left side, as an SVG path. In a column it only passes, it
+ * goes through the gap between two boxes nearest its way: drawn straight, it ran behind a box and
+ * looked like that box's own line. *columns* are each column's left edge and its boxes' tops.
+ */
+export function edgePath(from: Point, to: Point, columns: { x: number; tops: number[] }[], boxW: number, boxH: number): string {
+  const GAP = 7; // half the space between two boxes of a column
+  let at = from;
+  let d = `M${from.x},${from.y}`;
+  const curve = (p: Point) => {
+    const mx = (at.x + p.x) / 2;
+    d += ` C${mx},${at.y} ${mx},${p.y} ${p.x},${p.y}`;
+    at = p;
+  };
+  for (const { x, tops } of columns) {
+    if (x < from.x || x + boxW > to.x) continue;
+    const straight = from.y + ((to.y - from.y) * (x + boxW / 2 - from.x)) / (to.x - from.x);
+    const inBox = (y: number) => tops.some((t) => y > t - GAP && y < t + boxH + GAP);
+    if (!inBox(straight)) continue;
+    const ways = tops.flatMap((t) => [Math.max(2, t - GAP), t + boxH + GAP]).filter((y) => !tops.some((t) => y > t - 2 && y < t + boxH + 2));
+    if (!ways.length) continue;
+    const y = ways.reduce((a, b) => (Math.abs(b - straight) < Math.abs(a - straight) ? b : a));
+    curve({ x, y });
+    d += ` L${x + boxW},${y}`;
+    at = { x: x + boxW, y };
+  }
+  curve(to);
+  return d;
+}

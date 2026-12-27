@@ -84,9 +84,9 @@ export function buildPipelineGraph(
   const byId = new Map(allRecs.map((r) => [r.id, r]));
   const pipeIds = new Set(pipelineRecs.map((p) => p.id));
 
-  const counts = new Map<string, { data: number; tables: number; outputs: number; claims: number }>();
+  const counts = new Map<string, { data: number; tables: number; charts: number; models: number; claims: number }>();
   for (const p of pipelineRecs) {
-    counts.set(p.id, { data: 0, tables: 0, outputs: 0, claims: 0 });
+    counts.set(p.id, { data: 0, tables: 0, charts: 0, models: 0, claims: 0 });
   }
 
   const edgeSet = new Set<string>();
@@ -106,7 +106,8 @@ export function buildPipelineGraph(
     const c = counts.get(dstPipe)!;
     if (r.kind === "Dataframe") c.data++;
     else if (r.kind === "Table") c.tables++;
-    else if (r.kind === "Chart" || r.kind === "Model") c.outputs++;
+    else if (r.kind === "Chart") c.charts++;
+    else if (r.kind === "Model") c.models++;
     else if (r.kind === "Claim") c.claims++;
 
     for (const inp of r.inputs ?? []) {
@@ -131,7 +132,8 @@ export function buildPipelineGraph(
     const parts: string[] = [];
     if (c.data) parts.push(`${c.data} data`);
     if (c.tables) parts.push(`${c.tables} ${c.tables === 1 ? "table" : "tables"}`);
-    if (c.outputs) parts.push(`${c.outputs} ${c.outputs === 1 ? "chart" : "charts"}`);
+    if (c.charts) parts.push(`${c.charts} ${c.charts === 1 ? "chart" : "charts"}`);
+    if (c.models) parts.push(`${c.models} ${c.models === 1 ? "model" : "models"}`);
     if (c.claims) parts.push(`${c.claims} ${c.claims === 1 ? "claim" : "claims"}`);
     return {
       id: p.id,

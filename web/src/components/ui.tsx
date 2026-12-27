@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronRight, Copy } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { linkOf, pipelineColor, pipelineOf, type Rec } from "../data";
+import { useEffect, useState, type ReactNode } from "react";
+import { linkOf, pipelineColor, pipelineOf, siteName, type Rec } from "../data";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -79,7 +79,7 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="divide-y divide-line text-[13.5px]">
       {rows
-        .filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length))
+        .filter(([, v]) => v != null && v !== false && v !== "" && !(Array.isArray(v) && !v.length))
         .map(([k, v]) => (
           <div key={k} className="grid grid-cols-[minmax(110px,38%)_1fr] gap-3 py-2.5">
             <dt className="text-ink-3">{k}</dt>
@@ -110,6 +110,14 @@ export function Crumbs({ items }: { items: { label: string; to?: string; params?
 }
 
 export function PageHeader({ eyebrow, title, description, children, aside }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; children?: ReactNode; aside?: ReactNode }) {
+  // The browser's tab names the page, so that several open ones, and the history, can be told apart
+  const named = typeof title === "string" ? title : "";
+  useEffect(() => {
+    document.title = named && named !== siteName ? `${named} · ${siteName}` : siteName;
+    return () => {
+      document.title = siteName;
+    };
+  }, [named]);
   return (
     <header className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0 max-w-3xl">

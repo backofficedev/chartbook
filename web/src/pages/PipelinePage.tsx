@@ -1,3 +1,4 @@
+import { counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -189,7 +190,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                           const meta = c.table
                             ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                             : c.values && Object.keys(c.values).length
-                              ? `${Object.keys(c.values).length} values`
+                              ? counted(Object.keys(c.values).length, "value")
                               : "prose";
                           return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
                         })}
@@ -203,11 +204,11 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                     if (r.kind === "Notebook" || r.format === "notebook") {
                       return [BookOpen, "Notebook"];
                     }
-                    return [FileText, r.links_out?.length ? `${fmtInt(r.links_out.length)} links` : undefined];
+                    return [FileText, r.links_out?.length ? counted(r.links_out.length, "link") : undefined];
                   }
                   if (kind === "Dataframe") return [Database, r.row_count != null ? `${fmtInt(r.row_count)} rows × ${r.column_count ?? r.columns?.length}` : r.location?.kind];
                   if (kind === "Table") return [Table2, tableMeta(r)];
-                  if (kind === "File") return [FolderOpen, r.file_count != null ? `${fmtInt(r.file_count)} files` : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
+                  if (kind === "File") return [FolderOpen, r.file_count != null ? counted(r.file_count, "file") : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
                   if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${r.metrics.rmse.toFixed(3)}` : undefined];
                   if (kind === "Notebook") return [BookOpen, r.cell_count ? `${r.cell_count} cells` : undefined];
                   return [Layers, r.location?.kind];

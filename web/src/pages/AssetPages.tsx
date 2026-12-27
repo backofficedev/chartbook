@@ -1,4 +1,4 @@
-import { paramText, yearOf } from "../text";
+import { counted, paramText, yearOf, withoutTitle } from "../text";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -424,10 +424,10 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
         <Stat label="Rows" value={fmtInt(r.row_count) || "—"} />
         <Stat label="Columns" value={r.column_count ?? cols.length} sub={r.date_col && `indexed by ${r.date_col}`} />
-        <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} sub={loc.kind === "query" ? `${loc.backend} query` : "parquet"} />
+        <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} sub={loc.kind === "query" ? `${loc.backend} query` : (loc.data_format ?? (loc.path ?? "").match(/\.([a-z0-9]+)(?:\.gz)?$/i)?.[1]?.toLowerCase())} />
         <Stat
           label="Covers"
-          value={r.date_range ? `${yearOf(r.date_range.first)}–${yearOf(r.date_range.last)}` : "—"}
+          value={r.date_range ? [...new Set([yearOf(r.date_range.first), yearOf(r.date_range.last)])].join("–") : "—"}
           sub={r.date_range && `through ${fmtDate(r.date_range.last)}`}
         />
       </Card>
@@ -539,7 +539,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   <th className="px-3 py-3 font-medium">Unit</th>
                   <th className="px-3 py-3 font-medium">Shape</th>
                   <th className="px-3 py-3 font-medium">Filled</th>
-                  <th className="px-3 py-3 font-medium">Last value</th>
+                  <th className="px-3 py-3 font-medium">Last date with a value</th>
                   <th className="px-5 py-3 font-medium">Description</th>
                 </tr>
               </thead>
@@ -550,7 +550,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                     <tr key={c.name} data-part-hit={c.name === activePart || undefined} className={cx("hover:bg-surface-2/60", c.name === activePart && "bg-accent-soft/40")}>
                       <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
                         {c.name}
-                        {c.name === r.date_col && <Badge tone="neutral">date index</Badge>}
+                        {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
                       </td>
                       <td className="px-3 py-2.5">
                         <DtypeBadge t={c.dtype.replace("datetime[us]", "datetime").replace("float64", "f64")} />
@@ -632,7 +632,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           </p>
           <CodeBlock
             title="Python"
-            code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.toml\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
+            code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.lock\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
           />
           <CodeBlock title="Its file, for any tool" code={`from chartbook import data\n\npath = data.path("${r.id}")`} />
         </div>
@@ -996,7 +996,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
             ) : (
               <>
                 <NoteCollectionToc r={r} />
-                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+                <Markdown text={withoutTitle(r.docs_text, r.name)} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
                 <NoteCollectionPager r={r} />
               </>
             ))}
@@ -1207,7 +1207,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
           {hasValues && (
             <section>
-              <SectionTitle aside={`${Object.keys(r.values!).length} keys`}>Values</SectionTitle>
+              <SectionTitle aside={counted(Object.keys(r.values!).length, "key")}>Values</SectionTitle>
               <ClaimValuesTable values={r.values!} activePart={activePart} />
             </section>
           )}

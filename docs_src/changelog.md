@@ -47,6 +47,13 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Partitions that the store keeps as one file, since their bytes are the same, are read one after the other**, as they are where each has a file. Their rows came in turns, in an order that could change from one read to the next.
 - **`tables.path()` gives another pipeline's table that is a display file alone.** It raised `TypeError`.
 - **`PYTHONPATH` is left to the project.** In an environment made for ChartBook alone, what it names is no longer searched for ChartBook's own libraries. The scripts still have it.
+- **A catalog's site shows words as they were written.** `S&P 500` in a snapshot's description or write-up was shown as "S and P 500", and quotation marks and `<` as other characters that look like them, so a search for `AT&T` found nothing.
+- **A catalog's home page names its own maintainer**, `maintainer` in `catalog.toml`, and none where that is empty. It named the first pipeline's.
+- **A project's own site no longer says "No snapshot of this yet."** where there are some. It says that the catalog lists them.
+- **Search on the site** finds `Zürich` when you type `zurich`, and keeps the words and filters in the address, so that Back from a result brings them back.
+- **On the site:** a `.tex` table's rows are no longer counted with its header; a CSV dataframe is not called parquet; a model is not counted as a chart; a line in the lineage drawing goes around a box it has nothing to do with; and each page has its name in the browser's tab.
+- **A second `chartbook docs build` that you answer with Enter** says that nothing was built.
+- **A table's key or column name that cannot be part of an address** (`São Paulo`, `S&P 500`) is refused with a code to use in its place.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
 
 ## [0.8.0] - 2026-12-24

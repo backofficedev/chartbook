@@ -795,6 +795,7 @@ def _render_site(
             "(add the -f/--force-write option to overwrite without prompting)",
             default=False,
         ):
+            click.echo(f"Nothing was built: the site in '{output_dir}' is as it was.", err=True)
             raise SystemExit(0)
         force_write = True
 

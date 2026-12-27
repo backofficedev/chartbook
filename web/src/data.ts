@@ -2,7 +2,7 @@
 // the per-chart and per-notebook files it loads when a page opens. The shapes
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
-import { localDate } from "./text";
+import { counted, localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
 
@@ -166,6 +166,8 @@ export interface Site {
   untrusted?: boolean;
   generated_at: string;
   generator: { name: string; version: string };
+  /** In a catalog: the maintainer its own catalog.toml names; empty where it names none */
+  maintainer?: string;
   catalog: { name: string; pipelines: string[]; policy?: any; stores?: any[] } | null;
   stores: any[];
   /** In a catalog: each pipeline's recent commits, read where this machine's settings said (chartbook.recent). */
@@ -385,9 +387,9 @@ export const fmtInt = (n?: number) => (n == null ? "" : n.toLocaleString("en-US"
 
 /** What a table is drawn from, in a word: its .tex, its file, its values or its rows. */
 export function tableMeta(t: Rec): string {
-  if (t.tex) return `${t.tex.rows.length} rows · .tex`;
-  if (t.table) return `${fmtInt(t.table.row_count ?? t.table.rows.length)} rows`;
-  if (t.values && Object.keys(t.values).length) return `${Object.keys(t.values).length} values`;
+  if (t.tex) return ".tex"; // its rows are drawn ones: headers, panels and notes among them
+  if (t.table) return counted(t.table.row_count ?? t.table.rows.length, "row");
+  if (t.values && Object.keys(t.values).length) return counted(Object.keys(t.values).length, "value");
   const ext = (t.location?.path ?? "").split(".").pop();
   return ext ? `.${ext}` : "";
 }
