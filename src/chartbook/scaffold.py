@@ -423,10 +423,11 @@ def render(
                 default_context=get_user_config()["default_context"],
                 extra_context=answers or {},
             )
-            context["cookiecutter"] = {
-                key: _of_one_line(value) if isinstance(value, str) and not key.startswith("_") else value
-                for key, value in prompt_for_config(context, no_input).items()
-            }
+            for key, value in context["cookiecutter"].items():
+                if isinstance(value, str) and not key.startswith("_"):
+                    context["cookiecutter"][key] = _of_one_line(value)
+            with _answers_of_one_line():
+                context["cookiecutter"] = prompt_for_config(context, no_input)
             _refuse_names_the_site_does_not_take(context["cookiecutter"])
             # The answers, as `cruft link` takes them again: its private variables are the template's
             given = {key: value for key, value in context["cookiecutter"].items() if not key.startswith("_")}
@@ -464,6 +465,27 @@ def _of_one_line(answer: str) -> str:
     """An answer without what a terminal puts in one unseen: an arrow key (``ESC [ D``), another control character. No TOML file may hold them, and a line end is a space."""
     answer = re.sub(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|O.)?", "", answer)
     return re.sub(r"[\x00-\x08\x0e-\x1f\x7f]", "", re.sub(r"[\t\n\r\x0b\x0c]+", " ", answer))
+
+
+@contextlib.contextmanager
+def _answers_of_one_line() -> Iterator[None]:
+    """While cookiecutter asks its questions, each answer is cleaned as it is given (:func:`_of_one_line`), since the next question's default is made from it: the folder's name from the project's. One with nothing left is the default."""
+    from cookiecutter import prompt
+
+    asks = prompt.read_user_variable
+
+    def ask(name, default, *args, **kwargs):
+        answer = asks(name, default, *args, **kwargs)
+        if not isinstance(answer, str):
+            return answer
+        kept = _of_one_line(answer)
+        return kept if kept.strip() or not answer.strip() else default
+
+    prompt.read_user_variable = ask
+    try:
+        yield
+    finally:
+        prompt.read_user_variable = asks
 
 
 def _refuse_names_the_site_does_not_take(answers: dict) -> None:

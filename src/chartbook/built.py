@@ -931,6 +931,8 @@ def finished(building: Building) -> dict:
                     again = False  # not written since this build began, though that was in the second it was written in
                 elif again is False:
                     again = None  # written since, or not there then, and given the time it had (cp -p)
+            if name in building.absent:
+                again = True  # deleted before this build, which made it, whatever time it gave it (shutil.copy2)
             if building.links and again is not False:
                 marked[name] = list(building.links)  # made by this build, which read a link; or it may have been
             elif name in building.inherited and again is not True:

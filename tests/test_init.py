@@ -820,6 +820,20 @@ class TestRenderingSaysWhatWentWrong:
         said = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["project"]
         assert (said["name"], said["description"]) == ("Rates x", "a b c")
 
+    @pytest.mark.parametrize("typed, folder, name", [("Rates\x1b[D x", "rates_x", "Rates x"), ("\x1b[D", "my_data_science_project", "My Data Science Project")])
+    def test_the_folder_offered_is_of_the_cleaned_name(self, tmp_path, monkeypatch, typed, folder, name):
+        """The second question's default is made from the first answer: it offered `rates_d_x`."""
+        import tomli
+        from cookiecutter import prompt
+
+        asks = lambda key, default, *_: typed if key == "project_name" else default  # noqa: E731
+        monkeypatch.setattr(prompt, "read_user_variable", asks)
+        monkeypatch.setattr(prompt, "read_user_yes_no", lambda key, default, *_: default)
+        monkeypatch.setattr(prompt, "read_user_choice", lambda key, options, *_: options[0])
+        project = scaffold.render(tmp_path, no_input=False).project_dir
+        assert project.name == folder and prompt.read_user_variable is asks
+        assert tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["project"]["name"] == name
+
     @pytest.mark.parametrize("manager", ["uv", "pixi"])
     def test_any_character_is_written_as_it_is(self, tmp_path, manager):
         """An emoji was written as two halves, `\\ud83d\\ude80`, which no TOML reader takes; and O'Neil as `O\\u0027Neil`."""

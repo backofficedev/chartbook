@@ -198,6 +198,33 @@ class TestALinkedBuildThatFailed:
         file.write_text("a\n999\n", encoding="utf-8")  # by hand, later, with the link in place again
         assert "_o/d.csv" in built._linked_before(folder, built.read(folder))
 
+    def test_a_deleted_file_made_again_with_an_old_time_takes_the_mark_off(self, work):
+        """`shutil.copy2`: it was refused after every build, with "Delete them, and build again"."""
+        folder = self._built(work)
+        file = folder / "_o" / "d.csv"
+        built.finished(built.began(folder, "acme/b", links=("acme/up",)))
+        file.unlink()
+        again = built.began(folder, "acme/b")
+        file.write_text("a\n3\n", encoding="utf-8")
+        os.utime(file, (1_700_000_000, 1_700_000_000))
+        assert not built.finished(again).get("linked_outputs")
+
+    def test_ctrl_c_notes_what_the_build_made_until_then(self, work, monkeypatch):
+        from chartbook import run
+
+        folder, seen = _project(work / "b", {
+            "project": {"id": "acme/b", "lock_outputs": False}, "dataframes": {"d": {"path": "./_o/d.csv"}}, "scripts": {"build": "sleep 9"},
+        }), []
+        _commit(folder)
+
+        def stops(*args, **kwargs):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(run, "execute", stops)
+        monkeypatch.setattr(built, "stopped", seen.append)
+        _chartbook(folder, "run")
+        assert len(seen) == 1
+
     @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="told by whole seconds there")
     def test_a_build_begun_in_the_same_second_does_not_take_the_mark_off(self, work):
         folder = self._built(work)
@@ -256,6 +283,22 @@ class TestTheStoreIsAway:
         }), encoding="utf-8")
         told = _chartbook(folder, "run")
         assert told.exit_code == 0 and (folder / "_o" / "m.bin").exists(), told.output
+
+    def test_one_never_seen_that_the_catalog_sends_the_pipeline_to_does(self, work, monkeypatch):
+        """A new machine, its drive not mounted yet: the kept output was made again, and restore said that no snapshot holds it."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        (work / "mine").mkdir()
+        (home / "catalog.toml").write_text(tomli_w.dumps({
+            "catalog": {"title": "C"}, "stores": {"mine": {"url": str(work / "mine")}, "team": {"url": str(work / "never"), "pipelines": ["acme/m"]}},
+        }), encoding="utf-8")
+        for command in ("run", "restore"):
+            told = _chartbook(folder, command)
+            assert told.exit_code == 1 and "cannot be told while the store 'team'" in " ".join(told.output.split()), told.output
+        assert not (folder / "_o" / "m.bin").exists()
 
     def test_a_store_yet_to_be_made_stops_nothing(self, work):
         folder = _project(work / "n", {

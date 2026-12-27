@@ -116,12 +116,12 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
 
 
-def stores_away_said(store) -> str:
-    """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it. Empty otherwise.
+def stores_away_said(store, pipeline: str = "") -> str:
+    """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
     With its drive not mounted, a store reads as one that holds nothing:
     a costly output it has was made again, with no word. One that a
-    catalog lists and this machine never had (a coauthor's drive) says
+    catalog lists for others and this machine never had (a coauthor's drive) says
     nothing: it would stop every first build of such an output. Nor does
     one that ``CHARTBOOK_STORE`` names: it is for a shell or a CI job, and is
     not noted as seen.
@@ -130,7 +130,10 @@ def stores_away_said(store) -> str:
     if entries is None:
         away = [str(store)] if seen_and_missing(store) else []
     else:
-        away = [f"{entry.name!r} ({entry.store})" for entry in entries if entry.unavailable or seen_and_missing(entry.store)]
+        away = [
+            f"{entry.name!r} ({entry.store})" for entry in entries
+            if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
+        ]
     if not away:
         return ""
     from chartbook.config import without_credentials

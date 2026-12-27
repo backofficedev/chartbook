@@ -6857,7 +6857,7 @@ def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") 
         return taken, ""
     from chartbook.multi_store import stores_away_said
 
-    unread = cannot_tell(None) or stores_away_said(store)
+    unread = cannot_tell(None) or stores_away_said(store, pipeline)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_HOLDS_IT
 
 
@@ -7548,7 +7548,7 @@ def table_holder(
     from chartbook.multi_store import stores_away_said
 
     unread = unreadable_newer(store, pipeline, holding[-1] if holding else None, holding=not holding) if pipeline else ""
-    unread = unread or stores_away_said(store)
+    unread = unread or stores_away_said(store, pipeline)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_OF_THIS_DATA
 
 

@@ -2283,6 +2283,12 @@ def run(
                 if noted is not None:
                     built.never_started(noted)
                 raise
+            except KeyboardInterrupt:
+                # Raised once the script has ended: what it made until then is this build's
+                if noted is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        built.stopped(noted)
+                raise
             if noted is not None:
                 with contextlib.suppress(OSError, ValueError):
                     built.stopped(noted)
