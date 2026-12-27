@@ -75,8 +75,8 @@ if TYPE_CHECKING:  # pragma: no cover
 #: as ``[sources.x] backend`` says, whose value is a :class:`Backend` class.
 BACKEND_PLUGIN_GROUP = "chartbook.backends"
 
-#: What installs the driver of each backend ChartBook brings, for a message.
-EXTRAS = {"databricks": 'pip install "chartbook[databricks]"'}
+#: The extra that brings the driver of each backend ChartBook has, for a message.
+EXTRAS = {"databricks": "databricks"}
 
 #: Where a machine keeps what a manifest may not: ``[<source>] url = "…"``.
 SOURCES_FILE = "sources.toml"
@@ -191,9 +191,11 @@ def _reinstall(name: str) -> str:
     """For a backend ChartBook brings and this install does not list: an install made before it did."""
     if name not in EXTRAS:
         return ""
+    from chartbook._surroundings import install_line
+
     return (
         f" ChartBook brings {name}: an install made before it did lacks its entry point, and "
-        f"reinstalling ChartBook ({EXTRAS[name]}) adds it."
+        f"reinstalling ChartBook ({install_line(EXTRAS[name])}) adds it."
     )
 
 

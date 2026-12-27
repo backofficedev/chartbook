@@ -30,8 +30,8 @@ from chartbook.provenance import panel, reverse
 from chartbook.utils import get_dataframe_glimpse, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
-#: The install extra that brings Sphinx, its themes and extensions.
-EXTRA = '"chartbook[sphinx]"'
+#: The tool's extra that brings Sphinx, its themes and extensions.
+EXTRA = "sphinx"
 
 #: Python modules imported by the Sphinx writer's generated ``conf.py``.
 REQUIRED_MODULES = (

@@ -669,10 +669,12 @@ def generate_docs(
     if not sphinx_writer.is_installed():
         import click
 
+        from chartbook._surroundings import install_line
+
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             + 'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
-            f"pip install {sphinx_writer.EXTRA}",
+            f"{install_line(sphinx_writer.EXTRA)}",
             err=True,
         )
         raise SystemExit(1)
@@ -885,10 +887,12 @@ def _generate_docs_mkdocs(
     if not mkdocs_writer.is_installed():
         import click
 
+        from chartbook._surroundings import install_line
+
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             + f"this site is built with MkDocs ([site] writer = \"mkdocs\"), which is not installed: "
-            f"pip install {mkdocs_writer.EXTRA}",
+            f"{install_line(mkdocs_writer.EXTRA)}",
             err=True,
         )
         raise SystemExit(1)

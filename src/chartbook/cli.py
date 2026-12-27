@@ -17,6 +17,7 @@ def _check_sphinx_installed():
 
     :raises SystemExit: If Sphinx dependencies are not installed.
     """
+    from chartbook._surroundings import install_line
     from chartbook.writers import sphinx as sphinx_writer
 
     if not sphinx_writer.is_installed():
@@ -26,7 +27,7 @@ def _check_sphinx_installed():
             'The Sphinx site writer ([site] writer = "sphinx") is an optional extra. Install it with:',
             err=True,
         )
-        click.echo(f"    pip install {sphinx_writer.EXTRA}", err=True)
+        click.echo(f"    {install_line(sphinx_writer.EXTRA)}", err=True)
         raise SystemExit(1)
 
 
@@ -8134,13 +8135,15 @@ def init(use_git, use_github, public):
     try:
         import cookiecutter  # noqa: F401
     except ImportError:
+        from chartbook._surroundings import install_line
+
         click.echo("Error: cookiecutter is not installed.", err=True)
         click.echo("", err=True)
         click.echo(
             "cookiecutter ships with chartbook, so this usually means a broken or"
             " partial installation. Reinstall with:", err=True
         )
-        click.echo("    pip install --force-reinstall chartbook", err=True)
+        click.echo(f"    {install_line(again=True)}", err=True)
         raise SystemExit(1)
 
     from chartbook import scaffold

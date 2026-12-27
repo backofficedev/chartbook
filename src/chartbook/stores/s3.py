@@ -473,9 +473,11 @@ class S3Store(Store):
         try:
             import boto3
         except ImportError:
+            from chartbook._surroundings import install_line
+
             raise ValueError(
                 f"The store {url!r} is in S3, and that needs boto3, which is not installed: "
-                f'pip install "chartbook[s3]"'
+                f"{install_line('s3')}"
             ) from None
         import botocore.config
 
@@ -541,9 +543,11 @@ class S3Store(Store):
             raise StoreError(f"The store {self} could not {what}: {without_credentials(str(error))}") from None
         except botocore.exceptions.ParamValidationError as error:
             # Not the network's doing: a boto3 older than what ChartBook asks of it
+            from chartbook._surroundings import install_line
+
             raise StoreError(
                 f"The store {self} could not {what}: the boto3 installed does not take what ChartBook asks "
-                f"({error}). The S3 store needs boto3 1.35 or newer: pip install 'boto3>=1.35'"
+                f"({error}). The S3 store needs boto3 1.35 or newer: {install_line('s3', upgrade=True)}"
             ) from None
         except botocore.exceptions.BotoCoreError as error:
             raise StoreUnreachableError(

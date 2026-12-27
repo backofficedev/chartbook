@@ -94,7 +94,7 @@ jobs:
         CHARTBOOK_TEST_SHARD: ${{ matrix.shard }}
       run: uv run pytest -n logical -v -rfE
 
-  # The oldest polars and DuckDB pyproject.toml takes: polars 1 reads a folder
+  # The oldest polars and DuckDB the tool takes (packages/chartbook-cli/pyproject.toml): polars 1 reads a folder
   # of files unlike polars 2, and DuckDB 1.5 fetches unlike 2.0, in ways the
   # lock, which has the newest, never shows
   test-polars-floor:
@@ -117,6 +117,40 @@ jobs:
 
     - name: Run tests on polars 1.33 and DuckDB 1.5
       run: uv run --with "polars==1.33.1" --with "duckdb==1.5.6" pytest -n logical -rfE
+
+  # The two packages as people install them: chartbook-cli once, by `uv tool`, and chartbook alone in a
+  # project, with the oldest polars it takes and with the newest. The suite cannot show this: its
+  # environment has the libraries of both
+  installed:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    name: installed (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.13"]
+        include:
+          - {python-version: "3.10", polars: "1.5.0"}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv and Python ${{ matrix.python-version }}
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+        python-version: ${{ matrix.python-version }}
+        enable-cache: true
+
+    - name: Build both packages
+      run: |
+        uv build --out-dir _installed_check
+        uv build --package chartbook-cli --out-dir _installed_check
+
+    - name: Install them, and run projects with them
+      run: uv run --no-project tests/installed/check.py _installed_check --python ${{ matrix.python-version }} ${{ matrix.polars && format('--polars {0}', matrix.polars) || '' }}
 
   # The React shell (web/), as a release builds it: hatch_build.py runs `npm ci` and `npm run build`
   # (a type check, then Vite) into the sdist, and a wheel is built from the sdist without npm. The

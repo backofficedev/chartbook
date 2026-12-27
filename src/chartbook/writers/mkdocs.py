@@ -10,8 +10,8 @@ which Sphinx wrote as toctrees and MkDocs writes as lists of links, with
 its navigation in ``mkdocs.yml`` instead. The provenance panel, the
 manifests, the specs and the model and files pages are plain Markdown and shared.
 
-MkDocs is not installed by ``pip install chartbook``; ``pip install
-chartbook[mkdocs]`` brings it, with the Material theme and the notebook
+MkDocs does not come with ChartBook; the tool's ``mkdocs`` extra
+(``chartbook-cli[mkdocs]``) brings it, with the Material theme and the notebook
 plugin. The writer itself needs none of them: it writes files.
 
 What MkDocs does not have, and how the pages do without: Sphinx's blog
@@ -36,8 +36,8 @@ import jinja2
 from chartbook.writers import PIPELINE_SITE_PAGES
 from chartbook.writers.sphinx import _readme_body, SphinxWriter, _laid_out_version, _literal, _local_name, _sandboxed, _slug
 
-#: The install extra that brings MkDocs, the Material theme and the notebook plugin.
-EXTRA = '"chartbook[mkdocs]"'
+#: The tool's extra that brings MkDocs, the Material theme and the notebook plugin.
+EXTRA = "mkdocs"
 #: The folder under the MkDocs project that holds the pages; ``mkdocs.yml`` sits beside it.
 PAGES_DIR = "pages"
 #: The Sphinx theme's templates this writer shares, found when its own folder has none.

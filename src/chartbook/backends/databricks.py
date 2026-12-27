@@ -330,9 +330,11 @@ class DatabricksBackend(Backend):
         try:
             from databricks import sql as databricks_sql
         except ImportError:
+            from chartbook._surroundings import install_line
+
             raise BackendError(
                 f"The source {self.source!r} is in Databricks, and the Databricks SQL connector is not "
-                f"installed: `pip install \"chartbook[databricks]\"` installs it."
+                f"installed: `{install_line('databricks')}` installs it."
             ) from None
         connection = connection_for(self.source, self.url)
         try:
@@ -397,9 +399,11 @@ class DatabricksBackend(Backend):
         from chartbook.formats import _missing
 
         if _missing("pyarrow"):
+            from chartbook._surroundings import install_line
+
             raise BackendError(
                 f"The source {self.source!r} is in Databricks, and its rows come through pyarrow, which is not "
-                f"installed: `pip install \"chartbook[databricks]\"` installs it."
+                f"installed: `{install_line('databricks')}` installs it."
             )
         import polars as pl
         from polars.io.plugins import register_io_source

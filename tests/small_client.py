@@ -14,7 +14,7 @@ from pathlib import Path
 import chartbook
 
 #: What only the tool brings, and what a project has only if it asked for it.
-HEAVY = ("duckdb", "pyarrow", "numpy", "pandas", "jinja2", "markdown_it", "cookiecutter", "openpyxl")
+HEAVY = ("chartbook_cli", "duckdb", "pyarrow", "numpy", "pandas", "jinja2", "markdown_it", "cookiecutter", "openpyxl")
 
 _LESS = '''\
 """Read by Python as it starts: the libraries this environment does without are found nowhere."""

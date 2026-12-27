@@ -28,7 +28,7 @@ cd my-pipeline
 git init
 uv venv
 source .venv/bin/activate
-uv pip install chartbook pandas matplotlib
+uv pip install chartbook-cli pandas matplotlib
 ```
 :::
 
@@ -40,7 +40,7 @@ cd my-pipeline
 git init
 uv venv
 .venv\Scripts\Activate.ps1
-uv pip install chartbook pandas matplotlib
+uv pip install chartbook-cli pandas matplotlib
 ```
 :::
 
@@ -52,7 +52,7 @@ cd my-pipeline
 git init
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
-pip install chartbook pandas matplotlib
+pip install chartbook-cli pandas matplotlib
 ```
 :::
 

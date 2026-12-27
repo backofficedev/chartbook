@@ -1,0 +1,206 @@
+"""The two packages as people install them: the tool once, by `uv tool`, and the client in each project.
+
+    python tests/installed/check.py DIST [--polars 1.5.0] [--python 3.10]
+
+DIST has the wheels of both packages. It is not a test pytest collects: it
+installs real environments, with none of the suite's in them, and everything
+it makes, settings and stores too, is in a temporary folder. It needs uv and
+git, and nothing but the standard library.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+RATES = """\
+import polars as pl
+from chartbook import data
+
+frame = pl.DataFrame({"year": [2023, 2024, 2025], "rate": [4.5, 4.25, 4.0]})
+frame.write_parquet(data.path("yields"))
+frame.write_csv(data.path("yields_csv"))
+"""
+
+RATES_TOML = """\
+[project]
+id = "acme/rates"
+name = "Rates"
+
+[scripts]
+build = "uv run python src/build.py && uv run chartbook --version"
+
+[dataframes.yields]
+path = "./_data/yields.parquet"
+docs = "Rates by year."
+
+[dataframes.yields_csv]
+path = "./_data/yields.csv"
+docs = "The same, as CSV."
+"""
+
+REPORT = """\
+from pathlib import Path
+import polars as pl
+from chartbook import data
+
+lazy = data.load("rates:yields")
+total = lazy.select(pl.col("rate").sum()).collect().item()
+text = data.load("rates:yields_csv").collect()
+assert text["rate"].sum() == total == 12.75, (text, total)
+Path("_output").mkdir(exist_ok=True)
+Path("_output/total.csv").write_text(f"total\\n{total}\\n", encoding="utf-8")
+print("polars", pl.__version__, "total", total)
+"""
+
+REPORT_TOML = """\
+[project]
+id = "acme/report"
+name = "Report"
+
+[dependencies]
+"acme/rates" = {}
+
+[scripts]
+build = "uv run python src/analysis.py"
+
+[dataframes.total]
+path = "./_output/total.csv"
+depends_on = ["rates:dataframe/yields"]
+docs = "The sum of the rates."
+"""
+
+#: What a project has only if it asks for it.
+HEAVY = ("duckdb", "pyarrow", "numpy", "jinja2", "markdown_it", "cookiecutter", "openpyxl", "chartbook_cli")
+
+
+class Failed(Exception):
+    """Raised where something installed does not do what it should."""
+
+
+def main() -> int:
+    asked = argparse.ArgumentParser()
+    asked.add_argument("dist", type=Path)
+    asked.add_argument("--polars", default="", help="The projects' polars; the newest without it")
+    asked.add_argument("--python", default=f"{sys.version_info.major}.{sys.version_info.minor}")
+    given = asked.parse_args()
+    dist = given.dist.resolve()
+    (wheel,) = dist.glob("chartbook-*.whl")
+    version = wheel.name.split("-")[1]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        try:
+            check(Path(folder).resolve(), dist, version, given.polars, given.python)
+        except Failed as failed:
+            print(f"\nFAILED: {failed}", file=sys.stderr)
+            return 1
+    print("\nAll of it works.")
+    return 0
+
+
+def check(root: Path, dist: Path, version: str, polars: str, python: str) -> None:
+    home = root / "home"
+    home.mkdir()
+    (root / "settings.toml").touch()
+    kept = {}
+    for name, command in (("UV_CACHE_DIR", ["uv", "cache", "dir"]), ("UV_PYTHON_INSTALL_DIR", ["uv", "python", "dir"])):
+        kept[name] = subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+    environment = {
+        name: value for name, value in os.environ.items()
+        if not name.startswith(("CHARTBOOK_", "CONDA_", "UV_", "PIPX_", "XDG_")) and name not in ("VIRTUAL_ENV", "PYTHONPATH")
+    }
+    environment |= {
+        **kept, "HOME": str(home), "USERPROFILE": str(home), "UV_PYTHON": python, "UV_NO_CONFIG": "1",
+        "UV_FIND_LINKS": str(dist),
+        "APPDATA": str(home / "AppData" / "Roaming"), "LOCALAPPDATA": str(home / "AppData" / "Local"),
+        "UV_TOOL_BIN_DIR": str(root / "commands"), "PYTHONUTF8": "1",
+        "CHARTBOOK_STORE": str(root / "store"), "CHARTBOOK_CACHE": str(root / "cache"),
+        "CHARTBOOK_GIT_CACHE": str(root / "git"), "CHARTBOOK_SYSTEM_SETTINGS": str(root / "settings.toml"),
+        **{f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "t"), ("EMAIL", "t@example.invalid"))},
+    }
+    # As a person's shell has it: the folder where uv puts commands is on PATH
+    environment["PATH"] = os.pathsep.join([str(root / "commands"), environment["PATH"]])
+
+    def run(*command, folder=root, fails=False, given=None):
+        shown = " ".join(map(str, command))
+        print(f"$ {shown}", flush=True)
+        # By shutil.which, since Windows looks a command up on this process's PATH and not on the one given
+        import shutil
+
+        started = shutil.which(str(command[0]), path=(given or environment)["PATH"]) or command[0]
+        done = subprocess.run(
+            [str(started), *map(str, command[1:])], cwd=folder, env=given or environment, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+        )
+        if (done.returncode != 0) != fails:
+            raise Failed(f"`{shown}` gave exit code {done.returncode}:\n{done.stdout}")
+        return done.stdout
+
+    def has(text, *wanted):
+        for one in wanted:
+            if one not in text:
+                raise Failed(f"{one!r} is not in what was said:\n{text}")
+
+    def project(name, manifest, script, source):
+        folder = root / name
+        (folder / "src").mkdir(parents=True)
+        (folder / "_data").mkdir()
+        (folder / "chartbook.toml").write_text(manifest, encoding="utf-8")
+        (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
+        (folder / "src" / script).write_text(source, encoding="utf-8")
+        (folder / ".gitignore").write_text(".venv/\n_data/\n_output/\n", encoding="utf-8")
+        (folder / "pyproject.toml").write_text(
+            f'[project]\nname = "{name}"\nversion = "0"\nrequires-python = ">=3.10"\n'
+            f'dependencies = ["chartbook=={version}", "polars{f"=={polars}" if polars else ""}"]\n',
+            encoding="utf-8",
+        )
+        run("git", "init", "-q", folder=folder)
+        run("uv", "sync", "--refresh-package", "chartbook", folder=folder)
+        run("chartbook", "trust", folder=folder)
+        return folder
+
+    print("\n--- The tool, once")
+    run("uv", "tool", "install", "--refresh-package", "chartbook", "--refresh-package", "chartbook-cli",
+        # An earlier uv (0.5) takes a development version only of a package that is named to it
+        "--with", f"chartbook=={version}", f"chartbook-cli=={version}")
+    has(run("chartbook", "--version"), f"chartbook, version {version}")
+
+    print("\n--- A project that has only the client, run by the tool")
+    rates = project("rates", RATES_TOML, "build.py", RATES)
+    found = run("uv", "run", "python", "-c",
+                f"from importlib.util import find_spec as f; print([n for n in {HEAVY} if f(n)])", folder=rates)
+    has(found, "[]")
+    # A command in a build is the tool that runs it, whichever `chartbook` the script finds
+    has(run("chartbook", "run", folder=rates), f"chartbook-cli {version} (tool")
+    run("git", "add", "-A", folder=rates)
+    run("git", "commit", "-qm", "First", folder=rates)
+    run("chartbook", "snapshot", folder=rates)
+
+    print("\n--- A second one reads the first")
+    report = project("report", REPORT_TOML, "analysis.py", REPORT)
+    run("chartbook", "lock", "inputs", folder=report)
+    by_tool = run("chartbook", "run", folder=report)
+    has(by_tool, "total 12.75", *([f"polars {polars}"] if polars else []))
+    lockfile = (report / "chartbook.lock").read_bytes()
+
+    print("\n--- The project's own `chartbook` hands over to the same tool")
+    has(run("uv", "run", "chartbook", "--version", folder=report), f"chartbook {version} (client", f"chartbook-cli {version} (tool")
+    run("uv", "run", "chartbook", "run", "--force", folder=report)
+    run("uv", "run", "chartbook", "lock", "inputs", "--check", folder=report)
+
+    print("\n--- Someone with only the client")
+    alone = {**environment, "UV_TOOL_DIR": str(root / "no-tools")}
+    has(run("uv", "run", "python", "src/analysis.py", folder=report, given=alone), "total 12.75")
+    has(run("uv", "run", "chartbook", "run", folder=report, given=alone, fails=True), "uv tool install chartbook-cli")
+    has(run("uv", "run", "python", "-c", "from chartbook import data; data.sql('select * from {rates:yields}')", folder=report, given=alone, fails=True),
+        'uv add "chartbook[sql]"')
+    if (report / "chartbook.lock").read_bytes() != lockfile:
+        raise Failed("Reading changed chartbook.lock")
+
+    print("\n--- The tool builds a site")
+    run("chartbook", "docs", "build", "-f", folder=report)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

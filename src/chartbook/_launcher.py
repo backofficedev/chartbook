@@ -75,16 +75,10 @@ class NotTheToolError(Exception):
 
 
 def has_tool() -> bool:
-    """Whether this environment has the tool, and not the client alone.
-
-    While both are one package, that is whether the libraries that only the
-    tool needs can be found. None is imported, which would slow every
-    command. All are asked for: a project may well have DuckDB and Jinja2
-    of its own.
-    """
+    """Whether this environment has the tool, and not the client alone: whether ``chartbook-cli`` is installed in it."""
     from importlib.util import find_spec
 
-    return all(find_spec(name) is not None for name in ("duckdb", "jinja2", "markdown_it", "cookiecutter", "openpyxl"))
+    return find_spec("chartbook_cli") is not None
 
 
 # --- Where a tool may be -------------------------------------------------------
