@@ -132,7 +132,7 @@ class TestAScriptInAShare:
         monkeypatch.setattr(run, "_batch_encoding", lambda: "cp437")
         monkeypatch.setattr(run, "_connected_drives", lambda: self.CONNECTED)
         monkeypatch.setattr(run.os, "name", "nt")
-        monkeypatch.setattr(run.subprocess, "run", lambda *arguments, **options: ran.append(options) or type("Done", (), {"returncode": 0})())
+        monkeypatch.setattr(run, "_to_its_end", lambda command, **options: ran.append(options) or 0)
         assert run._execute(script, "\\\\localhost\\c$\\cbtest\\report", {"PATH": "x"}) == 0
         assert [(options["cwd"], options["env"]) for options in ran] == [("Q:\\cbtest\\report", {"PATH": "x"})]
 
@@ -149,7 +149,7 @@ class TestAScriptInAShare:
         ran = []
         monkeypatch.setattr(run, "_connected_drives", lambda: pytest.fail("asked of a folder that is no share"))
         monkeypatch.setattr(run.os, "name", "nt")
-        monkeypatch.setattr(run.subprocess, "run", lambda *arguments, **options: ran.append(options) or type("Done", (), {"returncode": 0})())
+        monkeypatch.setattr(run, "_to_its_end", lambda command, **options: ran.append(options) or 0)
         run._execute("python build.py", folder, dict(os.environ))
         assert [options["cwd"] for options in ran] == [stood_in]
 
@@ -224,7 +224,7 @@ class TestAScriptInAShare:
         monkeypatch.setattr(run, "_connected_drives", lambda: self.CONNECTED)
         monkeypatch.setattr(run.os, "name", "nt")
         monkeypatch.setattr(run.os, "pathsep", ";")
-        monkeypatch.setattr(run.subprocess, "run", lambda *arguments, **options: ran.append(options) or type("Done", (), {"returncode": 0})())
+        monkeypatch.setattr(run, "_to_its_end", lambda command, **options: ran.append(options) or 0)
         environment = {"GIT_CEILING_DIRECTORIES": given}
         run._execute("python build.py", "\\\\localhost\\c$\\cache\\checkouts\\rates", environment)
         assert ran[0]["env"] == {"GIT_CEILING_DIRECTORIES": handed}
