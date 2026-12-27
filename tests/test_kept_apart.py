@@ -109,6 +109,20 @@ class TestOnAFolderStore:
         assert {file.parents[3] for file in files} == {first.kept.folder}
         assert _years(reader) == ([2023, 2023, 2024, 2024], {2023: 2, 2024: 2})
 
+    def test_the_rows_come_partition_by_partition(self, tmp_path, store):
+        """As before the two were one file. They came a row of each in turn, in an order that changed from run to run."""
+        news, reader = _pipelines(tmp_path.resolve())
+        _partition(news, 2022, [5])
+        for year in (2023, 2024, 2025):
+            _partition(news, year, list(range(50)))
+        commit_pipeline(news)
+        snapshot.make(news, store=store)
+        assert lock.pin(reader, laid_out_as_0_5(store.root)).problems == []
+        assert len(set(data.files("news:articles", project_dir=reader))) == 2
+        expected = [(2022, 5), *((year, n) for year in (2023, 2024, 2025) for n in range(50))]
+        for _ in range(5):
+            assert data.load("news:articles", project_dir=reader).select("year", "n").collect().rows() == expected
+
     def test_a_dataset_whose_files_sit_at_their_own_paths_is_read_as_before(self, tmp_path, store):
         news, reader = _pipelines(tmp_path.resolve())
         _partition(news, 2023, [1, 2])

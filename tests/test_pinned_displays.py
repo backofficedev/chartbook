@@ -17,13 +17,15 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import tomli_w
 from click.testing import CliRunner
 
-from chartbook import built, hashing, lineage, lock, snapshot, standins, tables
+from chartbook import built, config, hashing, lineage, lock, snapshot, standins, tables
 from chartbook.cli import main
 from chartbook.errors import AssetNotPinnedError
 from chartbook.resolve import parse_asset_ref, pinned_companion, reads_only
 from chartbook.store import FolderStore
+from tests.fixtures import commit_pipeline
 from tests.test_tables import _commit, _drop_pin_snapshots, _events, _reader, _without_displays
 from tests.test_tables import store, work  # noqa: F401 - fixtures
 
@@ -1041,3 +1043,25 @@ def test_rehash_reads_the_data_of_every_pin(work, mix, store, how):  # noqa: F81
     assert said.exit_code == 1 and said.output.count("which is not what its name says" if how == "snapshot" else "is not what its name says") == 1, said.output
     assert "table/shown" in said.output and "data.csv" in said.output
     assert lineage.walk(reader, _again(store)).gaps() == []
+
+
+def test_another_pipelines_table_that_is_a_display_file_alone(tmp_path, monkeypatch):
+    """It is pinned as a file, and ``tables.path`` gives that file, as ``assets.path`` does."""
+    root = tmp_path.resolve()
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(root / "store"))
+    up, reader = root / "up", root / "reader"
+    for folder, manifest in (
+        (up, {"project": {"id": "acme/up"}, "tables": {"shown": {"path": "./shown.tex", "docs": "d"}}}),
+        (reader, {"project": {"id": "reader"}, "dependencies": {"acme/up": {"path": "../up"}}}),
+    ):
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    (up / "shown.tex").write_text("a & b", encoding="utf-8", newline="\n")
+    commit_pipeline(up)
+    store = FolderStore(root / "store")
+    snapshot.make(up, store=store)
+    assert lock.pin(reader, store).problems == []
+    assert tables.path("acme/up:table/shown", project_dir=reader).read_text(encoding="utf-8") == "a & b"
+    for read in (tables.load, tables.data_path):
+        with pytest.raises(TypeError, match=r"is a display file alone \(shown\.tex\).* Use tables\.path\('acme/up:table/shown'\)"):
+            read("acme/up:table/shown", project_dir=reader)

@@ -1,6 +1,7 @@
 """ChartBook installed apart from the project it works on (``chartbook._surroundings``): whose Python runs what."""
 
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -124,6 +125,68 @@ class TestForAScript:
         given = {"PATH": str(tool / BIN)}
         surroundings.for_a_script(given, project)
         assert given == {"PATH": str(tool / BIN)}
+
+
+class TestTheProjectsOwnEnvironment:
+    """The command is typed in any shell, and the project's environment is often not the active one there."""
+
+    def _given(self, project, active: dict) -> list:
+        return surroundings.for_a_script({"PATH": "/usr/bin", **active}, project)
+
+    @pytest.mark.parametrize("active", [{}, {"CONDA_PREFIX": "/conda", "CONDA_DEFAULT_ENV": "base"}])
+    def test_it_is_used_where_no_other_was_chosen(self, tool, project, active):
+        own = _environment(project / ".venv")
+        given = self._given(project, {**active, "PYTHONHOME": "/x"})
+        assert given["PATH"] == os.pathsep.join([str(own / BIN), "/usr/bin"])
+        assert given["VIRTUAL_ENV"] == str(own) and "PYTHONHOME" not in given
+
+    def test_and_not_that_of_the_project_worked_on_last(self, tool, project, tmp_path):
+        """Its environment built this project too, and said nothing."""
+        own, other = _environment(project / ".venv"), _environment(tmp_path / "other" / ".venv")
+        (tmp_path / "other" / "chartbook.toml").write_text("", encoding="utf-8", newline="\n")
+        assert self._given(project, {"VIRTUAL_ENV": str(other)})["VIRTUAL_ENV"] == str(own)
+
+    def test_one_that_was_chosen_stays(self, tool, project, tmp_path):
+        own, chosen = _environment(project / ".venv"), _environment(tmp_path / "envs" / "thesis")
+        for active in ({"VIRTUAL_ENV": str(chosen)}, {"CONDA_PREFIX": str(chosen), "CONDA_DEFAULT_ENV": "thesis"}):
+            assert surroundings.for_the_project(project, active) == (own, str(chosen))
+            assert self._given(project, active)["PATH"] == "/usr/bin"
+
+    def test_nothing_is_done_where_it_is_active_or_there_is_none(self, tool, project):
+        assert self._given(project, {})["PATH"] == "/usr/bin"
+        own = _environment(project / ".venv")
+        assert surroundings.for_the_project(project, {"VIRTUAL_ENV": str(own)}) == (None, None)
+
+    def test_a_run_says_so_and_says_what_was_not_found(self, two_environments):
+        project, _ = two_environments
+        _write_toml(project / "chartbook.toml", {"project": {"id": "acme/apart"}, "scripts": {"build": "python say.py", "odd": "no-such-command-here"}})
+        (project / "say.py").write_text("import sys\nopen('said', 'w', encoding='utf-8').write(sys.prefix)\n", encoding="utf-8", newline="\n")
+        said = []
+        assert run.run(project, "build", echo=said.append).exit_code == 0
+        assert "acme/apart: build    with the project's .venv" in said
+        assert os.path.samefile((project / "said").read_text(encoding="utf-8"), project / ".venv")
+        (project / ".venv").rename(project / "elsewhere")
+        report = run.run(project, "odd", echo=said.append)
+        assert "a command in it was not found" in report.reason or os.name == "nt"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a signal is sent to a process group")
+def test_ctrl_c_waits_for_the_script_to_put_its_things_away(tmp_path):
+    """The prompt came back after a quarter of a second, and the script's own Python went on writing."""
+    (tmp_path / "slow.py").write_text(
+        "import os, signal, sys, time\n"
+        "def stop(*_):\n    time.sleep(1.6); open('done', 'w').close(); sys.exit(3)\n"
+        "signal.signal(signal.SIGINT, stop)\nos.write(1, b'ready\\n')\ntime.sleep(60)\n", encoding="utf-8", newline="\n",
+    )
+    code = f"from chartbook import run\nfrom pathlib import Path\nrun.execute({sys.executable + ' slow.py' + chr(10) + 'true'!r}, Path('.'), 'build')"
+    started = subprocess.Popen(
+        [sys.executable, "-c", code], cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
+    )
+    assert started.stdout.readline() == "ready\n"
+    os.killpg(started.pid, signal.SIGINT)
+    _, err = started.communicate(timeout=30)
+    assert (tmp_path / "done").exists() and started.returncode != 0
+    assert "Waiting for the script to stop. Ctrl-C again stops it now." in err
 
 
 class TestProjectPython:

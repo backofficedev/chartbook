@@ -382,8 +382,26 @@ def _say(text: str) -> None:
         sys.stderr.write(text)
 
 
+def _leave_the_projects_path() -> None:
+    """Take what ``PYTHONPATH`` names out of the tool's own search for modules. The scripts it runs still have the variable.
+
+    It is set for a project: packages for its Python, which the tool's may
+    not load, or its ``src``, where a ``click.py`` would be taken for
+    click. Only in an environment made for the command is it nobody's here.
+    """
+    from chartbook._surroundings import _made_for_the_command
+
+    named = os.environ.get("PYTHONPATH", "")
+    if not named or not _made_for_the_command():
+        return
+    ours = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    theirs = {os.path.abspath(entry) for entry in named.split(os.pathsep)} - {ours}
+    sys.path[:] = [entry for entry in sys.path if os.path.abspath(entry) not in theirs]
+
+
 def _run_here() -> int:
     """Run the command in this process."""
+    _leave_the_projects_path()
     from chartbook.cli import main as command
 
     # By its name, and not the file's: Windows may start it as chartbook.EXE

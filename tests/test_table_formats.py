@@ -1389,3 +1389,22 @@ def test_the_projects_template_asks_for_the_versions_chartbook_needs():
         text = (template / name).read_text(encoding="utf-8")
         for package, floor in floors.items():
             assert re.search(rf"{package}\W*>=\s*{re.escape(floor)}", text), (name, package)
+
+
+def test_times_at_a_fixed_distance_from_utc_are_said_to_be_that(tmp_path):
+    """The file is parquet, and to give it another format, as the message had it, mends nothing."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from chartbook import data
+    from chartbook.formats import UnreadableTableError
+
+    (tmp_path / "chartbook.toml").write_text('[project]\nid = "p"\n[dataframes.t]\npath = "./t.parquet"\ndocs = "d"\n', encoding="utf-8", newline="\n")
+    pq.write_table(pa.table({"at": pa.array([0], pa.timestamp("us", tz="+05:30"))}), tmp_path / "t.parquet")
+    try:
+        frame = data.load("t", project_dir=tmp_path).collect()
+    except UnreadableTableError as error:
+        assert "at a fixed distance from UTC (+05:30)" in str(error) and "Write it in UTC" in str(error)
+        assert "format =" not in str(error)
+    else:
+        assert frame.height == 1  # a polars that reads them

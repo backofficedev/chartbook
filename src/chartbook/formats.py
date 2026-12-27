@@ -695,7 +695,8 @@ def _joined_to_keys(scan, pairs: list):
         {_FILE: [compared for compared, _ in rows], **{name: [values[i] for _, i in rows] for name, (_, _, values) in held.items()}},
         schema={_FILE: pl.String, **{name: kind for name, (_, kind, _) in held.items()}},
     )
-    joined = frame.with_columns(_file_compared().alias(_FILE)).join(table, on=_FILE, how="inner", maintain_order="left")
+    # Pair by pair, and each one's rows as its file has them: the order the files are read in where none is shared
+    joined = frame.with_columns(_file_compared().alias(_FILE)).join(table, on=_FILE, how="inner", maintain_order="right_left")
     return joined.with_columns(pl.col(name).alias(key) for name, (key, _, _) in held.items()).drop([_FILE, *held])
 
 
@@ -1541,6 +1542,12 @@ def _reason(error: BaseException, path=None) -> str:
 
 def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
     """What to say of a file that cannot be read as its format."""
+    zone = re.search(r"unable to parse time zone: '?([^'\"\s]+)", reason)
+    if zone:
+        return (
+            f"{shown} has a column of times at a fixed distance from UTC ({zone[1]}), which this polars cannot read. "
+            f"Write it in UTC, or in a time zone with a name, such as America/New_York."
+        )
     text = f"{shown} could not be read as {NAMES[read.format]}, {_said(read, path)}. The reader said: {reason}."
     begins = _begins_as(sources) if isinstance(sources, str) and not is_glob_pattern(sources) else None
     if "schema" in reason and ("differ" in reason or "mismatch" in reason):

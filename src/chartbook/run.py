@@ -1380,9 +1380,7 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
                 "GIT_CEILING_DIRECTORIES": environment["GIT_CEILING_DIRECTORIES"] + os.pathsep + parent_dir,
             }
         if "\n" not in script.strip():
-            return subprocess.run(
-                script.strip(), shell=True, cwd=directory, env=environment
-            ).returncode
+            return _to_its_end(script.strip(), shell=True, cwd=directory, env=environment)
         # cmd takes one line; several go in a file, which cmd reads in the
         # console's code page (the OEM one), with \r\n line endings
         handle, name = tempfile.mkstemp(suffix=".cmd", text=True)
@@ -1396,9 +1394,7 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
                         f"which cmd cannot read in this console's code page. Put the lines with it in a script "
                         f"file of their own (a .py, say), and run that file from [scripts]."
                     ) from None
-            return subprocess.run(
-                ["cmd", "/d", "/c", name], cwd=directory, env=environment
-            ).returncode
+            return _to_its_end(["cmd", "/d", "/c", name], cwd=directory, env=environment)
         finally:
             os.unlink(name)
     bash = shutil.which("bash")
@@ -1408,7 +1404,37 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
         command = [bash, "-e", "-o", "pipefail", "-c", script]
     else:
         command = ["/bin/sh", "-e", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail; " + script]
-    return subprocess.run(command, cwd=directory, env=environment).returncode
+    return _to_its_end(command, cwd=directory, env=environment)
+
+
+#: How long a script that Ctrl-C was pressed in has, before the person is told that it is still being waited for
+_SECONDS_TO_STOP = 1.0
+
+
+def _to_its_end(command: Union[str, list], **how) -> int:
+    """Start a script's shell and wait until it has ended; its exit code.
+
+    Ctrl-C reaches the script too, which may have things to put away.
+    ``subprocess.run`` gives it a quarter of a second, stops the shell
+    alone, and comes back: the prompt was there again while the script's
+    Python went on writing, beside whatever was run next. So it is waited
+    for, and a second Ctrl-C stops the shell at once.
+
+    :raises KeyboardInterrupt: Once a script that Ctrl-C was pressed in has ended.
+    """
+    with subprocess.Popen(command, **how) as script:
+        try:
+            return script.wait()
+        except KeyboardInterrupt:
+            try:
+                try:
+                    script.wait(_SECONDS_TO_STOP)
+                except subprocess.TimeoutExpired:
+                    print("Waiting for the script to stop. Ctrl-C again stops it now.", file=sys.stderr, flush=True)
+                    script.wait()
+            except KeyboardInterrupt:
+                script.kill()
+            raise
 
 
 def _as_cmd_takes_it(directory: Union[str, Path]) -> Union[str, Path]:
@@ -2136,6 +2162,14 @@ def run(
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
             where = "" if step.directory == here else f"    in {step.directory}"
+            own, chosen = _surroundings.for_the_project(step.directory, os.environ)
+            if own is not None and chosen is None:
+                where += f"{',' if where else '   '} with the project's .venv"
+            elif own is not None:
+                echo(
+                    f"note: this project has an environment of its own, {own}, and another is active: {chosen}. The script runs "
+                    f"in the active one. To run it in the project's, deactivate that one first."
+                )
             echo(f"{step.id}: {script}{where}")
             refused: list = []
             try:
@@ -2170,6 +2204,12 @@ def run(
                         " (SIGPIPE: a command in a pipe was cut short by the one after it, as `| head` or "
                         "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
                         "or put `set +o pipefail` before it)"
+                    )
+                if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
+                    # As bash and as cmd say it. ChartBook's own Python is none of the project's
+                    report.reason += (
+                        ": a command in it was not found. A script runs in the project's .venv, or in the environment you have "
+                        "active, and here there is neither"
                     )
                 report.undeclared = its_own
                 break

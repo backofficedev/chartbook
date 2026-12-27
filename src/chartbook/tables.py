@@ -49,7 +49,7 @@ from chartbook.claims import (
     vec,
 )
 from chartbook.refs import AssetRef, parse_asset_ref
-from chartbook.resolve import TableBundleLocation, caller_start_dirs, resolve
+from chartbook.resolve import FileLocation, TableBundleLocation, caller_start_dirs, resolve
 
 __all__ = ["TableData", "TableFrame", "data_path", "get", "load", "path", "val", "vec", "write"]
 
@@ -73,7 +73,11 @@ class TableData(ClaimData):
     _noun = "Table"
 
 
-def _table_location(ref: Union[str, AssetRef], start_dirs: list) -> tuple[AssetRef, TableBundleLocation]:
+def _table_location(ref: Union[str, AssetRef], start_dirs: list, display: bool = False) -> tuple[AssetRef, Union[TableBundleLocation, FileLocation]]:
+    """Where a table is.
+
+    :param display: Whether the one file of another pipeline's table that is a display file alone will do. It is pinned as a file, with no data.
+    """
     asset = parse_asset_ref(ref, kind="table")
     if asset.part is not None:
         raise ValueError(
@@ -81,9 +85,21 @@ def _table_location(ref: Union[str, AssetRef], start_dirs: list) -> tuple[AssetR
             f"or tables.load({str(asset).split('#', 1)[0]!r}) for the whole table."
         )
     location = resolve(asset, kind="table", start_dirs=start_dirs)
+    if type(location) is FileLocation:  # of which a table's own location is a kind
+        if display:
+            return asset, location
+        raise _no_data(str(asset), Path(location.path))
     if not isinstance(location, TableBundleLocation):
         raise TypeError(f"Expected a table location for {str(asset)!r}, got {type(location).__name__}.")
     return asset, location
+
+
+def _no_data(ref_text: str, path: Path) -> TypeError:
+    """What is raised where the data is asked for of a table that is a display file alone."""
+    return TypeError(
+        f"Table {ref_text!r} is a display file alone ({path.name}), with no structured data to load. "
+        f"Use tables.path({ref_text!r}) for the file, or declare data_path (or make path a .csv/.toml) to load it."
+    )
 
 
 def load_from_location(ref_text: str, location: TableBundleLocation) -> TableData:
@@ -102,10 +118,7 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     items: dict[str, Union[ClaimValue, ClaimVector]] = {}
     table: Optional[ClaimTable] = None
     if data_format == "display":
-        raise TypeError(
-            f"Table {ref_text!r} is a display file alone ({location.path.name}), with no structured data to load. "
-            f"Use tables.path({ref_text!r}) for the file, or declare data_path (or make path a .csv/.toml) to load it."
-        )
+        raise _no_data(ref_text, Path(location.path))
     data_file = location.data_path
     if data_format in ("csv", "toml") and (data_file is None or not Path(data_file).is_file()):
         raise FileNotFoundError(f"Table {ref_text!r}: no data file is at {data_file}. If it is this pipeline's own, its build makes it.")
@@ -199,7 +212,9 @@ def path(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] =
     from chartbook.assets import _make_room
 
     start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
-    asset, location = _table_location(ref, start_dirs)
+    asset, location = _table_location(ref, start_dirs, display=True)
+    if not isinstance(location, TableBundleLocation):
+        return Path(location.path)
     if location.content_hash is not None and location.tier == 3:
         return pinned_display(asset, start_dirs)
     if asset.is_local and location.content_hash is None:

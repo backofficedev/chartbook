@@ -6,7 +6,8 @@ environment of its own. A project's code never runs in that one. It has
 none of the project's packages, and may be of another Python.
 
 So a script that ChartBook starts for a project gets a ``PATH`` on which
-ChartBook's own Python is no longer first, and :data:`TOOL_ENV_VAR`, which
+the project's own ``.venv`` is first, unless the person has chosen another
+environment (:func:`for_the_project`), and ChartBook's own Python last, and :data:`TOOL_ENV_VAR`, which
 names the ChartBook that runs it (:func:`for_a_script`). And where ChartBook
 itself starts a Python for the project, for a test that backs a claim, it asks
 :func:`project_python` which.
@@ -83,6 +84,44 @@ def tool_command() -> Optional[str]:
     return command if os.path.isfile(command) else None
 
 
+def _is_another_projects(prefix: str, directory: Union[str, Path]) -> bool:
+    """Whether an environment is kept in the folder of a project that is not the one in *directory*: its ``.venv``, active since work was last done there."""
+    folder = os.path.dirname(os.path.abspath(prefix))
+    if os.path.basename(os.path.abspath(prefix)) != ".venv" or _same(folder, directory):
+        return False
+    return any(os.path.isfile(os.path.join(folder, name)) for name in ("chartbook.toml", "pyproject.toml"))
+
+
+def for_the_project(directory: Union[str, Path], environment: Mapping[str, str]) -> tuple:
+    """The project's own ``.venv`` and, where the person has chosen another environment, that one.
+
+    ChartBook installed by itself is typed in any shell, and the project's
+    environment is often not active there: ``python`` was then not found, or
+    was that of conda's base, or of the project worked on last, whose
+    environment built this one without a word. So the project's scripts run
+    in its own ``.venv``, as :func:`project_python` runs its tests. One that
+    is active and is neither conda's base nor another project's ``.venv``
+    was chosen, and stays.
+
+    :returns: ``(the .venv, the one chosen in its place)``; None for the
+        first where there is none, where it is active already, or where
+        ChartBook was not installed by itself; None for the second where
+        none was chosen.
+    """
+    if not is_apart(directory, environment):
+        return None, None
+    own = next((one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and _python_in(one)), None)
+    chosen = None
+    for one in _active(environment):
+        if own is not None and _same(one, own):
+            return None, None
+        if environment.get("CONDA_DEFAULT_ENV") == "base" and one == environment.get("CONDA_PREFIX", "").strip():
+            continue
+        if not _same(one, sys.prefix) and not _is_another_projects(one, directory):
+            chosen = chosen or one
+    return own, chosen
+
+
 def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) -> dict:
     """The environment variables for a script of the project in *directory*, from those of this process.
 
@@ -92,6 +131,9 @@ def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) ->
     finds ``chartbook`` there. Only the commands of an environment made for
     ``chartbook`` alone are moved: in any other, conda's base say, the Python
     beside ``chartbook`` may be the one the build means.
+
+    The project's own ``.venv`` is made active, where it is to be
+    (:func:`for_the_project`).
     """
     given = dict(environment)
     command = tool_command()
@@ -106,6 +148,12 @@ def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) ->
         rest = [entry for entry in entries if not _same(entry, ours)]
         if len(rest) < len(entries):
             given["PATH"] = os.pathsep.join([*rest, ours])
+    own, chosen = for_the_project(directory, given)
+    if own is not None and chosen is None:
+        # What its `activate` does
+        given["PATH"] = os.pathsep.join([_bin(own), *([given["PATH"]] if given.get("PATH") else [])])
+        given["VIRTUAL_ENV"] = str(own)
+        given.pop("PYTHONHOME", None)
     return given
 
 

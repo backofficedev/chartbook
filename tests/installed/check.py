@@ -1,6 +1,6 @@
 """The two packages as people install them: the tool once, by `uv tool`, and the client in each project.
 
-    python tests/installed/check.py DIST [--polars 1.5.0] [--python 3.10]
+    python tests/installed/check.py DIST [--polars 1.31.0] [--python 3.10]
 
 DIST has the wheels of both packages. It is not a test pytest collects: it
 installs real environments, with none of the suite's in them, and everything
@@ -23,6 +23,8 @@ from chartbook import data
 frame = pl.DataFrame({"year": [2023, 2024, 2025], "rate": [4.5, 4.25, 4.0]})
 frame.write_parquet(data.path("yields"))
 frame.write_csv(data.path("yields_csv"))
+# A number, and then text: a polars that is too old gives null for the first, and says nothing
+data.path("ids").write_text('{"id": 7}\\n{"id": "A8"}\\n', encoding="utf-8")
 """
 
 RATES_TOML = """\
@@ -40,6 +42,10 @@ docs = "Rates by year."
 [dataframes.yields_csv]
 path = "./_data/yields.csv"
 docs = "The same, as CSV."
+
+[dataframes.ids]
+path = "./_data/ids.jsonl"
+docs = "Two names."
 """
 
 REPORT = """\
@@ -51,6 +57,8 @@ lazy = data.load("rates:yields")
 total = lazy.select(pl.col("rate").sum()).collect().item()
 text = data.load("rates:yields_csv").collect()
 assert text["rate"].sum() == total == 12.75, (text, total)
+ids = data.load("rates:ids").collect()["id"].to_list()
+assert ids == ["7", "A8"], ids
 Path("_output").mkdir(exist_ok=True)
 Path("_output/total.csv").write_text(f"total\\n{total}\\n", encoding="utf-8")
 print("polars", pl.__version__, "total", total)

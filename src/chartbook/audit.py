@@ -149,8 +149,12 @@ def load_auditor(name: str) -> ClaimAuditor:
     available = _discovered_auditors()
     if name not in available:
         installed = ", ".join(sorted(available)) or "(none)"
+        from chartbook._installs import is_a_tool
+
+        # In the tool's environment, and not the project's: what is installed there is not seen from here
+        beside = " It has to be installed beside the tool, in one line with what else you have there: `uv tool install --with PACKAGE chartbook-cli`." if is_a_tool() else ""
         raise ValueError(
-            f"Unknown claim auditor {name!r}. Installed chartbook.auditors plugins: {installed}."
+            f"Unknown claim auditor {name!r}. Installed chartbook.auditors plugins: {installed}.{beside}"
         )
     factory = available[name].load()
     instance = factory()

@@ -787,7 +787,7 @@ requires-dist = [
     { name = "databricks-sql-connector", extras = ["pyarrow"], marker = "extra == 'databricks'", specifier = ">=4.0" },
     { name = "duckdb", marker = "extra == 'sql'", specifier = ">=1.5" },
     { name = "packaging" },
-    { name = "polars", specifier = ">=1.5" },
+    { name = "polars", specifier = ">=1.31" },
     { name = "polars", marker = "extra == 'sql'", specifier = ">=1.33" },
     { name = "pyarrow", marker = "extra == 'sql'", specifier = ">=16" },
     { name = "python-decouple", specifier = ">=3.8" },
