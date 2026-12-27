@@ -172,6 +172,9 @@ def test_a_catalogs_search_finds_the_words_of_write_ups_and_columns(writer, tmp_
     """The site found a dataset by its write-up, and the terminal, whose help said it searched as the site does, did not."""
     import subprocess
 
+    from tests.test_writer_react import stand_in_shell
+
+    stand_in_shell(tmp_path, monkeypatch)  # a checkout may not have the built one
     monkeypatch.setenv("CHARTBOOK_SITE_WRITER", writer)
     monkeypatch.setenv("CHARTBOOK_SITE_THEME", "")
     folder = tmp_path / "cip"
