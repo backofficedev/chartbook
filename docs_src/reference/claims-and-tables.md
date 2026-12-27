@@ -119,6 +119,6 @@ verified_by = [
 ]
 ```
 
-  `chartbook run --check` verifies the files exist; `chartbook audit --run-verifiers` executes them (only in trusted folders; dependency verifiers are never run). A `pytest` verifier runs in the Python ChartBook runs in. Where ChartBook was installed by itself (`uv tool install`, `pipx` or `uvx`), or its Python has no pytest, it runs in the project's `.venv` or pixi environment, else in the one you have active.
+  `chartbook run --check` verifies the files exist; `chartbook audit --run-verifiers` executes them (only in trusted folders; dependency verifiers are never run). A `pytest` verifier runs in the Python ChartBook runs in. Where ChartBook was installed by itself (`uv tool install`, `pipx` or `uvx`), it runs in the project's `.venv` or pixi environment, else in the one you have active.
 
 - **Auditor plugins:** Packages can register `chartbook.auditors` entry points, run via `chartbook audit --auditor NAME` or enabled in `~/.chartbook/settings.toml` (`[auditors] enabled = ["my_auditor"]`). A plugin has to be in the environment ChartBook runs in: `uv tool install chartbook --with my-auditor`.

@@ -133,15 +133,32 @@ def _environments_of(directory: Path) -> list:
     return found[:2]  # in no repository: nothing says how far up the project goes
 
 
+def passed_over(directory: Union[str, Path]) -> Optional[Path]:
+    """The folder above *directory* whose environment would be the project's, were that folder trusted to run; None where there is none."""
+    from chartbook import config
+
+    directory = Path(directory).resolve()
+    folders = [directory, *directory.parents]
+    top = next((n for n, folder in enumerate(folders) if (folder / ".git").exists()), 0)
+    for folder in folders[1:top + 1]:
+        kept = (folder / ".venv", folder / ".pixi" / "envs" / "default")
+        if any(_python_in(one) for one in kept) and config.trust_of(folder) != "run":
+            return folder
+    return None
+
+
 def project_python(directory: Union[str, Path], module: str, environment: Optional[Mapping[str, str]] = None) -> str:
     """The Python to run *module* in, for the project in *directory*.
 
-    It is the one that is running, unless ChartBook was installed by itself,
-    or has no such module. Then it is, in this order, that of the project's
-    own environment (``.venv``, or pixi's), of the one the person has active,
-    and, where there is neither, the one that is running if it does have
-    the module (``uv tool install chartbook --with pytest``), else the first on
-    ``PATH``.
+    It is the one that is running, unless ChartBook was installed by itself
+    (:func:`is_apart`): elsewhere, a test that passed in some other
+    environment would say nothing of the one the builds use. Where it was, it
+    is, in this order, that of the project's own environment (``.venv``, or
+    pixi's), of the one the person has active, and, where there is neither,
+    the one that is running if it has the module (``uv tool install chartbook
+    --with pytest``), else the first on ``PATH``. Conda's base is active in
+    every shell of many computers, which says nothing of this project: it
+    comes after the one that is running.
 
     An interpreter, never ``uv run``: that would lock the project, install
     into it or fetch from the network, where all that was asked for is a
@@ -150,9 +167,12 @@ def project_python(directory: Union[str, Path], module: str, environment: Option
     """
     environment = os.environ if environment is None else environment
     has_it = importlib.util.find_spec(module) is not None
-    if has_it and not is_apart(directory, environment):
+    if not is_apart(directory, environment):
         return sys.executable
-    for prefix in (*_environments_of(Path(directory).resolve()), *_active(environment)):
+    active = _active(environment)
+    if has_it and environment.get("CONDA_DEFAULT_ENV") == "base":
+        active = [one for one in active if one != environment.get("CONDA_PREFIX", "").strip()]
+    for prefix in (*_environments_of(Path(directory).resolve()), *active):
         found = _python_in(prefix)
         if found is not None:
             return str(found)

@@ -265,6 +265,12 @@ def _why_pytest_failed(proc: subprocess.CompletedProcess, python: str, base: Pat
         said = f"pytest is not installed in {python}, the Python this project's tests were run in. "
         if (base / "uv.lock").is_file() and not (base / ".venv").is_dir():
             return said + "The project has no .venv yet: run `uv sync`."
+        untrusted = _surroundings.passed_over(base) if _surroundings.is_apart(base) else None
+        if untrusted is not None:
+            return said + (
+                f"The environment in {untrusted} was not used, since that folder is not trusted to run. "
+                f"If you trust it, run `chartbook trust` there."
+            )
         return said + "Add pytest to the project's requirements and install them, or activate the project's environment."
     return f"pytest exited with code {proc.returncode}"
 
