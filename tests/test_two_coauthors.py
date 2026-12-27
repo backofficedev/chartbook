@@ -189,10 +189,13 @@ class TestALinkedBuildThatFailed:
         built.finished(built.began(folder, "acme/b", links=("acme/up",)))
         assert set(built._linked_before(folder, built.read(folder))) >= {"_o/d.csv"}
         file.unlink()
-        built.began(folder, "acme/b")
+        failed = built.began(folder, "acme/b")
         file.write_text("a\n3\n", encoding="utf-8")
+        assert "_o/d.csv" in built._linked_before(folder, built.read(folder))  # it was killed: nothing says when it was made
+        built.stopped(failed)
         assert "_o/d.csv" not in built._linked_before(folder, built.read(folder))
-        os.utime(file, (1_700_000_000, 1_700_000_000))  # the linked build's own, moved away and back
+        file.unlink()
+        file.write_text("a\n999\n", encoding="utf-8")  # by hand, later, with the link in place again
         assert "_o/d.csv" in built._linked_before(folder, built.read(folder))
 
     @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="told by whole seconds there")
@@ -236,8 +239,23 @@ class TestTheStoreIsAway:
         put = _chartbook(folder, "restore")
         assert put.exit_code == 1 and "cannot be told while the store" in put.output, put.output
         os.rename(work / "elsewhere", work / "store")
-        assert _chartbook(folder, "restore").exit_code == 0
+        put = _chartbook(folder, "restore")
+        assert put.exit_code == 0, put.output
         assert (folder / "_o" / "m.bin").read_text(encoding="utf-8") == "costly"
+
+    def test_a_store_this_machine_never_had_stops_nothing(self, work, monkeypatch):
+        """A catalog that names a coauthor's drive: no first build of a kept output would run."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        (work / "mine").mkdir()
+        (home / "catalog.toml").write_text(tomli_w.dumps({
+            "catalog": {"title": "C"}, "stores": {"mine": {"url": str(work / "mine")}, "archive": {"url": str(work / "never"), "read_only": True}},
+        }), encoding="utf-8")
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 0 and (folder / "_o" / "m.bin").exists(), told.output
 
     def test_a_store_yet_to_be_made_stops_nothing(self, work):
         folder = _project(work / "n", {

@@ -591,6 +591,11 @@ body {
     --shadow: none !important;
     --shadow-lg: none !important;
   }
+  /* a chart as its file has it: laid over white as dark mode lays it on its card, it would be all white */
+  :root:root:root .cb-chart-frame {
+    filter: none !important;
+    mix-blend-mode: normal !important;
+  }
   /* the icons, but the arrows between the steps of a path; the box that only holds one; the tabs; the buttons, but
      one that is a table's head or a verdict */
   main svg.lucide:not(nav *),

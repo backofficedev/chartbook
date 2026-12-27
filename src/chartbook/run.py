@@ -2283,6 +2283,9 @@ def run(
                 if noted is not None:
                     built.never_started(noted)
                 raise
+            if noted is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    built.stopped(noted)
             # What its own code read and its manifest does not declare: only reads made from this
             # pipeline's folder, since another's manifest is not this run's to write. Said of a build
             # that fails, by its script or by what it did not write

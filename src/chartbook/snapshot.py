@@ -6899,7 +6899,7 @@ def history_line(directory: Union[str, Path]) -> Line:
 
 
 #: What the log of a branch says of a commit that takes the place of others: `git commit --amend`, `git rebase` and `git pull --rebase`
-_IN_PLACE_OF_OTHERS = re.compile(r"commit \(amend\)|(?:pull|rebase)\b[^:]*\bfinish")
+_IN_PLACE_OF_OTHERS = re.compile(r"commit \(amend\)|(?:pull|rebase)\b.*\(finish\): |rebase finished")
 
 
 def _written_again(top: Path, before: frozenset) -> frozenset:
@@ -6915,13 +6915,23 @@ def _written_again(top: Path, before: frozenset) -> frozenset:
         steps = [step.split("\t", 1) for step in _git(top, "log", "--walk-reflogs", "--no-show-signature", "--format=%H%x09%gs", branch, "--").splitlines()]
     except SnapshotError:
         return frozenset()
+    # What each commit that is not in HEAD's history comes after, asked for once however many there are
+    after: dict = {}
+    others = sorted({commit for commit, *_ in steps} - before)
+    if others and any(_IN_PLACE_OF_OTHERS.match(said) and not said.startswith("commit") for _, said in steps):
+        with contextlib.suppress(SnapshotError):  # some that git has pruned since: then only those the log names
+            listed = _git(top, "rev-list", "--parents", "--ignore-missing", "--stdin", stdin="".join(f"{one}\n" for one in [*others, "^HEAD"]))
+            after = {one: parents for one, *parents in map(str.split, listed.splitlines())}
     found: set = set()
     for (commit, said), (was, _) in zip(steps, steps[1:]):
         if (commit in before or commit in found) and _IN_PLACE_OF_OTHERS.match(said):
-            found.add(was)
-            if not said.startswith("commit"):
-                with contextlib.suppress(SnapshotError):  # one that git has pruned since
-                    found.update(_git(top, "rev-list", was, f"^{commit}").split())
+            # An amended commit takes one's place; a rebase, that of all those before it that are not in HEAD's history
+            todo = [was]
+            while todo:
+                one = todo.pop()
+                if one not in found and one not in before:
+                    found.add(one)
+                    todo += [] if said.startswith("commit") else after.get(one, [])
     return frozenset(found)
 
 
@@ -7535,7 +7545,10 @@ def table_holder(
             # cannot be read: never an older drawing in place of the newest
             return newest_holder([taken], store, name, pipeline)
     # One that cannot be read may be the snapshot of this data
+    from chartbook.multi_store import stores_away_said
+
     unread = unreadable_newer(store, pipeline, holding[-1] if holding else None, holding=not holding) if pipeline else ""
+    unread = unread or stores_away_said(store)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_OF_THIS_DATA
 
 

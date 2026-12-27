@@ -423,7 +423,10 @@ def render(
                 default_context=get_user_config()["default_context"],
                 extra_context=answers or {},
             )
-            context["cookiecutter"] = prompt_for_config(context, no_input)
+            context["cookiecutter"] = {
+                key: _of_one_line(value) if isinstance(value, str) and not key.startswith("_") else value
+                for key, value in prompt_for_config(context, no_input).items()
+            }
             _refuse_names_the_site_does_not_take(context["cookiecutter"])
             # The answers, as `cruft link` takes them again: its private variables are the template's
             given = {key: value for key, value in context["cookiecutter"].items() if not key.startswith("_")}
@@ -455,6 +458,12 @@ SITE_TEXT_ANSWERS = (
     ("project_name", "name", "project name", "first"),
     ("author_name", "maintainer", "name", "fourth"),
 )
+
+
+def _of_one_line(answer: str) -> str:
+    """An answer without what a terminal puts in one unseen: an arrow key (``ESC [ D``), another control character. No TOML file may hold them, and a line end is a space."""
+    answer = re.sub(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|O.)?", "", answer)
+    return re.sub(r"[\x00-\x08\x0e-\x1f\x7f]", "", re.sub(r"[\t\n\r\x0b\x0c]+", " ", answer))
 
 
 def _refuse_names_the_site_does_not_take(answers: dict) -> None:
@@ -490,7 +499,7 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
         except ValueError as error:
             raise ScaffoldError(
                 f"The project's folder name {slug!r} cannot be used: {error} Nothing was created. Run "
-                f"`chartbook init` again and give another project name."
+                f"`chartbook init` again and type another folder name at the second question."
             ) from None
     for key, value in project.items():
         # The template's own marks: cookiecutter would read what is between them as part of the template

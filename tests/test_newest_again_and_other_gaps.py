@@ -401,6 +401,14 @@ class TestRestoreKeepsToTheBranch:
         assert (folder / "m.bin").read_text(encoding="utf-8") == "A" and "One made later" in said
         assert ("a commit of another branch" if moved else "a commit no branch has now") in said
 
+    @pytest.mark.parametrize("said, counts", [
+        ("commit (amend): x", True), ("rebase (finish): refs/heads/main onto 1234", True), ("rebase -i (finish): refs/heads/main onto 1", True),
+        ("pull --rebase https://x.org/up.git main (finish): refs/heads/main onto 1", True), ("rebase finished: refs/heads/main onto 1", True),
+        ("reset: moving to HEAD~1", False), ("commit: rebase (finish)", False), ("pull: Fast-forward", False), ("merge x: Fast-forward", False),
+    ])
+    def test_what_the_log_says_of_a_commit_in_place_of_others(self, said, counts):
+        assert bool(snapshot._IN_PLACE_OF_OTHERS.match(said)) is counts
+
     def test_a_rebased_commits_version_is_this_branchs(self, work):
         folder = self._model(work)
         snapshot.make(folder, made_at="2026-01-01T00:00:00Z")

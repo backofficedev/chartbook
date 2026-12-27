@@ -1386,7 +1386,12 @@ def _write_index(
     # a build that changes nothing writes nothing.
     if _docs_dir.is_dir():
         cache.save()
-        index.write_index(built, _docs_dir / index.INDEX_FILE, only_if_changed=True)
+        # Without the notebooks' text, which nothing reads from here: with ten of 30 MB, the comparison took 4.7 GB
+        bare = {**built, "records": [
+            {key: value for key, value in record.items() if key != "_notebook_text"} if "_notebook_text" in record else record
+            for record in built.get("records", [])
+        ]}
+        index.write_index(bare, _docs_dir / index.INDEX_FILE, only_if_changed=True)
     index.write_index(
         index.published(built), output_dir / index.INDEX_FILE, only_if_changed=True
     )

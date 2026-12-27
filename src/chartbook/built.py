@@ -135,6 +135,8 @@ class Building:
         at_start: Each built file that was there when the build began, as
             :func:`_identity` tells it, where a link is or was read: one
             that is the same afterwards was not written by this build.
+        absent: Of *inherited*, those not on disk when a build that reads
+            no link began (:func:`stopped`).
     """
 
     directory: Path
@@ -150,6 +152,7 @@ class Building:
     inherited: dict = field(default_factory=dict)
     outputs_before: dict = field(default_factory=dict)
     at_start: dict = field(default_factory=dict)
+    absent: tuple = ()
 
 
 def folder() -> Path:
@@ -655,12 +658,11 @@ def _linked_before(directory: Path, earlier: dict) -> dict:
     """
     found: dict = {}
     marked = earlier.get("linked_outputs")
-    absent, since = _names_of(earlier.get("absent")), earlier.get("hashed_at")
+    made = earlier.get("made") if isinstance(earlier.get("made"), dict) else {}
     for name, ids in (marked.items() if isinstance(marked, dict) else ()):
-        if name in absent and isinstance(since, int):
-            with contextlib.suppress(OSError):
-                if int((directory / name).stat().st_mtime) >= since:
-                    continue  # it was deleted, and the build after that, which read no link, made it before it failed
+        with contextlib.suppress(OSError):
+            if name in made and made[name] == _identity(directory / name):
+                continue  # it was deleted, and the build after that, which read no link, made it before it failed
         if isinstance(ids, list) and ids:
             found[str(name)] = sorted({str(one) for one in ids})
     ids = earlier.get("links")
@@ -823,14 +825,33 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
             )
         except OSError:
             continue  # gone since it was listed: not what the build runs on
-    more = {"at_start": building.at_start} if building.links else {}
     if building.inherited and not building.links:
-        more["absent"] = sorted(name for name in building.inherited if not os.path.lexists(directory / name))
+        building.absent = tuple(sorted(name for name in building.inherited if not os.path.lexists(directory / name)))
     try:
-        _write(note_path(directory), _note(building, "building", **more))
+        _write(note_path(directory), _note(building, "building", **({"at_start": building.at_start} if building.links else {})))
     except OSError:
         building.kept = False
     return building
+
+
+def stopped(building: Building) -> None:
+    """Note, when a build's script has ended and before anything else is asked of it, which files that a linked build had made, and that were deleted, it made anew.
+
+    As they are now: one written later by hand, while a link was in place
+    again, is not this build's. A build that is killed notes nothing, and
+    each stays marked.
+    """
+    made = {}
+    for name in building.absent:
+        with contextlib.suppress(OSError):
+            made[name] = _identity(building.directory / name)
+    if not made or not building.kept:
+        return
+    path = note_path(building.directory)
+    on_disk = _read(path) or {}
+    if on_disk.get("state") == "building" and on_disk.get("token") == building.token:
+        with contextlib.suppress(OSError):
+            _write(path, _note(building, "building", made=made))
 
 
 def never_started(building: Building) -> None:

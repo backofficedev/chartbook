@@ -806,11 +806,19 @@ class TestRenderingSaysWhatWentWrong:
 
     @pytest.mark.parametrize("name, folder", [
         ("What Moves the Term Premium? (Working Paper)", "what_moves_the_term_premium_working_paper"),
-        ("2024 Rates", "project_2024_rates"), ("🚀", "project"), ("My-Data Science", "my_data_science"), ("a/b", "a_b"),
+        ("2024 Rates", "project_2024_rates"), ("🚀", "project"), ("Con", "project_con"), ("COM1", "project_com1"), ("Comp", "comp"), ("x" * 190, "x" * 100), ("My-Data Science", "my_data_science"), ("a/b", "a_b"),
     ])
     def test_the_folder_name_offered_is_one_it_takes(self, tmp_path, monkeypatch, name, folder):
         monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")  # the other writers take fewer characters
         assert scaffold.render(tmp_path, no_input=True, answers={"project_name": name}).project_dir.name == folder
+
+    def test_an_arrow_key_pressed_while_typing_leaves_nothing(self, tmp_path):
+        """The terminal puts `ESC [ D` in the answer, which no TOML file may hold."""
+        import tomli
+
+        project = scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates\x1b[D x", "project_slug": "r", "project_description": "a\x7f b\x1b[1;5C\nc"}).project_dir
+        said = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["project"]
+        assert (said["name"], said["description"]) == ("Rates x", "a b c")
 
     @pytest.mark.parametrize("manager", ["uv", "pixi"])
     def test_any_character_is_written_as_it_is(self, tmp_path, manager):
