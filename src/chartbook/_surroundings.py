@@ -92,6 +92,31 @@ def _is_another_projects(prefix: str, directory: Union[str, Path]) -> bool:
     return any(os.path.isfile(os.path.join(folder, name)) for name in ("chartbook.toml", "pyproject.toml"))
 
 
+def _first_on_path(environment: Mapping[str, str]) -> Optional[str]:
+    """The active environment whose Python is the ``python`` a shell finds; None where that is some other one's.
+
+    A variable alone does not say that an environment is used. A terminal
+    opened inside another one keeps ``VIRTUAL_ENV``, and its startup file
+    may put conda's base first on ``PATH`` again.
+    """
+    name = "python.exe" if _WINDOWS else "python"
+    for entry in environment.get("PATH", "").split(os.pathsep):
+        # WindowsApps holds a "python" that only opens the Microsoft Store
+        if not entry or _same(entry, _bin(sys.prefix)) or "WindowsApps" in entry or not os.path.isfile(os.path.join(entry, name)):
+            continue
+        # On Windows conda keeps its Python at the environment's top
+        return next((one for one in _active(environment) if _same(entry, _bin(one)) or (_WINDOWS and _same(entry, one))), None)
+    return None
+
+
+def without_python(directory: Union[str, Path]) -> Optional[Path]:
+    """The project's ``.venv`` where it has no Python any more, as after the one it was made from was removed; else None."""
+    if not is_apart(directory):
+        return None
+    kept = [one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and (one / "pyvenv.cfg").is_file()]
+    return kept[0] if kept and not any(_python_in(one) for one in kept) else None
+
+
 def for_the_project(directory: Union[str, Path], environment: Mapping[str, str]) -> tuple:
     """The project's own ``.venv`` and, where the person has chosen another environment, that one.
 
@@ -100,26 +125,22 @@ def for_the_project(directory: Union[str, Path], environment: Mapping[str, str])
     was that of conda's base, or of the project worked on last, whose
     environment built this one without a word. So the project's scripts run
     in its own ``.venv``, as :func:`project_python` runs its tests. One that
-    is active and is neither conda's base nor another project's ``.venv``
-    was chosen, and stays.
+    is active, whose Python ``python`` is, and that is neither conda's base
+    nor another project's ``.venv`` was chosen, and stays.
 
     :returns: ``(the .venv, the one chosen in its place)``; None for the
-        first where there is none, where it is active already, or where
+        first where there is none, where it is in use already, or where
         ChartBook was not installed by itself; None for the second where
         none was chosen.
     """
     if not is_apart(directory, environment):
         return None, None
     own = next((one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and _python_in(one)), None)
-    chosen = None
-    for one in _active(environment):
-        if own is not None and _same(one, own):
-            return None, None
-        if environment.get("CONDA_DEFAULT_ENV") == "base" and one == environment.get("CONDA_PREFIX", "").strip():
-            continue
-        if not _same(one, sys.prefix) and not _is_another_projects(one, directory):
-            chosen = chosen or one
-    return own, chosen
+    first = _first_on_path(environment)
+    if own is not None and _same(first, own):
+        return None, None
+    base = environment.get("CONDA_DEFAULT_ENV") == "base" and first == environment.get("CONDA_PREFIX", "").strip()
+    return own, None if first is None or base or _is_another_projects(first, directory) else first
 
 
 def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) -> dict:

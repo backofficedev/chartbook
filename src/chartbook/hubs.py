@@ -159,7 +159,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
                 found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
-                listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
+                # Its assets, as they are listed: the pipeline's own record says nothing of them
+                kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
+                listing["changes"] = sum(kind != "Pipeline" for kind in kinds)
+                listing["details"] = "Pipeline" in kinds
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
         unpublished_here: set[str] = set()
@@ -234,6 +237,16 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 1 for r in history[0][2]
                 if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True
             )  # documented ones: every column that can be addressed has a Series record
+            if latest["kind"] == "Dataframe":
+                # What each column declares of itself: the pipeline's index has it in a record of its own, which a catalog's does not list
+                said = {}
+                for r in history[0][2]:
+                    if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str):
+                        declared = {k: kept_for_a_page(r[k]) for k in ("description", "unit", "units", "bounds", "range") if k in r}
+                        if declared:
+                            said[r["column"]] = declared
+                if said:
+                    hub["series_meta"] = dict(list(said.items())[:STORED_ITEMS])
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
                 current_records = indexes[0][1]

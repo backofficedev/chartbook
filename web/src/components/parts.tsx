@@ -1,10 +1,11 @@
 import { counted, yearOf } from "../text";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, type Rec, type Snapshot } from "../data";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
+import { folded } from "../search";
 import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
@@ -178,9 +179,9 @@ function parseExternalRef(id: string): { label: string; sub: string } {
 }
 
 function fuzzyScore(query: string, target: string): number {
-  const q = query.trim().toLowerCase();
+  const q = folded(query.trim());
   if (!q) return 0;
-  const t = target.toLowerCase();
+  const t = folded(target);
   const idx = t.indexOf(q);
   if (idx >= 0) return 200 - idx - (t.length - q.length) * 0.01;
   let qi = 0;
@@ -420,7 +421,17 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const [showTables, setShowTables] = useState(() => initial.showTables);
   const [showOutputs, setShowOutputs] = useState(() => initial.showOutputs);
   const [userAdjustedFilters, setUserAdjustedFilters] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // What is traced on the Lineage page is in its address: Back from a page opened there comes to it again
+  const navigate = useNavigate();
+  const inAddress = (useSearch({ strict: false }) as { trace?: unknown }).trace;
+  const own = !focus && !only;
+  const traced = own && typeof inAddress === "string" && (byId.has(inAddress) || usedBy.has(inAddress)) ? inAddress : null;
+  const [selectedId, select] = useState<string | null>(traced);
+  useEffect(() => select(traced), [traced]);
+  const setSelectedId = (id: string | null) => {
+    select(id);
+    if (own) navigate({ to: ".", search: (s: any) => ({ ...s, trace: id ?? undefined }), replace: true, resetScroll: false } as any);
+  };
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [expandAllTrace, setExpandAllTrace] = useState(false);
   const [query, setQuery] = useState("");
@@ -461,7 +472,6 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(900);
   const [hover, setHover] = useState<string | null>(null);
-  const navigate = useNavigate();
   useLayoutEffect(() => {
     if (!wrap.current) return;
     const ro = new ResizeObserver(([e]) => setW(Math.max(760, e.contentRect.width)));

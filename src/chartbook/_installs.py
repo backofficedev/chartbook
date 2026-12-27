@@ -55,7 +55,7 @@ class _Asked(NamedTuple):
     package: str = ""  #: ``chartbook-cli``, or the ``chartbook`` of before 0.9; empty where it is not known
     extras: frozenset = frozenset()
     version: str = ""  #: The specifier, where one was named
-    others: tuple = ()  #: The options that name the other packages: ``--with "pytest>=8"``
+    others: tuple = ()  #: The options that name the other packages: ``--with "pytest>=8"``; of pipx, what it injected, by name
 
 
 def _asked_for(environment: str = "") -> _Asked:
@@ -66,8 +66,11 @@ def _asked_for(environment: str = "") -> _Asked:
             from packaging.requirements import Requirement
 
             with open(os.path.join(folder, "pipx_metadata.json"), encoding="utf-8") as file:
-                main = Requirement(json.load(file)["main_package"]["package_or_url"])
-            return _Asked(main.name, frozenset(main.extras), str(main.specifier))
+                kept = json.load(file)
+            main = Requirement(kept["main_package"]["package_or_url"])
+            injected = kept.get("injected_packages") or {}
+            others = tuple(_as_typed(str(injected[name].get("package_or_url") or name)) for name in sorted(injected))
+            return _Asked(main.name, frozenset(main.extras), str(main.specifier), others)
         from chartbook import tomlfile
 
         requirements = tomlfile.read(os.path.join(folder, "uv-receipt.toml"))["tool"]["requirements"]
@@ -193,7 +196,8 @@ def lines_to_the_tool(environment: str = "") -> list:
     by, asked = installer(environment), _asked_for(environment)
     asked = asked._replace(extras=asked.extras & _TOOL_EXTRAS)
     if by == "pipx":
-        return ["pipx uninstall chartbook", f"pipx install {_requirement(TOOL_PACKAGE, asked.extras)}"]
+        injected = [f"pipx inject {TOOL_PACKAGE} {' '.join(asked.others)}"] if asked.others else []
+        return ["pipx uninstall chartbook", f"pipx install {_requirement(TOOL_PACKAGE, asked.extras)}", *injected]
     return ["uv tool uninstall chartbook", _tool_line(by, TOOL_PACKAGE, asked)]
 
 

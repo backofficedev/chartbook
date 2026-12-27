@@ -374,7 +374,8 @@ def _say_versions(command: Optional[str]) -> int:
     if command is None:
         from chartbook._installs import is_a_tool, lines_to_the_tool
 
-        lines = ", then ".join(lines_to_the_tool()) if is_a_tool() else f"uv tool install {TOOL_PACKAGE}"
+        older = "" if is_a_tool() else _an_older_tool(os.environ, os.path.expanduser("~"))
+        lines = ", then ".join(lines_to_the_tool(older)) if older or is_a_tool() else f"uv tool install {TOOL_PACKAGE}"
         print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: {lines}")
         return 0
     try:

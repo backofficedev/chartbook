@@ -918,7 +918,7 @@ def _typed(view: dict) -> dict:
                 continue
             shown = {k: entry[k] for k in ("commit", "made_at", "name", "store", "words", "last", "content_hash", "no_index") if _is_text(entry.get(k))}
             shown.update({k: entry[k] for k in ("row_count", "size_bytes") if _count(entry.get(k))})
-            shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site") if isinstance(entry.get(k), bool)})
+            shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site", "details") if isinstance(entry.get(k), bool)})
             if _is_text(entry.get("changes")) or _count(entry.get("changes")):
                 shown["changes"] = entry["changes"]
             kept.append(shown)
@@ -1662,8 +1662,12 @@ class ReactWriter(SphinxWriter):
                         view["page_cb_embeds"] = page_embeds
             elif kind == "Dataframe":
                 self._dataframe(record, view, series, html_dir)
-                if record["id"] in series_meta:
-                    view["series_meta"] = series_meta[record["id"]]
+                said = series_meta.get(record["id"]) or record.get("series_meta")  # a catalog's record has them itself (chartbook.hubs)
+                if isinstance(said, dict):
+                    view["series_meta"] = {
+                        str(column): {k: v for k, v in meta.items() if _is_text(v) or (k == "range" and isinstance(v, dict))}
+                        for column, meta in said.items() if isinstance(meta, dict)
+                    }
             elif kind == "Chart":
                 self._chart(record, view, html_dir, sizes)
             elif kind == "Table":

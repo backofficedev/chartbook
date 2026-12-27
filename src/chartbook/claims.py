@@ -920,6 +920,8 @@ def _plain_key(text: str) -> str:
     """A key to suggest for *text*: "São Paulo" is ``sao_paulo``, "S&P 500" is ``s_p_500``."""
     import unicodedata
 
+    # Letters that are not, to Unicode, a letter and an accent
+    text = text.lower().translate(str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i"}))
     plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
 

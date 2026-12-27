@@ -203,3 +203,20 @@ test("mixed currency and genuine inline math, display math, and code spans", () 
   assert.equal(collect({ type: "root", children: code }, "inlineCode")[0].value, "$100 and $200");
   assert.equal(collect({ type: "root", children: code }, "code")[0].value, "$100 and $200");
 });
+
+test("bold, italics and code between raw tags stay so, as a stored write-up writes them", () => {
+  const [p] = blocks("<em><strong>b</strong> i</em>, <b>c</b>, <i>d</i> and <code>e_f</code>");
+  assert.equal(text(find(find(p, "emphasis")!, "strong")!), "b");
+  assert.deepEqual(p.children!.map((c) => [c.type, text(c)]), [["emphasis", "b i"], ["text", ", "], ["strong", "c"], ["text", ", "], ["emphasis", "d"], ["text", " and "], ["htmlCode", "e_f"]]);
+});
+
+test("a stored write-up's formulas are drawn, and its money is money", () => {
+  // as chartbook.writers.stored writes them (tests/test_stored_math.py)
+  const tree = parseMyst("costs &#36;5&#44; or $x_t \\lt  3$ and\n\n$$\n\\sum_i x_i\n$$\n\n- $$y$$\n");
+  renderMath(tree);
+  const maths: MystNode[] = [];
+  const walk = (n: MystNode) => (n.type === "math" || n.type === "inlineMath" ? void maths.push(n) : n.children?.forEach(walk));
+  walk(tree);
+  assert.deepEqual(maths.map((n) => n.value!.trim()), ["x_t \\lt  3", "\\sum_i x_i", "y"]);
+  assert.ok(maths.every((n) => (n as any).html?.includes("katex")));
+});

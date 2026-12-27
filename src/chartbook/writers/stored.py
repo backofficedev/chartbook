@@ -11,8 +11,9 @@ paragraphs, lists, tables, code) is this module's, and every piece of the
 owner's text is set in as text (:func:`inert`), which no Markdown reader
 takes as syntax. What it does not carry over: raw HTML (shown as its
 text), MyST's directives and roles (shown as the text or the code they
-are), math (shown as its source), pictures (their alternative text), and
-a link that is not a plain web address (its text).
+are), math (shown as its source, but on the React site: :func:`_math_said`),
+pictures (their alternative text), and a link that is not a plain web
+address (its text).
 
 The result is ordinary Markdown, the same for both site tools, and real
 text of the page: it is searched, and its headings are in the page's
@@ -93,8 +94,9 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
 
     With *as_written*, ``& < > " '`` and the backtick are kept, as character
     references: for the React shell, whose reader gives them back as text
-    that it never sets as HTML. A Sphinx or MkDocs theme may decode a title
-    or its search index into HTML, and is given look-alikes.
+    that it never sets as HTML, and formulas are kept as formulas. A Sphinx
+    or MkDocs theme may decode a title or its search index into HTML, and is
+    given look-alikes, and a formula's source.
     """
     if not isinstance(text, str) or not text.strip():
         return ""
@@ -103,13 +105,97 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
         from markdown_it import MarkdownIt
 
         # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
-        tokens = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table").parse(text)
+        reader = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table")
+        if as_written:
+            reader.inline.ruler.before("escape", "math", _read_math)
+            reader.block.ruler.before("fence", "math_block", _read_math_block, {"alt": ["paragraph", "blockquote", "list"]})
+        tokens = reader.parse(text)
         lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb, embed=resolve_cb_embed)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
         return "\n".join(fenced(text)) + "\n"
     finally:
         _AS_WRITTEN.reset(token)
     return "\n".join(lines).strip("\n") + "\n"
+
+
+#: The longest formula kept as one; a longer one is its source
+_LONGEST_MATH = 2_000
+#: Commands of a formula that a catalog's page does not draw from someone else's text: links, definitions, and sizes with no bound
+_NOT_IN_MATH = re.compile(
+    r"\\(?:href|url|html[A-Za-z]*|includegraphics|def|gdef|edef|xdef|let|futurelet|global|long|newcommand|renewcommand|providecommand"
+    r"|char|rule|kern|mkern|hskip|mskip|hspace|raisebox)(?![A-Za-z])"
+    r"|\[\s*-?\d{3}"  # the height of a row: \\[400em]
+)
+
+
+def _read_math(state, silent: bool) -> bool:
+    """markdown-it's rule for ``$...$`` and ``$$...$$`` in a line, by the shell's own rules for a dollar that is money (``web/src/myst.ts``)."""
+    src, at = state.src, state.pos
+    if src[at] != "$":
+        return False
+    mark = "$$" if src.startswith("$$", at) else "$"
+    start = at + len(mark)
+    if mark == "$" and ((at > 0 and src[at - 1] in string.digits) or src[start : start + 1].strip() == ""):
+        return False
+    end = start
+    while True:
+        end = src.find(mark, end, state.posMax)
+        if end < 0:
+            return False
+        if (end - len(src[:end].rstrip("\\"))) % 2 == 0:
+            break
+        end += 1
+    content, after = src[start:end], src[end + len(mark) : end + len(mark) + 1]
+    if not content.strip() or (mark == "$" and (content[-1].isspace() or after in ("$", *string.digits) or "](" in content)):
+        return False
+    if not silent:
+        token = state.push("math", "", 0)
+        token.content = content
+        token.meta = {"display": mark == "$$"}
+    state.pos = end + len(mark)
+    return True
+
+
+def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
+    """markdown-it's rule for a formula between two lines of ``$$`` alone."""
+    def line(number: int) -> str:
+        return state.src[state.bMarks[number] + state.tShift[number] : state.eMarks[number]].strip()
+
+    if state.is_code_block(start) or line(start) != "$$":
+        return False
+    last = next((n for n in range(start + 1, end) if line(n) == "$$" or state.sCount[n] < state.blkIndent), None)
+    if last is None or line(last) != "$$":
+        return False
+    if silent:
+        return True
+    token = state.push("math_block", "", 0)
+    token.content = "\n".join(line(n) for n in range(start + 1, last))
+    token.map = [start, last + 1]
+    state.line = last + 1
+    return True
+
+
+def _math_said(content: str, display: bool, in_table: bool = False) -> str:
+    """A formula for the React shell, which draws it with KaTeX; its source, inert, where it is not one to draw.
+
+    The shell reads the dollars again, by a reader that is not this one. So
+    nothing is left in it that would be HTML, code or a link if the two did
+    not agree on where it ends: ``<`` and ``>`` are written as commands, and
+    a bracket never stands before another. The commands that link, define or
+    take any size are not drawn (:data:`_NOT_IN_MATH`).
+    """
+    mark = "$$" if display else "$"
+    shown = " ".join("".join(c if c.isprintable() else " " for c in content).split())
+    if (
+        not shown or len(shown) > _LONGEST_MATH or "`" in shown or "$" in shown or _NOT_IN_MATH.search(shown)
+        or re.search(r"(?<!\\)%", shown) or (len(shown) - len(shown.rstrip("\\"))) % 2
+    ):
+        return inert(f"{mark}{content}{mark}")
+    if in_table:
+        shown = shown.replace("\\|", "\\Vert ").replace("|", "\\vert ")
+    shown = shown.replace("<", "\\lt ").replace(">", "\\gt ").replace("![", "!{}[")
+    shown = re.sub(r"\](?=[\[({:])", "]{}", shown).strip()
+    return f"{mark}{shown}{mark}"
 
 
 def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=None, embed=None) -> tuple:
@@ -173,6 +259,9 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
         elif kind in ("fence", "code_block"):
             info = (token.info or "").strip().split(" ")[0] if kind == "fence" else ""
             block = fenced(token.content, info if _INFO.match(info) else "text") if depth == 0 else _code_lines(token.content)
+        elif kind == "math_block":
+            said = _math_said(token.content, True)
+            block = ["$$", said[2:-2], "$$"] if depth == 0 and said.startswith("$$") else [said]
         elif kind == "hr":
             block = ["***"]
         elif kind == "table_open":
@@ -267,6 +356,8 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> st
         kind = child.type
         if kind == "text":
             said.append(_keeping_edges(child.content))
+        elif kind == "math":
+            said.append(_math_said(child.content, bool(child.meta.get("display")), in_table))
         elif kind in ("softbreak", "hardbreak"):
             said.append(" " if kind == "softbreak" or in_table else "<br>")
         elif kind == "code_inline":

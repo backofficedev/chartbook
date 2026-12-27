@@ -529,8 +529,8 @@ def _site_options(command):
             "-f",
             is_flag=True,
             default=False,
-            help="Replace the site in the output directory without asking. A directory that holds "
-            "anything but a ChartBook site is refused, with or without this, and never emptied",
+            help="Not needed any more: a build replaces the site in the output directory, and asks nothing. "
+            "A directory that holds anything but a ChartBook site is refused, with or without this",
         ),
         click.option(
             "--size-threshold",
@@ -694,7 +694,7 @@ def _render_site(
     :param docs_build_dir: Directory where documentation will be built.
     :param temp_docs_src_dir: Temporary directory for documentation source files.
     :param keep_build_dirs: If True, keeps temporary build directory after generation.
-    :param force_write: If True, overwrites existing output directory.
+    :param force_write: Accepted, and changes nothing: a build replaces the site that is there.
     :param size_threshold: File size in MB above which a dataframe page does not read the file for its date range.
     :param strict: If True, error and exit on missing source files. Only
         `--strict` typed on the command line makes a pipeline that has
@@ -783,24 +783,8 @@ def _render_site(
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
-    # Check if output directory exists and prompt for confirmation
-    try:
-        has_existing = output_dir.exists() and not force_write and any(output_dir.iterdir())
-    except OSError as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        raise SystemExit(1)
-    if has_existing:
-        if not click.confirm(
-            f"Directory '{output_dir}' already exists. Do you want to overwrite it?\n"
-            "(add the -f/--force-write option to overwrite without prompting)",
-            default=False,
-        ):
-            click.echo(f"Nothing was built: the site in '{output_dir}' is as it was.", err=True)
-            raise SystemExit(0)
-        force_write = True
-
-    # Store whether we need to remove existing directory after successful generation
-    should_remove_existing = output_dir.exists() and force_write
+    # What is there is a site that ChartBook built, which a build replaces: there is nothing of anybody's to ask about
+    should_remove_existing = output_dir.exists()
 
     with _untrusted_mode(untrusted):
         _run_docs_build(

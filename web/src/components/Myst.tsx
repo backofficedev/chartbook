@@ -333,6 +333,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
       return <br />;
     case "thematicBreak":
       return <hr />;
+    case "htmlCode": // <code> in a write-up, whose words are its children (myst.ts, MADE_HERE)
+      return <code><InlineKids n={n} /></code>;
     case "inlineCode":
       return <code>{n.value}</code>;
     case "code":

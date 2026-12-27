@@ -40,3 +40,8 @@ test("a review's badge says what `chartbook audit` says: stale, never historical
   assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "unbuilt");
   assert.equal(reviewStatusLabel({ current: false }), "stale");
 });
+
+test("a snapshot in which only the pipeline's own record changed says that, and counts no asset", () => {
+  assert.equal(changeWords({ changes: 0, details: true }, false), "Only the pipeline's own details changed.");
+  assert.equal(changeWords({ changes: 2, details: true }, false), "2 changed");
+});

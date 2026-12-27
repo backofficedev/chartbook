@@ -44,6 +44,7 @@ function wordsOf(r: Rec) {
 
 /** How well a record matches *q* (folded): 0 is best; -1 is no match. 5 is a match in its text only. */
 export function score(r: Rec, q: string) {
+  if (/^#\S/.test(q)) return (r.tags ?? []).some((t) => `#${folded(t).replace(/\s+/g, "-")}`.startsWith(q)) ? 2 : -1; // as the site writes a tag
   const name = folded(r.name);
   if (name.startsWith(q)) return 0;
   if (name.includes(q)) return 1;

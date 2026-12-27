@@ -1,6 +1,6 @@
 // What a line of a snapshot says changed in it: on a Snapshots tab and in the catalog's Activity.
 
-type Said = { changes?: string | number; words?: string; present?: boolean; no_index?: string };
+type Said = { changes?: string | number; words?: string; present?: boolean; no_index?: string; details?: boolean };
 
 /**
  * What a snapshot changed, in words. Only the oldest snapshot listed is the first: a later one with nothing said
@@ -14,7 +14,7 @@ export function changeWords(s: Said, oldest: boolean): string {
   if (s.no_index) return `Its index ${s.no_index}.`;
   if (s.words) return s.words;
   if (typeof s.changes === "string") return s.changes.split("\n")[0];
-  if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : "Nothing changed.";
+  if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : s.details ? "Only the pipeline's own details changed." : "Nothing changed.";
   return oldest ? "First snapshot in this store" : "Not compared with the snapshot before.";
 }
 

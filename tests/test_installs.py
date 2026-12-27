@@ -26,8 +26,8 @@ def _uv(folder, *requirements):
     (folder / "uv-receipt.toml").write_text(f"[tool]\nrequirements = [{', '.join(requirements)}]\n", encoding="utf-8", newline="\n")
 
 
-def _pipx(folder, asked):
-    said = json.dumps({"main_package": {"package_or_url": asked}, "injected_packages": {}})
+def _pipx(folder, asked, **injected):
+    said = json.dumps({"main_package": {"package_or_url": asked}, "injected_packages": {n: {"package_or_url": u} for n, u in injected.items()}})
     (folder / "pipx_metadata.json").write_text(said, encoding="utf-8", newline="\n")
 
 
@@ -121,6 +121,8 @@ class TestAClientThatWasInstalledAsATool:
         (here / "uv-receipt.toml").unlink()
         _pipx(here, "chartbook")
         assert _installs.lines_to_the_tool() == ["pipx uninstall chartbook", "pipx install chartbook-cli"]
+        _pipx(here, "chartbook", pytest="pytest>=8", ruff="ruff")
+        assert _installs.lines_to_the_tool()[2:] == ['pipx inject chartbook-cli "pytest>=8" ruff']
 
     def test_anywhere_else_there_is_nothing_to_take_out(self, here, monkeypatch):
         _client(monkeypatch)

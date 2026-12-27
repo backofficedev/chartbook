@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -148,14 +149,41 @@ class TestTheProjectsOwnEnvironment:
 
     def test_one_that_was_chosen_stays(self, tool, project, tmp_path):
         own, chosen = _environment(project / ".venv"), _environment(tmp_path / "envs" / "thesis")
-        for active in ({"VIRTUAL_ENV": str(chosen)}, {"CONDA_PREFIX": str(chosen), "CONDA_DEFAULT_ENV": "thesis"}):
-            assert surroundings.for_the_project(project, active) == (own, str(chosen))
-            assert self._given(project, active)["PATH"] == "/usr/bin"
+        path = os.pathsep.join([str(chosen / BIN), str(own / BIN), "/usr/bin"])
+        for active in (
+            {"VIRTUAL_ENV": str(chosen)}, {"CONDA_PREFIX": str(chosen), "CONDA_DEFAULT_ENV": "thesis"},
+            {"VIRTUAL_ENV": str(own), "CONDA_PREFIX": str(chosen), "CONDA_DEFAULT_ENV": "thesis"},  # activated over the project's
+        ):
+            assert surroundings.for_the_project(project, {**active, "PATH": path}) == (own, str(chosen))
+            assert self._given(project, {**active, "PATH": path})["PATH"] == path
+
+    def test_one_whose_python_is_not_the_one_found_was_not_chosen(self, tool, project, tmp_path):
+        """A terminal opened inside another keeps VIRTUAL_ENV, and its startup file puts conda's base first again."""
+        own, base, gone = _environment(project / ".venv"), _environment(tmp_path / "conda"), tmp_path / "deleted"
+        conda = {"CONDA_PREFIX": str(base), "CONDA_DEFAULT_ENV": "base"}
+        for active, path in (
+            ({"VIRTUAL_ENV": str(own), **conda}, [base / BIN, own / BIN]),
+            ({"VIRTUAL_ENV": str(own)}, ["/usr/bin"]),
+            ({"VIRTUAL_ENV": str(gone), **conda}, [base / BIN]),
+            ({"VIRTUAL_ENV": str(gone)}, [gone / BIN, "/usr/bin"]),
+        ):
+            given = self._given(project, {**active, "PATH": os.pathsep.join(map(str, path))})
+            assert given["PATH"].split(os.pathsep)[0] == str(own / BIN) and given["VIRTUAL_ENV"] == str(own)
+
+    def test_one_with_no_python_left_is_named_and_nothing_is_run(self, two_environments):
+        """It was passed over without a word, and the build ran in conda's base."""
+        project, _ = two_environments
+        _write_toml(project / "chartbook.toml", {"project": {"id": "acme/gone"}, "scripts": {"build": "python say.py"}})
+        (project / "say.py").write_text("open('said', 'w').close()\n", encoding="utf-8", newline="\n")
+        (project / ".venv" / BIN).rename(project / "elsewhere")
+        report = run.run(project, "build", echo=lambda line: None)
+        assert report.exit_code == 1 and "has no working Python" in report.reason and str(project / ".venv") in report.reason
+        assert not (project / "said").exists()
 
     def test_nothing_is_done_where_it_is_active_or_there_is_none(self, tool, project):
         assert self._given(project, {})["PATH"] == "/usr/bin"
         own = _environment(project / ".venv")
-        assert surroundings.for_the_project(project, {"VIRTUAL_ENV": str(own)}) == (None, None)
+        assert surroundings.for_the_project(project, {"VIRTUAL_ENV": str(own), "PATH": str(own / BIN)}) == (None, None)
 
     def test_a_run_says_so_and_says_what_was_not_found(self, two_environments):
         project, _ = two_environments
@@ -163,7 +191,7 @@ class TestTheProjectsOwnEnvironment:
         (project / "say.py").write_text("import sys\nopen('said', 'w', encoding='utf-8').write(sys.prefix)\n", encoding="utf-8", newline="\n")
         said = []
         assert run.run(project, "build", echo=said.append).exit_code == 0
-        assert "acme/apart: build    with the project's .venv" in said
+        assert "acme/apart: build    with the project's .venv" in said and not any(line.startswith("note:") for line in said)
         assert os.path.samefile((project / "said").read_text(encoding="utf-8"), project / ".venv")
         (project / ".venv").rename(project / "elsewhere")
         report = run.run(project, "odd", echo=said.append)
@@ -187,6 +215,29 @@ def test_ctrl_c_waits_for_the_script_to_put_its_things_away(tmp_path):
     _, err = started.communicate(timeout=30)
     assert (tmp_path / "done").exists() and started.returncode != 0
     assert "Waiting for the script to stop. Ctrl-C again stops it now." in err
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a signal is sent to a process group")
+def test_a_second_ctrl_c_stops_what_the_script_started(tmp_path):
+    """It stopped the shell alone: the prompt came back, and the script's Python went on writing."""
+    (tmp_path / "deaf.py").write_text(
+        "import os, signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+        "os.write(1, f'{os.getpid()}\\n'.encode())\ntime.sleep(60)\n", encoding="utf-8", newline="\n",
+    )
+    code = f"from chartbook import run\nfrom pathlib import Path\nrun.execute({sys.executable + ' deaf.py' + chr(10) + 'true'!r}, Path('.'), 'build')"
+    started = subprocess.Popen(
+        [sys.executable, "-c", code], cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
+    )
+    deaf = int(started.stdout.readline())
+    os.killpg(started.pid, signal.SIGINT)
+    while "Ctrl-C again" not in started.stderr.readline():
+        pass
+    os.killpg(started.pid, signal.SIGINT)
+    started.communicate(timeout=30)  # which ends when nothing holds its output open any more
+    with pytest.raises(ProcessLookupError):
+        for _ in range(100):
+            os.kill(deaf, 0)
+            time.sleep(0.05)
 
 
 class TestProjectPython:

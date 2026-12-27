@@ -71,6 +71,9 @@ def python_module(module: str) -> list:
         "import sys, os\n"
         "here = os.path.realpath(os.getcwd())\n"
         "sys.path[:] = [p for p in sys.path if p not in ('', '.') and os.path.realpath(p) != here]\n"
+        # What PYTHONPATH names is the project's, and none of a tool's of its own (_launcher._leave_the_projects_path)
+        "from chartbook._launcher import _leave_the_projects_path\n"
+        "_leave_the_projects_path()\n"
         "import runpy\n"
         f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)"
     )

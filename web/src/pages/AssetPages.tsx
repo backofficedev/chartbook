@@ -1,8 +1,8 @@
 import { counted, paramText, yearOf, withoutTitle } from "../text";
-import { Link, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -104,7 +104,8 @@ function Fingerprint({ r }: { r: Rec }) {
       rows={[
         ["Kind of location", r.location?.kind],
         ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
-        ["Size", fmtBytes(r.size_bytes)],
+        // a table's is of its file and definition together, which the file named here is not
+        ["Size", r.kind === "Table" ? undefined : fmtBytes(r.size_bytes)],
         ["Spec hash", r.spec_hash && <span className="font-mono text-[12.5px]" title={r.spec_hash}>{shortHash(r.spec_hash)}</span>],
         ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
       ]}
@@ -212,7 +213,8 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
 export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Chart");
   if (!r) return <Empty>No chart is called “{name}”.</Empty>;
-  const inputs = (r.inputs ?? []).map((i) => byId.get(i)).filter(Boolean) as Rec[];
+  const named = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
+  const inputs = named.flatMap((i) => (i.rec ? [i.rec] : []));
   const siblings = assetsOf(pipelineOf(r)!).filter((x) => x.kind === "Chart" && x.id !== r.id).slice(0, 3);
   const sources = [...new Set(inputs.flatMap((d) => d.sources ?? []))];
   return (
@@ -281,10 +283,18 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               ]}
             />
           </div>
-          {inputs.length > 0 && (
+          {named.length > 0 && (
             <div>
               <SectionTitle>Made from</SectionTitle>
               <div className="space-y-2">
+                {named
+                  .filter((i) => !i.rec)
+                  .map((i) => (
+                    // another pipeline's, on a site of this one alone
+                    <div key={i.id} className="break-words rounded-xl border border-line bg-surface p-3.5 font-mono text-[12px] text-ink-2 shadow-card">
+                      {i.id}
+                    </div>
+                  ))}
                 {inputs.map((d) => (
                   <RecLink key={d.id} r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
                     <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
@@ -293,7 +303,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
                       <span className="tnum block truncate text-[12px] text-ink-3">
-                        {d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}
+                        {rowsRead(r, d) ?? d.location?.kind}
                         {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
                       </span>
                     </span>
@@ -400,10 +410,16 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const asked = DATA_TABS.find((t) => t === search?.tab);
   const activePart = paramText(search?.part);
   const again = useFollowedAgain();
-  const [tab, setTab] = useState<DataTab>(asked ?? "overview");
+  const [tab, show] = useState<DataTab>(asked ?? "overview");
   useEffect(() => {
-    if (asked) setTab(asked);
+    if (asked) show(asked);
   }, [asked, activePart, r?.id, again]);
+  // The tab is kept in the address, so that Back, a reload or a copied link opens it
+  const navigate = useNavigate();
+  const setTab = (t: DataTab) => {
+    show(t);
+    navigate({ to: ".", search: (s: any) => ({ ...s, part: undefined, tab: t }), replace: true, resetScroll: false } as any);
+  };
   useScrollToPart(activePart, r?.id, tab === "columns");
   if (!r) return <Empty>No dataset is called “{name}”.</Empty>;
   const feeds = usedBy.get(r.id) ?? [];
@@ -1278,7 +1294,6 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
                 ["Body file", r.location?.body_path && <span className="font-mono text-[12.5px]">{r.location.body_path.replace(/^\.\//, "")}</span>],
                 ["Spec hash", r.spec_hash && <span className="font-mono text-[12.5px]" title={r.spec_hash}>{shortHash(r.spec_hash)}</span>],
                 ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
-                ["Size", fmtBytes(r.size_bytes)],
               ]}
             />
           </div>

@@ -40,31 +40,37 @@ export function drawnEdges(
 export type Point = { x: number; y: number };
 
 /**
- * The line from a box's right side to another's left side, as an SVG path. In a column it only passes, it
- * goes through the gap between two boxes nearest its way: drawn straight, it ran behind a box and
- * looked like that box's own line. *columns* are each column's left edge and its boxes' tops.
+ * The line from a box's right side to another's left side, as an SVG path. One that would run behind a box of
+ * a column it only passes goes through the gap nearest its way there: drawn straight, it looked like that
+ * box's own line. *columns* are each column's left edge and its boxes' tops.
  */
 export function edgePath(from: Point, to: Point, columns: { x: number; tops: number[] }[], boxW: number, boxH: number): string {
   const GAP = 7; // half the space between two boxes of a column
+  const curve = (a: Point, b: Point) => ` C${(a.x + b.x) / 2},${a.y} ${(a.x + b.x) / 2},${b.y} ${b.x},${b.y}`;
+  const start = `M${from.x},${from.y}`;
+  const passed = columns.filter(({ x }) => x >= from.x && x + boxW <= to.x);
+  const behind = (x: number, y: number) =>
+    passed.some((c) => x >= c.x && x <= c.x + boxW && c.tops.some((t) => y > t - 2 && y < t + boxH + 2));
+  let clear = true;
+  for (let i = 1; i < 60 && clear; i++) {
+    const t = i / 60;
+    const u = 1 - t;
+    // the curve's own points: its two middle ones are half way across, level with either end
+    const x = u ** 3 * from.x + 3 * u * t * ((from.x + to.x) / 2) + t ** 3 * to.x;
+    const y = (u ** 3 + 3 * u * u * t) * from.y + (3 * u * t * t + t ** 3) * to.y;
+    clear = !behind(x, y);
+  }
+  if (clear) return start + curve(from, to);
+  // Level through every column on the way, so that it rises and falls only between two of them
   let at = from;
-  let d = `M${from.x},${from.y}`;
-  const curve = (p: Point) => {
-    const mx = (at.x + p.x) / 2;
-    d += ` C${mx},${at.y} ${mx},${p.y} ${p.x},${p.y}`;
-    at = p;
-  };
-  for (const { x, tops } of columns) {
-    if (x < from.x || x + boxW > to.x) continue;
-    const straight = from.y + ((to.y - from.y) * (x + boxW / 2 - from.x)) / (to.x - from.x);
-    const inBox = (y: number) => tops.some((t) => y > t - GAP && y < t + boxH + GAP);
-    if (!inBox(straight)) continue;
-    const ways = tops.flatMap((t) => [Math.max(2, t - GAP), t + boxH + GAP]).filter((y) => !tops.some((t) => y > t - 2 && y < t + boxH + 2));
-    if (!ways.length) continue;
-    const y = ways.reduce((a, b) => (Math.abs(b - straight) < Math.abs(a - straight) ? b : a));
-    curve({ x, y });
-    d += ` L${x + boxW},${y}`;
+  let d = start;
+  for (const { x, tops } of passed) {
+    const way = from.y + ((to.y - from.y) * (x + boxW / 2 - from.x)) / (to.x - from.x);
+    const open = (y: number) => y >= 2 && !tops.some((t) => y > t - 2 && y < t + boxH + 2);
+    const ways = [way, ...tops.flatMap((t) => [Math.max(2, t - GAP), t + boxH + GAP])].filter(open);
+    const y = ways.length ? ways.reduce((a, b) => (Math.abs(b - way) < Math.abs(a - way) ? b : a)) : way;
+    d += `${curve(at, { x, y })} L${x + boxW},${y}`;
     at = { x: x + boxW, y };
   }
-  curve(to);
-  return d;
+  return d + curve(at, to);
 }
