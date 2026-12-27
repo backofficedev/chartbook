@@ -218,6 +218,38 @@ class TestWhichOneIsTaken:
         with pytest.raises(_launcher.NoToolError):
             self._which(monkeypatch, False, PATH="", CONDA_EXE="conda")
 
+    @on_mac_and_linux
+    def test_one_whose_python_is_gone_is_passed_over(self, places, monkeypatch, tmp_path):
+        """Found by review: the first on PATH that looked like a tool was the one, and a whole one after it was not tried."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        broken, whole = self._on_the_path(tmp_path / "broken", True), self._on_the_path(tmp_path / "whole", True)
+        broken.write_text(f"#!{tmp_path}/broken/bin/python3.12\n", encoding="utf-8", newline="\n")
+        whole.write_text(f"#!{sys.executable}\n", encoding="utf-8", newline="\n")
+        (tmp_path / "whole" / "lib" / "python3.12").rename(tmp_path / "whole" / "lib" / f"python3.{sys.version_info[1]}")
+        path = os.pathsep.join([str(broken.parent), str(whole.parent)])
+        assert self._which(monkeypatch, False, PATH=path) == str(whole)
+
+    @on_mac_and_linux
+    def test_of_two_pythons_in_one_folder_the_commands_own_is_looked_at(self, places, monkeypatch, tmp_path):
+        """Homebrew's, or /usr/local's: the tool in one is nothing to the client in the other, whose command is the one there."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        command = self._on_the_path(tmp_path / "local", True)  # the tool's package is Python 3.12's
+        for minor in (11, 12):
+            (command.parent / f"python3.{minor}").write_text("", encoding="utf-8")
+        command.write_text(f"#!{command.parent}/python3.11\n", encoding="utf-8", newline="\n")
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH=str(command.parent))
+        command.write_text(f"#!{command.parent}/python3.12\n", encoding="utf-8", newline="\n")
+        assert self._which(monkeypatch, False, PATH=str(command.parent)) == str(command)
+
+    def test_how_to_mend_one_names_pip_too_where_no_installer_is_known(self, tmp_path):
+        from chartbook._installs import lines_to_mend
+
+        lines = lines_to_mend(str(self._on_the_path(tmp_path / "base", True).parent.parent))
+        assert len(lines) == 3 and lines[-1].endswith("python -m pip install --force-reinstall chartbook-cli"), lines
+
     def test_one_that_uv_installed_comes_before_the_paths(self, places, monkeypatch, tmp_path):
         tool = self._on_the_path(tmp_path / "base", True)
         assert self._which(monkeypatch, False, PATH=str(tool.parent)) == str(places["uv"])

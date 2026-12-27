@@ -158,10 +158,16 @@ def _made_by_uv() -> bool:
 
 
 def lines_to_mend(environment: str) -> list:
-    """What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where neither is known."""
+    """What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where none is known."""
     asked, by = _asked_for(environment), installer(environment)
     if not by:
-        return [f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}"]
+        # An environment of the person's own, as conda's base, if it is not a tool's whose note is gone
+        places = [os.path.join(environment, *place) for place in (("bin", "python"), ("Scripts", "python.exe"), ("python.exe",))]
+        python = next((place for place in places if os.path.exists(place)), "python")
+        return [
+            f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}",
+            f"{_as_typed(python)} -m pip install --force-reinstall {TOOL_PACKAGE}",
+        ]
     return [_tool_line(by, TOOL_PACKAGE, asked, version=asked.version if asked.package == TOOL_PACKAGE else "", how="--reinstall ")]
 
 

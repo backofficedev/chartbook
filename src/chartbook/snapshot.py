@@ -7935,7 +7935,15 @@ def stored_pipeline_record(taken: Snapshot, store: Store, *, index_records: Opti
     return {}
 
 
-def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 1024 * 1024) -> Optional[str]:
+def document_files(taken: Snapshot, store: Store) -> dict:
+    """Where the store keeps each document a snapshot holds, by its path in the pipeline's folder; empty where that cannot be read."""
+    try:
+        return store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+    except (OSError, ValueError, KeyError, TypeError, StoreError):
+        return {}
+
+
+def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 1024 * 1024, kept: Optional[dict] = None) -> Optional[str]:
     """The text of one document a snapshot holds, a write-up say, by its path in the pipeline's folder.
 
     For a catalog's page of an asset, whose write-up is in the store and
@@ -7945,6 +7953,9 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
     through a link.
 
     :param limit: The most bytes read; a longer document is none.
+    :param kept: For a caller that reads many, a dictionary of its own: where
+        each snapshot's documents are is asked of the store once, and noted
+        there. Asked for each document, 1,000 of them took 20 s.
     :returns: Its text, or None when the snapshot has no documents, none at
         that path, or one that cannot be read as UTF-8 text of that size.
     """
@@ -7955,8 +7966,11 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
     if not isinstance(listed, list) or plain not in listed:
         return None
     try:
-        kept = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-        held = kept.get(plain)
+        at = str(taken.path)
+        files = kept[at] if kept is not None and at in kept else document_files(taken, store)
+        if kept is not None:
+            kept[at] = files
+        held = files.get(plain)
         return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
     except (OSError, ValueError, KeyError, TypeError, StoreError):
         return None

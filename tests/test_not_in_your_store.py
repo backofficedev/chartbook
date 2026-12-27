@@ -2261,8 +2261,15 @@ class TestNoOrder:
         result = _run(work, monkeypatch, "add", "acme/ratse")
         said = result.output
         assert result.exit_code == 1 and "Did you mean `chartbook add acme/rates`?" in said and "Build it first" not in said, said
-        assert 'write this line under [dependencies] yourself: "acme/ratse" = {}' in said
+        assert 'write this line under [dependencies] yourself: "acme/ratse" = {}' in said and "`chartbook store add NAME FOLDER`" in said
         assert manifest.read_bytes() == before and not (work / "report" / "chartbook.lock").exists()
+        # The pipeline next door with that very ID, not yet snapshotted, is no slip
+        (work / "next door").mkdir()
+        (work / "next door" / "chartbook.toml").write_text('[project]\nid = "acme/ratse"\n', encoding="utf-8", newline="\n")
+        said = _run(work, monkeypatch, "add", "acme/ratse").output
+        assert "Did you mean" not in said and '"acme/ratse" = {}' in manifest.read_text(encoding="utf-8"), said
+        manifest.write_bytes(before)
+        (work / "report" / "chartbook.lock").unlink(missing_ok=True)
         # In other capitals it is the same pipeline to a person, and the right name was refused beside it
         said = _run(work, monkeypatch, "add", "Acme/Rates", "--as", "r").output
         assert "Did you mean `chartbook add acme/rates --as r`?" in said and "Nothing was written." in said, said

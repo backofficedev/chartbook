@@ -38,6 +38,7 @@ from __future__ import annotations
 import ntpath
 import os
 import posixpath
+import re
 import sys
 from typing import Callable, Mapping, MutableMapping, Optional
 
@@ -158,14 +159,33 @@ def find_tool(
     return None
 
 
-def _has_the_tools_package(environment: str) -> bool:
-    """Whether ``chartbook-cli`` is installed in an environment, told by its files: nothing of it is run."""
+def _python_of(command: str) -> Optional[str]:
+    """The Python a command's first line names; None for one that names none, as a Windows .exe, or that cannot be read."""
+    try:
+        with open(command, "rb") as script:
+            first = script.readline(4096)
+    except OSError:
+        return None
+    named = first[2:].decode("utf-8", errors="replace").strip() if first.startswith(b"#!") else ""
+    return named if os.path.isabs(named) and os.path.basename(named).startswith("python") else None
+
+
+def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
+    """Whether ``chartbook-cli`` is installed in an environment, told by its files: nothing of it is run.
+
+    :param python: The Python that the environment's command names. Two
+        Pythons can share one folder, as ``/usr/local`` or Homebrew's, each
+        with packages of its own: only this one's are looked at, where its
+        name says its version.
+    """
     from glob import escape, glob
 
     here = escape(environment)
+    version = re.search(r"python(3\.[0-9]+)", os.path.basename(os.path.realpath(python))) if python else None
+    of_it = f"python{version[1]}" if version else "python*"
     folders = (
-        os.path.join(here, "lib", "python*", "site-packages"),
-        os.path.join(here, "lib", "python*", "dist-packages"),  # Debian's own Python
+        os.path.join(here, "lib", of_it, "site-packages"),
+        os.path.join(here, "lib", of_it, "dist-packages"),  # Debian's own Python
         os.path.join(here, "Lib", "site-packages"),  # Windows
         os.path.join(here, "site-packages"),  # Windows, `pip install --user`
     )
@@ -197,7 +217,10 @@ def tool_of_the_shell(environ: Mapping[str, str], platform: str = sys.platform) 
         if environment in seen or _same_folder(environment, sys.prefix):
             continue
         seen.add(environment)
-        if _has_the_tools_package(environment):
+        python = _python_of(command)
+        if python and not os.path.exists(python):
+            continue  # its Python is gone, so it cannot be started: a later one may be whole
+        if _has_the_tools_package(environment, python):
             return command
     return None
 

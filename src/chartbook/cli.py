@@ -2507,24 +2507,25 @@ def _of_the_newest_snapshots(manifest, site_records: list) -> list:
     }
     if not since:
         return site_records
+    documents: dict = {}  # where each snapshot keeps its documents, asked once for all its assets
     kept = [r for r in site_records if (r.get("id") if r.get("kind") == "Pipeline" else r.get("pipeline")) not in since]
     with store.reading() if store is not None else contextlib.nullcontext():
         for pipeline_id, taken in since.items():
             own = [r for r in _index_once(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
-            kept += [_with_its_write_up(_of_plain_types(r), taken, store) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
+            kept += [_with_its_write_up(_of_plain_types(r), taken, store, documents) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
     return kept
 
 
-def _with_its_write_up(record: dict, taken, store) -> dict:
+def _with_its_write_up(record: dict, taken, store, documents: dict) -> dict:
     """A snapshot's record with the text of its write-up, which its index names by the file."""
     from chartbook.hubs import _write_up
 
-    text = "" if record.get("docs_text") else _write_up(record, taken, store)
+    text = "" if record.get("docs_text") else _write_up(record, taken, store, documents)
     return {**record, "docs_text": text} if text else record
 
 
-def _with_the_sites_words(index: dict, site_file) -> list:
-    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table."""
+def _with_the_sites_words(index: dict, site_file) -> "list | None":
+    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
     import json
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
@@ -2534,7 +2535,7 @@ def _with_the_sites_words(index: dict, site_file) -> list:
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
         words = ("docs_text", "body", "search_text", "pages")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
-    return records
+    return None
 
 
 def _of_plain_types(record: dict) -> dict:
@@ -2595,10 +2596,13 @@ def _search_records_from_manifest(manifest, base_dir=None):
         index_file = Path(base_dir) / "docs" / "index.json"
         site_records = []
         with contextlib.suppress(OSError, ValueError, AttributeError):
-            site_file = index_file.with_name("site.js")
-            if manifest["project"]["type"] != "catalog" or site_file.is_file():
-                site_records = _with_the_sites_words(json.loads(index_file.read_text(encoding="utf-8")), site_file)
-            # Else a Sphinx or MkDocs site, whose index has no words of write-ups: the snapshots have them
+            index = json.loads(index_file.read_text(encoding="utf-8"))
+            found = _with_the_sites_words(index, index_file.with_name("site.js"))
+            if found is not None:
+                site_records = found
+            elif manifest["project"]["type"] != "catalog":
+                site_records = [r for r in index.get("records") or [] if isinstance(r, dict)]
+            # Else a Sphinx or MkDocs site, whose index has no words of write-ups, or one cut short: the snapshots have them
         site_records = _of_the_newest_snapshots(manifest, site_records)
         if site_records:
             try:
@@ -4959,7 +4963,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 if pipeline not in stored.ids and not stored.unread and not stored.unreachable:
                     from chartbook.identity import CAPITALS_COUNT, close_to
 
-                    meant = close_to([one for one in stored.ids if one != itself], pipeline)
+                    if not _beside(project_dir, pipeline):
+                        meant = close_to([one for one in stored.ids if one != itself], pipeline)
         if meant and meant.casefold() == pipeline.casefold():
             raise ValueError(f"No store has a snapshot of {pipeline}. Did you mean `chartbook add {_quoted(meant)}{as_named}`? {CAPITALS_COUNT} Nothing was written.")
         key = key or pipeline
@@ -5003,7 +5008,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
     refused: list = []
     slip_said = (
         f"No store has a snapshot of {pipeline}, and no repository of it was found. Did you mean `chartbook add {_quoted(meant)}{as_named}`? "
-        f"If you do mean {pipeline}, which is still to be built, write this line under [dependencies] yourself: {dependency_line(key, entry)}"
+        f"If you do mean {pipeline}: it may be in a store that is not read here (`chartbook store add NAME FOLDER` adds one). If it is still "
+        f"to be built, write this line under [dependencies] yourself: {dependency_line(key, entry)}"
     ) if meant else ""
 
     def lock_now():
@@ -5043,7 +5049,9 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             click.echo(f"{lock_file} is put back as it was too.", err=True)
 
     try:
+        pinned = False
         _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None, again=again, slip=(key, pipeline, slip_said) if meant else None)
+        pinned = True
     finally:
         # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
         if not refused:
@@ -5052,10 +5060,23 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
             except (StoreError, OSError, ValueError):
                 nowhere = False  # a store that cannot be read: said by the pin
-            if nowhere:
+            if nowhere and not pinned:
                 # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
                 held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
                 click.echo(f"No store has a snapshot of {pipeline} ({held}). If that is not the ID you meant, delete the line and add the right one.", err=True)
+
+
+def _beside(project_dir, pipeline: str) -> bool:
+    """Whether a folder beside this project calls itself by an ID: the pipeline next door, not yet snapshotted, is no misspelling."""
+    from pathlib import Path
+
+    from chartbook.check import _id_at
+
+    here = Path(project_dir).resolve()
+    try:
+        return any(_id_at(file.parent) == pipeline for file in here.parent.glob("*/chartbook.toml") if file.parent != here)
+    except OSError:
+        return False
 
 
 @main.command()

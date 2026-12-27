@@ -3023,7 +3023,6 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         return location
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
-    slip = "(did you mean" in why
     store = default_store()
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
@@ -3036,11 +3035,9 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
             f"once {'they' if len(away) > 1 else 'it'} can be (a drive to mount, a sync to start)"
         )
         advice = "."
-    elif slip:
-        advice = ". If not, its owner makes a snapshot of it with `chartbook snapshot`."
     else:
         advice = (
-            f". Its owner makes a snapshot with `chartbook snapshot`. If that is done, "
+            f". {'If not, its' if '(did you mean' in why else 'Its'} owner makes a snapshot with `chartbook snapshot`. If that is done, "
             f"it is in a store that is not read here: {other_store_said()}"
             + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
         )

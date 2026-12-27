@@ -953,7 +953,9 @@ def close_to(keys: Iterable[str], ref: str) -> Optional[str]:
 
     One that differs in the case of its letters first (:func:`in_another_case`),
     then the nearest in spelling. A bare name is compared with the names, and
-    not with the scopes: ``rats`` is near ``acme/rates``.
+    not with the scopes: ``rats`` is near ``acme/rates``. Of two that are as
+    near, neither: a guess between them would be taken for an answer. Nor one
+    whose difference is a number or a code (:func:`_meant_as_written`).
     """
     import difflib
 
@@ -967,11 +969,25 @@ def close_to(keys: Iterable[str], ref: str) -> Optional[str]:
         compared = key if "/" in wanted else key.rsplit("/", 1)[-1]
         named.setdefault(compared.casefold(), []).append(key)
     # Two IDs of one scope share all of it, so that part says nothing of how near their names are
-    near = difflib.get_close_matches(wanted, named, n=1, cutoff=0.8)
-    if not near or len(named[near[0]]) != 1:
+    # One more than one, and with some room, so that a second as near is seen
+    ratio = lambda one, other: difflib.SequenceMatcher(None, one, other).ratio()  # noqa: E731
+    near = sorted(((ratio(name, wanted), name) for name in difflib.get_close_matches(wanted, named, n=5, cutoff=0.8)), reverse=True)
+    if not near or len(named[near[0][1]]) != 1 or (len(near) > 1 and near[0][0] - near[1][0] < 0.02):
         return None
-    ours, theirs = wanted.rsplit("/", 1)[-1], near[0].rsplit("/", 1)[-1]
-    return named[near[0]][0] if difflib.SequenceMatcher(None, ours, theirs).ratio() >= 0.7 else None
+    best = near[0][1]
+    if _meant_as_written(wanted, best) or ratio(wanted.rsplit("/", 1)[-1], best.rsplit("/", 1)[-1]) < 0.7:
+        return None
+    return named[best][0]
+
+
+def _meant_as_written(one: str, other: str) -> bool:
+    """Whether two IDs differ by what is seldom a slip: a number (``rates_2024``, ``rates_2025``), or a code of two or three letters (``us_rates``, ``uk_rates``)."""
+    if re.findall(r"[0-9]+", one) != re.findall(r"[0-9]+", other):
+        return True
+    ours, theirs = re.split(r"[/_.-]+", one), re.split(r"[/_.-]+", other)
+    if len(ours) != len(theirs):
+        return False
+    return any(a != b and len(a) == len(b) <= 3 and sorted(a) != sorted(b) for a, b in zip(ours, theirs))
 
 
 #: Said after an ID that differs from the one typed in the case of its letters alone

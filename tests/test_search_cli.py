@@ -140,6 +140,29 @@ def test_a_near_name_is_suggested_by_its_name_and_not_its_scope():
     assert close_to([], "x") is None
 
 
+@pytest.mark.parametrize(
+    ("ids", "typed"),
+    [
+        (["acme/pipe_2024"], "acme/pipe_2025"), (["acme/rates_v1"], "acme/rates_v2"), (["acme/panel10"], "acme/panel1"),
+        (["acme/us_rates"], "acme/uk_rates"), (["acme/cds_returns"], "acme/cdx_returns"),
+        # As near as one another, whichever comes first
+        (["a/rates", "b/rates"], "c/rates"), (["acme/rate", "acme/rates_"], "acme/rates"), (["acme/pipelines", "acme/pipelined"], "acme/pipeline"),
+    ],
+)
+def test_an_id_that_may_well_be_meant_as_written_has_no_suggestion(ids, typed):
+    """Found by review: `add acme/pipe_2025` was refused, and the suggestion pinned another year's data."""
+    from chartbook.identity import close_to
+
+    assert close_to(ids, typed) is None and close_to(ids[::-1], typed) is None
+    assert close_to([*ids, typed.upper()], typed) == typed.upper()  # its own capitals are another matter
+
+
+def test_letters_changed_over_in_a_short_word_are_a_slip():
+    from chartbook.identity import close_to
+
+    assert close_to(["ftsfr/cip_spreads"], "ftsfr/cpi_spreads") == "ftsfr/cip_spreads"
+
+
 @pytest.mark.parametrize("writer", ["react", "sphinx"])
 def test_a_catalogs_search_finds_the_words_of_write_ups_and_columns(writer, tmp_path, monkeypatch):
     """The site found a dataset by its write-up, and the terminal, whose help said it searched as the site does, did not."""
@@ -176,7 +199,45 @@ def test_a_catalogs_search_finds_the_words_of_write_ups_and_columns(writer, tmp_
     assert "column spread_bp" in run("search", "spread_bp")
     run("catalog", "build")
     assert found in run("search", "covered interest") and "column spread_bp" in run("search", "spread_bp")
+    if writer == "react":
+        # A site.js that a build or a sync cut short is as good as none
+        from chartbook import config
+
+        (site,) = Path(config.get_global_config_dir()).rglob("docs/site.js")
+        text = site.read_text(encoding="utf-8")
+        for damaged in ("", text[: len(text) // 2]):
+            site.write_text(damaged, encoding="utf-8", newline="\n")
+            assert found in run("search", "covered interest")
+        site.write_text(text, encoding="utf-8", newline="\n")
     # A site older than the newest snapshot: its words are the snapshot's, and no longer the site's
     (folder / "notes" / "x.md").write_text("The cross-currency basis.\n", encoding="utf-8", newline="\n")
     save()
     assert found in run("search", "cross-currency") and found not in run("search", "covered interest")
+
+
+def test_where_a_snapshots_documents_are_is_asked_once_for_all_its_assets(tmp_path, monkeypatch):
+    """Asked for each asset, `chartbook search` took 20 s on 1,000 of them, and `catalog build` three times as long as it does."""
+    import subprocess
+
+    from chartbook.store import FolderStore
+
+    folder = tmp_path / "many"
+    (folder / "notes").mkdir(parents=True)
+    tables = ""
+    for i in range(12):
+        (folder / f"x{i}.csv").write_text(f"a\n{i}\n", encoding="utf-8", newline="\n")
+        (folder / "notes" / f"x{i}.md").write_text(f"The words of table{i}.\n", encoding="utf-8", newline="\n")
+        tables += f'[dataframes.x{i}]\nname = "X{i}"\npath = "./x{i}.csv"\ndocs_path = "./notes/x{i}.md"\n'
+    (folder / "chartbook.toml").write_text(f'[project]\nid = "acme/many"\nlock_outputs = false\n{tables}', encoding="utf-8", newline="\n")
+    for words in (["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "x"]):
+        subprocess.run(["git", *words], cwd=folder, check=True, capture_output=True)
+    assert CliRunner().invoke(main, ["snapshot", "--project-dir", str(folder)]).exit_code == 0
+    asked, files = [], FolderStore.files
+    monkeypatch.setattr(FolderStore, "files", lambda self, content_hash, *a, **kw: asked.append(content_hash) or files(self, content_hash, *a, **kw))
+    result = CliRunner().invoke(main, ["search", "table7"])
+    assert "acme/many:dataframe/x7" in result.output, result.output
+    assert len(asked) == len(set(asked)) <= 3, asked
+    asked.clear()
+    assert CliRunner().invoke(main, ["catalog", "build"]).exit_code == 0
+    most = max(asked.count(one) for one in asked)
+    assert most <= 6, f"the build asked where one snapshot's files are {most} times, for 12 assets"
