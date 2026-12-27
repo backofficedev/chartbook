@@ -20,7 +20,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 
 ## Get started
 
-- [Quickstart](docs_src/getting-started.md): `uv pip install chartbook`, or `pip`; a pipeline from three files (manifest, script, README); `chartbook run`, commit, `chartbook snapshot`, `chartbook catalog open`
+- [Quickstart](docs_src/getting-started.md): `uv tool install chartbook-cli` for the command, `chartbook` in the project; a pipeline from three files (manifest, script, README); `chartbook run`, commit, `chartbook snapshot`, `chartbook catalog open`
 - [Explore a Catalog](docs_src/tutorials/explore-a-catalog.md): clone four example repositories (`us-treasury-curve`, `treasury-rate-forecasts`, `us-macro-indicators`, `us-rates-outlook`), build them, open the catalog, and audit the paper back to its sources
 - [Concepts](docs_src/guide/concepts.md): pipeline, asset, snapshot, store, lockfile, catalog
 - [Let Your Agent Use It](docs_src/guide/agents.md): what is there (`chartbook ls --json`), what it is (`chartbook get-docs ID`), use it (`chartbook add`, `data.load`, `chartbook path`), can it be trusted (`chartbook lineage`)
@@ -36,6 +36,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Keep the Numbers in Your Paper True](docs_src/guide/numbers-in-a-paper.md): claims, tables, `mode = "results"` dependencies, `chartbook export tex`, `\cbval`, `\cbtable`, `\cbchart`, and `\cbcheck`
 - [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
 - [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` stops before it makes a missing one again while your store has it; `chartbook restore` puts it back
+- [Upgrading to 0.9.0](docs_src/upgrading-to-0.9.0.md): two packages; what to do once on your computer and in each project
 - [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md): what to do once in each project and for each store; the commands that changed
 - [Upgrading to 0.7.0](docs_src/upgrading-to-0.7.0.md): breaking changes and `chartbook upgrade`, for a project on 0.6 or earlier
 - [Roadmap](docs_src/roadmap.md): what works now (one machine, a store in a shared or synced folder), what is untested (SQL warehouses), what is next

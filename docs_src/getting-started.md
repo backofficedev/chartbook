@@ -4,7 +4,7 @@
 
 Add three small files (`chartbook.toml`, `README.md`, and `.gitignore`) beside your scripts. Your build tool stays as it is.
 
-**Prerequisites:** Python 3.10+, `git`, and [uv](https://docs.astral.sh/uv/). Plain `pip` works too.
+**Prerequisites:** Python 3.10+, `git`, and [uv](https://docs.astral.sh/uv/). Without uv, [pipx](https://pipx.pypa.io/) and `pip` work too.
 
 ```{raw} html
 <div class="cb-video-wrap">
@@ -15,7 +15,15 @@ Add three small files (`chartbook.toml`, `README.md`, and `.gitignore`) beside y
 </div>
 ```
 
-## 1. Create a folder and install ChartBook
+## 1. Install ChartBook and create a folder
+
+Install the `chartbook` command once. Every project on your computer uses it:
+
+```bash
+uv tool install chartbook-cli      # or: pipx install chartbook-cli
+```
+
+Then make a folder with its own environment:
 
 ::::{tab-set}
 :sync-group: shell
@@ -28,7 +36,7 @@ cd my-pipeline
 git init
 uv venv
 source .venv/bin/activate
-uv pip install chartbook-cli pandas matplotlib
+uv pip install chartbook pandas pyarrow matplotlib
 ```
 :::
 
@@ -40,7 +48,7 @@ cd my-pipeline
 git init
 uv venv
 .venv\Scripts\Activate.ps1
-uv pip install chartbook-cli pandas matplotlib
+uv pip install chartbook pandas pyarrow matplotlib
 ```
 :::
 
@@ -52,13 +60,15 @@ cd my-pipeline
 git init
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
-pip install chartbook-cli pandas matplotlib
+pip install chartbook pandas pyarrow matplotlib
 ```
 :::
 
 ::::
 
-Keep this environment active for the steps below. pandas and matplotlib are for this page's build script: ChartBook brings neither, so install what your own scripts use.
+Keep this environment active for the steps below. The last line is for this page's build script. `chartbook` there is a small package that lets a script read and place data by name. pandas, pyarrow (which pandas writes parquet with) and matplotlib are the script's own choice, at any version you like.
+
+To have everything in one environment instead, install `chartbook-cli` there in place of `chartbook`.
 
 ## 2. Declare what your pipeline builds
 

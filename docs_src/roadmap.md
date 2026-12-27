@@ -5,7 +5,7 @@ section is a promise; it is where the work is pointed.
 
 ## Now: catalogs of snapshots across several stores
 
-ChartBook is meant to be useful on one laptop with nothing but `pip install chartbook`:
+ChartBook is meant to be useful on one laptop with nothing but `uv tool install chartbook-cli`:
 
 - A pipeline documents its charts, dataframes, notebooks and models in `chartbook.toml`, and
   `chartbook docs build` makes a site of them.
@@ -71,7 +71,7 @@ writes it.
 ## 0.7.0: React sites, units, `cb:` links, claims and tables
 
 Released 2026-12-21, from {design}`plan-0.7.0`. A site is the React site unless your settings say
-otherwise, and Sphinx is an extra: `pip install "chartbook[sphinx]"`. The rest is about numbers and
+otherwise, and Sphinx is an extra (`chartbook-cli[sphinx]` from 0.9.0 on). The rest is about numbers and
 who checked them:
 
 - **Gradual dimensional units ({design}`units-and-types`):** optional unit and bound declarations

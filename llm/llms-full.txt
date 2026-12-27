@@ -12,18 +12,24 @@ ChartBook organizes analytics work into **pipelines** (self-contained projects) 
 - Python 3.10 or higher
 - [uv](https://docs.astral.sh/uv/), or pip
 
-### One install, everything included (CLI, data loading, scaffolder)
+### The command, once per computer
 ```bash
-uv pip install chartbook     # in an environment (uv venv); `uv add chartbook` in a project with a pyproject.toml
-# or: pip install chartbook
+uv tool install chartbook-cli     # or: pipx install chartbook-cli
 ```
+
+### In a project whose scripts load data by name
+```bash
+uv add chartbook                  # or, in any environment: pip install chartbook
+```
+
+It is a small package: polars, and no pandas, pyarrow, numpy or DuckDB. List what your scripts import. `chartbook[sql]` adds DuckDB, for `data.sql()`.
 
 ```python
 from chartbook import data
 lf = data.load(pipeline="us_macro_indicators", dataframe="fred")
 ```
 
-Two extras add another site writer: `chartbook[sphinx]` and `chartbook[mkdocs]`. A site is the React site without them.
+Two extras of the command add another site writer: `chartbook-cli[sphinx]` and `chartbook-cli[mkdocs]`. A site is the React site without them.
 
 ### Development Installation
 ```bash
@@ -463,7 +469,7 @@ tex_files = ["./paper.tex"]        # LaTeX whose \cbcheck citations `chartbook r
 
 Every kind of asset takes `name`, `description`, `tags`, `depends_on` (what it was made from: references that each name their kind, `["dataframe/yields", "chart/curve", "dep:dataframe/x"]`; whole assets, no cycles), `verified_by`, `publish` (default `true`; `false` leaves it out of `chartbook publish` and of a catalog's site, though it is still snapshotted), `keep = true`, `lock = true` (pipelines that depend on this one pin it) and, for assets with files, `lock_output` (`true`, `false`, or `"bytes"` for a dataframe: whether this pipeline's own `chartbook.lock` holds its fingerprint; `true` by default for a dataframe in a file). The keys from before 0.7.0 are refused in a working folder with the line to write: a chart's `dataframe`, a model's `trained_on`, a dataframe's `inputs` and a claim's `derived_from` (all `depends_on`), a notebook's `publishable` (`publish`), `[project] claims` (`includes`).
 
-How a site looks is not in `[project]`: `writer` (`"react"` by default, `"sphinx"` after `pip install "chartbook[sphinx]"`, or `"mkdocs"` after `pip install "chartbook[mkdocs]"`), `theme` and `accent_color` are `[site]` in `~/.chartbook/settings.toml` or the organization's settings, the same for every project. A manifest that still sets one of them stops a build of its site, with the lines to put in the settings.
+How a site looks is not in `[project]`: `writer` (`"react"` by default, `"sphinx"` after `uv tool install "chartbook-cli[sphinx]"`, or `"mkdocs"` after `uv tool install "chartbook-cli[mkdocs]"`), `theme` and `accent_color` are `[site]` in `~/.chartbook/settings.toml` or the organization's settings, the same for every project. A manifest that still sets one of them stops a build of its site, with the lines to put in the settings.
 
 `build` is a single string with shell-script semantics — a multi-line value is one script, so state (e.g. `conda activate`) carries across lines. It is the same thing as `build` in `[scripts]`, which is where it and any other named command belong; `chartbook run` executes it, so it must be the command that builds the pipeline, not a note.
 
@@ -1051,7 +1057,7 @@ python -m http.server -d ./docs            # Test locally
 
 ### Common Issues
 
-1. **Module Not Found Error**: Ensure chartbook is installed in current environment
+1. **Module Not Found Error** under `chartbook run`: activate the project's environment, or type `uv run chartbook run`. A library that a script imports must be listed by the project: ChartBook brings polars, and no pandas, pyarrow, numpy or DuckDB
 2. **Permission Errors**: On Windows, run as administrator or adjust file permissions
 3. **Sphinx Build Errors**: Check that all required files exist
 4. **Missing dependencies**: Ensure all required packages are installed
@@ -1107,4 +1113,4 @@ Tables (`[tables.*]`) come in three forms, by what the entry declares: a display
 
 References in `depends_on`, `cb:` links, `[[review]] asset`, `\cbcheck` and `chartbook audit` name their kind: `dataframe/yields`, `claim/peak_10y#peak`, `acme/rates:table/t6#S1/alpha`. The kind-specific front doors (`data.load`, `claims.load`, `tables.load`, `models.path`, `chartbook claims ...`, `chartbook tables ...`) still take a bare name. A picture of a `cb:` link alone on its line, `![Caption](cb:chart/curve)`, draws a chart, a table or a claim in place on a note or a write-up. `[dependencies] x = { git = "...", mode = "results" }` pins a dependency's claims and tables with data from its committed files, with no build and no store (`mode = "claims"`, the name before 0.7.0, is refused). Reviews go in `./reviews/*.toml` by default; a value review records the asset's `spec_hash` (a 0.6 file's `definition_hash` is read the same). `[policy]` supports `[[policy.reviews]]`, `[policy.units]`, `[policy.locks] require_outputs = true` (every dataframe in a file, and any other output with `lock_output = true`, has to be in the pipeline's `chartbook.lock`; `lock_output = false` is exempt), and `[policy.required] claims`; opt-in `chartbook.auditors` plugins are configured only in `~/.chartbook/settings.toml` (`[auditors]`) or via `--auditor`, never in `chartbook.toml`. The interactive React site writer is the default (`[site] writer = "react"`), while Sphinx is available via `pip install "chartbook[sphinx]"`.
 
-For upgrading an existing 0.7.x project and store to 0.8.0 (output locks in `chartbook.lock`, store ownership via `chartbook store own`, and unified `chartbook lock`), see [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md).
+For the two packages of 0.9.0 (install `chartbook-cli` once, list what your scripts import), see [Upgrading to 0.9.0](docs_src/upgrading-to-0.9.0.md). For upgrading an existing 0.7.x project and store to 0.8.0 (output locks in `chartbook.lock`, store ownership via `chartbook store own`, and unified `chartbook lock`), see [Upgrading to 0.8.0](docs_src/upgrading-to-0.8.0.md).

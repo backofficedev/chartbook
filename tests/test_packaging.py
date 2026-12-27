@@ -146,7 +146,7 @@ def test_every_package_the_code_imports_is_declared():
 
 
 def test_the_quickstarts_install_line_names_what_its_script_imports():
-    """The page is followed in a fresh environment, which has ChartBook, what it brings, and this line."""
+    """The page is followed in a fresh environment, which has what this line installs, and what `chartbook` brings."""
     import ast
     import re
     import sys
@@ -158,9 +158,11 @@ def test_the_quickstarts_install_line_names_what_its_script_imports():
     tree = ast.parse(script.read_text(encoding="utf-8"))
     imported = {alias.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module.split(".")[0] for node in tree.body if isinstance(node, ast.ImportFrom)}
-    needed = imported - set(sys.stdlib_module_names) - {Requirement(r).name for r in _tool()["dependencies"]}
+    needed = imported - set(sys.stdlib_module_names) - {Requirement(r).name for r in _project()["dependencies"]}
+    needed -= {"numpy"}  # which pandas brings
+    needed |= {"pyarrow"} if "to_parquet" in script.read_text(encoding="utf-8") else set()  # pandas writes it with this
     lines = re.findall(r"^(?:uv )?pip install (.*)$", (docs / "getting-started.md").read_text(encoding="utf-8"), re.M)
-    assert len(lines) == 3
+    assert len(lines) == 3 and "pandas" in needed
     for line in lines:
         assert needed <= set(line.split()), line
 

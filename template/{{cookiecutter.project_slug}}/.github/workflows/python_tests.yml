@@ -47,5 +47,6 @@ jobs:
     - name: Check the ChartBook manifest
       if: hashFiles('chartbook.toml') != ''
       run: |
+        pipx install chartbook-cli
         source .venv/bin/activate
         chartbook run --check

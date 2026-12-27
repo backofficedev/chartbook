@@ -1,25 +1,99 @@
 # Upgrading to 0.9.0
 
-ChartBook 0.9.0 is not released yet: this page grows with it. Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first.
+ChartBook 0.9.0 is not released yet: this page grows with it.
+
+ChartBook is now two packages. **`chartbook-cli`** is the `chartbook` command, which you install once. **`chartbook`** is a small package for a project's own environment, which its scripts read data with. A project no longer takes ChartBook's versions of polars, DuckDB and the rest.
+
+Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first, and then write `chartbook>=0.9.0` where that page had you write `chartbook==0.8.0`.
+
+## Once on your computer
+
+Install the command. The first line is only for someone who had installed ChartBook as a tool before:
+
+```bash
+uv tool uninstall chartbook
+uv tool install chartbook-cli
+```
+
+With pipx: `pipx uninstall chartbook`, then `pipx install chartbook-cli`. Uninstall the old one first, since both have a command called `chartbook`.
+
+Then open a new terminal, activate nothing, and look at which one answers:
+
+```bash
+chartbook --version
+```
+
+- **It says 0.8.0:** another environment, often conda's base, has an old one that comes first on your `PATH`. In that environment, type `pip uninstall chartbook`, or `pip install -U chartbook` if something there uses it.
+- **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal.
+
+Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one.
 
 ## Once in each project
 
-**1. List pandas, if your code imports it.** ChartBook no longer brings it. Without it, a build stops with `ModuleNotFoundError: No module named 'pandas'`, and `data.load(..., format="pandas")` says that it needs it. Do this before you upgrade:
+**1. List what your scripts use.** ChartBook used to bring these. Add yours before you upgrade:
+
+| Your scripts | Add |
+|---|---|
+| import pandas, or call `data.load(..., format="pandas")` | `pandas` and `pyarrow` |
+| import numpy, pyarrow, duckdb, openpyxl, requests or jinja2 | the same name |
+| import yaml | `pyyaml` |
+| import dateutil | `python-dateutil` |
+| call `data.sql()`, or read a DuckDB source | `"chartbook[sql]"`, in place of `chartbook` |
 
 ```bash
-uv add pandas            # or add it to requirements.txt
+uv add pandas pyarrow    # or add them to requirements.txt
 ```
 
-**2. Install 0.9.0, build, and commit the lockfile.**
+If you miss one, the build stops with a message such as `No module named 'pandas'`. pip leaves the old packages where they are, so with pip you see it only in a new environment: make one and build there to be sure.
 
+**2. Install 0.9.0, build, and commit.** If your build is a bare `python …` or `doit`, activate the project's environment first, or type `uv run chartbook run`. Otherwise the build does not find the project's Python.
+
+::::{tab-set}
+:sync-group: installer
+
+:::{tab-item} uv
+:sync: uv
 ```bash
-uv sync --upgrade-package chartbook      # or: pip install -U chartbook
+uv sync --upgrade-package chartbook
 chartbook run
-git add chartbook.lock                   # and pyproject.toml and uv.lock, or requirements.txt
+git add chartbook.lock pyproject.toml uv.lock
 git commit -m "Move to ChartBook 0.9"
 ```
+:::
+
+:::{tab-item} pip
+:sync: pip
+```bash
+pip install -U chartbook
+chartbook run
+git add chartbook.lock requirements.txt
+git commit -m "Move to ChartBook 0.9"
+```
+:::
+
+::::
+
+`chartbook.lock` may not have changed. If git says that there is nothing to commit, the project is done.
 
 If the project reads a folder or a table from another pipeline, `chartbook run` writes `chartbook.lock` once more in a new form and says so. A folder has one hash in place of a list of its files, so git may show many deleted lines. No pin has moved.
+
+## In CI
+
+Add a line that installs the command, before the first `chartbook`:
+
+```yaml
+- run: uv tool install chartbook-cli     # or: pipx install chartbook-cli
+```
+
+## To keep everything in one environment
+
+Install `chartbook-cli` in the project's environment where you had `chartbook`, and change the name in `pyproject.toml` or `requirements.txt`. It brings `chartbook` at the same version, and DuckDB, pyarrow, numpy and openpyxl as 0.8.0 did, with the same limits on their versions. It does not bring pandas: list that yourself.
+
+If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back.
+
+## If you build sites with Sphinx or MkDocs
+
+The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,s3]"`: each install replaces the one before. pip only warns about `chartbook[sphinx]`, and installs no Sphinx.
 
 ## If you work with others
 

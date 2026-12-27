@@ -11,11 +11,14 @@ other dataframe, and copies nothing.
 ## Install the driver
 
 ```console
-$ pip install "chartbook[databricks]"
+$ uv tool install "chartbook-cli[databricks]"
+$ uv add "chartbook[databricks]"
 ```
 
-This installs the Databricks SQL connector. `pip install chartbook` alone does not, so a pipeline
-that never reads a warehouse carries none of it.
+If the command has other extras, name them in the same line (`"chartbook-cli[databricks,sphinx]"`): each
+install replaces the one before. The first line gives the Databricks SQL connector to the `chartbook` command, and the second to a project
+whose own scripts read the warehouse. Without the extra neither has it, so a pipeline that never
+reads a warehouse carries none of it.
 
 ## Name the table
 

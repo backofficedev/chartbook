@@ -34,12 +34,12 @@ This template allows you to generate a customized data science project with:
 ### Prerequisites
 
 1. [uv](https://docs.astral.sh/uv/), which the generated project uses unless you choose pip, conda or pixi.
-2. ChartBook, which `uvx` runs without installing it.
+2. The `chartbook` command: `uv tool install chartbook-cli`, once.
 
 ### Generate a New Project
 
 ```bash
-uvx chartbook init      # or `chartbook init`, where ChartBook is installed
+chartbook init
 ```
 
 `chartbook init` renders the copy of this template that came with your ChartBook, with no network,

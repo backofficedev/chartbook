@@ -101,7 +101,7 @@ which writes a `|` as `\|` and a line break as a space, so that neither ends the
 
 By default (`writer = "react"`), ChartBook bundles the React shell into `./docs` alongside `docs/index.json` and `docs/llms.txt`—no Sphinx or MkDocs installation is needed.
 
-When `[site] writer` is set to `"sphinx"` (with `pip install "chartbook[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
+When `[site] writer` is set to `"sphinx"` (with `uv tool install "chartbook-cli[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
 The three folders are the build's own: it replaces the site and empties the other two. It leaves
 a file named `.chartbook-built` in each, and a build that finds one of them holding files that
