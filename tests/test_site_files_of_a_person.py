@@ -8,6 +8,7 @@ from click.testing import CliRunner
 
 from chartbook import incremental
 from chartbook.cli import main
+from tests.test_writer_react import stand_in_shell
 
 THEIRS = ("notes.md", "robots.txt", "paper/paper.pdf", "assets/mine.css", "_static/mine.css", "cb/mine.html")
 
@@ -37,6 +38,7 @@ def _files(site):
 def test_a_file_a_person_put_in_the_site_stays(tmp_path, writer, words, monkeypatch):
     monkeypatch.setenv("CHARTBOOK_SITE_WRITER", writer)
     monkeypatch.setenv("CHARTBOOK_SITE_THEME", {"react": "mono", "sphinx": "classic", "mkdocs": "material"}[writer])
+    stand_in_shell(tmp_path, monkeypatch)
     if writer == "mkdocs":
         pytest.importorskip("mkdocs")
         if words:
@@ -102,6 +104,7 @@ def test_a_file_of_a_person_where_a_page_is_to_be_is_renamed(tmp_path, monkeypat
     """It was written over, and the build said it was kept; one named as a folder of the site stopped the build half-way."""
     monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")
     monkeypatch.setenv("CHARTBOOK_SITE_THEME", "mono")
+    stand_in_shell(tmp_path, monkeypatch)
     folder = _project(tmp_path / "x")
     site = folder / "docs"
     assert _build(folder, str(site)).exit_code == 0
