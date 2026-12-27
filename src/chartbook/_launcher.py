@@ -349,7 +349,8 @@ def _run_here() -> int:
     """Run the command in this process."""
     from chartbook.cli import main as command
 
-    return command()
+    # By its name, and not the file's: Windows may start it as chartbook.EXE
+    return command(prog_name="chartbook")
 
 
 def main() -> int:
