@@ -455,6 +455,8 @@ class RunReport:
     not_noted: dict[str, str] = field(default_factory=dict)
     #: Of *to_snapshot*, by ID, those in no git repository
     not_in_git: list[str] = field(default_factory=list)
+    #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
+    not_as_locked: list[str] = field(default_factory=list)
     linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
@@ -2240,11 +2242,13 @@ def run(
                         "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
                         "or put `set +o pipefail` before it)"
                     )
+                elif own is not None or chosen is not None or _surroundings.is_apart(step.directory):
+                    report.reason += _surroundings.no_client_said(step.directory, os.environ)
                 if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
-                        ": a command in it was not found. A script runs in the project's .venv, or in the environment you have "
-                        "active, and here there is neither"
+                        ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
+                        "activated for it, and here there is neither"
                     )
                 report.undeclared = its_own
                 break
@@ -2467,6 +2471,7 @@ def run(
                             *(out_ver.unlocked if out_ver.require_outputs else ()),
                         })
                         echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
+                        report.not_as_locked.append(step.id)
                         if step.source != "git" and not is_linked_build:
                             echo(f"  If this change is intended, run `{lock_command} --update` to update {lock.LOCK_FILE}.")
                     elif (

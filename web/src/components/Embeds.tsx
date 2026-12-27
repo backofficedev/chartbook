@@ -128,7 +128,7 @@ export function TexTable({ ir, className }: { ir: TexIR; className?: string }) {
     );
   return (
     <div className={cx("overflow-x-auto scrollbar-thin", className)}>
-      <table className={cx("tnum mx-auto text-[13.5px] text-ink-2", ir.bottom_rule && "border-b-2 border-ink-3")}>
+      <table className={cx("cb-tex-table tnum mx-auto text-[13.5px] text-ink-2", ir.bottom_rule && "border-b-2 border-ink-3")}>
         {ir.caption && (
           <caption className="caption-top pb-2 text-[13px] text-ink-2">
             <TexRuns runs={ir.caption} />

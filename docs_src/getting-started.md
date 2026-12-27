@@ -134,6 +134,7 @@ chartbook snapshot
 ```text
 my_pipeline at b99c7e7: 2 asset(s) in the store
 Snapshot made: 6 files, 54.3 KB.
+There was no store at /Users/you/.chartbook/store, so a new one was made there.
 A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
@@ -186,6 +187,19 @@ Each chart page renders the figure beside its description and upstream lineage; 
 :class: only-dark cb-screenshot
 :align: center
 ```
+
+## When you change something
+
+Edit the code, then build again with `chartbook run`. If your data has changed, `chartbook run` says that it differs from `chartbook.lock`, and a snapshot is refused until you say that you meant it:
+
+```bash
+chartbook run
+chartbook lock outputs          # only if the data was meant to change
+git commit -am "What changed"
+chartbook snapshot
+```
+
+`chartbook run --check` lists what `chartbook.toml` could still say. Errors have to be fixed. What it calls recommended is for your readers, and can wait.
 
 ## The everyday commands
 

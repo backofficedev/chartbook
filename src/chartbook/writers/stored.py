@@ -120,6 +120,8 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
 
 #: The longest formula kept as one; a longer one is its source
 _LONGEST_MATH = 2_000
+#: Between two dollars, the target of a link: "$5 [margins](cb:chart/margins) or $6" is no formula, and "$E[r_i](1+g)$" is one
+_LINK_IN_MATH = re.compile(r"(?<!\\)\]\(<?(?:[a-z][a-z0-9+.-]*:|\.{0,2}/|#|[^()\s]*\.(?:md|html?|ipynb)\b)", re.IGNORECASE)
 #: Commands of a formula that a catalog's page does not draw from someone else's text: links, definitions, and sizes with no bound
 _NOT_IN_MATH = re.compile(
     r"\\(?:href|url|html[A-Za-z]*|includegraphics|def|gdef|edef|xdef|let|futurelet|global|long|newcommand|renewcommand|providecommand"
@@ -146,7 +148,7 @@ def _read_math(state, silent: bool) -> bool:
             break
         end += 1
     content, after = src[start:end], src[end + len(mark) : end + len(mark) + 1]
-    if not content.strip() or (mark == "$" and (content[-1].isspace() or after in ("$", *string.digits) or "](" in content)):
+    if not content.strip() or (mark == "$" and (content[-1].isspace() or after in ("$", *string.digits) or _LINK_IN_MATH.search(content))):
         return False
     if not silent:
         token = state.push("math", "", 0)
@@ -187,7 +189,7 @@ def _math_said(content: str, display: bool, in_table: bool = False) -> str:
     mark = "$$" if display else "$"
     shown = " ".join("".join(c if c.isprintable() else " " for c in content).split())
     if (
-        not shown or len(shown) > _LONGEST_MATH or "`" in shown or "$" in shown or _NOT_IN_MATH.search(shown)
+        not shown or len(shown) > _LONGEST_MATH or "`" in shown or re.search(r"(?<!\\)(?:\\\\)*\$", shown) or _NOT_IN_MATH.search(shown)
         or re.search(r"(?<!\\)%", shown) or (len(shown) - len(shown.rstrip("\\"))) % 2
     ):
         return inert(f"{mark}{content}{mark}")

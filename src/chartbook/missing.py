@@ -177,6 +177,8 @@ class Listing:
         stores: Where was looked: the store, or each of the catalog's, as
             a message names it.
         top: The top of the pipeline's own git repository, if it is in one.
+        away: The names of the catalog's stores that could not be reached,
+            each of which may have what is not found.
     """
 
     root: str
@@ -185,6 +187,7 @@ class Listing:
     keys: set = field(default_factory=set)
     stores: list[str] = field(default_factory=list)
     top: Optional[Path] = None
+    away: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -824,6 +827,7 @@ def find(
     listing = Listing(
         root, directory, top=own_top,
         stores=[str(entry.store) for entry in entries] if entries else [str(looked_in)],
+        away=[entry.name for entry in entries or () if entry.gone_from_here],
     )
     asked = None if only is None else set(only)
     #: The pipelines on the way down, and the edge that led to each
@@ -1281,6 +1285,10 @@ def said(
             f" not in the store at {_plain(listing.stores[0])}." if len(listing.stores) == 1
             else f" not in your stores ({', '.join(_plain(shown) for shown in listing.stores)})."
         ),
+        *([
+            f"The store {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
+            f"once it can be, run this again. What follows is for where it has not."
+        ] if listing.away else []),
         # "With the commands below": a build by itself ends with no snapshot, and these do. "One at a time": a
         # line is one command, and typed together each runs whatever the one before it did
         # And where git reads nothing of a repository, what builds its pipelines is not known, and the lines

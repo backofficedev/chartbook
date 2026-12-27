@@ -24,7 +24,7 @@ import subprocess
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Mapping, Optional, Union
+from typing import Iterable, Mapping, Optional, Union
 
 import tomli
 
@@ -1671,6 +1671,55 @@ def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
             )
 
 
+#: The tables a ``chartbook.toml`` or ``catalog.toml`` may have at its top
+_TOP_TABLES = (
+    "project", "dataframes", "charts", "tables", "claims", "notebooks", "notes", "models", "files", "sources", "dependencies",
+    "scripts", "policy", "stores", "pipelines", "catalog", "auditors", "resolve", "site", "reviews",
+)
+
+#: The fields ChartBook reads of an asset, of any kind. An asset may have others too, which its page shows
+_ASSET_KEYS = (
+    "name", "description", "tags", "docs", "docs_path", "depends_on", "verified_by", "publish", "keep", "lock", "lock_output",
+    "path", "preview_path", "excel_path", "data_path", "data", "body", "body_path", "metrics_path", "table_path", "table", "query",
+    "source", "sources", "providers", "provider_links", "provider_contact", "format", "read_options", "date_col", "as_of", "series",
+    "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
+    "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
+    "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
+    "start_date", "end_date", "order_by", "tier", "values", "unit",
+)
+
+
+def _nearly(word: str, known: Iterable[str], beside: Iterable[str]) -> Optional[str]:
+    """The name that *word* seems to be a slip of; None for a name of someone's own, or where the right one is there too."""
+    if word in known:
+        return None
+    close = difflib.get_close_matches(word.lower(), known, n=1, cutoff=0.8)
+    return close[0] if close and close[0] not in beside else None
+
+
+def _warn_misspelled(raw_manifest: dict, source: str) -> None:
+    """Warn about a table, or a field of an asset, whose name is one letter or so from one that ChartBook reads.
+
+    ``[dataframe.x]`` declared nothing and ``pth = ...`` gave no file, and
+    ``chartbook run --check`` said OK. Only what is nearly a known name is
+    said: an asset's own fields are anyone's to add.
+    """
+    def said(where: str, word: str, meant: str) -> None:
+        warnings.warn(f"{source}: {where} is not read by ChartBook. Did you mean {meant!r}?", UserWarning, stacklevel=4)
+
+    for table, entries in raw_manifest.items():
+        meant = _nearly(table, _TOP_TABLES, raw_manifest) if isinstance(entries, (dict, list)) else None
+        if meant:
+            said(f"[{table}]", table, meant)
+        if table not in dict(_ENTITY_KINDS) or not isinstance(entries, dict):
+            continue
+        for name, entry in entries.items():
+            for key in entry if isinstance(entry, dict) else ():
+                meant = _nearly(key, _ASSET_KEYS, entry)
+                if meant:
+                    said(f"{key!r} in [{table}.{name}]", key, meant)
+
+
 def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> dict:
     """Build the resolved [project] dict with all defaults filled.
 
@@ -1684,6 +1733,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     source = str(base_path / manifest_name)
     project_raw = raw_manifest.get("project", {})
     _warn_unknown_project_keys(project_raw, source)
+    _warn_misspelled(raw_manifest, source)
 
     # Each field as its default's type: a path or a name is a string, a
     # list of people is a list. What is not is refused here, by name, and

@@ -883,7 +883,7 @@ def test_environment_manager_pixi(template_dir, temp_dir):
 
     # Check pixi.toml has correct structure
     pixi_toml = (project_dir / "pixi.toml").read_text(encoding="utf-8")
-    assert "[project]" in pixi_toml
+    assert "[workspace]" in pixi_toml  # pixi warns of the older name, [project]
     assert "[dependencies]" in pixi_toml
     assert "[tasks]" in pixi_toml
 

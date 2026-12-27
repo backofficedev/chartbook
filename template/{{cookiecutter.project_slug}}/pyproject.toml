@@ -57,3 +57,5 @@ line-length = 88
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+# Long lines (`ruff format` breaks what it can), imports after a setting, and a lambda with a name
+ignore = ["E402", "E501", "E731"]

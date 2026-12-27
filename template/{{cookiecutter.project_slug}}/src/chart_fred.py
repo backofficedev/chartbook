@@ -6,7 +6,6 @@ Reads the `fred` dataframe by its name, as chartbook.toml declares it, so the pa
 from pathlib import Path
 
 import plotly.express as px
-
 from chartbook import assets, data
 
 # pull_fred.py saved the dates as the index

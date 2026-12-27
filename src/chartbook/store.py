@@ -1095,6 +1095,7 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
     :raises StoreError: If none did.
     """
     failures = []
+    full = False
     for kind in links:
         try:
             if kind == "reflink":
@@ -1107,6 +1108,7 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
                 shutil.copyfile(source, destination)
         except (OSError, NotImplementedError, AttributeError) as error:
             failures.append(f"{kind}: {error}")
+            full = full or getattr(error, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
             # A failed attempt may leave part of a file behind
             if os.path.lexists(destination):
                 os.remove(destination)
@@ -1118,6 +1120,8 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
             # left as it is.
             os.chmod(destination, _READ_ONLY)
         return kind
+    if full:
+        raise StoreError(f"Could not store {source}: the disk that holds the store is full ({destination}).")
     raise StoreError(
         f"Could not store {source}. Tried " + "; ".join(failures) + "."
     )

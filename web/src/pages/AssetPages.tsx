@@ -237,7 +237,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
-          <Empty>{r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : "This chart's file was not found when the site was built."}</Empty>
+          <Empty>{r.too_large ? "This chart is too large to show here." : r.withheld ? "This chart is an SVG file, which can hold a script, so a site made from a store does not show it. A preview_path (a .png) is shown in its place." : r.not_shown ? `This site does not show a chart kept as ${r.not_shown}. It shows .html, .png, .jpg, .gif, .webp, .svg and .pdf: write one of those, or name a picture as its preview_path.` : "This chart's file was not found when the site was built."}</Empty>
         )}
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
@@ -504,7 +504,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           <aside className="space-y-10">
             <PipelineSide r={r} />
             <div>
-              <SectionTitle>Provenance</SectionTitle>
+              {[r.sources, r.providers, r.provider_links, r.pull_method].some((v) => v?.length) && <SectionTitle>Provenance</SectionTitle>}
               <KV
                 rows={[
                   ["Sources", (r.sources ?? []).join(", ")],
@@ -591,7 +591,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         )}
                       </td>
                       <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>
-                      <td className="px-5 py-2.5 text-ink-2">{docs[c.name] ?? ""}</td>
+                      <td className="px-5 py-2.5 text-ink-2">{docs[c.name] ?? r.series_meta?.[c.name]?.description ?? ""}</td>
                     </tr>
                   );
                 })}
@@ -815,7 +815,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
         <aside className="space-y-10">
           <PipelineSide r={r} />
           <div>
-            <SectionTitle>Provenance</SectionTitle>
+            {[r.sources, r.providers].some((v) => v?.length) && <SectionTitle>Provenance</SectionTitle>}
             <KV
               rows={[
                 ["Sources", (r.sources ?? []).join(", ")],

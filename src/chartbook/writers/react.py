@@ -2051,6 +2051,8 @@ class ReactWriter(SphinxWriter):
         if path is not None and path.is_file():
             suffix = path.suffix.lower()
             kind = self._CHART_FILES.get(suffix)
+            if kind is None:
+                view["not_shown"] = suffix or "a file with no ending"
             if kind is not None:
                 view["file_kind"] = kind
                 size = path.stat().st_size

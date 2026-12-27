@@ -1284,6 +1284,7 @@ class TestCommands:
             # The first of a pipeline is complete: its two assets, its manifest and its index
             f"Snapshot made: 4 files, {_format_bytes(size)}.",
             "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
+            f"There was no store at {config.get_store_url()}, so a new one was made there.",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",

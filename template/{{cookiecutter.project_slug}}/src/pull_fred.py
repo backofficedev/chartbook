@@ -142,7 +142,7 @@ def load_fred(data_dir=DATA_DIR):
 
 
 def demo():
-    df = load_fred()
+    return load_fred()
 
 
 if __name__ == "__main__":

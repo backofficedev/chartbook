@@ -6,7 +6,6 @@ Reads the `fed_yield_curve` dataframe by its name, as chartbook.toml declares it
 from pathlib import Path
 
 import plotly.express as px
-
 from chartbook import assets, data
 
 # load_fed_yield_curve.py saved the dates as the index

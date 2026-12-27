@@ -16,6 +16,8 @@ def _shown(text: str) -> str:
     ("costs $5, or $x$", "costs &#36;5&#44; or $x$\n"),
     ("paid $5 and $10 today", "paid &#36;5 and &#36;10 today\n"),
     ("`$x$`", "`$x$`\n"),
+    ("worth $E[r_i](1+g)$ now", "worth $E[r_i]{}(1+g)$ now\n"),
+    ("$p = \\$2.50$ now", "$p = \\$2.50$ now\n"),
 ])
 def test_a_formula_is_one_and_money_is_money(text, shown):
     assert _shown(text) == shown

@@ -1093,6 +1093,13 @@ def _csv(read: Reading, sources, named=None) -> tuple:
     if isinstance(sources, str) and is_glob_pattern(sources) and not os.path.exists(sources):
         sources = _pattern(sources)
     polars_names = pl.scan_csv(sources, **{**options, "infer_schema_length": 0}).collect_schema().names()
+    if len(polars_names) == 1 and ";" in polars_names[0] and "separator" not in read.options:
+        # As a spreadsheet writes one where the comma is the decimal mark: it was one column, named "date;city;rate"
+        raise ValueError(
+            f"{named if named is not None else sources}: its columns are separated by semicolons, and a CSV's are read as separated by "
+            f'commas. Say so in chartbook.toml, in its [dataframes] entry: read_options = {{ separator = ";" }}, with '
+            f"decimal_comma = true beside it for numbers written 1,5."
+        )
     if options.get("has_header", True):
         used = {name for name in polars_names if name != ""}
         names = []

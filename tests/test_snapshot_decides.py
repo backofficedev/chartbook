@@ -1214,6 +1214,7 @@ class TestWhatAPersonSees:
             f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
             f"Snapshot made: 5 files, {_format_bytes(size)}.",
             PIN_LINE,
+            f"There was no store at {store.root}, so a new one was made there.",
         ]
         # 2. A later one, where little changed, is kept as an increment: the chart was drawn again
         _chart(rates, "two")
@@ -1261,6 +1262,7 @@ class TestWhatAPersonSees:
             f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
             f"Snapshot made: 5 files, {_format_bytes(sum(_own(one).values()))}.",
             f"  {store.root / 'snapshots' / 'acme+rates' / one.folder.name}",
+            f"There was no store at {store.root}, so a new one was made there.",
         ]
 
     def test_a_store_that_keeps_it_the_other_way_is_named(self, catalog, rates):

@@ -66,6 +66,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A snapshot's "N changed" counts assets.** It counted the pipeline's own record as one, which is now said in words.
 - **Also on the site:** the tab of a dataset and what you trace on the Lineage page are in the address; the Trace box finds `Zürich` for `zurich`; `#rates` finds a tag; a chart's "Made from" names another pipeline's data; the search box can be used by keyboard alone; and Diagnostics does not call a field required where the catalog has no policy.
 - **A tag with an apostrophe** is `Driver's`, where it was `Driver'S`.
+- **A misspelled name in `chartbook.toml` is said**, with the one it is nearly: `[dataframe.big]`, `pth = ...`, `date_colum = ...`. What was under it was dropped without a word, and `chartbook run --check` said OK. A field of your own is still yours to add.
+- **`chartbook snapshot` says when it made a new store**, so that a slip in `CHARTBOOK_STORE`, or a shared folder that is not there, is seen.
+- **A script that fails in an environment without the `chartbook` package** is told so, and how to add it. The command works there, being installed by itself.
+- **Two builds of one site at once** wait for each other. They took files from under each other, and one could say that all was well with pages missing.
+- **The end of `chartbook run`, where what was built is not what is locked,** names `chartbook lock outputs` before `chartbook snapshot`. It said to commit and snapshot, and the snapshot was then refused.
+- **On the React site, the Columns tab** has the descriptions that the manifest or the snapshot gives each column. In a catalog it had none. A formula such as `$E[r_i](1+g)$` is drawn whole, and one with an escaped dollar is drawn. The words around a search result keep a formula as it is written. A table from a `.tex` file keeps its width in a write-up, the Provenance heading is there only with something under it, and on a touch screen a chart's toolbar no longer covers its legend.
+- **A CSV whose columns are separated by semicolons** says what to write in `chartbook.toml`. It was read as one column.
+- **`chartbook store verify` exits 1 where a store could not be reached.** It exited 0, with a store not checked.
+- **Clearer words** where the store's disk is full, where a store that is away may have what is missing, where a chart is of a kind that the site does not show, and where `chartbook add` adds nothing.
+- **A new pixi project** has no warnings from pixi, and the `ruff check` of a new project that uses uv has nothing to say of the lines and imports that it is made with.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
 
 ## [0.8.0] - 2026-12-24
