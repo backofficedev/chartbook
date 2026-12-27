@@ -165,13 +165,16 @@ class TestALinkedBuildThatFailed:
         assert "_o/d.csv" in built._linked_before(folder, built.read(folder))
 
     @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="nothing tells such a copy there, and every file is its")
+    @pytest.mark.parametrize("there", [True, False])
     @pytest.mark.parametrize("ends", [True, False])
-    def test_a_copy_that_keeps_the_old_time_and_size_is_its(self, work, ends):
+    def test_a_copy_that_keeps_the_old_time_and_size_is_its(self, work, ends, there):
         folder = self._built(work)
         shutil.rmtree(work / "cache")
         (folder / "_o" / "d.csv").write_text("a\n1\n", encoding="utf-8")
         os.utime(folder / "_o" / "d.csv", (1_700_000_000, 1_700_000_000))
         built.finished(built.began(folder, "acme/b"))
+        if not there:
+            (folder / "_o" / "d.csv").unlink()
         linked = built.began(folder, "acme/b", links=("acme/up",))
         (folder / "_o" / "d.csv").write_text("a\n2\n", encoding="utf-8")
         os.utime(folder / "_o" / "d.csv", (1_700_000_000, 1_700_000_000))

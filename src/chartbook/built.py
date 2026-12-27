@@ -897,11 +897,11 @@ def finished(building: Building) -> dict:
             stat = path.stat()
             outputs[name] = {"size": stat.st_size, "time": int(stat.st_mtime)}
             again = _made_again(path, stat, building.outputs_before.get(name), building.hashed_at)
-            if TELLS_A_REWRITE and name in building.at_start:
-                if building.at_start[name] == _identity(path):
+            if TELLS_A_REWRITE and (building.links or building.inherited):
+                if building.at_start.get(name) == _identity(path):
                     again = False  # not written since this build began, though that was in the second it was written in
                 elif again is False:
-                    again = None  # written since, and given the time it had (cp -p)
+                    again = None  # written since, or not there then, and given the time it had (cp -p)
             if building.links and again is not False:
                 marked[name] = list(building.links)  # made by this build, which read a link; or it may have been
             elif name in building.inherited and again is not True:
