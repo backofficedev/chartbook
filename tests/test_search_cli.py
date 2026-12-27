@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from chartbook.cli import main
@@ -113,3 +114,69 @@ tags = ["macro"]
     res4 = runner.invoke(main, ["search", "CPI", "--project-dir", str(proj), "--json"])
     assert res4.exit_code == 0, res4.output
     assert json.loads(res4.output)["total"] == 0
+
+
+def test_a_column_is_found_after_a_name_and_before_a_write_up():
+    records = [
+        {"kind": "dataframe", "id": "a:dataframe/panel", "pipeline": "a", "name": "Panel", "columns": [{"name": "permno"}, {"name": "permno_old"}]},
+        {"kind": "dataframe", "id": "a:dataframe/words", "pipeline": "a", "name": "Words", "docs_text": "One row per permno."},
+        {"kind": "dataframe", "id": "a:dataframe/named", "pipeline": "a", "name": "Permno map"},
+    ]
+    found = search_records(records, query="PERMNO")["items"]
+    assert [r["id"].rsplit("/", 1)[-1] for r in found] == ["named", "panel", "words"]
+    assert found[1]["snippet"] == "column permno and 1 more"
+
+
+def test_a_near_name_is_suggested_by_its_name_and_not_its_scope():
+    from chartbook.identity import close_to
+
+    ids = ["ftsfr/he_kelly_manela", "ftsfr/cip", "ftsfr/options", "acme/rates", "other/rates"]
+    assert close_to(ids, "ftsfr/he_kely_manela") == "ftsfr/he_kelly_manela"
+    assert close_to(ids, "FTSFR/he_kelly_manela") == "ftsfr/he_kelly_manela"
+    assert close_to(ids, "he_kely_manela") == "ftsfr/he_kelly_manela"
+    # One scope is most of a short ID, and says nothing of the name; and of two that are as near, neither is meant
+    assert close_to(["my_long_organization/cip"], "my_long_organization/vix") is None
+    assert close_to(ids, "ratse") is None and close_to(ids, "acme/ratse") == "acme/rates"
+    assert close_to([], "x") is None
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx"])
+def test_a_catalogs_search_finds_the_words_of_write_ups_and_columns(writer, tmp_path, monkeypatch):
+    """The site found a dataset by its write-up, and the terminal, whose help said it searched as the site does, did not."""
+    import subprocess
+
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", writer)
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", "")
+    folder = tmp_path / "cip"
+    (folder / "notes").mkdir(parents=True)
+    (folder / "x.csv").write_text("day,spread_bp\n2024-01-01,3\n", encoding="utf-8", newline="\n")
+    (folder / "notes" / "x.md").write_text("Deviations from covered interest parity.\n", encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# CIP\n", encoding="utf-8", newline="\n")
+    (folder / "chartbook.toml").write_text(
+        '[project]\nid = "acme/cip"\nname = "CIP"\nlock_outputs = false\n\n[dataframes.x]\nname = "Basis"\npath = "./x.csv"\ndocs_path = "./notes/x.md"\n',
+        encoding="utf-8", newline="\n",
+    )
+
+    def run(*arguments):
+        result = CliRunner().invoke(main, list(arguments))
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    def save():
+        for words in (["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "x"]):
+            subprocess.run(["git", *words], cwd=folder, check=True, capture_output=True)
+        run("snapshot", "--project-dir", str(folder))
+
+    save()
+    found = "acme/cip:dataframe/x"
+    assert found in run("search", "covered interest", "--project-dir", str(folder))
+    asked = CliRunner().invoke(main, ["get-docs", "x"])
+    assert asked.exit_code == 1 and f"    chartbook get-docs {found}\n" in asked.output, asked.output
+    assert found in run("search", "covered interest")  # no site is built yet: from the snapshot
+    assert "column spread_bp" in run("search", "spread_bp")
+    run("catalog", "build")
+    assert found in run("search", "covered interest") and "column spread_bp" in run("search", "spread_bp")
+    # A site older than the newest snapshot: its words are the snapshot's, and no longer the site's
+    (folder / "notes" / "x.md").write_text("The cross-currency basis.\n", encoding="utf-8", newline="\n")
+    save()
+    assert found in run("search", "cross-currency") and found not in run("search", "covered interest")

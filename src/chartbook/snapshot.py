@@ -89,6 +89,7 @@ import hashlib
 import contextlib
 import dataclasses
 import json
+import uuid
 import os
 import posixpath
 import platform
@@ -5697,17 +5698,19 @@ def document_paths(
                 wanted.add(val.strip())
     # For [tables.*]: include docs_path (above), Tier 2 structured path (.csv/.toml), and Tier 3 data_path —
     # NEVER Tier 1/3 display path or preview_path (those are laid out exclusively by _place_asset).
+    # A build makes most of them, so git tracks none: the snapshot has them as the table's own files, and no more is said
+    of_a_table: set[str] = set()
     for entry in (raw.get("tables") or {}).values():
         if not isinstance(entry, dict):
             continue
         dp = entry.get("data_path")
         if isinstance(dp, str) and dp.strip():
-            extra_files_rel.add(dp.strip())
+            of_a_table.add(dp.strip())
             wanted.add(dp.strip())
         elif isinstance(entry.get("path"), str) and entry["path"].strip():
             p_low = entry["path"].strip().lower()
             if p_low.endswith((".csv", ".toml")):
-                extra_files_rel.add(entry["path"].strip())
+                of_a_table.add(entry["path"].strip())
                 wanted.add(entry["path"].strip())
 
     wanted.update(_notebook_pictures(directory, raw))
@@ -7789,8 +7792,46 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
 _MANIFEST_TAGS: dict[str, tuple] = {}
 
 
+def _kept_tags_file(taken: Snapshot) -> Optional[Path]:
+    """Where the cache keeps the tags of a snapshot's manifest: named by the hash of all its documents, which its manifest is one of."""
+    known = taken.documents.get("content_hash") if isinstance(taken.documents, dict) else None
+    if not isinstance(known, str) or not known:
+        return None
+    try:
+        from chartbook.config import get_cache_path
+
+        return Path(get_cache_path()) / "tags" / f"{hashlib.sha256(known.encode('utf-8')).hexdigest()}.json"
+    except Exception:  # noqa: BLE001 - no cache folder to be had
+        return None
+
+
 def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
-    """The tags of each asset, by its kind and name, as a snapshot's own ``chartbook.toml`` and the files it includes have them."""
+    """:func:`_read_tags_of_its_manifest`, kept in the cache: every ``ls`` and ``search`` reads them of each pipeline, and a snapshot never changes."""
+    file = _kept_tags_file(taken)
+    if file is not None:
+        with contextlib.suppress(OSError, ValueError, TypeError, RecursionError):
+            kept = json.loads(file.read_text(encoding="utf-8"))
+            if isinstance(kept, list) and all(
+                isinstance(kind, str) and isinstance(name, str) and all(isinstance(tag, str) for tag in tags) for kind, name, tags in kept
+            ):
+                return {(kind, name): tags for kind, name, tags in kept}
+    written, whole = _read_tags_of_its_manifest(taken, store)
+    if file is not None and whole:
+        from chartbook.replacing import replace_when_let
+
+        temporary = file.with_name(f"{file.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps([[kind, name, tags] for (kind, name), tags in written.items()]), encoding="utf-8", newline="\n")
+            replace_when_let(temporary, file)
+        except OSError:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+    return written
+
+
+def _read_tags_of_its_manifest(taken: Snapshot, store: Store) -> tuple:
+    """The tags of each asset, by its kind and name, as a snapshot's own ``chartbook.toml`` and the files it includes have them; and whether each of those files could be read."""
     from fnmatch import fnmatch
 
     from chartbook import tomlfile
@@ -7802,9 +7843,10 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
     parts = parts.get("files") if isinstance(parts, dict) else None
     hashes = {part.get("path"): part.get("content_hash") for part in parts if isinstance(part, dict)} if isinstance(parts, list) else {}
     held: Optional[dict] = None  # where the store has each document: asked once, and only for a file not read before
+    whole = True
 
     def read(path: str) -> tuple:
-        nonlocal held
+        nonlocal held, whole
         known = hashes.get(path)
         if isinstance(known, str) and known in _MANIFEST_TAGS:
             return _MANIFEST_TAGS[known]
@@ -7814,8 +7856,10 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
                 held = {}
                 held = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
             if path not in held:
+                whole = False
                 return {}, ()
             manifest = tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT)))
+        whole = whole and bool(manifest)  # a synced folder may still be bringing it
         tags: dict = {}
         for kind, table in KIND_TABLES.items():
             for name, entry in manifest[table].items() if isinstance(manifest.get(table), dict) else ():
@@ -7830,7 +7874,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
         return found
 
     if MANIFEST_NAME not in files:
-        return {}
+        return {}, False
     tags, patterns = read(MANIFEST_NAME)
     written = dict(tags)
     # fnmatch's * goes over folders too, so this may read a file more than the manifest does: its tags are taken for an
@@ -7840,7 +7884,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
         if path != MANIFEST_NAME and path.endswith(".toml") and any(fnmatch(path, pattern) for pattern in patterns):
             for key, own in read(path)[0].items():
                 written.setdefault(key, own)
-    return written
+    return written, whole
 
 
 def _with_tags_as_written(records: list, version: object, taken: Snapshot, store: Store) -> list:

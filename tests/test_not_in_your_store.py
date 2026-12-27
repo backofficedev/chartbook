@@ -2249,15 +2249,31 @@ class TestNoOrder:
         assert lock.in_trash_said(store, "acme/mid", commits["mid"]).endswith("the store is lee@example.org's, who alone can do that.")
         assert lock.in_trash_said(store, "acme/rates", commits["mid"]) == ""
 
-    def test_add_of_one_that_no_store_has_says_how_to_take_it_out(self, work, theirs, mine, monkeypatch):
+    def test_add_of_a_misspelled_id_writes_nothing(self, work, theirs, mine, monkeypatch):
         """A slip in the ID was written into the manifest, and the project did not build from then on."""
         store = mine()
         _ready(_pipeline(work, "rates"), theirs)
         (work / "rates" / "out.csv").write_text("a,b\nrates,1\n", encoding="utf-8", newline="\n")
         snapshot.make(work / "rates", store=store)
         _ready(_pipeline(work, "report"), theirs)
-        said = _run(work, monkeypatch, "add", "acme/ratse").output
-        assert "No store has a snapshot of acme/ratse (the stores hold acme/rates). If that is not the ID you meant, delete the line" in said, said
+        manifest = work / "report" / "chartbook.toml"
+        before = manifest.read_bytes()
+        result = _run(work, monkeypatch, "add", "acme/ratse")
+        said = result.output
+        assert result.exit_code == 1 and "Did you mean `chartbook add acme/rates`?" in said and "Build it first" not in said, said
+        assert 'write this line under [dependencies] yourself: "acme/ratse" = {}' in said
+        assert manifest.read_bytes() == before and not (work / "report" / "chartbook.lock").exists()
+        # In other capitals it is the same pipeline to a person, and the right name was refused beside it
+        said = _run(work, monkeypatch, "add", "Acme/Rates", "--as", "r").output
+        assert "Did you mean `chartbook add acme/rates --as r`?" in said and "Nothing was written." in said, said
+        assert manifest.read_bytes() == before
+        # One like nothing there may be yet to be built: it is declared, and what the stores hold is said
+        said = _run(work, monkeypatch, "add", "acme/inflation").output
+        assert "No store has a snapshot of acme/inflation (the stores hold acme/rates). If that is not the ID you meant, delete the line" in said, said
+        manifest.write_bytes(before.rstrip() + b'\n\n[dependencies]\n"Acme/rates" = {}\n')
+        said = _run(work, monkeypatch, "add", "acme/rates").output
+        assert "has 'Acme/rates', which differs from acme/rates in capitals alone" in said and "delete the line of 'Acme/rates'" in said, said
+        manifest.write_bytes(before)
         # With a snapshot there that cannot be read, which may be the one, nothing is said of the ID
         for record in store.all_snapshot_files():
             record.write_text("{", encoding="utf-8")

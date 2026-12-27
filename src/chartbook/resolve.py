@@ -68,8 +68,10 @@ from chartbook.errors import (
     VersionNotFoundError,
 )
 from chartbook.identity import (
+    CAPITALS_COUNT,
     UnsupportedRegistryError,
     UnsupportedRevisionError,
+    close_to,
     in_another_case,
     match_pipeline_ref,
 )
@@ -2767,6 +2769,12 @@ def _claimed_by_several(why: str) -> bool:
     return "repositories claim the ID" in why
 
 
+def _none_has(store) -> str:
+    """That no snapshot is in the store read, or in any of the catalog's: these by their names, since four folders' paths buried what was wrong."""
+    names = [entry.name for entry in getattr(store, "entries", None) or []]
+    return f"none of your stores ({', '.join(names)}) has a snapshot of" if len(names) > 1 else f"the store at {store} has no snapshot of"
+
+
 def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = None):
     """The asset as the newest snapshot of its pipeline in the store holds it.
 
@@ -2804,9 +2812,9 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
             unread = unreadable_newer(store, pipeline_id)
             if unread:
                 return None, unread, None, True
-            other = in_another_case(ids, pipeline_id)
-            hint = f" (did you mean {other!r}? A scope derived from a remote is in lowercase)" if other else ""
-            return None, f"the store at {store} has no snapshot of {pipeline_id}{hint}", None, False
+            other = close_to(ids, pipeline_id)
+            hint = f" (did you mean {other!r}?{f' {CAPITALS_COUNT[:-1]}' if other.casefold() == pipeline_id.casefold() else ''})" if other else ""
+            return None, f"{_none_has(store)} {pipeline_id}{hint}", None, False
         pipeline_id = ending[0]
     newest, why, _ = lock._newest_in_store(pipeline_id, None, store, found=found)
     if newest is None and notes is not None and _claimed_by_several(why):
@@ -3015,6 +3023,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         return location
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
+    slip = "(did you mean" in why
     store = default_store()
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
@@ -3027,6 +3036,8 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
             f"once {'they' if len(away) > 1 else 'it'} can be (a drive to mount, a sync to start)"
         )
         advice = "."
+    elif slip:
+        advice = ". If not, its owner makes a snapshot of it with `chartbook snapshot`."
     else:
         advice = (
             f". Its owner makes a snapshot with `chartbook snapshot`. If that is done, "

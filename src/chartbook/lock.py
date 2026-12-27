@@ -92,7 +92,8 @@ from chartbook.identity import (
     get_git_remote_url,
     id_from_address,
     _without_git_suffix,
-    in_another_case,
+    CAPITALS_COUNT,
+    close_to,
     repository_key,
     strip_url_credentials,
     validate_pipeline_id,
@@ -5056,12 +5057,10 @@ def _newest_in_store(
             return None, (
                 f"the store at {store} has no snapshot of {pipeline_id}{where} made in {there}{claim}{dated}. {remedy}"
             ), elsewhere
-        other = None if every else in_another_case({t.pipeline for t in found}, pipeline_id)
+        other = None if every else close_to({t.pipeline for t in found}, pipeline_id)
         if other:
-            return None, (
-                f"the store at {store} has no snapshot of {pipeline_id}{where}{dated}. Did you mean {other}? "
-                f"A scope derived from a remote is in lowercase"
-            ), elsewhere
+            why = CAPITALS_COUNT[:-1] if other.casefold() == pipeline_id.casefold() else "If not, its owner makes one with `chartbook snapshot`"
+            return None, f"the store at {store} has no snapshot of {pipeline_id}{where}{dated}. Did you mean {other}? {why}", elsewhere
         return None, (
             f"the store at {store} has no snapshot of {pipeline_id}{where}{dated}. Its owner makes one "
             f"with `chartbook snapshot`; on another machine, the store must be the one theirs "

@@ -13,10 +13,13 @@ should run this?
    command. A client that a ChartBook's build starts is brought back to the
    tool that runs the build this way.
 3. One installed by uv, by pipx or by ChartBook, in the folders they use
-   (:func:`tool_places`). These are fixed places, and not ``PATH``: there
-   the first ``chartbook`` is often this very client, and telling a client
-   from a tool would mean starting each one. None is started to look at it.
-4. None: what to install is said.
+   (:func:`tool_places`).
+4. One in an environment whose commands are on ``PATH``, or in conda's base
+   (:func:`tool_of_the_shell`): where the person installed it with ``pip``
+   in the environment they work in. The first ``chartbook`` there is often
+   this very client, so each is asked for the tool's package, by its files.
+   None is started to look at it.
+5. None: what to install is said.
 
 A client hands every command over, and runs none of them in part, so that
 the rule is one sentence.
@@ -155,6 +158,50 @@ def find_tool(
     return None
 
 
+def _has_the_tools_package(environment: str) -> bool:
+    """Whether ``chartbook-cli`` is installed in an environment, told by its files: nothing of it is run."""
+    from glob import escape, glob
+
+    here = escape(environment)
+    folders = (
+        os.path.join(here, "lib", "python*", "site-packages"),
+        os.path.join(here, "lib", "python*", "dist-packages"),  # Debian's own Python
+        os.path.join(here, "Lib", "site-packages"),  # Windows
+        os.path.join(here, "site-packages"),  # Windows, `pip install --user`
+    )
+    # Not the package's folder, which an editable install does not have there
+    return any(glob(os.path.join(folder, "chartbook_cli-*.dist-info")) for folder in folders)
+
+
+def tool_of_the_shell(environ: Mapping[str, str], platform: str = sys.platform) -> Optional[str]:
+    """The ``chartbook`` command of the first environment on ``PATH``, or else of conda's base, that has the tool; None where none has.
+
+    ``pip install chartbook-cli`` in conda's base puts the tool there, and
+    ``uv run`` in a project puts the project's client before it. An
+    environment that conda activates takes base's commands off ``PATH``, so
+    base is looked in by itself, where ``CONDA_EXE`` says it is.
+    """
+    paths = _paths(platform)
+    name = "chartbook.exe" if platform == "win32" else "chartbook"
+    # Only full paths: a folder named from where the person is could be a project's own
+    folders = [folder for folder in environ.get("PATH", "").split(os.pathsep) if paths.isabs(folder)]
+    commands = [paths.join(folder, name) for folder in folders]
+    conda = environ.get("CONDA_EXE", "")
+    if paths.isabs(conda):
+        commands.append(command_in(paths.dirname(paths.dirname(conda)), platform))
+    seen = set()
+    for command in commands:
+        if not os.path.isfile(command):
+            continue
+        environment = _environment_of(command)
+        if environment in seen or _same_folder(environment, sys.prefix):
+            continue
+        seen.add(environment)
+        if _has_the_tools_package(environment):
+            return command
+    return None
+
+
 def _same_folder(one: str, other: str) -> bool:
     """Whether two paths are one folder, by whatever links they are reached."""
     try:
@@ -213,7 +260,7 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
         if _is_here(command):
             raise NotTheToolError(_not_a_tool_said(named, True))
         return command
-    found = find_tool(environ, os.path.expanduser("~"))
+    found = find_tool(environ, os.path.expanduser("~")) or tool_of_the_shell(environ)
     if found is None:
         raise NoToolError()
     return found

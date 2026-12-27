@@ -948,6 +948,36 @@ def in_another_case(keys: Iterable[str], ref: str) -> Optional[str]:
     return found[0] if len(found) == 1 else None
 
 
+def close_to(keys: Iterable[str], ref: str) -> Optional[str]:
+    """The ID among *keys* that a reference no pipeline has was likely meant for; None if none is near.
+
+    One that differs in the case of its letters first (:func:`in_another_case`),
+    then the nearest in spelling. A bare name is compared with the names, and
+    not with the scopes: ``rats`` is near ``acme/rates``.
+    """
+    import difflib
+
+    keys = sorted(set(keys))
+    other = in_another_case(keys, ref)
+    if other:
+        return other
+    wanted = ref.strip().casefold()
+    named: dict = {}
+    for key in keys:
+        compared = key if "/" in wanted else key.rsplit("/", 1)[-1]
+        named.setdefault(compared.casefold(), []).append(key)
+    # Two IDs of one scope share all of it, so that part says nothing of how near their names are
+    near = difflib.get_close_matches(wanted, named, n=1, cutoff=0.8)
+    if not near or len(named[near[0]]) != 1:
+        return None
+    ours, theirs = wanted.rsplit("/", 1)[-1], near[0].rsplit("/", 1)[-1]
+    return named[near[0]][0] if difflib.SequenceMatcher(None, ours, theirs).ratio() >= 0.7 else None
+
+
+#: Said after an ID that differs from the one typed in the case of its letters alone
+CAPITALS_COUNT = "An ID's capitals count, and a scope derived from a remote is in lowercase."
+
+
 def match_pipeline_ref(
     keys: Iterable[str], ref: str, where: str = "this catalog"
 ) -> Optional[str]:
@@ -1024,10 +1054,11 @@ def resolve_pipeline_ref(keys: Iterable[str], ref: str) -> str:
     keys = list(keys)
     matched = match_pipeline_ref(keys, ref)
     if matched is None:
-        other = in_another_case(keys, ref)
-        hint = f" Did you mean {other!r}? A scope derived from a remote is in lowercase." if other else ""
-        raise KeyError(
-            f"Pipeline {ref!r} not found in catalog.{hint} "
-            f"Available pipelines: {sorted(keys)}"
-        )
+        other = close_to(keys, ref)
+        if other:
+            why = f" {CAPITALS_COUNT}" if other.casefold() == ref.strip().casefold() else ""
+            raise KeyError(f"Pipeline {ref!r} not found in catalog. Did you mean {other!r}?{why} `chartbook ls pipelines` lists them all.")
+        shown = sorted(keys)
+        more = f" and {len(shown) - 10} more, which `chartbook ls pipelines` lists" if len(shown) > 10 else ""
+        raise KeyError(f"Pipeline {ref!r} not found in catalog. Available pipelines: {', '.join(shown[:10]) or '(none)'}{more}")
     return matched

@@ -5,7 +5,7 @@ import { Card, cx, Empty, PageHeader, usePaged } from "../components/ui";
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { ColumnFound, linkOfFound } from "../components/FoundLine";
-import { advancedSearch } from "../search";
+import { advancedSearch, pipelinesOffered } from "../search";
 import { Addresses, askedBy, viewOf, type Asked, type View } from "../searchView";
 import { paramText, withoutFormulas } from "../text";
 
@@ -36,6 +36,9 @@ function toggleSet(prev: Set<string>, val: string): Set<string> {
   else next.add(val);
   return next;
 }
+
+/** How many pipelines are offered before "Show all": a catalog of forty filled the page, and what was found was below it. */
+const PIPELINES_SHOWN = 8;
 
 export function SearchPage() {
   const navigate = useNavigate();
@@ -79,6 +82,8 @@ export function SearchPage() {
 
   const filterKey = `${query}\0${[...kinds].join(",")}\0${[...pipeSet].join(",")}\0${tag ?? ""}\0${sort}`;
   const paged = usePaged(items, 25, filterKey);
+  const [allPipelines, setAllPipelines] = useState(false);
+  const { offered, more } = pipelinesOffered(pipelines, pipelineCounts, pipeSet, allPipelines ? Infinity : PIPELINES_SHOWN);
   const hasFilters = Boolean(query.trim() || kinds.size || pipeSet.size || tag);
 
   const clearAll = () => change({ query: "", kinds: new Set(), pipeSet: new Set(), tag: null });
@@ -176,7 +181,7 @@ export function SearchPage() {
             >
               All
             </button>
-            {pipelines.map((p) => {
+            {offered.map((p) => {
               const on = pipeSet.has(p.id);
               const count = pipelineCounts.get(p.id) ?? 0;
               return (
@@ -196,23 +201,36 @@ export function SearchPage() {
                 </button>
               );
             })}
+            {(more > 0 || allPipelines) && (
+              <button
+                type="button"
+                aria-expanded={allPipelines}
+                onClick={() => setAllPipelines(!allPipelines)}
+                className="px-1.5 py-1 text-[12.5px] font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink"
+              >
+                {allPipelines ? "Show fewer" : `Show ${more} more`}
+              </button>
+            )}
           </div>
         )}
 
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Tags</span>
-            {[...tags.slice(0, 15), ...tags.slice(15).filter(([t]) => t === tag)].map(([t, count]) => (
+            {[...tags.filter(([t]) => t === tag), ...tags.filter(([t]) => t !== tag).slice(0, 15)].map(([t, count]) => (
               <button
                 key={t}
                 type="button"
+                aria-pressed={tag === t}
+                title={tag === t ? "Take this tag off" : undefined}
                 onClick={() => change({ tag: tag === t ? null : t })}
                 className={cx(
                   "rounded-md px-2 py-0.5 text-[12px] transition",
-                  tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2",
+                  tag === t ? "border border-ink bg-ink font-medium text-bg" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2",
                 )}
               >
                 #{t} <span className="tnum opacity-70">{count}</span>
+                {tag === t && <X className="ml-1 inline size-3 align-[-2px]" />}
               </button>
             ))}
           </div>

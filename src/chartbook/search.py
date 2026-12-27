@@ -99,12 +99,22 @@ def _snippet(record: Mapping[str, Any], token: str) -> str | None:
     return f"{prefix}{text[start:end].strip()}{suffix}"
 
 
-def _score_exact(record: Mapping[str, Any], q: str, words: str) -> int:
+def _columns_of(record: Mapping[str, Any]) -> list[str]:
+    """A dataset's column names, in lowercase."""
+    columns = record.get("columns")
+    return [str(c.get("name") or "").lower() for c in columns if isinstance(c, Mapping)] if isinstance(columns, list) else []
+
+
+def _score_exact(record: Mapping[str, Any], q: str, words: str) -> float:
+    """How well a record matches the whole query, ranked as the site's search ranks it (``score`` in web/src/search.ts)."""
     name = str(record.get("name") or "").lower()
     if name.startswith(q):
         return 0
     if q in name:
         return 1
+    columns = _columns_of(record)
+    if q in columns:
+        return 1.5
     tags = [str(t).lower() for t in (record.get("tags") or [])]
     if any(q in t for t in tags):
         return 2
@@ -114,12 +124,14 @@ def _score_exact(record: Mapping[str, Any], q: str, words: str) -> int:
     rid = str(record.get("id") or "").lower()
     if q in rid:
         return 4
+    if any(q in column for column in columns):
+        return 4.5
     if q in words:
         return 5
     return -1
 
 
-def _score_record(record: Mapping[str, Any], q: str, tokens: list[str]) -> tuple[int, str | None]:
+def _score_record(record: Mapping[str, Any], q: str, tokens: list[str]) -> tuple[float, str | None]:
     if not q:
         return 0, None
     words = html.unescape(_text_of(record)).lower()
@@ -132,7 +144,8 @@ def _score_record(record: Mapping[str, Any], q: str, tokens: list[str]) -> tuple
         desc = str(record.get("description") or "").lower()
         rid = str(record.get("id") or "").lower()
         meta = f"{name} {tags} {desc} {rid}"
-        if all(t in meta or t in words for t in tokens):
+        columns = "\n".join(_columns_of(record))
+        if all(t in meta or t in columns or t in words for t in tokens):
             text_tok = next((t for t in tokens if t not in meta and t in words), None)
             return 6, text_tok
     compact = q.replace(" ", "")
@@ -246,7 +259,7 @@ def search_records(
     tags: Iterable[str] | None = None,
     sort: str = "relevance",
 ) -> dict[str, Any]:
-    """Search and filter catalog/pipeline records with parity to the web Advanced Search."""
+    """Search and filter catalog/pipeline records, by the rules of the site's Search page."""
     q = (query or "").strip().lower()
     tokens = [t for t in q.split() if t]
     kind_set = {normalize_kind(k) for k in (kinds or []) if str(k).strip()}
@@ -256,7 +269,7 @@ def search_records(
 
     raw_list = list(records)
     collections = build_note_collections(raw_list)
-    text_matched: list[tuple[Mapping[str, Any], int, str | None]] = []
+    text_matched: list[tuple[Mapping[str, Any], float, str | None]] = []
     for rec in [*raw_list, *collections]:
         kind = normalize_kind(str(rec.get("kind") or ""))
         if kind == "catalog":
@@ -267,7 +280,7 @@ def search_records(
 
     by_type: dict[str, int] = {}
     by_pipeline: dict[str, int] = {}
-    filtered: list[tuple[Mapping[str, Any], int, str | None]] = []
+    filtered: list[tuple[Mapping[str, Any], float, str | None]] = []
 
     for rec, rank, snip_tok in text_matched:
         kind = normalize_kind(str(rec.get("kind") or ""))
@@ -311,6 +324,10 @@ def search_records(
                 if rec.get(extra) is not None:
                     out[extra] = rec[extra]
         snip = _snippet(rec, snip_tok) if snip_tok else None
+        if rank in (1.5, 4.5):
+            named = [str(c.get("name")) for c in rec["columns"] if isinstance(c, Mapping) and q in str(c.get("name") or "").lower()]
+            exact = [name for name in named if name.lower() == q]
+            snip = f"column {(exact or named)[0]}" + (f" and {len(named) - 1} more" if len(named) > 1 else "")
         if snip:
             out["snippet"] = snip
         items.append(out)

@@ -192,6 +192,39 @@ class TestWhichOneIsTaken:
         (tmp_path / "bin" / "chartbook").symlink_to(places["here"])
         assert self._which(monkeypatch, True, CHARTBOOK_TOOL=str(tmp_path / "bin" / "chartbook")) is None
 
+    def _on_the_path(self, folder: Path, with_the_tool: bool) -> Path:
+        """An environment with a `chartbook` command, and with the tool's package or only the client's."""
+        command = _command(folder)
+        packages = folder / "Lib" / "site-packages" if WINDOWS else folder / "lib" / "python3.12" / "site-packages"
+        (packages / f"{'chartbook_cli' if with_the_tool else 'chartbook'}-0.9.0.dist-info").mkdir(parents=True)
+        return command
+
+    def test_then_one_on_the_path_that_has_the_tool(self, places, monkeypatch, tmp_path):
+        """`pip install chartbook-cli` in conda's base: `uv run` in a project puts the project's own client before it."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        client, tool = self._on_the_path(tmp_path / "another client", False), self._on_the_path(tmp_path / "conda [base]", True)
+        folders = [str(places["here"].parent), "relative/bin", "", str(client.parent), str(tmp_path / "gone"), str(tool.parent)]
+        assert self._which(monkeypatch, False, PATH=os.pathsep.join(folders)) == str(tool)
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH=os.pathsep.join(folders[:-1]))
+
+    def test_then_condas_base_which_an_active_environment_takes_off_the_path(self, places, monkeypatch, tmp_path):
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        tool = self._on_the_path(tmp_path / "base", True)
+        conda = tool.with_name("conda.exe" if WINDOWS else "conda")
+        assert self._which(monkeypatch, False, PATH="", CONDA_EXE=str(conda)) == str(tool)
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH="", CONDA_EXE="conda")
+
+    def test_one_that_uv_installed_comes_before_the_paths(self, places, monkeypatch, tmp_path):
+        tool = self._on_the_path(tmp_path / "base", True)
+        assert self._which(monkeypatch, False, PATH=str(tool.parent)) == str(places["uv"])
+
+    def test_the_tests_own_environment_has_the_tool_by_its_files(self):
+        assert _launcher._has_the_tools_package(sys.prefix)
+
     @on_mac_and_linux
     def test_two_environments_that_share_a_python_are_two(self, tmp_path, monkeypatch):
         """Each one's python is a link to the same file: told by that, a client would take the tool for itself."""
@@ -295,7 +328,11 @@ def client(tmp_path_factory):
 
 def _run(python: Path, *arguments, **variables):
     """`chartbook` in an environment, which a module run stands for: no command of the project's own is installed."""
-    env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")}
+    env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA", "CONDA_EXE")}
+    # The tests run in an environment that has the tool, and whoever runs them may have another
+    env["PATH"] = os.pathsep.join(
+        folder for folder in env.get("PATH", "").split(os.pathsep) if not (Path(folder) / ("chartbook.exe" if WINDOWS else "chartbook")).exists()
+    )
     return subprocess.run(
         [str(python), "-m", "chartbook._launcher", *arguments],
         capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables}, timeout=60,

@@ -1111,6 +1111,8 @@ Where ChartBook was installed for itself, a script runs in the project's own `.v
 
 1. The `chartbook` command that `CHARTBOOK_TOOL` names. If that file is not there, it stops and says so.
 2. A `chartbook-cli` installed by `uv tool` or `pipx`, in the folder where they keep their tools (`UV_TOOL_DIR` and `PIPX_HOME` move it).
+3. The first `chartbook` on your `PATH` whose environment has `chartbook-cli`, as after `pip install chartbook-cli` in conda's base.
+4. The one in conda's base, also where another conda environment is active.
 
 Where there is none, it says what to install and exits 1. An environment that has `chartbook-cli` itself always runs its own. In a project, `uv run chartbook --version` shows both versions.
 

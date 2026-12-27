@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advancedSearch, decodeReferences, folded, matchesFilter, score, search, snippet } from "../src/search.ts";
+import { advancedSearch, decodeReferences, folded, matchesFilter, pipelinesOffered, score, search, snippet } from "../src/search.ts";
 
 const rec = (over: Record<string, any>) => ({ kind: "Dataframe", id: "p:data/x", key: "k", name: "X", ...over }) as any;
 
@@ -141,4 +141,17 @@ test("a hundred datasets of five hundred columns are searched at once", () => {
   const start = performance.now();
   assert.equal(search(many, "c_77_499")[0].id, "d77");
   assert.ok(performance.now() - start < 1000);
+});
+
+test("of forty pipelines, those with the most of what was found are offered, and one that is chosen always", () => {
+  const forty = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, name: `Pipeline ${i}` }));
+  const counts = new Map([["p7", 3], ["p30", 9], ["p2", 1]]);
+  const few = pipelinesOffered(forty, counts, new Set(["p39"]), 8);
+  assert.deepEqual(few.offered.map((p) => p.id), ["p39", "p30", "p7", "p2"]);
+  assert.equal(few.more, 36);
+  const many = pipelinesOffered(forty, new Map(forty.map((p) => [p.id, 1])), new Set(), 8);
+  assert.equal(many.offered.length, 8);
+  const all = pipelinesOffered(forty, counts, new Set(), Infinity);
+  assert.deepEqual([all.offered.length, all.more], [40, 0]);
+  assert.deepEqual(pipelinesOffered(forty.slice(0, 3), new Map(), new Set(), 8).offered.length, 3);
 });
