@@ -824,22 +824,38 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
     )
 
 
-def _say_theirs(theirs: list, written: set, output_dir: Path) -> None:
-    """Say which files in a site no build wrote: those that stay, and those a page of this build takes the place of."""
+def _make_way(output_dir: Path, written: set) -> list:
+    """The files in a site that no build wrote, once those that stand where this one writes are renamed; each is said."""
     import click
+
+    from chartbook.incremental import ASSISTANT_FILE, files_of_a_person, set_aside
 
     def named(files):
         return ", ".join(str(file) for file in files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 
-    kept = [file for file in theirs if file not in written]
-    if kept:
-        click.echo(f"Kept in {output_dir}, not written by ChartBook: {named(kept)}.", err=True)
-    replaced = [file for file in theirs if file in written]
-    if replaced:
+    warning = click.style("warning: ", fg="yellow")
+    moved = set_aside(output_dir, {*written, Path("index.json"), Path(ASSISTANT_FILE)})
+    if moved:
         click.echo(
-            click.style("warning: ", fg="yellow") + f"replaced in {output_dir}, since this site has a file of the same name: {named(replaced)}.",
+            f"{warning}in {output_dir}, this site needs names that files of yours had, so yours were renamed: "
+            + ", ".join(f"{before} is now {after}" for before, after in moved) + ".",
             err=True,
         )
+    theirs = files_of_a_person(output_dir)
+    said = {after for _, after in moved}
+    kept = [file for file in theirs if file not in written and file not in said]
+    # Only a build makes these folders. Its list goes back with `git checkout`, and its new pages stay
+    left = [file for file in kept if file.parts[0] in ("cb", "_sources", "versions")]
+    if kept:
+        click.echo(
+            f"Kept in {output_dir}, not on the list of what ChartBook wrote there: {named(kept)}."
+            + (f" If an earlier build left {named(left)}, delete {'it' if len(left) == 1 else 'them'}." if left else ""),
+            err=True,
+        )
+    replaced = [file for file in theirs if file in written]
+    if replaced:
+        click.echo(f"{warning}replaced in {output_dir}, since this site has a file of the same name: {named(replaced)}.", err=True)
+    return theirs
 
 
 def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing: bool, project_dir: Path) -> None:
@@ -851,7 +867,7 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
     that a person put beside the pages stays.
     """
     from chartbook.incremental import (
-        KEPT_IN_A_SITE, SITE_LIST, _walk_files, files_of_a_person, mark_own, read_site_list, remove_listed, remove_own, write_site_list,
+        KEPT_IN_A_SITE, SITE_LIST, _walk_files, mark_own, read_site_list, remove_listed, remove_own, write_site_list,
     )
 
     written = {file.relative_to(html_build_dir) for file in _walk_files(html_build_dir)}
@@ -866,9 +882,7 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
             mark_own(temp_output_dir)
             write_site_list(temp_output_dir, project_dir, written)
             if read_site_list(output_dir) is not None:
-                theirs = files_of_a_person(output_dir)
-                _say_theirs(theirs, written, output_dir)
-                remove_listed(output_dir, theirs)
+                remove_listed(output_dir, _make_way(output_dir, written))
             else:
                 # The site that is there goes, its mark last. What a person keeps at its top stays (.git,
                 # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
@@ -904,12 +918,11 @@ def _write_over(html_dir: Path, output_dir: Path, project_dir: Path, write, mirr
     :param mirrors: Whether *write* removes what the new site lacks, so that
         the old names go from the list once it is done.
     """
-    from chartbook.incremental import _walk_files, files_of_a_person, read_site_list, write_site_list
+    from chartbook.incremental import _walk_files, read_site_list, write_site_list
 
     written = {file.relative_to(html_dir) for file in _walk_files(html_dir)}
     listed = read_site_list(output_dir)
-    theirs = files_of_a_person(output_dir)
-    _say_theirs(theirs, written, output_dir)
+    theirs = _make_way(output_dir, written)
     before = listed[1] if listed is not None else {file.relative_to(output_dir) for file in _walk_files(output_dir)}
     write_site_list(output_dir, project_dir, {*written, *map(Path, before)})
     result = write(theirs)

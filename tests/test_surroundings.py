@@ -183,6 +183,8 @@ class TestTheProjectsOwnEnvironment:
     @pytest.mark.parametrize("script, needs", [
         ("python src/x.py", True), ("doit", True), ("echo a\npython3 x.py", True), ("cd src && python x.py", True),
         ("uv run python x.py", False), ("echo hello", False), ("Rscript x.R", False), ("pixi run doit", False), ("cat python.txt", False),
+        ("bash build.sh", True), ("./build.sh", True), ("just all", True), (".venv/bin/python x.py", True), ("echo python is great", False),
+        ("set -e\nA=1 Rscript -e 'a; b' && ls | sort", False), ("uv run a && make", True), ("# python\nuv sync", False),
     ])
     def test_a_script_that_does_not_use_the_environment_is_run_without_one(self, script, needs):
         assert surroundings.needs_a_python(script) is needs
@@ -196,7 +198,8 @@ class TestTheProjectsOwnEnvironment:
         _environment(project / ".venv")
         (project / "pyproject.toml").write_text("", encoding="utf-8")
         (project / ".git").mkdir(exist_ok=True)
-        _write_toml(member / "chartbook.toml", {"project": {"id": "acme/member"}, "scripts": {"build": "echo hello"}})
+        _write_toml(member / "chartbook.toml", {"project": {"id": "acme/member"}, "scripts": {"build": "bash build.sh"}})
+        (member / "build.sh").write_text("echo hello\n", encoding="utf-8", newline="\n")
         said = []
         monkeypatch.setattr(surroundings, "is_apart", lambda *_: True)
         real = config.trust_of
@@ -204,6 +207,8 @@ class TestTheProjectsOwnEnvironment:
         run.run(member, "build", echo=said.append)
         assert any("is not used, since that folder is not trusted to run" in line for line in said), said
         assert not surroundings._is_another_projects(str(project / ".venv"), member)
+        _environment(member / ".venv")
+        assert surroundings._is_another_projects(str(project / ".venv"), member)  # it has one of its own
         assert surroundings._is_another_projects(str(project / ".venv"), project.parent)
 
     def test_nothing_is_done_where_it_is_active_or_there_is_none(self, tool, project):

@@ -467,8 +467,14 @@ def check_csv_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False
             try:
                 reading = formats.declared(entry)
                 full = os.path.normpath(os.path.join(pipeline_dir, path))
-                if formats.format_of(full, reading.get("format")) != "csv" or not os.path.isfile(full):
+                if formats.format_of(full, reading.get("format")) != "csv":
                     continue
+                if not os.path.isfile(full):
+                    # A set of files: the first says how they are all written
+                    files = formats._files(full) if is_glob_pattern(full) else []
+                    if not files:
+                        continue
+                    full = files[0]
                 formats.scan(full, reading.get("format"), reading.get("read_options"))
             except ValueError as error:
                 if "separated by semicolons" in str(error):

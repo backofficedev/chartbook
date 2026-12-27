@@ -93,7 +93,8 @@ def _is_another_projects(prefix: str, directory: Union[str, Path]) -> bool:
     if os.path.basename(os.path.abspath(prefix)) != ".venv" or _same(folder, directory):
         return False
     if Path(directory).resolve().is_relative_to(Path(folder).resolve()):
-        return False  # one of a folder above it, as a uv workspace has: activated, it is this project's too
+        # One of a folder above it, as a uv workspace has: activated, it is this project's too, unless it has its own
+        return _python_in(Path(directory) / ".venv") is not None
     return any(os.path.isfile(os.path.join(folder, name)) for name in ("chartbook.toml", "pyproject.toml"))
 
 
@@ -124,15 +125,44 @@ def without_python(directory: Union[str, Path]) -> Optional[Path]:
     return next((one for one in places if one.name == ".venv" and (one / "pyvenv.cfg").is_file()), None)
 
 
-#: A line of a script that starts Python, or a tool that is a Python package's, by its bare name
-_STARTS_PYTHON = re.compile(r"(?:^|[\s;&|(])(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make)(?:\.exe)?(?=\s|$)")
-#: One that brings an environment of its own
-_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|(])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)\s+run\b")
+#: Commands that start no Python of the project's: those that bring an environment of their own (``uv run`` makes
+#: a broken one again), and those of a shell and of other languages
+_NO_PYTHON = frozenset(
+    "uv uvx pixi poetry pdm hatch conda mamba micromamba pipenv pipx "
+    "rscript r stata stata-mp stata-se julia matlab octave sas node npm npx latexmk pdflatex xelatex lualatex bibtex biber docker git curl wget "
+    "cd echo printf set export true false test [ : mkdir cp mv rm rmdir ls cat touch ln pwd sleep date grep sed awk sort head tail tee wc "
+    "copy move del md rd type rem @echo".split()
+)
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
 def needs_a_python(script: str) -> bool:
-    """Whether a script runs what it finds first on ``PATH`` of a Python environment, so that a project's broken one matters: ``uv run`` makes its own again."""
-    return any(_STARTS_PYTHON.search(line) and not _BRINGS_ITS_OWN.search(line) for line in script.splitlines())
+    """Whether a script may use the Python environment it is run in, so that a project's broken one matters.
+
+    A script that starts another (``bash build.sh``, ``make``, ``just``) may
+    start Python there, and what it finds is then the system's. So it is
+    taken to, unless each of its commands is known not to.
+    """
+    for line in script.splitlines():
+        for command in re.split(r"&&|\|\||[;&|]", _QUOTED.sub("x", line.split(" #")[0])):
+            words = [word for word in command.split() if not re.match(r"[A-Za-z_]\w*=", word)]
+            if not words or words[0].startswith("#"):
+                continue
+            name = re.split(r"[\\/]", words[0])[-1].lower().removesuffix(".exe")
+            if name not in _NO_PYTHON:
+                return True
+    return False
+
+
+def in_use(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[Path]:
+    """The environment a script of the project runs in, where it is the project's own or one that was chosen; else None."""
+    own, chosen = for_the_project(directory, environment)
+    if chosen or own or not is_apart(directory, environment):
+        return chosen or own
+    # Its own is active: there is nothing to choose, and it is the one in use
+    first = _first_on_path(environment)
+    mine = next((one for one in _environments_of(Path(directory).resolve()) if one.name == ".venv" and _python_in(one)), None)
+    return mine if mine is not None and _same(first, mine) else None
 
 
 def for_the_project(directory: Union[str, Path], environment: Mapping[str, str]) -> tuple:
@@ -251,8 +281,15 @@ def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) 
 
 def add_it(directory: Union[str, Path], upgrade: bool = False) -> str:
     """How the ``chartbook`` package is put in a project's environment, as its files say it is kept."""
+    from chartbook import tomlfile
+
     folder = Path(directory)
-    if (folder / "pyproject.toml").is_file():
+    try:
+        # One that holds only a tool's settings ([tool.ruff]) is no project of uv's, which refuses to add to it
+        project = "project" in tomlfile.read(folder / "pyproject.toml")
+    except (OSError, ValueError):
+        project = False
+    if project or (folder / "uv.lock").is_file():
         return "type `uv add \"chartbook>=" + ".".join(__version__.split(".")[:2]) + "\"`" if upgrade else "type `uv add chartbook`"
     flag = "-U " if upgrade else ""
     return f"activate that environment and type `pip install {flag}chartbook` (one that uv made: `uv pip install {flag}chartbook`)"

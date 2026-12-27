@@ -43,6 +43,7 @@ from importlib import metadata
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
+from chartbook.replacing import replace_when_let
 from chartbook.utils import glob_files, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
@@ -646,20 +647,22 @@ def _spelled(relative) -> str:
     return unicodedata.normalize("NFC", Path(relative).as_posix())
 
 
-def _project_said(project_dir: Path) -> str:
-    """What a site's list calls the project it is of: the ``id`` its manifest gives, or the name of its folder."""
-    import tomli
+def _project_names(project_dir: Path) -> list:
+    """What a site's list may call the project it is of: the ``id`` its manifest gives, then its ``name``.
 
-    for name in ("chartbook.toml", "catalog.toml"):
+    None where it gives neither: the name of its folder is another in each
+    clone, and says nothing of whose site it is.
+    """
+    from chartbook import tomlfile
+
+    for file in ("chartbook.toml", "catalog.toml"):
         try:
-            with open(Path(project_dir) / name, "rb") as f:
-                project = tomli.load(f).get("project") or {}
-            said = project.get("id") or project.get("name")
-            if isinstance(said, str) and said.strip():
-                return " ".join(said.split())
-        except (OSError, ValueError, AttributeError):
+            project = tomlfile.read(Path(project_dir) / file).get("project")
+        except (OSError, ValueError):
             continue
-    return Path(project_dir).resolve().name
+        given = [project.get("id"), project.get("name")] if isinstance(project, dict) else []
+        return [" ".join(said.split()) for said in given if isinstance(said, str) and said.strip()]
+    return []
 
 
 def read_site_list(site: Path) -> Optional[tuple]:
@@ -679,7 +682,7 @@ def write_site_list(site: Path, project_dir: Path, files: Iterable) -> None:
     # A name with a line break in it would be two: it is left out, and so never removed
     text = "\n".join([
         "The files ChartBook wrote here. The next build replaces these, and leaves any other.",
-        f"project: {_project_said(project_dir)}",
+        f"project: {next(iter(_project_names(project_dir)), '')}",
         *sorted(name for name in names if len(name.splitlines()) == 1),
     ])
     Path(site).mkdir(parents=True, exist_ok=True)
@@ -689,7 +692,51 @@ def write_site_list(site: Path, project_dir: Path, files: Iterable) -> None:
             return  # as it is: a build that changes no page touches no file
     except (OSError, ValueError):
         pass
-    file.write_text(text + "\n", encoding="utf-8", newline="\n")
+    # Whole or not at all: a page that a list cut short does not name would be taken for a person's
+    partial = Path(site) / f"{SITE_LIST}.new"
+    partial.write_text(text + "\n", encoding="utf-8", newline="\n")
+    replace_when_let(partial, file)
+
+
+def set_aside(site: Path, written: Iterable) -> list:
+    """Rename a person's files that stand where a build is to write, to ``NAME.yours``; the pairs of paths, before and after.
+
+    One at the site's top, whose name a page of another writer has, or
+    another case of it where the disk has one file for both; and a file
+    where a folder is to be, or the reverse. Deeper in the site are the
+    folders that a build makes, and there a file of the same name is one
+    that an earlier build left.
+    """
+    site = Path(site)
+    pages, folders = {}, {}
+    for file in map(Path, written):
+        pages[_spelled(file).casefold()] = file
+        for folder in file.parents:
+            folders[_spelled(folder).casefold()] = folder
+
+    def stands(theirs: Path, ours: Path) -> bool:
+        try:
+            return _spelled(theirs) == _spelled(ours) or os.path.samefile(site / theirs, site / ours)
+        except OSError:
+            return False  # a disk that tells one case from the other
+
+    moved = []
+    for file in files_of_a_person(site):
+        for path in (*reversed(file.parents[:-1]), file):
+            name = _spelled(path).casefold()
+            page, folder = pages.get(name), folders.get(name) if path == file else None
+            if not (page is not None and stands(path, page) and (path != file or len(file.parts) == 1)) and not (folder is not None and stands(path, folder)):
+                continue
+            if not os.path.lexists(site / path):
+                break  # it went with the folder it is in
+            number = ""
+            while os.path.lexists(site / path.with_name(f"{path.name}.yours{number}")):
+                number = (number or 1) + 1
+            aside = path.with_name(f"{path.name}.yours{number}")
+            os.rename(site / path, site / aside)
+            moved.append((path, aside))
+            break
+    return moved
 
 
 def files_of_a_person(site: Path) -> list:
@@ -704,7 +751,7 @@ def files_of_a_person(site: Path) -> list:
     theirs = []
     for file in _walk_files(Path(site)):
         relative = file.relative_to(site)
-        if relative.name in _NOBODYS_FILES or relative.name == SITE_LIST or _is_under(relative, kept):
+        if relative.name in _NOBODYS_FILES or relative.name in (SITE_LIST, f"{SITE_LIST}.new") or _is_under(relative, kept):
             continue
         if _spelled(relative) not in listed[1]:
             theirs.append(relative)
@@ -721,7 +768,7 @@ def why_ask_before_replacing(site: Path, project_dir: Path) -> str:
             f"{site} holds a site that an earlier version of ChartBook built, or a build that was stopped. "
             f"A build replaces everything in it but .git and CNAME, with any file you put there yourself."
         )
-    if listed[0] != _project_said(project_dir):
+    if listed[0] and listed[0] not in _project_names(project_dir):
         return f"{site} holds the site of another project, {listed[0]}. A build replaces it with this one's."
     return ""
 

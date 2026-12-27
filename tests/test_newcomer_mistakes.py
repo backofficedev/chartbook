@@ -36,6 +36,8 @@ def _said(manifest: dict) -> list:
     ({"dataframes": {}, "dataframe": {"big": {"path": "x"}}}, ["dataframes"]),  # the template has an empty [dataframes]
     ({"dataframes": {"a": {"path": "x", "series_id": "GDP", "csv_path": "y", "long_description": "z", "data_start_date": "2"}}}, []),
     ({"dataframes": {"a": {"path": "x", "date_column": "i"}}}, ["date_col"]),
+    ({"dataframes": {"a": {"path": "x", "publisher": "BEA", "leader": "z", "valued": 1, "seasonally_adjusted": True}}, "stories": {}, "reviewers": {}}, []),
+    ({"dataframes": {"a": {"path": "x", "provider": "BEA"}}}, ["providers"]),
 ])
 def test_a_name_nearly_right_is_said(manifest, meant):
     assert _said(manifest) == meant
@@ -78,6 +80,9 @@ def test_a_check_says_that_a_csv_has_semicolons(tmp_path):
     (folder / "a.csv").write_text("i;v\n1;2\n", encoding="utf-8", newline="\n")
     said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)])
     assert "[dataframes.a]" in said.output and "separated by semicolons" in said.output, said.output
+    (folder / "chartbook.toml").write_text('[project]\nid = "acme/x"\n\n[dataframes.set]\npath = "a*.csv"\n', encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(folder)])
+    assert "[dataframes.set]" in said.output and "separated by semicolons" in said.output, said.output
 
 
 def _shell_lines(page: Path):
@@ -112,7 +117,9 @@ def test_an_environment_with_an_older_client_is_named(tmp_path):
     (tmp_path / "lib" / "python3.12" / "site-packages" / "chartbook-0.8.0.dist-info").mkdir(parents=True)
     assert _surroundings.older_client(tmp_path) == "0.8.0"
     assert "uv add" not in _surroundings.add_it(tmp_path) and "pip install -U chartbook" in _surroundings.add_it(tmp_path, upgrade=True)
-    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 90\n", encoding="utf-8")
+    assert "uv add" not in _surroundings.add_it(tmp_path)  # uv: "Project is missing a [project] table"
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
     assert "uv add chartbook" in _surroundings.add_it(tmp_path)
 
 

@@ -121,6 +121,8 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
 
 #: The longest formula kept as one; a longer one is its source
 _LONGEST_MATH = 2_000
+#: The most lines one is looked for in
+_MOST_LINES_OF_MATH = 200
 #: The end of a formula of several lines, with the label a page numbers it by
 _END_OF_MATH = re.compile(r"(?<!\\)\$\$(?:\s*\([^()\s]+\))?$")
 #: Between two dollars, the target of a link: "$5 [margins](cb:chart/margins) or $6" is no formula, and "$E[r_i](1+g)$" is one
@@ -133,7 +135,7 @@ _AMSMATH = re.compile(r"\\begin\{((?:align|alignat|equation|gather|multline|eqna
 _NOT_IN_MATH = re.compile(
     r"\\(?:href|url|html[A-Za-z]*|includegraphics|def|gdef|edef|xdef|let|futurelet|global|long|newcommand|renewcommand|providecommand"
     r"|char|rule|kern|mkern|hskip|mskip|hspace|raisebox|above|genfrac)(?![A-Za-z])"
-    r"|\[\s*[-+]?\s*\d{3}"  # the height of a row: \\[400em]
+    r"|\[\s*[-+]?\s*[\d.]*\d{3}[\d.]*\s*(?:em|ex|mu|pt|pc|px|mm|cm|in|bp|dd|cc|nd|nc|sp)(?![A-Za-z])"  # the height of a row: \\[400em]
 )
 
 
@@ -166,7 +168,7 @@ def _read_math(state, silent: bool) -> bool:
 
 
 def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
-    """markdown-it's rule for a formula from a line of ``$$`` to the next: alone, before the formula's label, ``$$ (eq-one)``, or after its last line.
+    """markdown-it's rule for a formula from a line that begins with ``$$`` to the next that ends with it: alone, before the formula's label, ``$$ (eq-one)``, or after its last line.
 
     It ends in its own paragraph: one with no end there would take the next
     formula's first line for it, and every later one the wrong way round.
@@ -174,8 +176,9 @@ def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
     def line(number: int) -> str:
         return state.src[state.bMarks[number] + state.tShift[number] : state.eMarks[number]].strip()
 
-    if state.is_code_block(start) or line(start) != "$$":
-        return False
+    if state.is_code_block(start) or not line(start).startswith("$$") or "$" in line(start)[2:]:
+        return False  # one that ends on its own first line is a formula in a line
+    end = min(end, start + _MOST_LINES_OF_MATH)
     last = next((n for n in range(start + 1, end) if _END_OF_MATH.search(line(n)) or not line(n) or state.sCount[n] < state.blkIndent), None)
     ends = last is not None and state.sCount[last] >= state.blkIndent and _END_OF_MATH.search(line(last))
     if not ends:
@@ -183,7 +186,7 @@ def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
     if silent:
         return True
     token = state.push("math_block", "", 0)
-    token.content = "\n".join([*(line(n) for n in range(start + 1, last)), line(last)[: ends.start()]])
+    token.content = "\n".join([line(start)[2:], *(line(n) for n in range(start + 1, last)), line(last)[: ends.start()]]).strip("\n")
     token.map = [start, last + 1]
     state.line = last + 1
     return True
@@ -201,7 +204,7 @@ def _read_amsmath(state, start: int, end: int, silent: bool) -> bool:
     begins = None if state.is_code_block(start) else _AMSMATH.match(line(start))
     if begins is None:
         return False
-    ends = f"\\end{{{begins[1]}}}"
+    ends, end = f"\\end{{{begins[1]}}}", min(end, start + _MOST_LINES_OF_MATH)
     last = next((n for n in range(start, end) if line(n).endswith(ends) or not line(n) or state.sCount[n] < state.blkIndent), None)
     if last is None or not line(last).endswith(ends):
         return False

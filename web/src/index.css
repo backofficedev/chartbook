@@ -432,6 +432,11 @@ body {
   padding: 0 0.1em;
   margin: 0 -0.1em;
 }
+.cb-math-box.is-wide {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
 .prose-cb table:not(.cb-tex-table) {
   width: 100%;
   border-collapse: collapse;

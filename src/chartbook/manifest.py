@@ -1689,12 +1689,25 @@ _ASSET_KEYS = (
 )
 
 
+#: Words of someone's own that are near a name ChartBook reads
+_WORDS_OF_THEIR_OWN = frozenset({"stories", "story", "leads", "loader", "loaders", "titles"})
+
+
+def _another_form(word: str, of: str) -> bool:
+    """Whether a word is a known one with another ending (``publisher``, ``valued``, ``seasonally_adjusted``), and so no slip of it."""
+    theirs, ours = word.split("_"), of.split("_")
+    stems = [re.sub(r"(?<=[a-z]{3})(?:ers?|ors?|ed|d|ly|ing)$", "", part) for part in theirs]
+    if word + "s" == of or of + "s" == word:
+        return False
+    return len(theirs) == len(ours) and stems != theirs and all(b.startswith(a) for a, b in zip(stems, ours))
+
+
 def _nearly(word: str, known: Iterable[str], beside: Iterable[str]) -> Optional[str]:
     """The name that *word* seems to be a slip of; None for a name of someone's own, or where the right one is there too."""
     if word in known:
         return None
     close = difflib.get_close_matches(word.lower(), known, n=1, cutoff=0.8)
-    if not close or close[0] in beside:
+    if not close or close[0] in beside or word.lower() in _WORDS_OF_THEIR_OWN or _another_form(word.lower(), close[0]):
         return None
     # Of names of several words, the words that differ are compared: `series_id` and `long_description` are
     # names of someone's own that hold a known one, and `csv_path` is not `docs_path`; `date_column` is `date_col`

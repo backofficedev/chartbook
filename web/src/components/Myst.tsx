@@ -9,6 +9,7 @@ import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
+import { MathBox } from "./MathBox";
 import { boxedMath, site, type CbEmbed, type CbLink } from "../data";
 import { CbEmbedView } from "./Embeds";
 import { drawnEmbeds, embedKey } from "../embedBudget";
@@ -464,7 +465,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
       }
     case "inlineMath":
       // a stranger's formula stays in a box of its own: \smash and \mathrlap would draw it over the rest of the page
-      return n.html ? <span className={boxedMath || isUntrusted ? "cb-math-box" : undefined} dangerouslySetInnerHTML={{ __html: n.html }} /> : <code className="text-warn">{n.value}</code>;
+      if (!n.html) return <code className="text-warn">{n.value}</code>;
+      return boxedMath || isUntrusted ? <MathBox html={n.html} /> : <span dangerouslySetInnerHTML={{ __html: n.html }} />;
     case "math": {
       const id = n.html_id ?? n.identifier;
       return (

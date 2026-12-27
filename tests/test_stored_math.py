@@ -1,6 +1,7 @@
 """Formulas in a write-up from a store: drawn on the React site, and never a way for its text to be anything but a formula."""
 
 import re
+import time
 
 import pytest
 
@@ -61,3 +62,15 @@ def test_no_formula_is_html_a_link_or_a_command_that_is_not_drawn(text):
 
 def test_sphinx_and_mkdocs_are_given_its_source():
     assert "$" not in inert_markdown("The rate is $r_t$")
+
+
+@pytest.mark.parametrize("formula", [r"$\mathbb{1}[2008 \le t]$", "$P[2008]$", "$Y_{[1000,2000]}$"])
+def test_a_year_in_brackets_is_no_height_of_a_row(formula):
+    assert _shown(formula) == formula + "\n"
+
+
+def test_a_block_may_begin_beside_its_dollars_and_a_long_one_is_read_at_once():
+    assert _shown("$$a = b\n+ c$$").split() == ["$$", "a", "=", "b", "+", "c", "$$"]
+    started = time.perf_counter()
+    _shown("\\begin{align}\n" * 4000)
+    assert time.perf_counter() - started < 5

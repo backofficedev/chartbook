@@ -2215,13 +2215,16 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
-            older = None if step.source == "git" or (own is None and chosen is None) else _surroundings.older_client(chosen or own)
+            used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
+            older = None if used is None else _surroundings.older_client(used)
             if older is not None:
                 echo(
-                    f"note: {chosen or own} has chartbook {older}, which this project's code reads with, and this command is a newer one. "
+                    f"note: {used} has chartbook {older}, which this project's code reads with, and this command is a newer one. "
                     f"To bring it up to date, {_surroundings.add_it(step.directory, upgrade=True)}."
                 )
-            above = _surroundings.passed_over(step.directory) if own is None and chosen is None and _surroundings.is_apart(step.directory) else None
+            above = None
+            if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
+                above = _surroundings.passed_over(step.directory)
             if above is not None:
                 echo(
                     f"note: the environment in {above} is not used, since that folder is not trusted to run. "
