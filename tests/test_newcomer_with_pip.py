@@ -113,8 +113,25 @@ def test_data_that_was_added_to_git_already_can_come_out_again(walks):
     _git(walks, "add", "chartbook.toml")
     _git(walks, "commit", "-qm", "x")
     _git(walks, "add", "-A")
-    with pytest.raises(SnapshotError, match=r"`/_data/`.*`git rm -r --cached`"):
+    with pytest.raises(SnapshotError, match=r"First commit any .*made by hand.*`/_data/`.*`git rm --cached -f FILE`"):
         require_committed(walks, "walks")
+    (walks / "_data" / "walks.csv").write_text("date,a\n2024-01-01,2\n", encoding="utf-8", newline="\n")  # built again since
+    with pytest.raises(SnapshotError, match=r"`/_data/`.*`git rm --cached -f FILE`"):
+        require_committed(walks, "walks")
+    _git(walks, "rm", "--cached", "-f", "_data/walks.csv")
+    assert (walks / "_data" / "walks.csv").exists()
+
+
+def test_a_file_the_build_read_is_held_to_it_after_git_ignores_it(walks):
+    (walks / "conf.local").write_text("X=1\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "chartbook.toml")
+    _git(walks, "commit", "-qm", "x")
+    assert run.run(walks, "build", echo=lambda line: None).exit_code == 0
+    note = built.read(walks)
+    (walks / ".gitignore").write_text("/_data/\nconf.local\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, note)[0] == []
+    (walks / "conf.local").write_text("X=22\n", encoding="utf-8", newline="\n")
+    assert built._differences(walks, note)[0] == ["conf.local"]
 
 
 def test_a_gitignore_that_a_refusal_asked_for_is_no_reason_to_build_again(walks):
@@ -134,6 +151,19 @@ def test_a_store_that_is_not_there_is_said_to_a_script(tmp_path, monkeypatch):
     monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "not mounted"))
     monkeypatch.chdir(tmp_path)
     with pytest.raises(AssetNotPinnedError, match="not mounted, is not there"):
+        data.load("acme/rates:yields")
+
+
+def test_a_first_reader_with_no_store_is_told_how_to_name_one(tmp_path, monkeypatch):
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(tmp_path / "none.toml"))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(AssetNotPinnedError, match="Its owner makes a snapshot with `chartbook snapshot`"):
         data.load("acme/rates:yields")
 
 

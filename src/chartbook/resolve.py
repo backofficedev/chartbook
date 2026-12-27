@@ -2987,6 +2987,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     found from the calling file before the working directory.
     """
     _refuse_a_batch_read_outside_a_pipeline(asset)
+    from chartbook.config import get_store_setting
     from chartbook.store import default_store, other_store_said
 
     location, why, _, settled = _newest_outside(asset)
@@ -2997,7 +2998,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     store = default_store()
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
-    if not away and isinstance(folder, Path) and not folder.is_dir():
+    if not away and isinstance(folder, Path) and not folder.is_dir() and get_store_setting()[1] != "default":
         why, advice = f"the store it is looked for in, {folder}, is not there (a drive to mount, a sync to start, or another folder to name)", "."
     elif away:
         why += (

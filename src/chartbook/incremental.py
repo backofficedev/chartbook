@@ -812,7 +812,8 @@ def why_ask_before_replacing(site: Path, project_dir: Path) -> str:
             f"A build replaces everything in it but .git and CNAME, with any file you put there yourself."
         )
     if listed[0] and not set(listed[0].split(" | ")) & set(_project_names(project_dir, listed[0])):
-        return f"{site} holds the site of another project, {listed[0].split(" | ")[0]}, or of this one under an earlier name. A build replaces it with this one's."
+        whose = listed[0].split(" | ")[0]
+        return f"{site} holds the site of another project, {whose}, or of this one under an earlier name. A build replaces it with this one's."
     return ""
 
 
