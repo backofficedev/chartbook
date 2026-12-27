@@ -390,19 +390,25 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
     )
     if compared.same:
         return f"{new}; earlier rows unchanged" if compared.newer else "the same rows, in other bytes"
-    if same_column and isinstance(before.get("as_of"), str) and isinstance(after.get("as_of"), str) and after["as_of"] < before["as_of"]:
-        # It ends sooner, as one built from an older download does. Whether the rows it has are the earlier one's is
-        # asked the other way round: of the earlier table, beside this record
-        told = f"it ends sooner, at {after['as_of']}, and ended at {before['as_of']}{counted}"
+    sooner = same_column and isinstance(before.get("as_of"), str) and isinstance(after.get("as_of"), str) and after["as_of"] < before["as_of"]
+    ends = f"it ends sooner, at {after['as_of']}, and ended at {before['as_of']}{counted}" if sooner else ""
+    gone, new_ones = _columns_changed(before, after, taken, store, read)
+    if gone or new_ones:
+        # Every row's hash is another then, so what its other columns hold is not told by the hashes
+        parts = [f"{', '.join(map(repr, names))} {'is' if len(names) == 1 else 'are'} {how}" for names, how in ((gone, "gone"), (new_ones, "new")) if names]
+        more = ends or new if ends or compared.newer else ""
+        return (
+            f"its columns changed: {'; '.join(parts)}{'' if more else counted}; "
+            "whether earlier values of its other columns changed was not compared" + (f"; {more}" if more else "")
+        )
+    if sooner:
+        # As one built from an older download does. Whether the rows it has are the earlier one's is asked the
+        # other way round: of the earlier table, beside this record
         try:
             back = rows_compared(after, before, taken, store, read)
         except Exception:  # noqa: BLE001 - the earlier table is not in the store, or may not be read
-            return f"{told}; whether the rows up to there changed could not be told"
-        return f"{told}; the rows up to there are unchanged" if back.same else f"{told}; and rows up to there changed: {said(back, after, 'it', 'the earlier one')}"
-    gone, new_ones = _columns_changed(before, after, taken, store, read)
-    if gone or new_ones:
-        parts = [f"{', '.join(map(repr, names))} {'is' if len(names) == 1 else 'are'} {how}" for names, how in ((gone, "gone"), (new_ones, "new")) if names]
-        return f"its columns changed: {'; '.join(parts)}" + (f"; {new}" if compared.newer else counted)
+            return f"{ends}; whether the rows up to there changed could not be told"
+        return f"{ends}; the rows up to there are unchanged" if back.same else f"{ends}; and rows up to there changed: {said(back, after, 'it', 'the earlier one')}"
     told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it')}" + (f"; {new}" if compared.newer else "")
     if compared.index_column:
         from chartbook.resolve import _held

@@ -104,6 +104,20 @@ class TestAKeptModelsScores:
         done = snapshot.restore(folder, names)
         assert [(name, path) for name, path, *_ in done.put_back] == [("model/fit", "_o/scores.json")] and done.left == []
 
+    def test_they_come_back_beside_a_model_that_is_a_folder(self, work):
+        folder = _project(work / "m", {
+            "project": {"id": "acme/m", "lock_outputs": False},
+            "models": {"fit": {"path": "./_o/fit", "metrics_path": "./_o/scores.json", "keep": True}},
+        })
+        (folder / "_o" / "fit").mkdir()
+        for name in ("a", "b"):
+            (folder / "_o" / "fit" / name).write_text(name, encoding="utf-8")
+        (folder / "_o" / "scores.json").write_text('{"rmse": 0.25}', encoding="utf-8")
+        _commit(folder)
+        snapshot.make(folder)
+        (folder / "_o" / "scores.json").unlink()
+        assert [path for _, path, *_ in snapshot.restore(folder).put_back] == ["_o/scores.json"]
+
     def test_not_beside_another_model(self, work):
         folder = self._model(work)
         (folder / "_o" / "scores.json").unlink()
@@ -130,15 +144,46 @@ class TestALinkedBuildThatFailed:
 
     def test_what_it_did_not_write_is_not_its(self, work):
         folder = self._built(work)
-        assert set(built._linked_before(folder, built.read(folder))) == {"_o/d.csv"}
+        assert set(built._linked_before(folder, built.read(folder))) == {"_o/d.csv", *(() if built.TELLS_A_REWRITE else ["_o/fit.json"])}
 
     def test_what_a_restore_put_back_is_not_its(self, work):
         folder = self._built(work)
         (folder / "_o" / "d.csv").unlink()
         had = built.before_a_restore(folder)
         (folder / "_o" / "d.csv").write_text("a\n1\n", encoding="utf-8")
-        built.after_a_restore(folder, had)
-        assert built._linked_before(folder, built.read(folder)) == {}
+        built.after_a_restore(folder, had, ["./_o/d.csv"])
+        assert set(built._linked_before(folder, built.read(folder))) == (set() if built.TELLS_A_REWRITE else {"_o/fit.json"})
+
+    def test_what_the_build_writes_during_a_restore_is_its(self, work):
+        folder = self._built(work)
+        for name in ("d.csv", "fit.json"):
+            (folder / "_o" / name).unlink()
+        had = built.before_a_restore(folder)
+        for name in ("d.csv", "fit.json"):
+            (folder / "_o" / name).write_text("a\n1\n", encoding="utf-8")
+        built.after_a_restore(folder, had, ["./_o/fit.json"])
+        assert "_o/d.csv" in built._linked_before(folder, built.read(folder))
+
+    @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="nothing tells such a copy there, and every file is its")
+    @pytest.mark.parametrize("ends", [True, False])
+    def test_a_copy_that_keeps_the_old_time_and_size_is_its(self, work, ends):
+        folder = self._built(work)
+        shutil.rmtree(work / "cache")
+        (folder / "_o" / "d.csv").write_text("a\n1\n", encoding="utf-8")
+        os.utime(folder / "_o" / "d.csv", (1_700_000_000, 1_700_000_000))
+        built.finished(built.began(folder, "acme/b"))
+        linked = built.began(folder, "acme/b", links=("acme/up",))
+        (folder / "_o" / "d.csv").write_text("a\n2\n", encoding="utf-8")
+        os.utime(folder / "_o" / "d.csv", (1_700_000_000, 1_700_000_000))
+        if ends:
+            built.finished(linked)
+        assert set(built._linked_before(folder, built.read(folder))) == {"_o/d.csv"}
+
+    @pytest.mark.skipif(not built.TELLS_A_REWRITE, reason="told by whole seconds there")
+    def test_a_build_begun_in_the_same_second_does_not_take_the_mark_off(self, work):
+        folder = self._built(work)
+        note = built.finished(built.began(folder, "acme/b"))  # and it writes nothing
+        assert set(note["linked_outputs"]) == {"_o/d.csv"}
 
 
 class TestAColleaguesSnapshotTakesThePlace:
@@ -160,7 +205,8 @@ class TestAColleaguesSnapshotTakesThePlace:
 
     @pytest.mark.parametrize("now, said", [
         (_csv(3), "it ends sooner, at 2024-01-03, and ended at 2024-01-06 (6 rows before, 3 now); the rows up to there are unchanged"),
-        (_csv(6, "z"), "its columns changed: 'y' is gone; 'z' is new (6 rows before, 6 now)"),
+        (_csv(6, "z"), "its columns changed: 'y' is gone; 'z' is new (6 rows before, 6 now); whether earlier values of its other columns"),
+        (_csv(3, "z"), "its columns changed: 'y' is gone; 'z' is new; whether earlier values of its other columns changed was not compared; it ends sooner"),
         (_csv(6).replace("02,2", "02,9"), "earlier rows changed: the rows of"),
     ])
     def test_what_an_update_says_of_the_rows(self, work, now, said):

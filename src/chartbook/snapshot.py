@@ -6881,6 +6881,7 @@ class Line(NamedTuple):
     head: str = ""  #: The commit the folder is on; empty where git does not say, and then no branch is told from another
     before: frozenset = frozenset()  #: That commit and every one before it
     elsewhere: frozenset = frozenset()  #: The commits another branch has, here or on a remote, and this one does not
+    once: frozenset = frozenset()  #: The commits this branch was at once and does not have now: amended, or rebased
 
 
 def history_line(directory: Union[str, Path]) -> Line:
@@ -6888,36 +6889,47 @@ def history_line(directory: Union[str, Path]) -> Line:
     try:
         top = code_of(directory).top
         line = _git(top, "rev-list", "HEAD").split()
-        return Line(line[0], frozenset(line), frozenset(_git(top, "rev-list", "--branches", "--remotes", "--not", "HEAD").split()))
+        elsewhere = _git(top, "rev-list", "--branches", "--remotes", "--not", "HEAD").split()
     except (SnapshotError, IndexError):
         return Line()
+    once: list = []
+    with contextlib.suppress(SnapshotError):  # a detached HEAD is no branch, and a branch may have no reflog
+        branch = _git(top, "symbolic-ref", "-q", "HEAD").strip()
+        once = _git(top, "rev-list", "--walk-reflogs", branch).split()
+    return Line(line[0], frozenset(line), frozenset(elsewhere), frozenset(once) - frozenset(line))
 
 
 def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str, line: Line) -> tuple[Optional[Snapshot], str]:
     """The snapshot an asset is put back from where no lock says which: this commit's newest, else this branch's, else the newest of all; with what a person is to know of it.
 
-    A commit that no branch has any more counts as this branch's: one that
-    was amended, or rebased, or squashed into a merge, is still the same
-    work, and its version is newer than what the commits before it have.
-    It may also be of a branch that was deleted, so it is said.
+    A commit that this branch was once at counts as its own, as git's log
+    of the branch has it: one that was amended or rebased is still the
+    same work, and its version is newer than what the commits before it
+    have. One that no branch has now and this one never was at may be of a
+    branch that was squashed into this one, or of an experiment that was
+    thrown away: where it is newer, that is said, and a person decides.
     """
+    def whose(taken: Snapshot) -> str:
+        if taken.commit in line.elsewhere:
+            return "a commit of another branch"
+        return "a commit no branch has now, of one that was deleted, squashed or rebased"
+
     def holding(which) -> list:
         return [taken for taken in snapshots if which(taken.commit) and (taken.assets.get(name) or {}).get("content_hash")]
 
     if not line.head:
         return newest_holder(snapshots, store, name, pipeline)
-    near = holding(lambda commit: commit == line.head) or holding(lambda commit: commit not in line.elsewhere)
+    near = holding(lambda commit: commit == line.head) or holding(lambda commit: commit in line.before or commit in line.once)
     found, why = newest_holder(near or snapshots, store, name, pipeline)
     if found is None:
         return None, why
     if not near:
-        return found, f"It is of {found.commit[:7]}, a commit of another branch: no snapshot of this branch holds one."
-    said = [] if found.commit in line.before else [
-        f"It is of {found.commit[:7]}, a commit no branch has now: one that was amended, rebased or squashed, or of a deleted branch."
-    ]
+        return found, f"It is of {found.commit[:7]}, {whose(found)}: no snapshot of this branch holds one."
+    said = [] if found.commit in line.before else [f"It is of {found.commit[:7]}, a commit this branch had before it was amended or rebased."]
     newest = holding(lambda commit: True)[-1]
     if newest.made_at > found.made_at and newest.assets[name]["content_hash"] != found.assets[name]["content_hash"]:
-        said.append(f"Another branch has a newer one, of {newest.made_at[:10]}, at {newest.commit[:7]}.")
+        own = "an older commit of this branch" if newest.commit in line.before or newest.commit in line.once else whose(newest)
+        said.append(f"One made later, on {newest.made_at[:10]}, is of {newest.commit[:7]}, {own}.")
     return found, " ".join(said)
 
 
@@ -7301,7 +7313,12 @@ def restore(
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     _restore_scores(wanted, raw, declared, directory, store, snapshots, report)
-    built.after_a_restore(directory, had)
+    placed = [path for _, declared, *_ in report.put_back for path in declared.split(", ")]
+    for name, *_ in report.put_back:
+        kind, _, own = name.rpartition("/")
+        entry = (raw.get(KIND_TABLES.get(kind, "")) or {}).get(own)
+        placed += [entry[key] for key in ("preview_path", "metrics_path") if isinstance(entry, dict) and isinstance(entry.get(key), str)]
+    built.after_a_restore(directory, had, placed)
     return report
 
 
@@ -7320,15 +7337,14 @@ def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, st
             if found is None or not found.files:
                 continue
             snapshots = snapshots if snapshots is not None else history(directory, store)
-            same: dict = {}  # whether the model on disk is a version, by its hash: each is asked of the disk once
-            for taken in reversed(snapshots):
-                record = taken.assets.get(name) or {}
-                known = record.get("content_hash")
-                if isinstance(known, str) and isinstance(record.get("metrics"), dict) and same.setdefault(known, None) is None:
-                    same[known] = _holds(declared[name][1], known)
-                if known and same.get(known):
-                    holder = taken
-                    break
+            scored = [taken for taken in snapshots if isinstance((taken.assets.get(name) or {}).get("metrics"), dict)]
+            if not scored:
+                continue
+            try:
+                here = getattr(hashing.hash_path(declared[name][1]), "content_hash", None)
+            except (OSError, ValueError):
+                continue
+            holder = next((taken for taken in reversed(scored) if taken.assets[name].get("content_hash") == here), None)
         scores = ((holder.assets.get(name) if holder is not None else None) or {}).get("metrics")
         if not isinstance(scores, dict):
             continue

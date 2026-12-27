@@ -1049,7 +1049,7 @@ Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `
 
 | Where | What it covers |
 |---|---|
-| `show_reviews = false` under `[project]` in a `chartbook.toml` | That pipeline, on its own site and in every catalog. A catalog reads it from the pipeline's newest snapshot, and leaves the reviews out of its older ones too A review that another pipeline recorded of it stays on that pipeline's own site |
+| `show_reviews = false` under `[project]` in a `chartbook.toml` | That pipeline, on its own site and in every catalog. A catalog reads it from the pipeline's newest snapshot, and leaves the reviews out of its older ones too. A review that another pipeline recorded of it stays on that pipeline's own site |
 | `show_reviews = false` under `[project]` in a `catalog.toml` | Everything in that catalog |
 | `show_reviews = false` under `[site]` in your settings, or `CHARTBOOK_SITE_SHOW_REVIEWS=false` | Every site you build |
 

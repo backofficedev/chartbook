@@ -351,7 +351,7 @@ class TestRestoreKeepsToTheBranch:
         (folder / "more.txt").write_text("c", encoding="utf-8")
         _commit(folder)
         (folder / "m.bin").unlink()
-        assert "Another branch has a newer one, of 2026-01-02" in snapshot.restore(folder).remarks["model/m"]
+        assert "One made later, on 2026-01-02, is of" in snapshot.restore(folder).remarks["model/m"]
         assert (folder / "m.bin").read_text(encoding="utf-8") == "A"
 
     def test_an_amended_commits_version_is_newer_than_the_one_before(self, work):
@@ -364,7 +364,37 @@ class TestRestoreKeepsToTheBranch:
         _git(folder, "commit", "-q", "--amend", "-m", "better words")
         (folder / "m.bin").unlink()
         said = snapshot.restore(folder).remarks["model/m"]
-        assert (folder / "m.bin").read_text(encoding="utf-8") == "B" and "a commit no branch has now" in said
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "B" and "a commit this branch had before it was amended or rebased" in said
+
+    def test_a_deleted_branchs_model_is_named_and_not_put_back(self, work):
+        folder = self._model(work)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        _git(folder, "switch", "-q", "-c", "exp")
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        (folder / "m.bin").write_text("B", encoding="utf-8")
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "switch", "-q", "main")
+        _git(folder, "branch", "-q", "-D", "exp")
+        (folder / "more.txt").write_text("c", encoding="utf-8")
+        _commit(folder)
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "A" and "a commit no branch has now" in said
+
+    def test_a_later_snapshot_of_an_older_commit_is_not_called_another_branchs(self, work):
+        folder = self._model(work)
+        first = _git(folder, "rev-parse", "HEAD").strip()
+        (folder / "note.txt").write_text("b", encoding="utf-8")
+        _commit(folder)
+        snapshot.make(folder, made_at="2026-01-01T00:00:00Z")
+        _git(folder, "checkout", "-q", first)
+        (folder / "m.bin").write_text("B", encoding="utf-8")
+        snapshot.make(folder, made_at="2026-01-02T00:00:00Z")
+        _git(folder, "switch", "-q", "main")
+        (folder / "m.bin").unlink()
+        said = snapshot.restore(folder).remarks["model/m"]
+        assert (folder / "m.bin").read_text(encoding="utf-8") == "A" and "an older commit of this branch" in said
 
     def test_a_table_put_back_first_keeps_to_the_branch_and_stops_nothing(self, work):
         folder = work / "m"
@@ -545,6 +575,24 @@ class TestACitationOfAPin:
         assert blocked("<script>import('https://cdn.x/a.js')</script>")
         assert not blocked('<!-- <script src="https://cdn.x/a.js"></script> --><svg/>')
         assert not blocked("<script>\n// vegaEmbed(x)\n/* vegaEmbed(x) */ let u = 'https://x.org';</script><svg/>")
+
+    def test_what_a_string_or_a_comment_holds(self):
+        from chartbook.writers.react import draws_with_blocked_scripts as blocked
+
+        assert blocked("""<script>var a = "<!--";</script><script>vegaEmbed('#v', s)</script><p>--></p>""")
+        assert blocked('<script>/* a note */ vegaEmbed("#v", s)</script>')
+
+    @pytest.mark.parametrize("piece", ["<!--", " /*", "import ", "<script ", "<script>", " //", "import{a", "vegaEmbed (/*"])
+    def test_a_file_written_to_be_slow_is_not(self, piece):
+        import time
+
+        from chartbook.writers.react import _from_the_web
+        from chartbook.writers.react import draws_with_blocked_scripts as blocked
+
+        for html in (piece * 60_000, "<script>" + piece * 60_000, "<script>import" + " " * 200_000 + piece):
+            began = time.perf_counter()
+            blocked(html), _from_the_web(html)
+            assert time.perf_counter() - began < 5, html[:40]
 
 
 class TestSmallThings:
