@@ -2599,7 +2599,7 @@ def kept_said(sources: list) -> str:
     """What is said of a kept asset beside what it is made from, which changed (:func:`kept_from_what_moved`)."""
     return (
         f"kept as it was, while {' and '.join(sources)}, which it is made from, changed. "
-        f"If it is to change too, delete its file and run `chartbook run`"
+        f"If it is to change too, delete its file and run `chartbook run --remake`"
     )
 
 
@@ -2828,7 +2828,9 @@ def _pinnable(store: Store, group: list[Snapshot], now: Optional[datetime] = Non
     the one a folder is on, that has one. So for each branch and tag of
     each repository the snapshots were made from, the first of its
     commits, walking back, that has a snapshot is pinnable, and the newest
-    snapshot there is the one. A repository that is gone says nothing.
+    snapshot there is the one. A repository that is gone says nothing: of
+    a commit whose every such folder is gone, the git tags its snapshots
+    recorded are taken as they were.
 
     :param now: The time the plan is made at.
     :returns: The records' paths.
@@ -2839,16 +2841,18 @@ def _pinnable(store: Store, group: list[Snapshot], now: Optional[datetime] = Non
         if not made_in_the_future(taken, now):
             at_commit.setdefault(taken.commit, []).append(taken)
     keep: set[Path] = set()
-    seen: set[Path] = set()
+    seen: dict[Path, bool] = {}  # each folder asked, and whether it is a repository still
     for taken in group:
-        for top in origins(store, taken):
+        made_from = origins(store, taken)
+        for top in made_from:
             if top in seen:
                 continue
-            seen.add(top)
             try:
                 tips = _git(top, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags")
             except SnapshotError:
+                seen[top] = False
                 continue
+            seen[top] = True
             for tip in set(tips.split()):
                 try:
                     walk = _git(top, "rev-list", tip)
@@ -2858,6 +2862,11 @@ def _pinnable(store: Store, group: list[Snapshot], now: Optional[datetime] = Non
                     if commit in at_commit:
                         keep.add(at_commit[commit][-1].path)
                         break
+    for commit, there in at_commit.items():
+        # Moved, or cloned again elsewhere: no folder noted can say which tags there are, and a snapshot says those its
+        # commit had, so the one of the draft that was sent out is not let go because a folder has another name
+        if any(taken.tags for taken in there) and not any(seen.get(top) for taken in there for top in origins(store, taken)):
+            keep.add(there[-1].path)
     return keep
 
 
@@ -5083,6 +5092,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         said = str(error).strip()
         index, index_skipped = None, said.splitlines()[0].rstrip(".") if said else type(error).__name__
         stored.pop("index", None)
+    if same is None and (theirs := _newest_not_here(code, snapshot, store)) is not None:
+        newer, newer_why = theirs, "unknown"  # this one takes the place of a colleague's, whose commit is not pulled here
     kept_documents, stored["documents"] = _put_documents(directory, documents, pending, staging)
     snapshot = dataclasses.replace(snapshot, index=index, documents=kept_documents, stored={k: v for k, v in stored.items() if v})
     # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
@@ -5131,6 +5142,37 @@ def _is_before(top: Path, commit: str, other: str) -> bool:
     except SnapshotError:
         return False
     return True
+
+
+def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional[Snapshot]:
+    """The pipeline's newest snapshot as one is made, where it is of a commit this clone does not have: a colleague's, not pulled here. None where it is not, or cannot be told.
+
+    Its record is the one read, of all there are: a store may be a synced folder.
+    """
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+
+    if not isinstance(store, FolderStore):
+        return None
+    folders = []
+    for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
+        place = Path(store.root) / top / pipeline_folder(snapshot.pipeline)
+        with contextlib.suppress(OSError):
+            folders += [(name, place / name / OWN_DIR / RECORD_FILE) for name in os.listdir(place) if is_snapshot_folder(name)]
+    for _, path in sorted(folders, reverse=True):
+        with contextlib.suppress(SnapshotError, StoreError, OSError, ValueError):
+            if read_kept_record(path).made_by == "pin":
+                continue
+            taken = read(path)
+            if taken.pipeline != snapshot.pipeline or taken.subdirectory != snapshot.subdirectory or made_in_the_future(taken):
+                continue
+            if identity_keys(taken) and identity_keys(snapshot) and not identity_keys(taken) & identity_keys(snapshot):
+                continue
+            try:
+                _git(code.top, "cat-file", "-e", taken.commit + "^{commit}")
+            except SnapshotError:
+                return taken
+            return None
+    return None
 
 
 def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[Optional[Snapshot], str]:
@@ -5352,6 +5394,12 @@ def _rows_since(directory: Path, taken: Snapshot, store: Store, put_from: Option
         }
         for name, sources in kept_from_what_moved(read_merged_manifest(directory)[0], moved) if moved else ():
             if name in taken.assets and name in before.assets:
+                trained_on = taken.assets[name].get("trained_on")
+                if isinstance(trained_on, dict) and all(
+                    source in taken.assets and taken.assets[source].get("content_hash") in (trained_on.get(source), trained_on.get(taken.assets[source].get("id")))
+                    for source in sources
+                ):
+                    continue  # a model trained on just these files: it is the snapshot before that had others beside it
                 told.append((taken.assets[name]["id"], kept_said(sources)))
     except (OSError, ValueError):
         pass  # a manifest that cannot be read is said by what reads it
@@ -7103,8 +7151,11 @@ def restore(
                     f"assets back; another pipeline's are read where they are pinned."
                 )
             wanted.append(str(ref))
+    from chartbook import built
+
     snapshots = locked = None  # read once, when an asset needs one
     line = Line()
+    had = built.before_a_restore(directory)
     by_preview: dict = {}  # the snapshot each chart's preview was put back from, by the preview's path
     for name in wanted:
         table_entry = structured_table_entry(raw, name)
@@ -7249,7 +7300,51 @@ def restore(
             report.remarks[name] = why
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
+    _restore_scores(wanted, raw, declared, directory, store, snapshots, report)
+    built.after_a_restore(directory, had)
     return report
+
+
+def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, store: Store, snapshots: Optional[list], report: "Restored") -> None:
+    """Write the scores of each model put back, or on disk, whose ``metrics_path`` is not: the build that made them trained the model, and one that finds it there makes neither again."""
+    models = raw.get("models") if isinstance(raw.get("models"), dict) else {}
+    for name in wanted:
+        entry = models.get(name.partition("/")[2]) if name.startswith("model/") else None
+        plain = safe_relative(entry.get("metrics_path")) if isinstance(entry, dict) and isinstance(entry.get("metrics_path"), str) else None
+        if plain is None or name not in declared or os.path.lexists(directory / plain):
+            continue
+        holder = next((taken for one, _, taken, _ in report.put_back if one == name), None)
+        placed = holder is not None
+        if holder is None:
+            found = hashing.find_files(declared[name][1])
+            if found is None or not found.files:
+                continue
+            snapshots = snapshots if snapshots is not None else history(directory, store)
+            same: dict = {}  # whether the model on disk is a version, by its hash: each is asked of the disk once
+            for taken in reversed(snapshots):
+                record = taken.assets.get(name) or {}
+                known = record.get("content_hash")
+                if isinstance(known, str) and isinstance(record.get("metrics"), dict) and same.setdefault(known, None) is None:
+                    same[known] = _holds(declared[name][1], known)
+                if known and same.get(known):
+                    holder = taken
+                    break
+        scores = ((holder.assets.get(name) if holder is not None else None) or {}).get("metrics")
+        if not isinstance(scores, dict):
+            continue
+        text = json.dumps(scores, indent=2) + "\n"
+        try:
+            (directory / plain).parent.mkdir(parents=True, exist_ok=True)
+            with open(directory / plain, "x", encoding="utf-8", newline="\n") as file:
+                file.write(text)
+        except OSError as error:
+            report.left.append((name, f"its scores could not be written to {plain}: {error.strerror or error}"))
+            continue
+        if placed:
+            report.remarks[name] = f"{report.remarks.get(name, '')} Its scores are back too, at {plain}.".strip()
+        else:
+            report.left = [(one, why) for one, why in report.left if one != name]
+            report.put_back.append((name, plain, holder, len(text)))
 
 
 def _preview_companion(record: dict, declared: str) -> Optional[dict]:

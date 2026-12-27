@@ -390,6 +390,19 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
     )
     if compared.same:
         return f"{new}; earlier rows unchanged" if compared.newer else "the same rows, in other bytes"
+    if same_column and isinstance(before.get("as_of"), str) and isinstance(after.get("as_of"), str) and after["as_of"] < before["as_of"]:
+        # It ends sooner, as one built from an older download does. Whether the rows it has are the earlier one's is
+        # asked the other way round: of the earlier table, beside this record
+        told = f"it ends sooner, at {after['as_of']}, and ended at {before['as_of']}{counted}"
+        try:
+            back = rows_compared(after, before, taken, store, read)
+        except Exception:  # noqa: BLE001 - the earlier table is not in the store, or may not be read
+            return f"{told}; whether the rows up to there changed could not be told"
+        return f"{told}; the rows up to there are unchanged" if back.same else f"{told}; and rows up to there changed: {said(back, after, 'it', 'the earlier one')}"
+    gone, new_ones = _columns_changed(before, after, taken, store, read)
+    if gone or new_ones:
+        parts = [f"{', '.join(map(repr, names))} {'is' if len(names) == 1 else 'are'} {how}" for names, how in ((gone, "gone"), (new_ones, "new")) if names]
+        return f"its columns changed: {'; '.join(parts)}{counted}"
     told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it')}" + (f"; {new}" if compared.newer else "")
     if compared.index_column:
         from chartbook.resolve import _held
@@ -408,6 +421,19 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
             f"the whole difference"
         )
     return told
+
+
+def _columns_changed(before: Mapping, after: Mapping, taken, store, read: bool) -> tuple[list, list]:
+    """The columns a table had and has not now, and those it has now and had not; none where either cannot be read."""
+    from chartbook.resolve import _held
+
+    if not read:
+        return [], []
+    try:
+        was, now = (rowhash.Table.at(_held(store, dict(record), taken.pipeline)).schema().names() for record in (before, after))
+    except Exception:  # noqa: BLE001 - one is not in the store: its rows are said to differ, as they do
+        return [], []
+    return [name for name in was if name not in now], [name for name in now if name not in was]
 
 
 def rows_compared(pinned: Mapping, theirs: Mapping, taken, store, read: bool = True, at_hand=None) -> "rowhash.Compared":

@@ -413,7 +413,9 @@ class TestWithNoBuildOfYours:
             f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at "
             f"{commit} stands in: codes, model/ar1, treasury",
             f"  To build it yourself: in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`: a build "
-            f"of yours meets a pin by the same file or, for a dataframe, by the same rows up to the pin's last date.",
+            f"of yours meets a pin by the same file or, for a dataframe, by the same rows up to the pin's last date. "
+            "That snapshot is then the newest of its pipeline: back on its branch, `chartbook snapshot --as-is` again "
+            "puts the current one first.",
             "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.",
             "  Where a store is shared: point CHARTBOOK_STORE at the one that has them; in a synced folder, wait "
             "for the sync to finish, here and on the machine that made the pin.",

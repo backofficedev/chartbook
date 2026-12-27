@@ -471,7 +471,11 @@ class Stores:
             if entry.read_only:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
             if not entry.reachable:
-                raise StoreUnreachableError(f"Store {entry.name!r} is unreachable: {entry.store}")
+                other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
+                raise StoreUnreachableError(
+                    f"Store {entry.name!r} is unreachable: {entry.store}"
+                    + (f". Until it is back, `chartbook snapshot --store {other}` puts a snapshot in store {other!r}" if other else "")
+                )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
         return [e.store for e in chosen]

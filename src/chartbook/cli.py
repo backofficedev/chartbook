@@ -2155,6 +2155,19 @@ def _newest_stored(manifest):
     return store, newest
 
 
+def _index_once(taken, store) -> tuple:
+    """A snapshot's index (:func:`chartbook.snapshot.stored_index`), read once for one command: ``search`` lists the assets and then reads their texts."""
+    from chartbook import snapshot
+
+    context = click.get_current_context(silent=True)
+    if context is None:
+        return snapshot.stored_index(taken, store)
+    read = context.find_root().meta.setdefault("chartbook.indexes", {})
+    if str(taken.path) not in read:
+        read[str(taken.path)] = snapshot.stored_index(taken, store)
+    return read[str(taken.path)]
+
+
 def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
     """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
 
@@ -2197,7 +2210,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart", "Table", "Claim")):
     with reading:
         for pipeline_id, taken in newest.items():
             if taken is not None:
-                idx = snapshot.stored_index(taken, store)
+                idx = _index_once(taken, store)
                 _say_no_index(pipeline_id, taken, store, why=idx[1])
                 assets = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
             else:
@@ -2254,7 +2267,7 @@ def _ls_records(manifest, kinds=None):
                     continue
                 taken = newest[pipeline_id]
                 if taken is not None:
-                    idx = snapshot.stored_index(taken, store)
+                    idx = _index_once(taken, store)
                     _say_no_index(pipeline_id, taken, store, why=idx[1])
                     own = snapshot.stored_pipeline_record(taken, store, index_records=idx[0])
                     stored = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
@@ -2483,8 +2496,6 @@ def _of_the_newest_snapshots(manifest, site_records: list) -> list:
     """
     if manifest["project"]["type"] != "catalog":
         return site_records
-    from chartbook import snapshot
-
     store, newest = _newest_stored(manifest)
     shown = {
         r["id"]: {(one.get("commit"), one.get("made_at")) for one in (r.get("snapshots") or [])[:1] if isinstance(one, dict)}
@@ -2499,7 +2510,7 @@ def _of_the_newest_snapshots(manifest, site_records: list) -> list:
     kept = [r for r in site_records if (r.get("id") if r.get("kind") == "Pipeline" else r.get("pipeline")) not in since]
     with store.reading() if store is not None else contextlib.nullcontext():
         for pipeline_id, taken in since.items():
-            own = [r for r in snapshot.stored_index(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+            own = [r for r in _index_once(taken, store)[0] if isinstance(r, dict) and isinstance(r.get("id"), str)]
             kept += [_of_plain_types(r) for r in own if r.get("pipeline") == pipeline_id or r["id"] == pipeline_id]
     return kept
 
@@ -9690,9 +9701,11 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
     with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
         results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
+        old_values: list = []
         macro_problems = claims_mod.check_tex_macros(
-            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs
+            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs, stale=old_values
         ) if macro_manifest is not None else []
+        macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
     writing = {Path(a).resolve() for a in appendices}
     for note in tex_notes:
@@ -9780,7 +9793,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
                 rel = str(m.file)
             click.echo(f"FAIL {rel}:{m.line}: {m.written}: {m.message}")
         if macro_problems:
-            click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart name(s) name nothing.", err=True)
+            click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart use(s) that name nothing, or print an old value.", err=True)
         if not failures:
             unchecked = sum(1 for r in results if r.unchecked)
             whys = sorted({r.unchecked_why or "not pinned yet" for r in results if r.unchecked})

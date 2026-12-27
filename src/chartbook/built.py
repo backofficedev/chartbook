@@ -660,9 +660,55 @@ def _linked_before(directory: Path, earlier: dict) -> dict:
             there = built_files(directory)
         except (OSError, ValueError):
             there = {}
-        for name in there:
+        was = earlier.get("outputs_before") if isinstance(earlier.get("outputs_before"), dict) else {}
+        back = earlier.get("put_back") if isinstance(earlier.get("put_back"), dict) else {}
+        began = earlier.get("hashed_at") if isinstance(earlier.get("hashed_at"), int) else None
+        for name, path in there.items():
+            with contextlib.suppress(OSError):
+                stat = path.stat()
+                if back.get(name) == {"size": stat.st_size, "time": int(stat.st_mtime)}:
+                    continue  # as `chartbook restore` put it back since
+                if began is not None and name in was and _made_again(path, stat, was[name], began) is False:
+                    continue  # there before that build, and not written by it: a costly output it did not make again
             found[name] = sorted({*found.get(name, []), *(str(one) for one in ids)})
     return found
+
+
+def before_a_restore(directory: Union[str, Path]) -> Optional[set]:
+    """The built files a folder has, where a linked build's mark may be on any that is put back; None where there is no such mark to take off."""
+    note = read(directory)
+    if not isinstance(note, dict) or not (note.get("links") or note.get("linked_outputs")):
+        return None
+    try:
+        return set(built_files(Path(directory)))
+    except (OSError, ValueError):
+        return None
+
+
+def after_a_restore(directory: Union[str, Path], had: Optional[set]) -> None:
+    """Take a linked build's mark off each file that ``chartbook restore`` put back: it is a snapshot's, whatever a build left at its path before.
+
+    :param had: What :func:`before_a_restore` gave.
+    """
+    if had is None:
+        return
+    note = read(directory)
+    if not isinstance(note, dict):
+        return
+    try:
+        put = {name: path.stat() for name, path in built_files(Path(directory)).items() if name not in had}
+    except (OSError, ValueError):
+        return
+    if not put:
+        return
+    marked = note.get("linked_outputs")
+    if isinstance(marked, dict):
+        note["linked_outputs"] = {name: ids for name, ids in marked.items() if name not in put}
+    if note.get("state") != "built":
+        noted = note.get("put_back") if isinstance(note.get("put_back"), dict) else {}
+        note["put_back"] = {**noted, **{name: {"size": stat.st_size, "time": int(stat.st_mtime)} for name, stat in put.items()}}
+    with contextlib.suppress(OSError):
+        _write(note_path(directory), note)
 
 
 def _made_again(path: Path, stat: os.stat_result, before: Optional[dict], began: int) -> Optional[bool]:
@@ -736,7 +782,8 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
         directory, pipeline, uuid.uuid4().hex, moment.strftime("%Y-%m-%dT%H:%M:%SZ"), int(moment.timestamp()),
         before=earlier or None, links=tuple(sorted(links)),
         inherited=_linked_before(directory, earlier),
-        outputs_before=earlier["outputs"] if earlier.get("state") == "built" and isinstance(earlier.get("outputs"), dict) else {},
+        # Of the last build that ended: what is as it says was not made by one that did not
+        outputs_before=next((said for said in (earlier.get("outputs" if earlier.get("state") == "built" else "outputs_before"),) if isinstance(said, dict)), {}),
     )
     from chartbook.lock import LOCK_FILE
 
@@ -751,7 +798,7 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
         except OSError:
             continue  # gone since it was listed: not what the build runs on
     try:
-        _write(note_path(directory), _note(building, "building"))
+        _write(note_path(directory), _note(building, "building", outputs_before=building.outputs_before))
     except OSError:
         building.kept = False
     return building

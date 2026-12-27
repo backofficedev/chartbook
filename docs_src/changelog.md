@@ -71,6 +71,12 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - With `mode = "results"`, `chartbook lock inputs` and `lock inputs --update` no longer undo each other over a table whose display file git ignores.
 - `chartbook audit --impact` lists each place where the paper uses the asset with `\cbval`, `\cbtable` or `\cbchart`. It looked at `\cbcheck` alone, and could say that nothing depends on a chart the paper shows.
+- **A stale number in a paper is found.** `\cbval` prints the value in the file that `chartbook export tex` wrote. Where that file is older than the claim, `chartbook claims check-tex` and `chartbook audit --check` fail, and `chartbook run --check` warns. They said OK.
+- **`chartbook restore` puts back a model's scores too,** the file at its `metrics_path`. In a fresh clone a kept model came back without them, and `chartbook run` then stopped.
+- After a build with a linked dependency that failed, a kept output that it did not make no longer has to be made again.
+- `chartbook snapshot` says when the newest snapshot was of a commit that you have not pulled. What a dependency's update says of data that ends sooner, or whose columns changed, is that, not "earlier rows changed".
+- `chartbook store gc` keeps the snapshot of a commit that had a git tag after the project's folder is moved.
+- A file with git's conflict marks in it is said to have them.
 - A catalog shows the tags of snapshots made with 0.8.0 as their `chartbook.toml` has them. A project that had not changed since stayed under `Gdp`, apart from those under `GDP`.
 - `chartbook publish` names the dataframes in a DuckDB source, whose rows it does not stage, and no longer counts them as staged. `create-data-glimpses` names them too.
 - A `date_col` that is not one name is refused with its place in `chartbook.toml`; it ended a docs build in a traceback. So did a wrong `key_cols`, or a claim's `data_path`, with `chartbook snapshot --as-is`.

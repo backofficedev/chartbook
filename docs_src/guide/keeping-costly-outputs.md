@@ -59,6 +59,6 @@ def task_extract_filings():
     }
 ```
 
-So nothing makes it again when its inputs change. If the asset names them in `depends_on`, `chartbook lock outputs` and `chartbook snapshot` tell you when one changed and the kept output did not. To make it again, delete its file and run `chartbook run`.
+So nothing makes it again when its inputs change. If the asset names them in `depends_on`, `chartbook lock outputs` and `chartbook snapshot` tell you when one changed and the kept output did not. To make it again, delete its file and run `chartbook run --remake`.
 
 For everything else about `keep`, see {doc}`../reference/configuration`.

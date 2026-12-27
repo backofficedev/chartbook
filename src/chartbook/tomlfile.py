@@ -85,6 +85,12 @@ def loads(text: str) -> dict[str, Any]:
     text = text[1:] if text.startswith(BOM) else text
     try:
         return tomli.loads(text)
+    except TOMLDecodeError as error:
+        marks = [number for number, line in enumerate(text.splitlines(), start=1) if line.startswith(("<<<<<<< ", ">>>>>>> "))]
+        if not marks:
+            raise
+        # As tomli's own, so that what reads a place out of it still does
+        raise TOMLDecodeError(f"Git's conflict marks are in it, at line {marks[0]}: edit it to what it should say, and take them out", text, error.pos) from None
     except RecursionError as error:
         # Arrays or tables nested past what the parser follows: said as TOML it cannot read, as any other fault is
         raise TOMLDecodeError(str(error), text, 0) from None

@@ -3043,8 +3043,16 @@ def check_claims(
             tex_files = []
         if tex_files:
             # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
-            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm):
+            old_values: list = []
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values):
                 problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
+            for said in old_values:
+                # A warning here, since `chartbook run` checks before the build that writes the file again;
+                # `claims check-tex` and `audit --check`, which are of the paper as it is, fail on it
+                if tex_warnings:
+                    warnings.warn(f"{display_path(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
+                else:
+                    problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said

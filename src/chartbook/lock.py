@@ -5825,6 +5825,15 @@ def _sync_from_snapshots(
         # Moved as the folder is, and said: an update is expected to move forward
         report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
     elif (
+        directory is None and is_pinned and locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made)
+        and _made_before(newest, locked_made)
+        and not has_named(was, (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))(), directory)
+    ):
+        report.events.append(PinEvent("behind", key, detail=(
+            f"moved back to an older snapshot: the store does not have the one pinned, made {locked_made[:16].replace('T', ' ')} UTC. "
+            f"{NOT_SYNCED_YET}. To keep the pin until then, put {report.lockfile.name} back from git"
+        )))
+    elif (
         directory is None and is_pinned and locked_commit and not (declared or {}).get("commit")
         and (made_from := next((top for top in snapshot.origins(store, newest) if (top / newest.subdirectory).is_dir()), None)) is not None
         and not _one_commit(newest.commit, locked_commit) and snapshot._is_before(made_from, newest.commit, locked_commit)
@@ -5837,15 +5846,6 @@ def _sync_from_snapshots(
             f"moved back: the newest snapshot is of {newest.commit[:7]}, an earlier commit than the {locked_commit[:7]} pinned before, "
             f"made again {newest.made_at[:16].replace('T', ' ')} UTC. For the later one to be the newest, make a snapshot at "
             f"it (`chartbook run --snapshot` in {plain_line(str(made_from / newest.subdirectory), 300)}), and update again"
-        )))
-    elif (
-        directory is None and is_pinned and locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made)
-        and _made_before(newest, locked_made)
-        and not has_named(was, (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))(), directory)
-    ):
-        report.events.append(PinEvent("behind", key, detail=(
-            f"moved back to an older snapshot: the store does not have the one pinned, made {locked_made[:16].replace('T', ' ')} UTC. "
-            f"{NOT_SYNCED_YET}. To keep the pin until then, put {report.lockfile.name} back from git"
         )))
 
     records: dict[str, dict] = {}
