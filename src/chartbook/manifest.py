@@ -195,8 +195,9 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        from chartbook._installs import install_said
+        from chartbook._installs import _made_by_uv, install_said
 
+        pip = "uv pip install" if _made_by_uv() else "pip install"
         said = (
             f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook {__version__}. "
         )
@@ -205,7 +206,7 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         if any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later):
             # The tool has no such version: until 0.9 there was one package, with everything in it
             raise RequiresChartbookError(
-                f'{said}Install one that meets it in the project\'s own environment: `pip install "chartbook{value}"`, or '
+                f'{said}Install one that meets it in the project\'s own environment: `{pip} "chartbook{value}"`, or '
                 f'`uv add "chartbook{value}"` in a uv project. Then type `uv run chartbook`, or activate that environment, '
                 f"so that its own command is the one that runs."
             )

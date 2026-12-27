@@ -110,3 +110,27 @@ test("a figure's own title is given as words", () => {
   assert.equal(plainTitle("Bikes &amp; rain"), "Bikes & rain");
   for (const none of [undefined, null, {}, { text: 3 }]) assert.equal(plainTitle(none), "");
 });
+
+test("a size or a colour given for each point is data, and stays as the author made it", () => {
+  // plotly.py 6 and later write a list of numbers as `bdata`
+  const people = { bdata: "6AOghgEAoLsNAA==", dtype: "i4" };
+  const bubbles = themeFigure(
+    {
+      data: [
+        { type: "scatter", mode: "markers", x: [1, 2, 3], y: [1, 2, 3], marker: { size: people, sizemode: "area", sizeref: 2250, color: people, coloraxis: "coloraxis" } },
+        { type: "scattergl", mode: "markers", x: [1, 2], y: [1, 2], marker: { size: [4, 40], color: ["red", "grey"] } },
+        { type: "bar", x: [1, 2], y: [1, 2], marker: { color: people, coloraxis: "coloraxis" } },
+        { type: "scatter", mode: "markers", x: [1], y: [1], marker: { size: 3, color: "pink" } },
+      ],
+      layout: { coloraxis: { colorscale: [[0, "#000"], [1, "#fff"]] } },
+    },
+    false,
+    PALETTE,
+  );
+  const [scatter, listed, bar, plain] = bubbles.data;
+  assert.deepEqual([scatter.marker.size, scatter.marker.color, scatter.marker.sizeref], [people, people, 2250]);
+  assert.deepEqual([listed.marker.size, listed.marker.color], [[4, 40], ["red", "grey"]]);
+  assert.deepEqual(bar.marker.color, people);
+  assert.deepEqual([plain.marker.size, plain.marker.color], [7, PALETTE.series[3]]); // one look for the whole series is the site's
+  assert.deepEqual(bubbles.layout.coloraxis.colorscale, [[0, "#000"], [1, "#fff"]]);
+});

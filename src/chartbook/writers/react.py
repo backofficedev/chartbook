@@ -409,9 +409,11 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         })
     out["coverage"] = {"from": first.isoformat(), "to": last.isoformat(), "columns": coverage}
     sparks = {}
-    for column in frame.columns[:SPARK_COLUMNS]:
-        if column == date_col or not frame.schema[column].is_numeric():
-            continue
+    drawn = [c for c in frame.columns[:SPARK_COLUMNS] if c != date_col and frame.schema[c].is_numeric()]
+    if drawn and dates.n_unique() < len(frame):
+        # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
+        frame = frame.filter(pl.col(date_col).is_not_null()).group_by(date_col).agg(pl.col(drawn).cast(pl.Float64).fill_nan(None).mean()).sort(date_col)
+    for column in drawn:
         values = frame[column].drop_nulls()
         if len(values) < 4:
             continue

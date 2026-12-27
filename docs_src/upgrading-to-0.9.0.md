@@ -130,6 +130,6 @@ Without uv: `pipx install cruft`.
 
 ## If a check now fails
 
-`chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. `chartbook run` prints a warning and goes on, since the table's data is there.
+`chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 
 The {doc}`changelog` has the rest.

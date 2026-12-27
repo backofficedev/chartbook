@@ -913,6 +913,7 @@ def parse_toml_payload(
 
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
+_CODE_RE = re.compile(r"^0\d+\Z")
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
@@ -936,6 +937,8 @@ def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
         if has_unit:
             raise ValueError(f"non-finite value {text!r}")
         return text
+    if _CODE_RE.match(text) and not has_unit:
+        return text  # a code (a FIPS or ZIP code): as a number it would lose its zeros
     if _INT_RE.match(text):
         return int(text)
     if _FLOAT_RE.match(text):
@@ -1093,6 +1096,8 @@ def _toml_scalar(v: Any) -> str:
             raise ValueError(f"Cannot write non-finite float {v!r} to claim TOML.")
         return repr(v)
     if isinstance(v, datetime):
+        if v != v:  # pandas' NaT, which is a datetime
+            raise ValueError("Cannot write a missing date (NaT) to claim TOML.")
         return v.isoformat()
     if isinstance(v, date):
         return v.isoformat()
@@ -1262,7 +1267,11 @@ def _dataframe_or_rows_to_csv(
         columns = list(payload.columns)
     elif hasattr(payload, "to_dict") and hasattr(payload, "columns"):
         columns = [str(c) for c in payload.columns]
-        rows = payload.to_dict(orient="records")
+        # A gap is an empty cell, as a polars null is: pandas' own are NaN, NaT and NA, which are words in a file
+        rows = [
+            {str(name): value if there[name] else None for name, value in row.items()}
+            for row, there in zip(payload.to_dict(orient="records"), payload.notna().to_dict(orient="records"))
+        ]
     elif isinstance(payload, Sequence) and not isinstance(payload, (str, bytes)):
         rows = [dict(r) for r in payload]
         if not rows:

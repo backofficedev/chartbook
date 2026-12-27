@@ -97,6 +97,17 @@ class TestReadingFiles:
         assert late["start"] == pytest.approx(15 / 29, abs=1e-3) and late["end"] == 1 and late["fill"] == 0.5
         assert set(shown["sparks"]) == {"a", "late"}
 
+    def test_the_shape_of_data_with_several_rows_a_date_is_each_dates_mean(self, tmp_path):
+        """Every nth row of three towns jumped from one to another: a straight rise was drawn as a zigzag."""
+        path = tmp_path / "towns.parquet"
+        dates = pl.date_range(pl.date(2000, 1, 1), pl.date(2000, 4, 9), eager=True)
+        pl.concat([
+            pl.DataFrame({"date": dates, "town": [town] * 100, "level": [float(day + base) for day in range(100)]})
+            for town, base in (("a", 0), ("b", 500), ("c", 9000))
+        ]).write_parquet(path)
+        shape = describe_frame(path, "date")["sparks"]["level"]
+        assert shape == sorted(shape) and shape[0] == 0 and shape[-1] > 0.95
+
 
 class TestNotebooks:
     def _notebook(self):

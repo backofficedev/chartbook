@@ -167,3 +167,15 @@ def test_whose_site_it_is_does_not_hang_on_the_folders_name(tmp_path, before, af
     incremental.write_site_list(sites[0] / "docs", sites[0], ["index.html"])
     (sites[0] / "docs" / "index.html").write_text("a page", encoding="utf-8")
     assert bool(incremental.why_ask_before_replacing(sites[0] / "docs", sites[1])) is asked
+
+
+def test_a_manifest_that_does_not_parse_is_said_before_anyone_is_asked(tmp_path):
+    """It asked whether to replace the site of another project, and only a yes led to the comma that was missing."""
+    folder = _project(tmp_path / "x")
+    assert _build(folder, str(folder / "docs")).exit_code == 0
+    page = (folder / "docs" / "index.html").read_bytes()
+    manifest = folder / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + "\nbroken = [1\n", encoding="utf-8", newline="\n")
+    result = _build(folder, str(folder / "docs"))
+    assert result.exit_code == 1 and "is not valid TOML" in result.output and "another project" not in result.output
+    assert (folder / "docs" / "index.html").read_bytes() == page

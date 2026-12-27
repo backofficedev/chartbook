@@ -26,6 +26,12 @@ export function plainTitle(title: unknown): string {
   return decodeReferences(words);
 }
 
+/**
+ * Whether a marker's size or colour is one value a point, which is data: a list,
+ * or a list as plotly.py 6 and later write it, `{"bdata": …, "dtype": …}`.
+ */
+const byPoint = (value: unknown) => Array.isArray(value) || (typeof value === "object" && value !== null && "bdata" in value);
+
 /** The author's figure, in the site's type, grid and hues. The data are untouched. */
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
@@ -42,14 +48,15 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     }
     const type = t.type ?? "scatter";
     if (type === "bar") {
-      out.marker = { ...t.marker, color: c, line: { width: 0 } };
+      out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : c, line: { width: 0 } };
       out.opacity = 0.85;
     } else if (type === "scatter" || type === "scattergl") {
       const mode = t.mode ?? "lines";
       if (mode.includes("lines")) out.line = { ...t.line, color: c, width: compact ? 1.5 : 2 };
       if (mode.includes("markers")) {
-        const size = Array.isArray(t.marker?.size) ? t.marker.size : Math.max(Number(t.marker?.size) || 0, 7);
-        out.marker = { ...t.marker, color: c, size, line: { color: surface, width: 1 } };
+        const size = byPoint(t.marker?.size) ? t.marker.size : Math.max(Number(t.marker?.size) || 0, 7);
+        const color = byPoint(t.marker?.color) ? t.marker.color : c;
+        out.marker = { ...t.marker, color, size, line: { color: surface, width: 1 } };
       }
       if (t.fill && t.fill !== "none") out.fillcolor = alpha(c, 0.12);
     }

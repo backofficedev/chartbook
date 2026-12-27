@@ -112,6 +112,13 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Clearer words** where the store's disk is full, where a store that is away may have what is missing, where a chart is of a kind that the site does not show, and where `chartbook add` adds nothing.
 - **A new pixi project** has no warnings from pixi, and the `ruff check` of a new project that uses uv has nothing to say of the lines and imports that it is made with.
 - **A missing library is no longer written down as a fault of the table.** Without numpy or pyarrow, a dataframe's record said that its rows could not be hashed, and the cache kept that for the same bytes, so installing the library did not mend it. Hashing now stops with the names of what to add.
+- **A folder of parquet files read from a pin with `format="pandas"` is as pandas reads it.** Its index came as a column, and whole numbers with a gap as floats, which are other numbers past 2^53.
+- **`tables.write` writes a missing value of a pandas table as an empty cell.** It wrote `nan` or `NaT`. A column whose name is a number keeps its values, which were left blank.
+- **A code with a leading zero in a table's CSV, such as the FIPS code `01001`, stays as it is.** It was read as the number 1001.
+- **An interactive chart that a site draws keeps the sizes and colours that are data**: those given for each point or bar. Every bubble was one size, and a colour scale was one colour.
+- **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
+- `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
+- `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
 
 ## [0.8.0] - 2026-12-24
 

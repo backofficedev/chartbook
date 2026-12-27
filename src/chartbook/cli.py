@@ -790,6 +790,13 @@ def _render_site(
     # a list of what a build wrote. One with no list, or another project's, is asked about
     why = "" if force_write else why_ask_before_replacing(output_dir, project_dir)
     if why:
+        from chartbook.manifest import _parse_toml_file
+
+        try:
+            _parse_toml_file(project_dir / "chartbook.toml")  # one that does not parse names no project, and builds nothing
+        except (ValueError, OSError) as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
         try:
             go_on = click.confirm(f"{why}\nReplace it? (-f/--force-write replaces it without asking)", default=False)
         except click.Abort:
