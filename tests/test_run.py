@@ -331,8 +331,6 @@ class TestBatchScript:
 
     def test_execute_hands_cmd_that_file_on_windows(self, monkeypatch, work):
         """Stands in for Windows: `os.name` says nt, and a fake cmd reads the file it was given."""
-        import subprocess as subprocesses
-
         given = {}
 
         def fake_run(arguments, **options):
@@ -340,10 +338,10 @@ class TestBatchScript:
             with open(arguments[-1], encoding="utf-8") as f:  # not Path: with os.name patched, Path() makes a WindowsPath
                 given["text"] = f.read()
             given["cwd"] = options["cwd"]
-            return subprocesses.CompletedProcess(arguments, 7)
+            return 7
 
         monkeypatch.setattr(os, "name", "nt")
-        monkeypatch.setattr(run.subprocess, "run", fake_run)
+        monkeypatch.setattr(run, "_to_its_end", fake_run)
         assert execute("python pull.py\npython render.py\n", work) == 7
         assert given["arguments"][:3] == ["cmd", "/d", "/c"] and given["arguments"][3].endswith(".cmd")
         assert given["text"] == _batch_script("python pull.py\npython render.py\n")

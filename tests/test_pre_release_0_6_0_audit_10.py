@@ -178,12 +178,12 @@ class TestCheckAndRunAudit10:
 
         def fake_run(cmd, **kwargs):
             recorded["cmd"] = cmd
-            return type("R", (), {"returncode": 0})()
+            return 0
 
         with (
             patch.object(os, "name", "nt"),
             patch.object(run, "_as_cmd_takes_it", return_value=tmp_path),
-            patch("subprocess.run", side_effect=fake_run),
+            patch.object(run, "_to_its_end", side_effect=fake_run),
         ):
             rc = run._execute("\n\necho hi\n", tmp_path, {})
         assert rc == 0
