@@ -95,6 +95,7 @@ def test_a_file_whose_place_a_page_takes_is_said(tmp_path):
     assert _build(folder, str(site)).exit_code == 0
     listed = (site / incremental.SITE_LIST).read_text(encoding="utf-8")
     (site / incremental.SITE_LIST).write_text(listed.replace("\nindex.html\n", "\n"), encoding="utf-8", newline="\n")
+    (site / "index.html").write_text("mine", encoding="utf-8")
     again = _build(folder, str(site))
     assert again.exit_code == 0 and "index.html is now index.html.yours" in again.output, again.output
     assert "Kept in" not in again.output and (site / "index.html.yours").is_file()
@@ -127,6 +128,22 @@ def test_a_file_of_a_person_where_a_page_is_to_be_is_renamed(tmp_path, monkeypat
     assert (site / "site.js").read_text(encoding="utf-8") != "mine"
 
 
+def test_a_page_deeper_down_and_a_linked_folder_are_left_alone(tmp_path):
+    site, elsewhere = tmp_path / "docs", tmp_path / "mydata"
+    elsewhere.mkdir()
+    (site / "notes").mkdir(parents=True)
+    incremental.write_site_list(site, tmp_path, ["index.html"])
+    (site / "notes" / "index.html").write_text("mine", encoding="utf-8")
+    (site / "search.html").write_text('<script src="_static/chartbook-freshness.js">', encoding="utf-8")  # a build's, which its list lost
+    try:
+        (site / "vendor").symlink_to(elsewhere, target_is_directory=True)
+    except OSError:
+        pytest.skip("no links here")
+    moved = incremental.set_aside(site, ["index.html", "notes/index.html", "search.html", "vendor/myst.js"])
+    assert {(a.as_posix(), b.as_posix()) for a, b in moved} == {("notes/index.html", "notes/index.html.yours"), ("vendor", "vendor.yours")}
+    assert (site / "vendor.yours").is_symlink() and not (site / "vendor").exists()
+
+
 def test_pages_that_git_left_behind_are_said_to_be_perhaps_a_builds(tmp_path):
     folder = _project(tmp_path / "x")
     assert _build(folder, str(folder / "docs")).exit_code == 0
@@ -136,7 +153,8 @@ def test_pages_that_git_left_behind_are_said_to_be_perhaps_a_builds(tmp_path):
 
 
 @pytest.mark.parametrize("before, after, asked", [
-    ("", "", False), ('name = "X"', 'id = "acme/x"\nname = "X"', False), ('id = "acme/x"', 'id = "acme/y"', True),
+    ("", "", False), ('name = "X"', 'id = "acme/x"\nname = "X"', False), ('name = "X"', 'name = "A new title"', False),
+    ('id = "acme/x"', 'id = "acme/y"', True),
 ])
 def test_whose_site_it_is_does_not_hang_on_the_folders_name(tmp_path, before, after, asked):
     sites = []

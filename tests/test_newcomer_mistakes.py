@@ -37,6 +37,7 @@ def _said(manifest: dict) -> list:
     ({"dataframes": {"a": {"path": "x", "series_id": "GDP", "csv_path": "y", "long_description": "z", "data_start_date": "2"}}}, []),
     ({"dataframes": {"a": {"path": "x", "date_column": "i"}}}, ["date_col"]),
     ({"dataframes": {"a": {"path": "x", "publisher": "BEA", "leader": "z", "valued": 1, "seasonally_adjusted": True}}, "stories": {}, "reviewers": {}}, []),
+    ({"dataframes": {"a": {"path": "x", "published": False, "depend_on": ["b"], "locked": True}}}, ["publish", "depends_on", "lock"]),
     ({"dataframes": {"a": {"path": "x", "provider": "BEA"}}}, ["providers"]),
 ])
 def test_a_name_nearly_right_is_said(manifest, meant):

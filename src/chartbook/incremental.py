@@ -648,20 +648,27 @@ def _spelled(relative) -> str:
 
 
 def _project_names(project_dir: Path) -> list:
-    """What a site's list may call the project it is of: the ``id`` its manifest gives, then its ``name``.
+    """What a site's list may call the project it is of: the ``id`` its manifest gives, then the one its git remote gives.
 
-    None where it gives neither: the name of its folder is another in each
-    clone, and says nothing of whose site it is.
+    None where it has neither: the name of its folder is another in each
+    clone, and its title changes, so neither says whose site it is.
     """
     from chartbook import tomlfile
+    from chartbook.identity import derive_pipeline_id
 
     for file in ("chartbook.toml", "catalog.toml"):
         try:
             project = tomlfile.read(Path(project_dir) / file).get("project")
         except (OSError, ValueError):
             continue
-        given = [project.get("id"), project.get("name")] if isinstance(project, dict) else []
-        return [" ".join(said.split()) for said in given if isinstance(said, str) and said.strip()]
+        project = project if isinstance(project, dict) else {}
+        given = project.get("id")
+        names = [" ".join(given.split())] if isinstance(given, str) and given.strip() else []
+        try:
+            derived = derive_pipeline_id({**project, "id": ""}, project_dir)
+        except (ValueError, TypeError, AttributeError):
+            return names
+        return [*names, derived] if "/" in derived else names
     return []
 
 
@@ -698,14 +705,36 @@ def write_site_list(site: Path, project_dir: Path, files: Iterable) -> None:
     replace_when_let(partial, file)
 
 
+#: The folders in a site that a build makes for itself: a file there with the name of one of its own is an earlier build's
+_FOLDERS_OF_A_BUILD = frozenset({"cb", "_sources", "_static", "_images", "_downloads", "_sphinx_design_static", "assets", "vendor", "versions", "search"})
+_NAMES_OF_A_BUILD = frozenset({".buildinfo", "objects.inv", "sitemap.xml.gz"})
+_SAID_IN_A_BUILDS = (b"chartbook-freshness.js", b"__CHARTBOOK__", b"Search.setIndex(")
+
+
+def is_an_earlier_builds(site: Path, file: Path) -> bool:
+    """Whether a file that a site's list does not name is by its look a build's all the same.
+
+    ``git checkout`` takes the list back and leaves the new pages, and a
+    merge may take one side's list.
+    """
+    if file.parts[0] in ("cb", "_sources", "versions") or file.name in _NAMES_OF_A_BUILD:
+        return True
+    try:
+        with open(Path(site) / file, "rb") as f:
+            start = f.read(1 << 18)
+    except OSError:
+        return False
+    return any(words in start for words in _SAID_IN_A_BUILDS)
+
+
 def set_aside(site: Path, written: Iterable) -> list:
     """Rename a person's files that stand where a build is to write, to ``NAME.yours``; the pairs of paths, before and after.
 
-    One at the site's top, whose name a page of another writer has, or
-    another case of it where the disk has one file for both; and a file
-    where a folder is to be, or the reverse. Deeper in the site are the
-    folders that a build makes, and there a file of the same name is one
-    that an earlier build left.
+    One whose name a page has, or another case of it where the disk has one
+    file for both; and a file or a link where a folder is to be, or the
+    reverse. In the folders that a build makes for itself, and where it
+    looks like a page of a build, a file of the same name is one that an
+    earlier build left, and is written over.
     """
     site = Path(site)
     pages, folders = {}, {}
@@ -714,7 +743,9 @@ def set_aside(site: Path, written: Iterable) -> list:
         for folder in file.parents:
             folders[_spelled(folder).casefold()] = folder
 
-    def stands(theirs: Path, ours: Path) -> bool:
+    def stands(theirs: Path, ours: Optional[Path]) -> bool:
+        if ours is None:
+            return False
         try:
             return _spelled(theirs) == _spelled(ours) or os.path.samefile(site / theirs, site / ours)
         except OSError:
@@ -724,8 +755,13 @@ def set_aside(site: Path, written: Iterable) -> list:
     for file in files_of_a_person(site):
         for path in (*reversed(file.parents[:-1]), file):
             name = _spelled(path).casefold()
-            page, folder = pages.get(name), folders.get(name) if path == file else None
-            if not (page is not None and stands(path, page) and (path != file or len(file.parts) == 1)) and not (folder is not None and stands(path, folder)):
+            if path != file:
+                in_the_way = stands(path, pages.get(name))  # a folder where a page is to be
+            elif stands(path, folders.get(name)):
+                in_the_way = True
+            else:
+                in_the_way = stands(path, pages.get(name)) and file.parts[0] not in _FOLDERS_OF_A_BUILD and not is_an_earlier_builds(site, file)
+            if not in_the_way:
                 continue
             if not os.path.lexists(site / path):
                 break  # it went with the folder it is in
@@ -749,7 +785,9 @@ def files_of_a_person(site: Path) -> list:
         return []
     kept = frozenset(KEPT_IN_A_SITE)
     theirs = []
-    for file in _walk_files(Path(site)):
+    # A link to a folder is one of theirs too, and nothing is written through it
+    links = [Path(root) / name for root, names, _ in os.walk(site) for name in names if os.path.islink(os.path.join(root, name))]
+    for file in sorted([*_walk_files(Path(site)), *links]):
         relative = file.relative_to(site)
         if relative.name in _NOBODYS_FILES or relative.name in (SITE_LIST, f"{SITE_LIST}.new") or _is_under(relative, kept):
             continue

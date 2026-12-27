@@ -90,6 +90,7 @@ import contextlib
 import dataclasses
 import json
 import os
+import posixpath
 import platform
 import re
 import subprocess
@@ -3615,7 +3616,7 @@ def require_committed(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
             f"everything in the pipeline's folder must be committed first."
-            + _ignore_hint(changes, _what_its_build_makes(directory, code))
+            + _ignore_hint(changes, _what_its_build_makes(directory, code, changes))
             + (
                 f" The build rewrote {', '.join(rewritten)}: review the diff (`git diff`) and commit them."
                 if rewritten else ""
@@ -3673,16 +3674,41 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     return done.returncode == 0
 
 
-def _what_its_build_makes(directory: Union[str, Path], code: Code) -> dict:
-    """The files a pipeline's manifest declares as built, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``."""
-    from chartbook.built import built_files
+def _what_its_build_makes(directory: Union[str, Path], code: Code, changes: list) -> dict:
+    """The files a build makes among *changes*, by their paths from the top of the repository, with what to write of each in the pipeline's ``.gitignore``.
 
+    Its whole folder (``_data/``) only where nothing else is in it that git
+    has or should: a line for ``src/`` would hide the code written there
+    next. Else the path as the manifest declares it. Claims, tables and
+    notebooks are not among them: those are committed.
+    """
+    from chartbook.run import what_a_build_writes
+
+    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
+    top = Path(os.path.abspath(directory))
+    made: dict = {}
+    committed = set()
     try:
-        files = built_files(directory)
+        for name, declared, files in what_a_build_writes(directory):
+            line = posixpath.normpath(declared.replace("\\", "/"))
+            theirs = [Path(os.path.relpath(file, top)).as_posix() for file in files]
+            if name.partition("/")[0] in ("claim", "table", "notebook"):
+                committed.update(theirs)
+            elif not line.startswith(("/", "..")) and not os.path.isabs(declared):
+                made.update({file: line for file in theirs})
     except (OSError, ValueError):
         return {}
-    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory.strip("/.") else ""
-    return {prefix + name: f"{name.split('/')[0]}/" if "/" in name else name for name in files}
+    for file in committed:
+        made.pop(file, None)
+    new = [line[3:].rstrip()[len(prefix):] for line in changes if line.startswith("??")]
+    whole = {}
+    for folder in {file.split("/")[0] for file in made if "/" in file}:
+        others = [file for file in new if file.startswith(f"{folder}/") and file not in made]
+        try:
+            whole[folder] = not others and not _git(top, "ls-files", "--", folder).strip()
+        except SnapshotError:
+            whole[folder] = False
+    return {prefix + file: f"{file.split('/')[0]}/" if whole.get(file.split("/")[0]) and "/" in file else line for file, line in made.items()}
 
 
 def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
@@ -3699,7 +3725,7 @@ def _ignore_hint(changes: list, made: Optional[dict] = None) -> str:
     if ignore:
         said = (
             f" But git should not hold what the build makes, or an environment: write {', '.join(f'`{line}`' for line in ignore)} "
-            f"in .gitignore, a line each, and commit that."
+            f"in the .gitignore beside chartbook.toml, a line each, and commit that."
         )
     if any(line is None for line in lines.values()):
         said += " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."

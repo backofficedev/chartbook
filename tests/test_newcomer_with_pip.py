@@ -65,10 +65,27 @@ def test_a_date_column_that_is_not_there_is_no_change_to_lock(walks):
 def test_what_the_build_makes_is_to_be_ignored_and_not_committed(walks):
     _git(walks, "add", "chartbook.toml")
     _git(walks, "commit", "-qm", "x")
-    with pytest.raises(SnapshotError, match=r"git should not hold what the build makes.*write `_data/` in .gitignore"):
+    with pytest.raises(SnapshotError, match=r"git should not hold what the build makes.*write `_data/` in the .gitignore"):
         require_committed(walks, "walks")
     assert "`.venv/`, `_data/`" in _ignore_hint(["?? a/.venv/x.py", "?? a/_data/b.csv", "?? a/notes.md"], {"a/_data/b.csv": "_data/"})
     assert _ignore_hint(["?? log.txt"], {}) == " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+
+
+def test_no_folder_that_holds_code_or_claims_is_to_be_ignored(walks):
+    """A line for `src/` hid each script written there afterwards, and one for the claims' folder stopped the check."""
+    _write(
+        walks, 'date_col = "date"\n',
+        'date_col = "date"\n\n[dataframes.out]\npath = "src/out.csv"\n\n[dataframes.raw]\npath = "data/raw/*.csv"\n\n'
+        '[notebooks.look]\npath = "nb/look.ipynb"\n\n[claims.mean]\ndata_path = "results/numbers.toml"\n',
+    )
+    for name in ("src/a.py", "src/out.csv", "data/raw/1.csv", "data/crosswalk.csv", "nb/look.ipynb", "results/numbers.toml"):
+        (walks / name).parent.mkdir(parents=True, exist_ok=True)
+        (walks / name).write_text("x\n", encoding="utf-8", newline="\n")
+    _git(walks, "add", "chartbook.toml", "src/a.py")
+    _git(walks, "commit", "-qm", "x")
+    with pytest.raises(SnapshotError) as refused:
+        require_committed(walks, "walks")
+    assert "write `_data/`, `data/raw/*.csv`, `src/out.csv` in the .gitignore beside" in str(refused.value), refused.value
 
 
 def test_a_folder_not_in_git_says_what_to_type(tmp_path):
@@ -89,8 +106,17 @@ def test_an_id_that_changed_with_the_remote_or_the_folder_is_said_once(walks):
     assert notes(walks) == []
     _git(walks, "remote", "add", "origin", "https://github.com/me/my-walks.git")
     said = notes(walks)
-    assert len(said) == 1 and "was walks at its last build, and is me/my_walks now" in said[0] and 'id = "walks"' in said[0], said
+    assert len(said) == 1 and "was walks at its last build here, and is me/my_walks now" in said[0] and 'id = "walks"' in said[0], said
     assert notes(walks) == []
+    # Another's clone: the lockfile has the ID from before there was a remote, and nothing is wrong
+    _git(walks, "add", "chartbook.lock")
+    _git(walks, "commit", "-qm", "locked")
+    _git(walks.parent, "clone", "-q", str(walks), "clone")
+    clone = walks.parent / "clone"
+    _git(clone, "remote", "set-url", "origin", "https://github.com/me/my-walks.git")
+    (clone / "_data").mkdir()
+    (clone / "_data" / "walks.csv").write_bytes((walks / "_data" / "walks.csv").read_bytes())
+    assert notes(clone) == []
     _git(walks, "remote", "remove", "origin")
     _write(walks, "[project]\n", '[project]\nid = "acme/chosen"\n')
     assert notes(walks) == []  # chosen by the person who wrote it

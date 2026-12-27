@@ -185,6 +185,10 @@ class TestTheProjectsOwnEnvironment:
         ("uv run python x.py", False), ("echo hello", False), ("Rscript x.R", False), ("pixi run doit", False), ("cat python.txt", False),
         ("bash build.sh", True), ("./build.sh", True), ("just all", True), (".venv/bin/python x.py", True), ("echo python is great", False),
         ("set -e\nA=1 Rscript -e 'a; b' && ls | sort", False), ("uv run a && make", True), ("# python\nuv sync", False),
+        ("uv run python x.py \\\n  --verbose", False), ("Rscript a.R 2>&1 | tee build.log", False), ("quarto render", False),
+        ("if [ -d x ]; then uv run python a.py; fi", False), ('"C:/Program Files/R/Rscript.exe" a.R', False), ('"/a b/.venv/bin/python" x', True),
+        ('echo "$(python a.py)"', True), ("for i in 1 2; do python a.py; done", True), ("PYTHONPATH=src python x.py", True),
+        ("export X=`python a.py`", True), ("call build.bat", True), ("git add make.py", False), ("source .venv/bin/activate", False),
     ])
     def test_a_script_that_does_not_use_the_environment_is_run_without_one(self, script, needs):
         assert surroundings.needs_a_python(script) is needs

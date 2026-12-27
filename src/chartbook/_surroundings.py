@@ -125,33 +125,28 @@ def without_python(directory: Union[str, Path]) -> Optional[Path]:
     return next((one for one in places if one.name == ".venv" and (one / "pyvenv.cfg").is_file()), None)
 
 
-#: Commands that start no Python of the project's: those that bring an environment of their own (``uv run`` makes
-#: a broken one again), and those of a shell and of other languages
-_NO_PYTHON = frozenset(
-    "uv uvx pixi poetry pdm hatch conda mamba micromamba pipenv pipx "
-    "rscript r stata stata-mp stata-se julia matlab octave sas node npm npx latexmk pdflatex xelatex lualatex bibtex biber docker git curl wget "
-    "cd echo printf set export true false test [ : mkdir cp mv rm rmdir ls cat touch ln pwd sleep date grep sed awk sort head tail tee wc "
-    "copy move del md rd type rem @echo".split()
+#: A command that starts Python, a tool that is a Python package's, or another script, which may start it: where a
+#: command stands in a line, after what may come before one
+_STARTS_PYTHON = re.compile(
+    r"(?:^|[;&|({`@])\s*(?:(?:then|do|else|if|elif|while|until|time|exec|env|call|!)\s+|\w+=(?:\"[^\"]*\"|[^\s\"$`(]*)\s+)*\"?"
+    r"(?:(?:(?<=\")[^\"\n]*[\\/]|[^\s;&|\"'()`]*[\\/])?(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make|just|nox|tox|invoke|dvc|bash|sh|zsh)"
+    r"(?:\.exe)?|[^\s;&|\"'()`]*\.(?:sh|py|bat|cmd))\"?(?=$|[\s;&|)`])",
+    re.MULTILINE | re.IGNORECASE,
 )
-_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+#: One that brings an environment of its own, and makes a broken one again
+_BRINGS_ITS_OWN = re.compile(r"(?:^|[\s;&|({@])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)\s+(?:run|sync|install)\b")
 
 
 def needs_a_python(script: str) -> bool:
-    """Whether a script may use the Python environment it is run in, so that a project's broken one matters.
+    """Whether a script starts what it finds first on ``PATH`` of a Python environment, or another script, which may: a project's broken one matters then."""
+    whole = re.sub(r"[\\^]\r?\n", " ", script)  # a command that goes on in the next line
+    whole = re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", re.sub(r"'[^'\n]*'", "x", whole))
+    return _STARTS_PYTHON.search(whole) is not None
 
-    A script that starts another (``bash build.sh``, ``make``, ``just``) may
-    start Python there, and what it finds is then the system's. So it is
-    taken to, unless each of its commands is known not to.
-    """
-    for line in script.splitlines():
-        for command in re.split(r"&&|\|\||[;&|]", _QUOTED.sub("x", line.split(" #")[0])):
-            words = [word for word in command.split() if not re.match(r"[A-Za-z_]\w*=", word)]
-            if not words or words[0].startswith("#"):
-                continue
-            name = re.split(r"[\\/]", words[0])[-1].lower().removesuffix(".exe")
-            if name not in _NO_PYTHON:
-                return True
-    return False
+
+def makes_its_own(script: str) -> bool:
+    """Whether a script has ``uv run`` or the like in it, which puts a broken environment right."""
+    return _BRINGS_ITS_OWN.search(script) is not None
 
 
 def in_use(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[Path]:

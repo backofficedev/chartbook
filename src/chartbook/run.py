@@ -745,15 +745,18 @@ def _read_manifest(directory: Path) -> dict:
 
 
 def _former_id(directory: Path, pipeline: str) -> Optional[str]:
-    """The ID a pipeline's last build or its lockfile has, where it is another and no ``id`` in the manifest says which is meant."""
+    """The ID a pipeline had at its last build in this folder, where it is another and no ``id`` in the manifest says which is meant.
+
+    The lockfile's is not asked: it is that of whoever wrote it, before a
+    remote was added or in the repository this one is a fork of.
+    """
     try:
         project = _read_manifest(directory).get("project")
-        locked = lock.read_lock(directory)
-    except (OSError, ValueError, lock.LockError):
+    except (OSError, ValueError):
         return None
     if isinstance(project, dict) and project.get("id"):
         return None
-    had = (built.read(directory) or {}).get("pipeline") or (locked.root if locked is not None else None)
+    had = (built.read(directory) or {}).get("pipeline")
     return had if isinstance(had, str) and had and had != pipeline else None
 
 
@@ -2054,7 +2057,7 @@ def run(
             former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
             if former is not None:
                 echo(
-                    f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
+                    f"note: this pipeline was {former} at its last build here, and is {step.id} now, which is another one to a store and a "
                     f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, write "
                     f"id = \"{former}\" under [project] in {MANIFEST_NAME}."
                 )
@@ -2219,6 +2222,8 @@ def run(
                     f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
                 )
                 break
+            if broken is not None and not _surroundings.makes_its_own(command):
+                echo(f"note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
 
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is

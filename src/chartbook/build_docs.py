@@ -828,7 +828,7 @@ def _make_way(output_dir: Path, written: set) -> list:
     """The files in a site that no build wrote, once those that stand where this one writes are renamed; each is said."""
     import click
 
-    from chartbook.incremental import ASSISTANT_FILE, files_of_a_person, set_aside
+    from chartbook.incremental import ASSISTANT_FILE, files_of_a_person, is_an_earlier_builds, set_aside
 
     def named(files):
         return ", ".join(str(file) for file in files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
@@ -844,8 +844,8 @@ def _make_way(output_dir: Path, written: set) -> list:
     theirs = files_of_a_person(output_dir)
     said = {after for _, after in moved}
     kept = [file for file in theirs if file not in written and file not in said]
-    # Only a build makes these folders. Its list goes back with `git checkout`, and its new pages stay
-    left = [file for file in kept if file.parts[0] in ("cb", "_sources", "versions")]
+    # Its list goes back with `git checkout`, and its new pages stay
+    left = [file for file in kept if is_an_earlier_builds(output_dir, file)]
     if kept:
         click.echo(
             f"Kept in {output_dir}, not on the list of what ChartBook wrote there: {named(kept)}."

@@ -176,7 +176,7 @@ def _read_math_block(state, start: int, end: int, silent: bool) -> bool:
     def line(number: int) -> str:
         return state.src[state.bMarks[number] + state.tShift[number] : state.eMarks[number]].strip()
 
-    if state.is_code_block(start) or not line(start).startswith("$$") or "$" in line(start)[2:]:
+    if state.is_code_block(start) or not line(start).startswith("$$") or re.search(r"(?<!\\)\$", line(start)[2:]):
         return False  # one that ends on its own first line is a formula in a line
     end = min(end, start + _MOST_LINES_OF_MATH)
     last = next((n for n in range(start + 1, end) if _END_OF_MATH.search(line(n)) or not line(n) or state.sCount[n] < state.blkIndent), None)

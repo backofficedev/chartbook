@@ -71,6 +71,7 @@ def test_a_year_in_brackets_is_no_height_of_a_row(formula):
 
 def test_a_block_may_begin_beside_its_dollars_and_a_long_one_is_read_at_once():
     assert _shown("$$a = b\n+ c$$").split() == ["$$", "a", "=", "b", "+", "c", "$$"]
+    assert _shown("$$x = \\text{in \\$}\n+ 1$$").startswith("$$\nx =")
     started = time.perf_counter()
     _shown("\\begin{align}\n" * 4000)
     assert time.perf_counter() - started < 5
