@@ -50,10 +50,9 @@ def _asked_for() -> tuple:
             with open(os.path.join(sys.prefix, "pipx_metadata.json"), encoding="utf-8") as file:
                 main = Requirement(json.load(file)["main_package"]["package_or_url"])
             return set(main.extras), [], bool(main.specifier)
-        import tomli
+        from chartbook import tomlfile
 
-        with open(os.path.join(sys.prefix, "uv-receipt.toml"), "rb") as file:
-            requirements = tomli.load(file)["tool"]["requirements"]
+        requirements = tomlfile.read(os.path.join(sys.prefix, "uv-receipt.toml"))["tool"]["requirements"]
     except Exception:  # noqa: BLE001 - uvx keeps no receipt, and a form not known here is no reason to say nothing
         return set(), [], False
     extras, others, named = set(), [], False

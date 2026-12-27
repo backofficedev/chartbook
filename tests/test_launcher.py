@@ -266,10 +266,11 @@ class TestHandingOver:
     @pytest.mark.parametrize("platform", ["win32", "linux"])
     def test_ctrl_c_is_the_tools_to_answer(self, platform):
         """Pressed at a terminal, it reaches both processes: the tool finishes what it is doing and gives its own exit code."""
+        # os.write, and not print: the signal may come before the first print has returned, and one inside another is refused
         tool = (
-            "import signal, sys, time\n"
-            "def stop(*_):\n    time.sleep(0.6); print('put away', flush=True); sys.exit(9)\n"
-            "signal.signal(signal.SIGINT, stop)\nprint('ready', flush=True)\ntime.sleep(60)\n"
+            "import os, signal, sys, time\n"
+            "def stop(*_):\n    time.sleep(0.6); os.write(1, b'put away\\n'); sys.exit(9)\n"
+            "signal.signal(signal.SIGINT, stop)\nos.write(1, b'ready\\n')\ntime.sleep(60)\n"
         )
         start = f"import sys\nfrom chartbook import _launcher\nsys.exit(_launcher.hand_over(sys.executable, ['-c', {tool!r}], {platform!r}))\n"
         started = subprocess.Popen(
