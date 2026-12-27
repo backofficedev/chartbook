@@ -270,19 +270,21 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
-          <div>
-            <SectionTitle>Specification</SectionTitle>
-            <KV
-              rows={[
-                ["Frequency", r.frequency],
-                ["Units", r.units],
-                ["Observation period", r.observation_period],
-                ["Release lag", r.release_lag],
-                ["Release timing", r.release_timing],
-                ["Series", (r.traces ?? []).join(", ")],
-              ]}
-            />
-          </div>
+          {[r.frequency, r.units, r.observation_period, r.release_lag, r.release_timing, r.traces?.length].some(Boolean) && (
+            <div>
+              <SectionTitle>Specification</SectionTitle>
+              <KV
+                rows={[
+                  ["Frequency", r.frequency],
+                  ["Units", r.units],
+                  ["Observation period", r.observation_period],
+                  ["Release lag", r.release_lag],
+                  ["Release timing", r.release_timing],
+                  ["Series", (r.traces ?? []).join(", ")],
+                ]}
+              />
+            </div>
+          )}
           {named.length > 0 && (
             <div>
               <SectionTitle>Made from</SectionTitle>

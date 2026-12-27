@@ -61,6 +61,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A build no longer runs in conda's base where the project's `.venv` is active but not first on `PATH`**, as in a terminal opened inside another one. And where that `.venv` has no working Python any more, `chartbook run` stops and says so.
 - **A chart's page in a catalog gives the row count of the snapshot it was made from.** It gave that of the newest one.
 - **In a catalog's write-ups,** formulas are drawn, and bold, italic and code words are shown so. Raw `<b>`, `<em>` and `<code>` in a project's own pages work too.
+- **A formula on a site is laid out as it should be.** It was drawn by one version of KaTeX and styled by another, so that a subscript could fall to the next line.
 - **A catalog's page of a dataset has each column's units**, as the project's own site does.
 - **A snapshot's "N changed" counts assets.** It counted the pipeline's own record as one, which is now said in words.
 - **Also on the site:** the tab of a dataset and what you trace on the Lineage page are in the address; the Trace box finds `Zürich` for `zurich`; `#rates` finds a tag; a chart's "Made from" names another pipeline's data; the search box can be used by keyboard alone; and Diagnostics does not call a field required where the catalog has no policy.

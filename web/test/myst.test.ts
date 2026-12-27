@@ -1,5 +1,6 @@
 // Run with `npm test` (Node's own runner; Node 24 reads TypeScript as it is).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { closesOnly, opensOnly, parseMyst, renderMath, type MystNode } from "../src/myst.ts";
 
@@ -213,10 +214,17 @@ test("bold, italics and code between raw tags stay so, as a stored write-up writ
 test("a stored write-up's formulas are drawn, and its money is money", () => {
   // as chartbook.writers.stored writes them (tests/test_stored_math.py)
   const tree = parseMyst("costs &#36;5&#44; or $x_t \\lt  3$ and\n\n$$\n\\sum_i x_i\n$$\n\n- $$y$$\n");
-  renderMath(tree);
   const maths: MystNode[] = [];
   const walk = (n: MystNode) => (n.type === "math" || n.type === "inlineMath" ? void maths.push(n) : n.children?.forEach(walk));
   walk(tree);
   assert.deepEqual(maths.map((n) => n.value!.trim()), ["x_t \\lt  3", "\\sum_i x_i", "y"]);
   assert.ok(maths.every((n) => (n as any).html?.includes("katex")));
+});
+
+test("a formula is drawn by the KaTeX whose styles the site has", () => {
+  // myst-transforms brought an older one, whose class names the newer styles do not know: a subscript fell to the next line
+  const css = readFileSync(new URL("../node_modules/katex/dist/katex.min.css", import.meta.url), "utf-8");
+  const base = /\.katex \.([\w-]*base)\{/.exec(css)![1];
+  const [p] = blocks("$w_t$");
+  assert.match(find(p, "inlineMath")!.html as string, new RegExp(`class="${base}"`));
 });
