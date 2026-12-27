@@ -37,3 +37,14 @@ export function reviewStatusLabel(rev: { current?: boolean; status?: string }): 
   if (rev.status === "unbuilt" || rev.status === "unmatched") return rev.status;
   return "stale";
 }
+
+/** A review's verdict as words: "changes_requested" is "Changes requested". */
+export function verdictWords(verdict: string | undefined): string {
+  const said = (verdict ?? "").replace(/_/g, " ").trim();
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : "Reviewed";
+}
+
+/** The commit a review of a whole dependency is of: its target is "commit:<hash>@<the snapshot's time>". */
+export function reviewedCommit(targetHash: string | undefined): string | undefined {
+  return /^commit:([0-9a-f]{7,40})/.exec(targetHash ?? "")?.[1].slice(0, 7);
+}

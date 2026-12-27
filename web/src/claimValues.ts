@@ -129,3 +129,10 @@ export function columnHead(col: string, units: Record<string, unknown> | undefin
   const unit = units?.[col];
   return typeof unit === "string" && unit ? `${col} (${unit})` : col;
 }
+
+/** A model's score: a number to four decimals at most, with no zeros it does not need; a word, or true or false, as it is. */
+export function fmtScore(v: unknown): string {
+  if (typeof v !== "number") return cellText(v);
+  if (v && Math.abs(v) < 1e-4) return String(Number(v.toPrecision(4)));
+  return v.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}

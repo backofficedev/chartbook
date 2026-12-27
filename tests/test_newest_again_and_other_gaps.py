@@ -12,6 +12,7 @@
 
 import os
 import warnings
+from pathlib import Path
 
 import pytest
 import tomli_w
@@ -21,7 +22,7 @@ from chartbook import check, config, lock, sitefiles, snapshot
 from chartbook.audit import _format_review_tags, evaluate_review_policies
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
-from chartbook.store import FolderStore
+from chartbook.store import FolderStore, default_store
 from tests.test_lock_by_kind import _git
 
 
@@ -412,6 +413,26 @@ class TestSearchReadsTheNewest:
         snapshot.make(up)
         (now,) = [r for r in cli._of_the_newest_snapshots(catalog, site) if r["kind"] == "Claim"]
         assert "60%" in now["body"] and now["tags"] == ["WRDS"]
+
+    def test_the_tags_of_a_snapshot_an_older_chartbook_made_are_as_written(self, work, monkeypatch):
+        from chartbook import index, manifest
+
+        up = _pipeline(work)
+        (up / "more.toml").write_text('[claims.c]\nname = "C"\nbody = "It rose."\ntags = ["driver\'s GDP", "repo"]\n', encoding="utf-8")
+        _manifest(up, {
+            "project": {"id": "acme/up", "lock_outputs": False, "includes": ["more.toml"]},
+            "dataframes": {"x": {"path": "./x.csv", "docs": "d", "tags": ["GDP", "MiB"]}},
+        })
+        _commit(up)
+        with monkeypatch.context() as older:
+            older.setattr(manifest, "tags_as_written", lambda tags, where="": [tag.title() for tag in tags])
+            older.setattr(index, "__version__", "0.8.0")
+            taken = snapshot.make(up).snapshot
+        own = default_store()
+        held = own.files(taken.index["content_hash"], taken.pipeline, name=snapshot.INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
+        assert '"Gdp"' in Path(held).read_text(encoding="utf-8")
+        tags = {r["id"]: r["tags"] for r in snapshot.stored_index(taken, own)[0] if r.get("tags")}
+        assert tags == {"acme/up:dataframe/x": ["GDP", "MiB"], "acme/up:claim/c": ["driver's GDP", "repo"]}
 
     def test_a_type_that_does_not_exist_is_refused(self, work):
         up = _pipeline(work)

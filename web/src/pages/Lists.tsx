@@ -1,3 +1,4 @@
+import { fmtScore } from "../claimValues";
 import { counted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -128,8 +129,9 @@ export function DataListPage() {
               <tbody className="divide-y divide-line">
                 {shown.map((d) => (
                   <tr key={d.id} className="group hover:bg-surface-2/60">
-                    <td className="px-5 py-3.5">
-                      <RecLink r={d} className="font-medium text-ink group-hover:underline" />
+                    {/* a name of any length keeps room to be read; the table scrolls past it */}
+                    <td className="min-w-60 px-5 py-3.5">
+                      <RecLink r={d} className="line-clamp-3 max-w-md font-medium text-ink group-hover:underline" />
                       <div className="mt-0.5 line-clamp-1 max-w-md text-[12.5px] text-ink-3">{d.description}</div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3.5 text-ink-2">
@@ -148,7 +150,7 @@ export function DataListPage() {
                         </span>
                       )}
                     </td>
-                    <td className="tnum px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
+                    <td className="tnum whitespace-nowrap px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -177,13 +179,13 @@ export function ModelsPage() {
             </div>
             <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink">{m.name}</h3>
             <p className="mt-1 text-[13.5px] text-ink-3">{m.description}</p>
-            <div className="tnum mt-5 flex gap-6 border-t border-line pt-4 text-[12.5px]">
+            <div className="tnum mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-[12.5px]">
               {Object.entries(m.metrics ?? {})
                 .slice(0, 3)
                 .map(([k, v]) => (
                   <div key={k}>
                     <div className="text-ink-3">{k.replace(/_/g, " ")}</div>
-                    <div className="mt-0.5 font-medium text-ink">{Number.isInteger(v) ? fmtInt(v as number) : (v as number).toFixed(4)}</div>
+                    <div className="mt-0.5 font-medium text-ink">{fmtScore(v)}</div>
                   </div>
                 ))}
             </div>

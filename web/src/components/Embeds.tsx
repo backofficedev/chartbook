@@ -5,9 +5,10 @@
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
 import { MathBox } from "./MathBox";
-import { boxedMath, byId, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
-import { pdfShown, tableDisplayKind, titleOf } from "../exhibit";
+import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
 import { useMyst } from "../mystLoader";
+import { crossHref } from "../text";
 import { cellText, columnHead, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
 import { Markdown } from "./Myst";
 import { Plot } from "./Plot";
@@ -130,24 +131,27 @@ export function TexTable({ ir, className }: { ir: TexIR; className?: string }) {
     );
   return (
     <div className={cx("overflow-x-auto scrollbar-thin", className)}>
-      <table className={cx("cb-tex-table tnum mx-auto text-[13.5px] text-ink-2", ir.bottom_rule && "border-b-2 border-ink-3")}>
-        {ir.caption && (
-          <caption className="caption-top pb-2 text-[13px] text-ink-2">
-            <TexRuns runs={ir.caption} />
-          </caption>
+      {/* as wide as the table, whose cells do not wrap: its notes begin at its left edge, and wrap at its right one */}
+      <div className="mx-auto w-min min-w-[min(100%,18rem)]">
+        <table className={cx("cb-tex-table tnum text-[13.5px] text-ink-2", ir.bottom_rule && "border-b-2 border-ink-3")}>
+          {ir.caption && (
+            <caption className="caption-top pb-2 text-[13px] text-ink-2">
+              <TexRuns runs={ir.caption} />
+            </caption>
+          )}
+          {group("thead", head)}
+          {group("tbody", body)}
+        </table>
+        {ir.notes && ir.notes.length > 0 && (
+          <div className="mt-2 space-y-0.5 text-[12px] text-ink-3">
+            {ir.notes.map((n, i) => (
+              <p key={i}>
+                <TexRuns runs={n} />
+              </p>
+            ))}
+          </div>
         )}
-        {group("thead", head)}
-        {group("tbody", body)}
-      </table>
-      {ir.notes && ir.notes.length > 0 && (
-        <div className="mx-auto mt-2 max-w-prose space-y-0.5 text-[12px] text-ink-3">
-          {ir.notes.map((n, i) => (
-            <p key={i}>
-              <TexRuns runs={n} />
-            </p>
-          ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -157,7 +161,7 @@ export const leaves = (values: Record<string, any>): [string, any][] => flatLeav
 
 function ValuesTable({ values }: { values: Record<string, any> }) {
   return (
-    <table className="tnum w-full text-[13px]">
+    <table className="cb-embed-table tnum w-full text-[13px]">
       <tbody className="divide-y divide-line">
         {leaves(values).map(([part, v]) => (
           <tr key={part}>
@@ -173,7 +177,7 @@ function ValuesTable({ values }: { values: Record<string, any> }) {
 function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
   const cols = shownColumns(table.columns, table.rows ?? []);
   return (
-    <table className="tnum w-full text-[13px]">
+    <table className="cb-embed-table tnum w-full text-[13px]">
       <thead>
         <tr className="border-b border-line text-left text-[12px] text-ink-3">
           {cols.map((c) => (
@@ -261,19 +265,34 @@ function drawn(r: Rec): ReactNode {
     if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
     if (r.figure) return <Plot chartKey={r.key} height={380} />;
     if (r.preview_file) return <ExhibitFile r={r} height={380} preview />;
-    return null;
+    return r.withheld ? <p className="text-[13px] text-ink-3">{withheldWords(r)}</p> : null;
   }
   if (r.kind === "Table") {
     const display = tableDisplay(r, 360);
     if (display) return display;
   }
-  if (r.values && typeof r.values === "object" && Object.keys(r.values).length) return <ValuesTable values={r.values} />;
-  if (r.table && shownColumns(r.table.columns, r.table.rows ?? []).length) return <RowsTable table={r.table} />;
-  return null;
+  const values = r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
+  const table = r.table && shownColumns(r.table.columns, r.table.rows ?? []).length > 0;
+  // what a claim says, above the numbers it says it with; a cb: picture in it is a link, not an embed in an embed
+  const says = r.kind === "Claim" && r.body ? <Markdown text={r.body} links={{}} cbLinks={r.body_cb_links ?? {}} cbEmbeds={{}} pipe={pipelineOf(r)?.key} numbered={false} /> : null;
+  if (!says && !values && !table) return null;
+  return (
+    <div className="space-y-3">
+      {says}
+      {(values || table) && <div className="overflow-x-auto scrollbar-thin">{values ? <ValuesTable values={r.values!} /> : <RowsTable table={r.table!} />}</div>}
+    </div>
+  );
 }
 
 /** The caption: the words of the picture's alt text, a link to the record's page. */
 function Caption({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) {
+  const elsewhere = crossHref(embed.href);
+  if (elsewhere)
+    return (
+      <a href={elsewhere} title={embed.tooltip}>
+        {alt || (r ? titleOf(r) : embed.id)}
+      </a>
+    );
   return (
     <Link to={embed.to as any} params={embed.params as any} search={embed.search as any} title={embed.tooltip}>
       {alt || (r ? titleOf(r) : embed.id)}
@@ -283,7 +302,9 @@ function Caption({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) {
 
 /** An embed in place: what its record draws, under it the caption as a link. Inline (in a sentence) it is the link alone. */
 export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; alt: string; inline?: boolean }) {
-  const r = byId.get(embed.id);
+  const newest = byId.get(embed.id);
+  // a claim cited at an earlier snapshot says what it said there; its links lead to what it says now, so they are left out
+  const r = newest && embed.held ? { ...newest, body: undefined, values: undefined, table: undefined, body_cb_links: undefined, ...embed.held } : newest;
   const body = !inline && embed.block && r ? drawn(r) : null;
   if (!body) return <Caption embed={embed} alt={alt} r={r} />;
   return (
@@ -291,6 +312,11 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
       {body}
       <figcaption className="mt-3 text-[13px] text-ink-2">
         <Caption embed={embed} alt={alt} r={r} />
+        {embed.pinned && (
+          <span className="mt-0.5 block text-[12px] text-ink-3">
+            {embed.held ? `As pinned at ${embed.pinned}. The newest snapshot differs.` : `Drawn as the newest snapshot has it; this pipeline pins ${embed.pinned}.`}
+          </span>
+        )}
       </figcaption>
     </figure>
   );

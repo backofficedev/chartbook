@@ -114,3 +114,8 @@ test("the words around a match keep a formula as written, and a link with no wor
   const s = snippet(r, folded("margin is"))!;
   assert.equal(s.before + s.match + s.after, "The margin is $x_{i}^{*} = a_b$ in margins, from $5 to $6.");
 });
+
+test("words found only in a link's address show the link's words, never its Markdown", () => {
+  const r = { kind: "Note", id: "a:note/n", name: "n", docs_text: "Across [80,227](cb:acme/rates:claim/migration#n) county-years it holds." } as any;
+  assert.deepEqual(snippet(r, "migration"), { before: "Across ", match: "80,227", after: " county-years it holds." });
+});

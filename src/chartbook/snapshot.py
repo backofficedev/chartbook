@@ -7592,7 +7592,56 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
         return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
-    return (records, "") if isinstance(records, list) else ([], INDEX_NOT_READ)
+    if not isinstance(records, list):
+        return [], INDEX_NOT_READ
+    generator = recorded.get("generator")
+    return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
+
+
+def _with_tags_as_written(records: list, version: object, taken: Snapshot, store: Store) -> list:
+    """An index's records with each tag as the snapshot's own ``chartbook.toml`` has it, for an index of a ChartBook that changed a tag's capitals.
+
+    Before 0.9.0 an index had ``Gdp`` for ``GDP``. A project whose files
+    have not changed since makes no new snapshot, so its assets stayed
+    under ``Gdp`` in a catalog, apart from those of every project
+    snapshotted since. A record's tags are taken from the manifest only
+    where the two differ in capitals alone.
+    """
+    if isinstance(version, str) and not version.startswith("0.9.0.dev"):
+        numbers = re.match(r"(\d+)\.(\d+)", version)
+        if numbers and (int(numbers[1]), int(numbers[2])) >= (0, 9):
+            return records
+    if not any(isinstance(r, dict) and r.get("tags") for r in records):
+        return records
+    from chartbook import tomlfile
+    from chartbook.refs import KIND_TABLES
+
+    written: dict = {}
+    listed = taken.documents.get("files") if isinstance(taken.documents, dict) else None
+    for path in listed if isinstance(listed, list) else ():
+        if not isinstance(path, str) or not path.endswith(".toml") or path.startswith("reviews/"):
+            continue
+        try:
+            manifest = tomlfile.loads(stored_document(taken, store, path) or "")
+        except ValueError:
+            continue
+        for kind, table in KIND_TABLES.items():
+            for name, entry in manifest[table].items() if isinstance(manifest.get(table), dict) else ():
+                tags = (entry.get("tags") or entry.get("topic_tags")) if isinstance(entry, dict) else None
+                if isinstance(tags, list) and all(isinstance(tag, str) for tag in tags):
+                    written.setdefault((kind, name), tags)
+
+    def own(record: object) -> object:
+        ref = record.get("ref") if isinstance(record, dict) else None
+        had = record.get("tags") if isinstance(ref, dict) else None
+        if not isinstance(had, list) or not all(isinstance(tag, str) for tag in had):
+            return record
+        tags = written.get((str(ref.get("kind")), str(ref.get("name"))))
+        if tags is None or [tag.casefold() for tag in tags] != [tag.casefold() for tag in had]:
+            return record
+        return {**record, "tags": list(tags)}
+
+    return [own(record) for record in records]
 
 
 def _stored_records(taken: Snapshot, store: Store) -> list:

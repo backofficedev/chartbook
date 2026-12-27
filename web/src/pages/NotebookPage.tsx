@@ -15,6 +15,7 @@ import { Plot } from "../components/Plot";
 import { plainTitle } from "../plotTheme";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
+import { ReviewTimeline } from "../components/Reviews";
 import { AssetCrumbs, Eyebrow, Freshness, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
 
 type Out =
@@ -174,7 +175,7 @@ function Output({ o }: { o: Out }) {
     case "html":
       // someone else's site (laid out from a store) inserts no HTML at all: every piece is drawn in a sandbox
       return o.script || isUntrusted ? (
-        <ScriptedHtml html={o.v} untrusted={isUntrusted} />
+        <ScriptedHtml html={o.v} untrusted={isUntrusted} scripted={Boolean(o.script)} />
       ) : (
         <div className="nb-html max-h-[28rem] overflow-auto text-ink-2 scrollbar-thin" dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.v) }} />
       );
@@ -280,6 +281,11 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
                 <NoteCollectionToc r={r} />
                 {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
                 <NoteCollectionPager r={r} />
+                {(r.reviews ?? []).length > 0 && (
+                  <div className="pt-4">
+                    <ReviewTimeline reviews={r.reviews} />
+                  </div>
+                )}
               </div>
               {r.collection && (
                 <aside className="space-y-8">

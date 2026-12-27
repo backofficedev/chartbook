@@ -569,7 +569,7 @@ class TestWhatAReviewFound:
     def test_a_store_record_of_the_wrong_types_is_shown_as_the_pages_read_it(self, tmp_path, shell):
         index = TestTheStore()._index()
         chart = index["records"][2]
-        chart.update({"frequency": {}, "tags": [1, "ok", None], "metrics": {"rmse": "x", "mae": 0.5, "n": float("nan")},
+        chart.update({"frequency": {}, "tags": [1, "ok", None], "metrics": {"rmse": ["x"], "mae": 0.5, "n": float("nan")},
                       "date_range": {"first": 1}, "columns": {}, "row_count": "many",
                       "snapshots": [{"name": 1}, *chart["snapshots"]]})
         ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)

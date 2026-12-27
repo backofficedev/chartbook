@@ -1,6 +1,6 @@
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
-import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState } from "../src/lineageScale.ts";
+import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, hasLineage, nodeWidth } from "../src/lineageScale.ts";
 
 describe("computeInitialLineageState", () => {
   it("shows everything in assets view for a small catalog", () => {
@@ -180,4 +180,20 @@ describe("boundedTraceCone", () => {
     assert.equal(cone.keep.has("chart_b"), false);
     assert.equal(cone.truncated, false);
   });
+});
+
+test("the boxes of a lineage are as wide as fits, and scroll before their names are lost", () => {
+  assert.equal(nodeWidth(1040, 3, 100, 40), 250);
+  assert.equal(nodeWidth(1040, 4, 40, 20), 220);
+  assert.equal(nodeWidth(700, 5, 40, 20), 180);
+});
+
+test("a pipeline that reads nothing and is read by nothing has no lineage to draw", () => {
+  const alone = [{ id: "a:x", kind: "Dataframe", pipeline: "a", inputs: [] }, { id: "a:chart/c", kind: "Chart", pipeline: "a" }];
+  assert.equal(hasLineage(alone as any, "a", true), false);
+  assert.equal(hasLineage([...alone, { id: "b:chart/d", kind: "Chart", pipeline: "b", inputs: ["a:x"] }] as any, "a", true), true);
+  // a source is drawn on the pipeline's own site alone, and an input a catalog has no record of is not drawn there
+  const sourced = [{ ...alone[0], providers: ["FRED"] }, { ...alone[1], inputs: ["z:gone"] }];
+  assert.equal(hasLineage(sourced as any, "a", true), false);
+  assert.equal(hasLineage(sourced as any, "a", false), true);
 });
