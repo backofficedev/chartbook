@@ -25,7 +25,7 @@ $ chartbook audit
 backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
   LaTeX checks:   OK (1 \cbcheck)
-  Reviews:        1 current  def: maya
+  Reviews:        1 current  def: maya (approved)
   Upstream cone:  1 table
     ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
   Licenses:       OK (0 expired)
