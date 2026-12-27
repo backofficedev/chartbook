@@ -139,7 +139,7 @@ def test_every_package_the_code_imports_is_declared():
                 found = [node.module]
             else:
                 continue
-            for name in {one.split(".")[0] for one in found} - {"chartbook"} - set(sys.stdlib_module_names):
+            for name in {one.split(".")[0] for one in found} - {"chartbook", "chartbook_cli"} - set(sys.stdlib_module_names):
                 if name.lower() not in names:
                     undeclared.setdefault(name, file.relative_to(package).as_posix())
     assert undeclared == {}

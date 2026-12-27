@@ -191,7 +191,7 @@ def _reinstall(name: str) -> str:
     """For a backend ChartBook brings and this install does not list: an install made before it did."""
     if name not in EXTRAS:
         return ""
-    from chartbook._surroundings import install_line
+    from chartbook._installs import install_line
 
     return (
         f" ChartBook brings {name}: an install made before it did lacks its entry point, and "

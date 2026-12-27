@@ -669,7 +669,7 @@ def generate_docs(
     if not sphinx_writer.is_installed():
         import click
 
-        from chartbook._surroundings import install_line
+        from chartbook._installs import install_line
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
@@ -887,7 +887,7 @@ def _generate_docs_mkdocs(
     if not mkdocs_writer.is_installed():
         import click
 
-        from chartbook._surroundings import install_line
+        from chartbook._installs import install_line
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)

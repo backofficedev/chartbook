@@ -9,6 +9,7 @@ git, and nothing but the standard library.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -72,8 +73,10 @@ depends_on = ["rates:dataframe/yields"]
 docs = "The sum of the rates."
 """
 
-#: What a project has only if it asks for it.
-HEAVY = ("duckdb", "pyarrow", "numpy", "jinja2", "markdown_it", "cookiecutter", "openpyxl", "chartbook_cli")
+#: All that a project gets with ChartBook. polars is in two packages since 1.35, and click has colorama on Windows.
+SMALL = {
+    "chartbook", "click", "colorama", "packaging", "polars", "polars-runtime-32", "python-decouple", "tomli", "tomli-w", "tomlkit",
+}
 
 
 class Failed(Exception):
@@ -164,13 +167,14 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     run("uv", "tool", "install", "--refresh-package", "chartbook", "--refresh-package", "chartbook-cli",
         # An earlier uv (0.5) takes a development version only of a package that is named to it
         "--with", f"chartbook=={version}", f"chartbook-cli=={version}")
-    has(run("chartbook", "--version"), f"chartbook, version {version}")
+    if run("chartbook", "--version").strip() != f"chartbook, version {version}":
+        raise Failed("`chartbook --version` is not the tool's")
 
     print("\n--- A project that has only the client, run by the tool")
     rates = project("rates", RATES_TOML, "build.py", RATES)
-    found = run("uv", "run", "python", "-c",
-                f"from importlib.util import find_spec as f; print([n for n in {HEAVY} if f(n)])", folder=rates)
-    has(found, "[]")
+    brought = {one["name"] for one in json.loads(run("uv", "pip", "list", "--quiet", "--format", "json", folder=rates).splitlines()[-1])}
+    if not {"chartbook", "polars"} <= brought <= SMALL:
+        raise Failed(f"The project's environment has {sorted(brought)}, and should have no more than {sorted(SMALL)}")
     # A command in a build is the tool that runs it, whichever `chartbook` the script finds
     has(run("chartbook", "run", folder=rates), f"chartbook-cli {version} (tool")
     run("git", "add", "-A", folder=rates)
@@ -200,6 +204,8 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
 
     print("\n--- The tool builds a site")
     run("chartbook", "docs", "build", "-f", folder=report)
+    if "acme/report" not in (report / "docs" / "index.json").read_text(encoding="utf-8"):
+        raise Failed("The site has no index of the project")
 
 
 if __name__ == "__main__":

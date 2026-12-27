@@ -190,6 +190,7 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
     """
     if has_tool():
         environ.pop(HANDED_OVER_ENV_VAR, None)
+        _check_the_two_are_one_version()
         return None
     steps, handed_over = _handed_over(environ)
     named = environ.get(TOOL_ENV_VAR, "").strip()
@@ -214,6 +215,27 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
     if found is None:
         raise NoToolError()
     return found
+
+
+def _check_the_two_are_one_version() -> None:
+    """Stop where the tool's package and ChartBook's code are of two versions.
+
+    ``pip install -U chartbook`` beside chartbook-cli leaves them so, and
+    a library the later one needs may be missing.
+
+    :raises NotTheToolError: If they are.
+    """
+    import chartbook_cli
+
+    from chartbook.__about__ import __version__
+
+    if chartbook_cli.__version__ != __version__:
+        from chartbook._installs import install_said
+
+        raise NotTheToolError(
+            f"This environment has chartbook {__version__} and {TOOL_PACKAGE} {chartbook_cli.__version__}, and the two must be one version.\n"
+            f"Upgrade {TOOL_PACKAGE}, which brings the other: {install_said(upgrade=True)}"
+        )
 
 
 def _handed_over(environ: Mapping[str, str]) -> tuple:
@@ -298,6 +320,16 @@ def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
 # --- The command ---------------------------------------------------------------
 
 
+def _how_to_install() -> str:
+    """What to do on a computer with no tool; where this very client was installed as one, how to put the tool in its place."""
+    from chartbook._installs import is_a_tool, lines_to_the_tool
+
+    if not is_a_tool():
+        return INSTALL_IT
+    lines = "\n".join(f"    {line}" for line in lines_to_the_tool())
+    return f"The package `chartbook` is now only what a project's scripts read data with. Put the tool in its place:\n\n{lines}\n"
+
+
 def _shown(folder: str) -> str:
     """A folder as a line shows it, with ``~`` for the user's own."""
     home = os.path.expanduser("~")
@@ -323,7 +355,10 @@ def _say_versions(command: Optional[str]) -> int:
         pass
     print(f"chartbook {__version__} (client, in this project)", flush=True)
     if command is None:
-        print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: uv tool install {TOOL_PACKAGE}")
+        from chartbook._installs import is_a_tool, lines_to_the_tool
+
+        lines = ", then ".join(lines_to_the_tool()) if is_a_tool() else f"uv tool install {TOOL_PACKAGE}"
+        print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: {lines}")
         return 0
     try:
         asked = subprocess.run(
@@ -372,8 +407,8 @@ def main() -> int:
                 finally:
                     if sys.stdout is not None:
                         sys.stdout.flush()
-                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
-            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{INSTALL_IT}")
+                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
+            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
             return 1
         if command is None:
             return _run_here()

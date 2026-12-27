@@ -160,7 +160,7 @@ def find_template(package_dir: Optional[Path] = None) -> Path:
     for candidate in candidates:
         if (candidate / "cookiecutter.json").is_file():
             return candidate
-    from chartbook._surroundings import install_line
+    from chartbook._installs import install_line
 
     raise ScaffoldError(
         f"This ChartBook has no project template (looked in {', '.join(map(str, candidates))}). "

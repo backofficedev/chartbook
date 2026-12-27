@@ -17,7 +17,7 @@ def _check_sphinx_installed():
 
     :raises SystemExit: If Sphinx dependencies are not installed.
     """
-    from chartbook._surroundings import install_line
+    from chartbook._installs import install_line
     from chartbook.writers import sphinx as sphinx_writer
 
     if not sphinx_writer.is_installed():
@@ -8135,7 +8135,7 @@ def init(use_git, use_github, public):
     try:
         import cookiecutter  # noqa: F401
     except ImportError:
-        from chartbook._surroundings import install_line
+        from chartbook._installs import install_line
 
         click.echo("Error: cookiecutter is not installed.", err=True)
         click.echo("", err=True)

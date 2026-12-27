@@ -77,35 +77,6 @@ def is_apart(directory: Union[str, Path], environment: Optional[Mapping[str, str
     return _made_for_the_command()
 
 
-def package() -> str:
-    """The package that put ChartBook in this environment: the tool's, or the client's alone."""
-    from chartbook._launcher import TOOL_PACKAGE, has_tool
-
-    return TOOL_PACKAGE if has_tool() else "chartbook"
-
-
-def install_line(extra: str = "", version: str = "", upgrade: bool = False, again: bool = False) -> str:
-    """The command that puts ChartBook in this environment with an extra, or at a version, said in the way it was installed here.
-
-    :param extra: An extra to have: ``sphinx``.
-    :param version: A specifier to meet: ``>=0.9``.
-    :param upgrade: Whether a later one than is here is wanted.
-    :param again: Whether what is here is to be put in anew, since something of it is missing.
-    """
-    name = package()
-    wanted = f'"{name}{f"[{extra}]" if extra else ""}{version}"' if extra or version else name
-    if os.path.isfile(os.path.join(sys.prefix, "pipx_metadata.json")):
-        return f"pipx install --force {wanted}"  # which is also how pipx changes the version, or the extras, of what it has
-    if _made_for_the_command():
-        return f"uv tool install {'--reinstall ' if again else '--upgrade ' if upgrade else ''}{wanted}"
-    return f"pip install {'--force-reinstall ' if again else '-U ' if upgrade else ''}{wanted}"
-
-
-def installs_by_itself() -> bool:
-    """Whether what :func:`install_line` says is all there is to say: not where a uv project may be what holds this environment."""
-    return _made_for_the_command()
-
-
 def tool_command() -> Optional[str]:
     """The ``chartbook`` command of the environment that is running, or None where it has none (a source checkout run by module)."""
     command = os.path.join(_bin(sys.prefix), "chartbook.exe" if _WINDOWS else "chartbook")

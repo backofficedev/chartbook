@@ -1505,7 +1505,7 @@ def get_site_look(where: Optional[dict] = None) -> dict:
         )
         hint = ""
         if owner == "sphinx":
-            from chartbook._surroundings import install_line
+            from chartbook._installs import install_line
 
             hint = f' Set writer = "sphinx" (and install with `{install_line("sphinx")}` if needed) to use it.'
         elif owner:
