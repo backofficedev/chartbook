@@ -240,6 +240,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `format="pandas"` stopped at a parquet file with a 128-bit number, or with a list of fixed length that has a gap.
   - A folder of Arrow IPC files that hold its key as a column too: a key `007` was 7.
   - `data.sql()` stopped at a query that ends in `; /* a note */`. An `INTERVAL` from DuckDB names its column and what to do, where polars crashed.
+  - On Windows, with DuckDB before 2.0, `data.sql()` left out the rows of a partition whose folder has a `[` in its name (`pattern=[ab]`), and said nothing.
   - A dataframe whose `date_col` is a time of day or a length of time has its preview.
 - **Two names no longer share a file.** Pipelines `a-/b` and `a/-b` had one folder in a store. `chartbook publish` staged `../data/a.csv` and `../../data/a.csv` as one file. On a React site a long ID with a long name made a file name too long for the disk.
 - A snapshot whose documents could not be read from the store is not laid out for a published site. It was, with the documents of assets that are not to be published among them. The same holds where its `chartbook.toml`, or a file that it includes, cannot be read.
