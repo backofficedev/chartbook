@@ -510,7 +510,7 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
         from chartbook.identity import resolve_pipeline_ref
         try:
             return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
-        except KeyError as error:
+        except KeyError:
             from chartbook.snapshot import newest_unreadable
 
             wanted = "+".join(pipeline.strip().split("/")[-2:]).casefold()  # as its folder in a store is named
@@ -520,7 +520,7 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
             ]
             if not of_it:
                 raise
-            raise KeyError(f"{error.args[0]}. Its newest snapshot cannot be read: {of_it[0]}") from None
+            raise KeyError(of_it[0]) from None  # which names the pipeline, and what is wrong with its newest snapshot
     pipelines = catalog_manifest.get("pipelines", {})
     catalog = {key: entry["pipeline_base_dir"] for key, entry in pipelines.items()}
     try:

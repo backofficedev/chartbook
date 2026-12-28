@@ -1231,7 +1231,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
             f'{shown}: write requires_chartbook = "{floor.now}" under [project], in place of "{floor.was}", {why}. '
             f"It was not written for you: {floor.why_not}."
         )
-    return f'{shown} has requires_chartbook = "{floor.was}", and is to have "{floor.now}", {why}. To raise it, type `chartbook lock inputs{where}`.'
+    return f'{shown} has requires_chartbook = "{floor.was}", and is to have "{floor.now}", {why}.\nTo raise it: chartbook lock inputs{where}'
 
 
 def where_to_pin(floor: Floor) -> str:
@@ -3286,7 +3286,10 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen, only_there=only_there,
         )
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
-        said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {without_credentials(str(error))}"
+        why = without_credentials(str(error))
+        if "\nUpgrade: " in why:
+            return False, why  # the store is a later ChartBook's, and there is one thing to do
+        said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
         return False, and_also(said, "`chartbook store gc` goes by the note it has.")
     return wrote, _unseen_said(unseen, locked.root)
 

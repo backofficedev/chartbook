@@ -6070,7 +6070,8 @@ def _run_script(
             # A reason that names the pipeline first already says whose it is
             + and_also(
                 report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}",
-                "Nothing after it was run",
+                # Not of one that is stopped by its version: what is said there is what is wrong, and the line that ends it
+                "" if "\nUpgrade: " in report.reason else "Nothing after it was run",
             ),
             err=True,
         )
@@ -9860,10 +9861,13 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
             raise click.ClickException(_said(error)) from None
 
     tex_notes: list = []
+    from chartbook.manifest import RequiresChartbookError
     from chartbook.resolve import reads_only
 
     try:
         macro_manifest = load_manifest(base_dir=base)
+    except RequiresChartbookError as error:  # said once, and not of each number in the paper
+        raise click.ClickException(_said(error)) from None
     except Exception:  # noqa: BLE001 - .tex paths given outside a pipeline: \cbtable and \cbchart name nothing to check
         macro_manifest = None
     from chartbook.refs import declared_in

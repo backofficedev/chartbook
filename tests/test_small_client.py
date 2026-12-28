@@ -7,6 +7,7 @@ place unless it was shown to hold the same rows.
 """
 
 import json
+import re
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -20,7 +21,7 @@ from chartbook.store import FolderStore
 from tests.fixtures import commit_pipeline
 from tests.small_client import HEAVY, make_environment
 
-ADD_SQL = 'Add it: `pip install "chartbook[sql]"`, or `uv add "chartbook[sql]"` in a uv project'
+ADD_SQL = 'Add it: `pip install "chartbook[sql]"`'
 
 #: Each read by itself, so that one that stops does not stop the next: what it gave, or what it raised.
 _READS = """\
@@ -50,7 +51,9 @@ def _read(python: Path, folder: Path, reads: dict) -> dict:
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     assert done.returncode == 0, done.stderr
-    found = json.loads(done.stdout.splitlines()[-1])
+    # A line to type names the pip of that very environment, which is not the first on a test's PATH
+    its_pip = re.compile(r'`[^`]*?-m pip install ')
+    found = json.loads(its_pip.sub("`pip install ", done.stdout.splitlines()[-1]))
     return {**found["told"], "brought": found["brought"], "stderr": done.stderr}
 
 
@@ -231,7 +234,7 @@ def _rebuild(rates: Path, store, frame: pl.DataFrame, **options) -> None:
 
 NOT_CHECKED = (
     "may hold the same rows, and is not read unchecked. Checking a table's rows needs numpy and pyarrow, "
-    "which this project doesn't have. Add them: `pip install numpy pyarrow`, or `uv add numpy pyarrow` in a uv project"
+    "which this project doesn't have. Add them: `pip install numpy pyarrow`"
 )
 
 

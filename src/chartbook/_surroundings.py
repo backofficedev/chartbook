@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
-from chartbook.__about__ import __version__
 
 # What every script goes through is written with os.path, not Path: a test that says it is on Windows, to see the
 # command a script is run by, could make no Path here

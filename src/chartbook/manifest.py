@@ -21,6 +21,7 @@ import importlib.resources
 import os
 import re
 import subprocess
+import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath

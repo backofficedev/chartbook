@@ -143,7 +143,7 @@ def install_line(extra: str = "", version: str = "", upgrade: bool = False, agai
     if not by:
         return line_in(sys.prefix, name, {extra} - {""}, version, upgrade, again, to)
     asked = _asked_for()
-    if upgrade and not extra and not asked.version and not asked.place and _only_a_floor(version) and is_a_tool():
+    if upgrade and not extra and not asked.place and _only_a_floor(asked.version) and _only_a_floor(version) and is_a_tool():
         return f"uv tool upgrade {name}" if by == "uv" else f"pipx upgrade {name}"
     # An upgrade past a version, or a file, that was named when it was installed: that is not named again
     version = "" if upgrade and _only_a_floor(version) else version
