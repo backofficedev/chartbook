@@ -1105,7 +1105,7 @@ If `chartbook store gc --undo` says that a pipeline lacks files, they were moved
 
 ### Trust: `~/.chartbook/trust.toml`
 
-A pipeline's build script runs only after you trust its folder (`chartbook trust` or confirming the first-run prompt; see {design}`trust`). Under `CI`, the working repository is trusted; `CHARTBOOK_TRUST=all` trusts every folder (for isolated containers). Stored-snapshot builds always run untrusted (`CHARTBOOK_UNTRUSTED_SOURCE=1`).
+A pipeline's build script runs only after you trust its folder (`chartbook trust` or confirming the first-run prompt; see {design}`trust`). Under `CI`, the working repository is trusted (`CI` set to `0`, `false`, `no`, `off` or nothing is not CI); `CHARTBOOK_TRUST=all` trusts every folder (for isolated containers). Stored-snapshot builds always run untrusted (`CHARTBOOK_UNTRUSTED_SOURCE=1`).
 
 Until you trust it, a folder is shown and not run: `chartbook docs build` makes its site with no query of a database, and reads and writes nothing through a link that leads out of the folder. If a declared file is such a link, the build stops and names it. In a folder you trust, a link to a larger disk is followed.
 

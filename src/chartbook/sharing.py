@@ -44,6 +44,8 @@ from chartbook.store import (
     Store,
     StoreError,
     INCREMENTS_DIR,
+    MARKER_FILE,
+    README_FILE,
     _any_length,
     _increment_of,
     _not_followed,
@@ -352,6 +354,18 @@ def _is_or_is_in(path: Path, folder: Path) -> bool:
     return False
 
 
+def _take_back(made: list) -> None:
+    """Remove files and folders that were made for nothing, in the order given; a folder with anything in it stays."""
+    for path in made:
+        try:
+            if path.is_dir():
+                path.rmdir()
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def export(
     store: FolderStore,
     pipeline: str,
@@ -423,7 +437,10 @@ def export(
     if there.exists() and any(there.iterdir()):
         raise SharingError(f"{there} is there already: export into another folder.")
     makes_it = target.layout() is None
+    not_there = [path for path in (to / MARKER_FILE, to / README_FILE, to, *to.parents) if not os.path.lexists(path)]
     done = copy_snapshots(records, target, echo)
+    if makes_it and not done.copied:
+        _take_back(not_there)  # every one was refused: a folder with no snapshot in it is nothing to send
     if makes_it and target.layout() is not None:
         target.set_owner("")  # it is to be sent to someone: it says nothing of who made it
     return done

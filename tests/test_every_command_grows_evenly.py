@@ -1,7 +1,7 @@
 """A project of twice as many assets costs each command twice as much, and no function of ChartBook four times as much.
 
 ``test_every_command_is_fast.py`` holds each command to a budget beside a store of more pipelines. This holds it beside more
-of the project itself: more dataframes, charts, notes, models and claims, and more files in a folder of parts. A loop over
+of the project itself: more assets of every kind, and more files in a folder of parts. A loop over
 every asset inside a loop over every asset is nothing at ten and half a minute at a thousand (``chartbook upgrade``, 2026-12).
 
 What is counted is calls, by Python's own profiler, so a slow runner counts the same. Each command is run in projects of
@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from chartbook.writers import react
+from tests import sites
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import STAND_IN, _write
 
@@ -70,7 +71,7 @@ for i in range(few):
 
 #: In the order they are run: a project as it is made, built, and shown
 COMMANDS = [
-    "run", "run", "run --check", "lock --check", "lock outputs --update", "snapshot", "snapshot", "ls", "ls --json", "ls versions",
+    "run", "run", "run --check", "lock --check", "lock outputs --update", "snapshot", "snapshot", "ls", "ls dataframes", "ls --json", "ls versions",
     "search frame", "get-docs acme/grown:dataframe/frame_001", "lineage", "audit", "audit --impact dataframe/frame_001",
     "docs build -f", "catalog build", "catalog build", "store verify", "store info", "store ls", "store gc --dry-run", "publish",
     "create-data-glimpses", "export tex out.tex", "upgrade",
@@ -96,8 +97,12 @@ def _project(folder: Path, n: int) -> None:
             f'[notes.note_{i:03d}]\nname = "Note {i}"\npath = "notes/note_{i:03d}.md"\n'
             f'[files.file_{i:03d}]\nname = "File {i}"\npath = "_output/file_{i:03d}.txt"\n'
             f'[claims.claim_{i:03d}]\nname = "Claim {i}"\nbody = "It is [{i}.5](#v)."\ndata_path = "claims/claim_{i:03d}.toml"\n'
+            f'[tables.table_{i:03d}]\nname = "Table {i}"\npath = "tables/table_{i:03d}.csv"\nkey_col = "key"\ndocs = "Numbers."\n'
+            f'[notes.book_{i:03d}]\nname = "Book {i}"\npath = "notes/book_{i:03d}.ipynb"\n'
         )
         _write(folder / "notes" / f"note_{i:03d}.md", f"# Note {i}\n\nSee [it](cb:dataframe/frame_{i:03d}) and [that](note_{(i + 1) % few:03d}.md).\n")
+        _write(folder / "notes" / f"book_{i:03d}.ipynb", sites.notebook(f"# Book {i}\n\nWords."))
+        _write(folder / "tables" / f"table_{i:03d}.csv", f"key,value\na,{i}\n")
         _write(folder / "claims" / f"claim_{i:03d}.toml", f"v = {i}.5\n")
     _write(folder / "chartbook.toml", "\n".join(tables))
     _write(folder / "README.md", "# Grown\n\nMany assets.\n")

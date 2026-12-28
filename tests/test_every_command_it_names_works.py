@@ -64,6 +64,20 @@ def _older_store(computer: Computer) -> None:
     laid_out_as_0_5(computer.team)
 
 
+def _by_its_folder(computer: Computer) -> None:
+    """``acme/up`` is named by its folder now, and the pins are of the store's."""
+    manifest = computer.study / "chartbook.toml"
+    text = manifest.read_text(encoding="utf-8")
+    assert '"acme/up" = {}' in text
+    manifest.write_text(text.replace('"acme/up" = {}', '"acme/up" = { path = "../up" }'), encoding="utf-8", newline="\n")
+
+
+def _another_dependency(computer: Computer) -> None:
+    manifest = computer.study / "chartbook.toml"
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(text.replace('"acme/up" = {}', '"acme/up" = {}\n"acme/lone" = {}'), encoding="utf-8", newline="\n")
+
+
 def _not_trusted(computer: Computer) -> None:
     (computer.user / ".chartbook" / "trust.toml").unlink()
 
@@ -76,6 +90,8 @@ STATES = {
     "no catalog": _no_catalog,
     "a store of ChartBook 0.5": _older_store,
     "not trusted": _not_trusted,
+    "named by its folder": _by_its_folder,
+    "another dependency": _another_dependency,
 }
 #: They ask, or make a site: other checks have them
 LEFT_OUT = ("init", "catalog build", "docs build")

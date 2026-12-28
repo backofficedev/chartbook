@@ -4123,7 +4123,7 @@ def _echo_pin_report(report, listed=()):
             if event.status == "relocated":
                 click.echo(
                     f"  [dependencies] now says {event.detail}. It stays pinned "
-                    f"where it was: `chartbook lock inputs --update {dependency}` follows it."
+                    f"where it was: `chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}` follows it."
                 )
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
@@ -4531,7 +4531,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     if unlocked_line:
         click.echo(f"  {unlocked_line}")
     for kind, name in not_locked:
-        click.echo(f"  ✗ {name} ({kind}): not locked in {shown}; `chartbook lock outputs {name}` locks it")
+        click.echo(f"  ✗ {name} ({kind}): not locked in {shown}; `chartbook lock outputs {name}{_in_its_folder(report.lockfile.parent)}` locks it")
     if report.skipped_sources:
         click.echo(f"  (skipped source table/query without path: {', '.join(report.skipped_sources)})")
     if not_locked or (fail_unbuilt and report.unbuilt_checks):
@@ -5202,7 +5202,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             entry["id"] = pipeline
         if commit:
             entry["commit"] = commit
-        changed = with_dependency(text, key, entry)
+        changed = with_dependency(text, key, entry, _in_its_folder(manifest_file.parent))
         validate_dependencies(tomlfile.loads(changed).get("dependencies") or {}, project_dir)
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
