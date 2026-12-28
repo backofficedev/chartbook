@@ -157,8 +157,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         assert result.exit_code == 1, result.output
         assert result.output.startswith("Error: the pipeline cannot be built from its lockfile alone: 3 problems.\n")
         first = result.output.splitlines()[1]
-        assert first.startswith("acme/rates: 3 of its 3 pins are not in the store at ") and "no build of yours" in first
-        assert str(work / "student-first") in first and str(work / "student-second") in first
+        assert first == "acme/rates: 3 of its 3 pins are not in your stores (first, second): codes, model/ar1, treasury"
 
     def test_their_build_stands_in(self, pinned, sit_at, rates, report):
         stores = sit_at("student")

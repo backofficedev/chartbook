@@ -238,7 +238,7 @@ class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
         finally:
             team.root.with_name("team.away").rename(team.root)
         said = " ".join(result.output.split())
-        assert "the store team could not be reached, and none of the stores that could has a snapshot of acme/prodb" in said
+        assert "the store team could not be reached, and no other has a snapshot of acme/prodb" in said
         assert "The pins were left as they are" in said
         assert "repository = " not in said
         assert "nothing to put it back from" not in said
@@ -254,7 +254,7 @@ class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
         finally:
             local.root.with_name("local.away").rename(local.root)
         said = " ".join(result.output.split())
-        assert "the store default could not be reached, and none of the stores that could has a snapshot of acme/proda" in said
+        assert "the store default could not be reached, and no other has a snapshot of acme/proda" in said
         assert "nothing to put it back from" not in said
         assert (consumer / "chartbook.lock").read_bytes() == before
 

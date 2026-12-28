@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from chartbook import config, lock, snapshot
+from chartbook._say import near
 from chartbook.cli import main
 from chartbook.missing import _quoted
 from chartbook.store import FolderStore, Root, StoreError, root_name
@@ -443,7 +444,7 @@ class TestGc:
         personal, course = stores
         course.root.rename(course.root.with_name("away"))
         said = _say("gc", "--yes", code=1)
-        assert f"course cannot be reached: {course.root} is not there. Its notes may name snapshots in your other stores." in said
+        assert f"course cannot be reached: {near(course.root)} is not there.\nNothing was moved. Its notes may name snapshots in your other stores." in said
         assert "Nothing was moved." in said and "chartbook store remove course" in said
         assert len(_held(personal)) == 3
 
@@ -477,7 +478,7 @@ class TestGc:
         course.root.rename(course.root.with_name("away"))
         course.root.mkdir()
         said = _say("gc", "--yes", code=1)
-        assert f"course cannot be reached: {course.root} has no store in it, and had one." in said and len(_held(personal)) == 3
+        assert f"course cannot be reached: {near(course.root)} has no store in it, and had one." in said and len(_held(personal)) == 3
 
     @pytest.mark.parametrize("left", [".DS_Store", "desktop.ini", "snapshots/", "all but the notes"])
     def test_so_does_a_store_that_has_not_all_arrived(self, stores, left):
@@ -644,7 +645,7 @@ class TestGc:
         personal, _ = stores
         away = tmp_path / "Volumes" / "disk" / "course"
         configure(tmp_path, monkeypatch, {"course": {"url": str(away)}, "personal": {"url": str(personal)}})
-        assert f"course cannot be reached: {away} is not there." in _say("gc", "--yes", code=1)
+        assert f"course cannot be reached: {near(away)} is not there." in _say("gc", "--yes", code=1)
         assert len(_held(personal)) == 3
 
     def test_the_catalogs_notes_count_where_the_variable_names_one_store(self, stores, monkeypatch):

@@ -3550,15 +3550,13 @@ def _write(snapshot: Snapshot, store: Store) -> Path:
     )
 
 
-def _in_one_line(lines: list) -> str:
-    """What is said on several lines, as sentences in one: a command that has a line of its own is in backticks after the words that lead to it."""
-    said = ""
-    for line in (one.strip() for one in lines):
-        if said.endswith(":"):
-            said += f" `{line}`."
-        else:
-            said += (" " if said else "") + (line if line.endswith((":", ".")) else f"{line}.")
-    return said
+def gaps_said(gaps: list, directory: Union[str, Path]) -> str:
+    """The gaps between a pipeline's pins and its full lineage, a line each, and the command that says what to do about them."""
+    from chartbook.run import in_its_folder
+
+    wide = _say.columns(err=True)
+    shown = "\n".join(_say.first("  " + _say.folded(gap, wide and wide - 4).replace("\n", "\n    ") for gap in gaps))
+    return f"{shown}\nTo see what to do about {'it' if len(gaps) == 1 else 'them'}:\n  chartbook lock inputs --check{in_its_folder(directory)}"
 
 
 def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None, displays: Optional[list] = None) -> list[str]:
@@ -3608,6 +3606,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
     """The gaps in a pipeline's lineage (:func:`lineage_gaps`); and, for each dependency whose pinned snapshot the store does not have, the snapshot of yours that stands in for it, by the dependency's key."""
     from chartbook import rowhash, standins
     from chartbook.lock import LOCK_FILE, _read_pipeline, names_a_snapshot, pinned_pipeline, read_lock, verify
+    from chartbook.store import where_said
 
     directory = Path(directory)
     store = store if store is not None else default_store()
@@ -3624,7 +3623,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
             # Pins the store does not have, with no build of yours to stand in: one gap for the dependency
             if problem.dependency not in said:
                 said.add(problem.dependency)
-                gaps.append(f"{problem.dependency}: {_in_one_line(once)}")
+                gaps.append(f"{problem.dependency}: {once[0]}.")
             continue
         if problem.kind == "differs":
             said.add(problem.dependency)  # a build of yours that does not match the pin: said here, whole
@@ -3686,10 +3685,10 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
             why = next((reason for path, reason in unreadable if is_at(path, commit)), None)
             if key in said and not why:
                 continue  # its pins are not in the store, which is why its snapshot is not: said above, with what to do
-            unread = f": a record at that commit cannot be read ({why})" if why else ""
+            unread = ": a record at that commit cannot be read" if why else ""
             gaps.append(
-                f"{key}: the lockfile pins its snapshot at {commit[:7]}, made {made_at}, and the store at "
-                f"{store} has no such snapshot{unread}, so nothing says what it was made from. "
+                f"{key}: the lockfile pins its snapshot at {commit[:7]}, made {_say.when(made_at)}, which is not "
+                f"{where_said(store)}{unread}, so nothing says what it was made from. "
                 f"`chartbook lock inputs --update {key}` pins one the store has."
             )
             continue
@@ -3755,10 +3754,9 @@ def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[
     except (LockError, ValueError) as error:
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
     if gaps:
-        shown = "\n".join(f"  {gap}" for gap in gaps)
         raise SnapshotError(
-            f"{pipeline} cannot have a snapshot: its pins do not account for every dependency, and a "
-            f"snapshot carries its lineage.\n{shown}\nThen commit chartbook.lock, and snapshot again."
+            f"{pipeline} cannot have a snapshot: its pins do not account for every dependency.\n"
+            f"{gaps_said(gaps, directory)}\nThen commit chartbook.lock, and snapshot again."
         )
     return stood_in
 

@@ -33,7 +33,7 @@ LINES_AT_MOST = {
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 13,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls pipelines": 3, "ls stores": 3, "ls tables": 1, "ls versions": 7, "path": 1, "publish": 10,
     "push": 3, "restore": 1, "review add": 1, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
-    "store import": 2, "store info": 12, "store ls": 17, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
+    "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
 }
 #: And how many a refusal may: what is wrong, and what to do
@@ -77,6 +77,12 @@ REFUSED = (
 OF_HUNDREDS_AT_MOST = 25
 #: But for one that is asked for a list of them all
 LISTS_ALL = ("ls", "ls dataframes")
+
+#: Typed in the study while stores cannot be reached, or no record in them can be read
+OF_THE_STORES = (
+    "ls", "ls versions", "ls dataframes", "store ls", "store ls acme/up", "store info", "store verify", "store gc --dry-run", "audit", "lineage", "lock --check",
+    "run --frozen", "lock inputs --update", "path acme/up:dataframe/returns", "snapshot --store team", "snapshot --store default", "catalog build",
+)
 
 #: What a line to copy begins with
 A_COMMAND = re.compile(r"^ {2,}(chartbook|git|uv|uvx|pip|pipx|python|cd|conda|export|set|\$env:\w+|setx) ?\S*")
@@ -137,7 +143,7 @@ def wrong_with(said: str, wide: int = 100) -> list[str]:
             if TWO_SENTENCES.search(line):
                 wrong.append(f"an error's first line is more than one sentence: {line}")
             folded = after and len(f"{line} {after.split(' ')[0]}") > wide  # the sentence goes on below, for it is longer than the terminal is wide
-            if not line.endswith((".", ":", "?", "!")) and not folded:
+            if not line.endswith((".", ":", "?", "!")) and not folded and not _without_paths(line).endswith("…"):  # a path at the end is left as it is copied
                 wrong.append(f"an error's first line is no sentence: {line}")
     if "\n\n\n" in said:
         wrong.append("two blank lines together")
@@ -281,6 +287,31 @@ def test_in_a_project_of_hundreds_of_dataframes(computer, said_by):
     (computer.up / "_data" / "returns.parquet").unlink()
     look(not_built)
     assert not wrong, "\n\n".join(wrong)
+
+
+@pytest.mark.parametrize("state", ["stores away", "no record can be read"])
+def test_when_the_stores_cannot_be_read(computer, said_by, state):
+    if state == "stores away":
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+    else:
+        for record in [*computer.default.rglob("snapshot.json"), *computer.team.rglob("snapshot.json")]:
+            record.chmod(0o644)
+            record.write_text("{not json", encoding="utf-8")
+    wrong = []
+    for line, ended, _ in said_by(Line(args) for args in OF_THE_STORES):
+        found = [f"the program broke: {ended.crash}"] if ended.crash else []
+        found += wrong_with(ended.said)
+        lines = len(ended.said.splitlines())
+        if lines > OF_HUNDREDS_AT_MOST and line.args != "store verify":  # which is asked for each file that is wrong
+            found.append(f"{lines} lines")
+        if line.args.startswith("ls") and re.search(r"\byet\b", ended.said):
+            found.append("it says there is nothing yet, of what could not be read")
+        if not re.search(r"unreachable|cannot be read|cannot be reached|is not there|not there now|not listed|not in your stores|Cannot read|could not be read|unreadable", ended.said):
+            found.append("it does not say that something could not be read")
+        if found:
+            wrong.append("\n".join([f"chartbook {line.args}:", *(f"  {one}" for one in found), ended.said]))
+    assert not wrong, f"With {state}:\n\n" + "\n".join(wrong)
 
 
 def test_help_has_a_whole_line_for_each_command():

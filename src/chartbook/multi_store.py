@@ -195,13 +195,12 @@ def seen_and_missing_said(name, store) -> str:
 
     named = f"The store {name!r} ({store})" if name else f"The store at {store}"
     there = emptied(store)
-    remove = f"chartbook store remove {_quoted(name)}" if name else "chartbook store remove NAME"
-    add = f"chartbook store add {_quoted(name) if name else 'NAME'} {_quoted(store)}"
     return (
-        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there "
-        f"before: its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew "
-        f"in that place. Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog "
-        f"(`{remove}`), {'' if there else 'make that folder, '}and add it again (`{add}`)."
+        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there before.\n"
+        "Its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew in that place.\n"
+        f"Mount it and try again. Or, to start the store again from nothing, take it out of your catalog{'' if there else ', make its folder'} and add it again:\n"
+        f"  chartbook store remove {_quoted(name) if name else 'NAME'}\n"
+        f"  chartbook store add {_quoted(name) if name else 'NAME'} {_quoted(store)}"
     )
 
 
@@ -557,10 +556,10 @@ class Stores:
             if not entry.reachable:
                 other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
                 # An empty folder is plain to see at that path: why it is no store, and how to make one there, is said
-                said = seen_and_missing_said(entry.name, entry.store).rstrip(".") if emptied(entry.store) else away_said(entry)
+                said = seen_and_missing_said(entry.name, entry.store) if emptied(entry.store) else away_said(entry)
                 raise StoreUnreachableError(
                     said
-                    + (f". Until it is back, `chartbook snapshot --store {other}` in the pipeline's folder puts a snapshot in store {other!r}" if other else "")
+                    + (f"\nUntil it is back, to put a snapshot in another store, in the pipeline's folder:\n  chartbook snapshot --store {other}" if other else "")
                 )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))

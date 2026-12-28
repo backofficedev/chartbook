@@ -91,10 +91,10 @@ class TestASnapshotCarriesItsLineage:
         assert default_store().delete(pinned)
         with pytest.raises(snapshot.SnapshotError, match="rates: 1 of its 2 pins is not in the store at .*") as raised:
             snapshot.make(forecast)
-        # Said once, in one line, with each way on: the store has the snapshot it is of, so it is lost, or on its way
-        (gap,) = [line for line in str(raised.value).splitlines() if line.startswith("  rates: ")]
-        assert "which has the snapshot it is of: " in gap and "wait for the sync to finish" in gap
-        assert "`chartbook snapshot` in its folder at " in gap and "build it yourself" not in gap
+        # Said once, in one line, and what to do about it is what the check says
+        said = str(raised.value).splitlines()
+        (at,) = [number for number, line in enumerate(said) if line.startswith("  rates: ")]
+        assert said[at + 1] == "To see what to do about it:" and said[at + 2].startswith("  chartbook lock inputs --check")
 
     def test_full_lineage_is_a_snapshot_and_records_it(self, two):
         rates, forecast = two
@@ -200,7 +200,7 @@ class TestWhatTheReviewFound:
                 dependency["snapshot"] = "2001-01-01T00:00:00Z"
                 dependency["location"]["commit"] = "0" * 40
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        with pytest.raises(snapshot.SnapshotError, match="has no such snapshot"):
+        with pytest.raises(snapshot.SnapshotError, match="made 2001-01-01 00:00 UTC, which is not in the store at "):
             snapshot.make(forecast)
 
     def test_a_snapshot_named_by_another_time_that_one_of_its_commit_stands_in_for(self, two):

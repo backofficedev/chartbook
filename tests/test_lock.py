@@ -194,8 +194,7 @@ class TestFrozen:
         pin_from_snapshots(downstream, store)
         store.delete(HELLO)
         (problem,) = lock.verify(downstream, store).problems
-        assert problem.asset == "acme/rates:treasury" and "does not have it" in problem.message
-        assert "CHARTBOOK_STORE" in problem.message
+        assert problem.asset == "acme/rates:treasury" and ", and is not in the store at " in problem.message
 
     def test_the_manifest_and_the_lockfile_must_agree(self, downstream, rates, store, work):
         _train(rates)
@@ -280,28 +279,17 @@ class TestFrozen:
         assert problem.kind == "not_in_store"
         from chartbook.run import in_its_folder
 
-        assert (
-            f"`chartbook lock inputs --update acme/rates{in_its_folder(downstream)}` moves to a snapshot the store has, or `chartbook snapshot` "
-            "in its folder at that commit makes it again" in problem.message
-        )
-        assert "build it yourself" not in problem.message
-        # And said once for the dependency, with each way on in a line
-        header, wait, lost = checked.not_in_store["acme/rates"]
-        assert header.startswith("1 of its 4 pins is not in the store at ") and header.endswith(
-            ", which has the snapshot it is of: treasury"
-        )
-        assert wait == "  In a synced folder, wait for the sync to finish, here and on the machine that made the snapshot."
-        assert lost == (
-            f"  Otherwise it is lost from the store: `chartbook snapshot` in its folder at {commit} puts back a file "
-            f"that builds to the same bytes."
-        )
+        assert "is pinned at " in problem.message and "`" not in problem.message
+        # What to do is said once for the dependency, with each way on in a line
+        header, wait, lost, *ways = checked.not_in_store["acme/rates"]
+        assert header.startswith("1 of its 4 pins is not in the store at ") and header.endswith(": treasury")
+        assert wait == "  The snapshot it is of is there. If the store is shared, its sync may not be done, here or where it was made."
+        assert lost == f"  If it is lost, a build of the same bytes puts it back. In its folder, at {commit}:"
+        assert ways == ["    chartbook snapshot"], "the store has no other snapshot to move the pin to"
         # A pin that names no commit, as one in a lockfile changed by hand
         name_no_snapshot(downstream, "acme/rates")
         (problem,) = lock.verify(downstream, store).problems
-        assert (
-            f"or its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update acme/rates{in_its_folder(downstream)}` pins it."
-            in problem.message
-        )
+        assert problem.message.endswith(f"Then run `chartbook lock inputs --update acme/rates{in_its_folder(downstream)}`.")
         # ...which is what puts it back
         snapshot_dependencies(downstream, store)
         assert store.has(HELLO)

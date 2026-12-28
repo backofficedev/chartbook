@@ -25,6 +25,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `chartbook ls` shows the names of what each pipeline has, under its ID. `chartbook audit` has one line for each claim and table, and more only where something is wrong.
   - An error is one sentence, and below it what to do. In a folder with no project: `Error: No chartbook.toml in this folder.`
   - Every description in `chartbook --help` fits on its line.
+  - Pins that no store has are said once for the pipeline they are of, with each command that helps on its own line. `chartbook audit` said them again under every claim.
+  - Of snapshot records that cannot be read, `chartbook ls versions` and `chartbook store ls` name each on a line, and say once what to do. `chartbook catalog build` said nothing when it could read none of them, and warns.
   - Of many outputs locked or not built, or files that a site lacks, ten are listed, and how many more there are.
   - `chartbook store export --snapshot COMMIT@TIME` takes the time as `chartbook ls versions` prints it.
 - **`chartbook ls`, `chartbook search` and `chartbook catalog build` list the rest where two projects have one ID.** They stopped altogether. That pipeline is left out, and a warning has the line that chooses either project. What reads or pins by that ID still stops.

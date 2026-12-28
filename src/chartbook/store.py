@@ -6695,6 +6695,16 @@ def other_store_said(one: bool = True) -> str:
     return f"add the one that has {those} to your catalog with `chartbook store add NAME FOLDER`"
 
 
+def where_said(store: Store) -> str:
+    """Where a pin was looked for: ``in the store at ~/.chartbook/store``, or ``in your stores (default, team)``."""
+    from chartbook.missing import _near_home
+
+    entries = getattr(store, "entries", None) or ()
+    if len(entries) > 1:
+        return f"in your stores ({', '.join(entry.name for entry in entries)})"
+    return f"in the store at {_near_home(str(entries[0].store if entries else store))}"
+
+
 def store_for_url(url: str) -> Store:
     """The store a URL names: a folder, or a kind a plugin provides.
 

@@ -2231,8 +2231,8 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.reason = (
                         "its pins do not account for every dependency, so it could not have a snapshot, "
-                        "and it was not built:\n" + "\n".join(f"  {gap}" for gap in gaps)
-                    ).rstrip(".")
+                        f"and it was not built.\n{snapshots.gaps_said(gaps, step.directory)}"
+                    )
                     break
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)

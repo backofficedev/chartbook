@@ -4043,6 +4043,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 else f"{'it is' if one else 'they are'} read from its snapshot"
             )
             summary = f"its {lock.left_out_said(unlocked)} {'is' if one else 'are'} not pinned: {why}"
+        ways: list = []  # what to do about a dependency that was not pinned or not moved, below why
         for event in whole:
             if event.status == "fetched":
                 click.echo(f"{dependency}: fetched {event.detail}")
@@ -4053,13 +4054,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 )
             elif event.status == "removed":
                 summary = "no longer a dependency; its pins are let go"
-            elif event.status in ("unreachable", "unfetched", "no_snapshot"):
-                note = f"cannot be pinned: {event.detail}"
-                summary = f"{note}; {summary}" if summary else note
-            elif event.status == "store_away":
-                note = f"not moved: {event.detail}"
+            elif event.status in ("unreachable", "unfetched", "no_snapshot", "store_away"):
+                why, *ways = event.detail.split("\n")
+                note = f"{'not moved' if event.status == 'store_away' else 'cannot be pinned'}: {why}"
                 summary = f"{note}; {summary}" if summary else note
         _say.line(f"{dependency}: {summary or 'declares nothing to pin'}")
+        for line in ways:
+            click.echo(f"  {line}")
         for event in whole:
             if event.status == "behind":
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
@@ -4365,7 +4366,7 @@ def _echo_frozen_report(step, report):
             remedies[remedy] = remedies.get(remedy) or commit
         lines.append(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}")
     for line in _say.first(lines):
-        click.echo(line, err=True)
+        _say.line(line, err=True)
     if remedies:
         _say.to_type("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies, err=True)
 
@@ -5571,7 +5572,9 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
     for gap in node.gaps:
-        lines.append(f"{inner}{'│ ' if node.children else '  '} gap: {_say.short_hashes(gap)}")
+        beside, wide = f"{inner}{'│ ' if node.children else '  '} ", _say.columns()
+        said = _say.folded(f"gap: {_say.short_hashes(gap)}", None if wide is None else max(wide - len(beside), 30))
+        lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))]
     for number, child in enumerate(node.children):
         lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
     return lines
@@ -7834,13 +7837,14 @@ def _reach(entries: list, notes_only: list) -> None:
         raise SystemExit(1) from None
     for entry, why in unread:
         others = len(entries + notes_only) > 1
-        also = " Its notes may name snapshots in your other stores." if others else ""
-        click.echo(f"{entry.name} cannot be reached: {why.rstrip('.')}.{also}", err=True)
-        new = " If it is new, make that folder." if entry.create and why.endswith("is not there") else ""
+        new = ", or make that folder if the store is new" if entry.create and why.endswith("is not there") else ""
+        _say.error(
+            f"{entry.name} cannot be reached: {why.rstrip('.')}.\nNothing was moved{'. Its notes may name snapshots in your other stores' if others else ''}.\n"
+            f"Connect it{new}, and type this again."
+        )
         # One that only the settings name is in no catalog, and goes by its folder
-        listed = others and (not notes_only or entry in notes_only) and entry.name != _said(entry.store)
-        out = f", or take it out of your catalog: chartbook store remove {_quoted(entry.name)}" if listed else "."
-        click.echo(f"Nothing was moved.{new} Connect it and try again{out}", err=True)
+        if others and (not notes_only or entry in notes_only) and entry.name != _said(entry.store):
+            _say.to_type("Or take it out of your catalog:", f"chartbook store remove {_quoted(entry.name)}", err=True)
         raise SystemExit(1)
 
 
@@ -10317,7 +10321,7 @@ def _audit_command_body(
     if _answer:
         _answer.audited(report.to_dict())
     else:
-        click.echo(audit_mod.format_audit_report(report))
+        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
 
     if check_mode and not report.ok:
         raise SystemExit(1)

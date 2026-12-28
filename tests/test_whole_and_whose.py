@@ -248,7 +248,7 @@ class TestAReadStopsAtItsPipeline:
         for _ in range(2):
             with pytest.raises(AssetNotPinnedError) as refused:
                 data.path("acme/rates:treasury", project_dir=reader)
-            assert "does not have it" in str(refused.value)
+            assert "is not in the store at " in str(refused.value)
             assert CliRunner().invoke(main, ["store", "gc", "--yes"]).exit_code == 0
             store_module._found_whole.clear()
         # (gc keeps the other pipeline's old snapshot all the same: a note names bytes, not whose they are, so the

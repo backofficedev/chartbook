@@ -184,6 +184,44 @@ class TestHundredsOfThem:
             ]
 
 
+class TestAPinNoStoreHas:
+    """Said once for the pipeline the pins are of: what is wrong, then each way on, with its command alone on its line."""
+
+    @pytest.fixture
+    def away(self, computer):
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+        return computer
+
+    LACKS = "acme/up: 3 of its 3 pins are not in your stores (default, team, course): costly, parts, returns"
+
+    @pytest.mark.parametrize("args, who", [("lock --check", ""), ("run --frozen", "acme/study: ")])
+    def test_each_command_is_on_its_own_line(self, away, args, who):
+        said = _typed(away, args, code=1)
+        assert f"\n{who}{self.LACKS}\n" in said and said.count("costly") == 1
+        assert "`" not in said[said.index(self.LACKS):], "no command inside a sentence"
+        made = [one for one in _next(said) if one.startswith("git checkout ")]
+        assert len(made) == 1 and _next(said)[:1] == ["chartbook store add NAME FOLDER"] and _next(said)[-1] == "chartbook run"
+
+    def test_in_json_each_pin_has_what_to_do(self, away):
+        ended = away.run(Line("lock inputs --check --json"))
+        problems = json.loads(ended.said[ended.said.index("\n{") :])["result"]["inputs_check"]["problems"]
+        assert len(problems) == 3 and all("\n  chartbook store add NAME FOLDER\n" in one["hint"] for one in problems)
+
+    def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
+        said = _typed(away, "audit")
+        assert said.count(self.LACKS) == 1 and said.count("it rests on pins that do not hold: see below") > 1
+        assert "\n  chartbook lock inputs --check\n" in said
+
+    def test_a_lineage_names_the_command_that_says_what_to_do(self, away):
+        assert _next(_typed(away, "lineage")) == ["chartbook lock inputs --check"]
+        assert _next(_typed(away, "lineage --project-dir {here}/study", where="out")) == [f"chartbook lock inputs --check --project-dir {_quoted(away.study)}"]
+
+    def test_a_store_that_is_away_can_be_taken_out(self, away):
+        said = _typed(away, "store gc --dry-run", code=1)
+        assert "`" not in said and any(one.startswith("chartbook store remove ") for one in _next(said)), said
+
+
 class TestRecordsThatCannotBeRead:
     @pytest.fixture
     def damaged(self, computer):
