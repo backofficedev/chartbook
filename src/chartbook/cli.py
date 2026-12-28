@@ -9946,6 +9946,8 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
         except ValueError:
             where = str(note.file)
         click.echo(f"note: {where}:{note.line}: {note.message}", err=True)
+    from chartbook.replacing import write_whole
+
     for appendix_path in appendices:
         out = Path(appendix_path)
         suffix = out.suffix.lower()
@@ -9958,7 +9960,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
             else:
                 # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
                 render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
-                claims_mod._atomic_write_text(out, render(results, base_dir=base))
+                write_whole(out, render(results, base_dir=base).encode("utf-8"))
         except ValueError as error:
             raise click.ClickException(_said(error)) from None
         except OSError as error:
