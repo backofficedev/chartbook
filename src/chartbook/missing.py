@@ -38,7 +38,6 @@ commands would hold such a sign is given no command.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import posixpath
 import re
