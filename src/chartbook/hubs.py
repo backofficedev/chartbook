@@ -505,6 +505,7 @@ def without_several(manifest: dict) -> list:
             several.append(error)
     left_out = {error.pipeline for error in several}
     manifest["store_pipelines"] = [pipeline for pipeline in manifest["store_pipelines"] if pipeline not in left_out]
+    manifest["_left_out"] = left_out
     return several
 
 

@@ -390,7 +390,7 @@ def test_maintenance_unknown_selection_is_an_actionable_error(tmp_path, monkeypa
     for command in ("verify", "info"):
         result = CliRunner().invoke(main, ["store", command, "--store", "typo"])
         assert result.exit_code != 0
-        assert "Unknown store 'typo'; choose mine" in result.output
+        assert "No store is named 'typo'." in result.output and "You have: mine." in result.output
 
 
 def test_an_unavailable_remote_does_not_hide_a_second_copy(tmp_path):

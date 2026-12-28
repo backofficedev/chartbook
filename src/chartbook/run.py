@@ -1637,7 +1637,7 @@ def _no_script_in_a_share_without_a_letter(steps: Iterable, script: str, windows
         try:
             _as_cmd_takes_it(step.directory)
         except RunError as error:
-            raise RunError(f"{step.id}: {error} Nothing was built.") from None
+            raise RunError(f"{step.id}: " + and_also(error, "Nothing was built")) from None
 
 
 def _batch_encoding() -> str:
@@ -1871,7 +1871,7 @@ def run(
                         " With --upstream it is snapshotted after its build, since another pipeline of this run pins it by path."
                         if step.snapshot_first and step.source == "asked" and not snapshot else ""
                     )
-                    raise RunError(f"{error}{why} Nothing was built.") from None
+                    raise RunError(and_also(error, f"{why} Nothing was built".strip())) from None
                 # Two names of one kind that only the case of their letters tells apart are one file in a
                 # snapshot, which is refused (snapshot.make): said now too
                 from chartbook.manifest import names_only_case_tells_apart
@@ -1892,7 +1892,7 @@ def run(
                 except StoreNotAvailableError:
                     raise
                 except (StoreError, snapshots.SnapshotError) as error:
-                    raise RunError(f"{error} Nothing was built.") from None
+                    raise RunError(and_also(error, "Nothing was built")) from None
                 except OSError:
                     pass  # a store that cannot be reached is said where the snapshot is made, as before
                 # And a store that may only be read would refuse it after the build: said now, with the way out

@@ -208,9 +208,9 @@ class TestOnePipelineReminder:
             snapshot.make(folder, store=store, complete=True)
 
         whole = _what_gc_would_clear()
-        assert whole and "would move 2 snapshots, " in whole
+        assert whole and "can clear 2 snapshots, " in whole
         only_rates = _what_gc_would_clear(pipeline="acme/rates")
-        assert only_rates and "would move 1 snapshot of acme/rates, " in only_rates
+        assert only_rates and "can clear 1 snapshot of acme/rates, " in only_rates
         assert "acme/news" not in only_rates
         only_news = _what_gc_would_clear(pipeline="acme/news")
-        assert only_news and "would move 1 snapshot of acme/news, " in only_news
+        assert only_news and "can clear 1 snapshot of acme/news, " in only_news

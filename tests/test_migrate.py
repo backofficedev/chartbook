@@ -565,7 +565,7 @@ class TestWhatTheFifthReviewFound:
         assert said.exit_code == 1 and "has not finished moving" not in said.output, said.output
         lines = said.output.splitlines()
         assert lines[0] == f"Error: The store at {FolderStore(root)} has the layout of ChartBook 0.5, which this ChartBook reads and does not write."
-        assert "chartbook store migrate" in said.output and "an earlier ChartBook will not read it afterwards" in said.output
+        assert lines[1:3] == ["To move it to this version's, which an earlier ChartBook will not read:", "  chartbook store migrate"]
         assert lines[-1] == "Nothing was moved."
 
     @pytest.mark.parametrize("left", [

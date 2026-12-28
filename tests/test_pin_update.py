@@ -104,14 +104,14 @@ class TestPinUpdate:
         result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 0, result.output
         assert _pinned(consumer) == before
-        assert "Existing input locks were kept. Pass `--update` / `-y` to move them." in result.output
+        assert "To move the pins to what is newest:\n  chartbook lock inputs --update\n" in result.output
 
     def test_a_name_without_it_is_not_taken_for_a_move(self, consumer, work, store):
         before = _pinned(consumer)
         _snapshot(work / "rates", store, "3,4")
         result = CliRunner().invoke(main, ["lock", "inputs", "rates"])
         assert result.exit_code == 0, result.output
-        assert "Existing input locks were kept. Pass `--update` / `-y` to move them." in result.output
+        assert "To move the pins to what is newest:\n  chartbook lock inputs --update\n" in result.output
         assert _pinned(consumer) == before
 
     def test_what_it_says_to_type_can_be_pasted(self, consumer, work, monkeypatch):
@@ -156,7 +156,7 @@ class TestPinUpdate:
         before = written()
         result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 0, result.output
-        assert "Nothing written." in result.output and written() == before
+        assert "all in the store.\n" in result.output and written() == before
 
 
 class TestTheOldCommand:

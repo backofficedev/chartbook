@@ -454,7 +454,7 @@ class TestAudit23SnapshotAsksTheStoreFirst:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(_store_of_0_5(tmp_path.resolve() / "old")))
         said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
         assert said.exit_code == 1, said.output
-        assert "has the layout of ChartBook 0.5, which this ChartBook reads and does not write. `chartbook store migrate` moves it" in said.output
+        assert "has the layout of ChartBook 0.5, which this ChartBook reads and does not write.\nTo move it to this version's" in said.output
         assert NOT_BUILT not in said.output
 
     def test_among_several_stores_it_names_the_one_and_its_command(self, unbuilt, catalog_of):

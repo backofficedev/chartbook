@@ -791,7 +791,7 @@ class TestAMachineThatOnlyReads:
         before = sorted(p.name for p in roots.iterdir())
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(clone)])
         assert result.exit_code == 0
-        assert "all in the store. Nothing written." in result.output
+        assert "all in the store.\n" in result.output
         assert sorted(p.name for p in roots.iterdir()) == before
 
     def test_check_writes_nothing_anywhere(self, reader):
@@ -831,9 +831,9 @@ class TestAMachineThatOnlyReads:
         assert not lock.lock_outputs(clone, as_is=True).refused
         result = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert result.exit_code == 0, result.output
-        assert "Nothing written but the store's note that this project uses these pins." in result.output
+        assert "all in the store.\n" in result.output
         again = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
-        assert "all in the store. Nothing written." in again.output  # the note names it all already
+        assert "all in the store.\n" in again.output  # the note names it all already
         self._a_moves_on_and_clears(machine, rates, project)
         machine("b")
         assert lock.verify(clone).problems == []

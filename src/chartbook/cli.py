@@ -2529,11 +2529,11 @@ def _listed(manifest, kinds=_LISTED_KINDS) -> dict:
 def _say_nothing_listed(manifest, what) -> None:
     """That there is nothing to list, and, of a catalog with no pipeline in it, how one gets there."""
     is_catalog = manifest["project"]["type"] == "catalog"
-    if is_catalog and not (manifest["pipelines"] or manifest.get("store_pipelines")):
+    if is_catalog and not (manifest["pipelines"] or manifest.get("store_pipelines") or manifest.get("_left_out")):
         click.echo("The catalog has no pipelines yet.")
         _say.to_type("To put one in it, in the pipeline's folder:", "chartbook snapshot")
         return
-    click.echo(f"No {what} in " + ("the catalog." if is_catalog else f"{manifest['project']['id']}."))
+    click.echo(f"No {'other ' if manifest.get('_left_out') else ''}{what} in " + ("the catalog." if is_catalog else f"{manifest['project']['id']}."))
 
 
 @ls.command("pipelines", short_help="List the pipelines")

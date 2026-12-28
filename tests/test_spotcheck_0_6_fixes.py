@@ -473,7 +473,7 @@ def test_store_info_says_beside_a_store_what_gc_would_move(tmp_path, monkeypatch
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "two": {"url": str(s2.root)}})
     result = CliRunner().invoke(main, ["store", "info"])
     assert result.exit_code == 0, result.output
-    assert "`chartbook store gc` would move 1 snapshot, " in result.output
+    assert "`chartbook store gc` can clear 1 snapshot, " in result.output
 
 
 def _omit_snapshot_list(store: FolderStore, lockfile: Path, machine: str) -> None:

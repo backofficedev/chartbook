@@ -142,7 +142,7 @@ class TestTheGcReminder:
         assert result.exit_code == 0, result.output
         assert "Snapshot made" in result.output
         # Of this pipeline only: a catalog build's line stays of the whole store
-        assert "`chartbook store gc` would move 1 snapshot of news, " in result.output
+        assert "`chartbook store gc` can clear 1 snapshot of news, " in result.output
         assert "Nothing is moved unless you ask" in result.output
         assert (store.root / "snapshots" / "news").is_dir() and len(list(store.all_snapshot_files())) == 3  # said, not done
 
@@ -169,7 +169,7 @@ class TestTheGcReminder:
         plan.pinned_delete.append((object(), "no project uses what it alone holds"))
         monkeypatch.setattr(lock, "plan_gc", lambda *args, **kwargs: plan)
         assert _what_gc_would_clear().startswith(
-            "`chartbook store gc` would move 1 snapshot, 0 bytes, to the trash for 30 days: no project uses it"
+            "`chartbook store gc` can clear 1 snapshot, 0 bytes: no project uses it"
         )
 
     def test_store_info_says_it_too(self, news, store):
@@ -178,7 +178,7 @@ class TestTheGcReminder:
         snapshot.make(news, store=store, complete=True)  # complete: the old one is then one gc would clear
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0, result.output
-        assert "`chartbook store gc` would move 1 snapshot, " in result.output
+        assert "`chartbook store gc` can clear 1 snapshot, " in result.output
 
 
 class TestWithACatalogOfStores:
@@ -215,7 +215,7 @@ class TestWithACatalogOfStores:
         (store.root.parent / "not-mounted").mkdir()
         _remind_of_gc(False)
         said = capsys.readouterr().err
-        assert said.startswith("`chartbook store gc` would move 1 snapshot, ") and len(said.splitlines()) == 1, said
+        assert said.startswith("`chartbook store gc` can clear 1 snapshot, ") and len(said.splitlines()) == 1, said
         _remind_of_gc(True)
         assert capsys.readouterr().err == ""
 

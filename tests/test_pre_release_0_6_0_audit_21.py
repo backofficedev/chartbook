@@ -630,14 +630,14 @@ def _two_repositories_with_no_remote(tmp_path, monkeypatch):
 class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
     """An amended first commit makes a pipeline with no remote another repository: the way out is its first commit."""
 
-    def test_the_catalog_stops_and_prints_the_line_that_says_which(self, tmp_path, monkeypatch):
+    def test_the_catalog_lists_the_rest_and_prints_the_line_that_says_which(self, tmp_path, monkeypatch):
         path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
         result = CliRunner().invoke(main, ["ls"])
-        assert result.exit_code == 1, result.output
-        assert "Several repositories claim 'acme/upstream'; say which one the catalog shows, in catalog.toml." in result.output
+        assert result.exit_code == 0 and result.stdout == "No other pipelines in the catalog.\n", result.output
+        assert "Warning: acme/upstream is left out: 2 projects have this ID." in result.stderr
         assert '[pipelines."acme/upstream"]' in result.output
         for taken in (before, after):
-            assert f'first_commit = "{taken.first_commit}"    # a repository with no remote: 1 snapshot of {taken.commit[:7]}' in result.output
+            assert f'  first_commit = "{taken.first_commit}"  # 1 snapshot, {taken.commit[:7]}, ' in result.output
         assert 'repository = "URL"' not in result.output and "chartbook catalog disable acme/upstream" in result.output
 
     def test_the_line_is_accepted_and_the_catalog_shows_that_repository(self, tmp_path, monkeypatch):
@@ -690,7 +690,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         (event,) = [e for e in lock.pin(reader).events if e.status == "no_snapshot"]
         assert "2 repositories claim the ID acme/upstream" in event.detail
         for taken in (before, after):
-            assert f'first_commit = "{taken.first_commit}" (a repository with no remote: 1 snapshot of {taken.commit[:7]}' in event.detail
+            assert f'first_commit = "{taken.first_commit}"  # 1 snapshot, {taken.commit[:7]}, ' in event.detail
         assert 'repository = "..."' not in event.detail
         # The line as printed, for each in turn: the second moves the pin, since the manifest says which
         for chosen in (before, after):
@@ -722,14 +722,14 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         monkeypatch.chdir(folder)
         first = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert first.exit_code == 0, first.output
-        assert "repositories now" not in first.output
+        assert "projects have the ID" not in first.output
         _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
         amended = _git(folder, "rev-parse", "HEAD")
         second = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert second.exit_code == 0, second.output
         said = " ".join(second.output.split())
-        assert "Note: the store holds snapshots of acme/upstream from 2 repositories now: this one, and a repository with no remote: 1 snapshot of" in said
-        assert "`chartbook ls` and `chartbook catalog build` stop on this ID" in said
+        assert "Warning: 2 projects have the ID acme/upstream now: this one, and a repository with no remote: 1 snapshot of" in said
+        assert "Until the catalog says which is meant, no listing shows it, and it cannot be pinned for the first time." in said
         assert f'[pipelines."acme/upstream"] first_commit = "{amended}"' in said
         # Written as printed, the catalog says which: the listing works, and the next snapshot says nothing of it
         catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
@@ -739,7 +739,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         assert CliRunner().invoke(main, ["ls"]).exit_code == 0
         _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
         third = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
-        assert third.exit_code == 0 and "repositories now" not in third.output, third.output
+        assert third.exit_code == 0 and "projects have the ID" not in third.output, third.output
 
 
     def test_the_other_remedy_works_when_it_is_followed(self, tmp_path, monkeypatch):
@@ -784,7 +784,7 @@ class TestAudit21TwoPipelinesWhoseIdsDifferOnlyInCase:
         built = {"records": [{"kind": "Pipeline", "id": "acme/rates"}, {"kind": "Pipeline", "id": "Acme/Rates"}, {"kind": "Pipeline", "id": "acme/other"}]}
         build_docs._render_versions({"project": {"type": "catalog"}}, built)
         said = " ".join(capsys.readouterr().err.split())
-        assert "warning: Acme/Rates and acme/rates differ only in letter case." in said and "acme/other" not in said
+        assert "Warning: Acme/Rates and acme/rates differ only in letter case." in said and "acme/other" not in said
         assert "chartbook catalog disable Acme/Rates" in said
 
 
@@ -1248,10 +1248,10 @@ class TestAudit21ASnapshotOfARepositoryTheCatalogDoesNotName:
         loud = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert loud.exit_code == 0, loud.output
         said = " ".join(loud.output.split())
-        assert f'says that acme/upstream is the repository named by first_commit = "{first}", and this snapshot was made in another' in said
-        assert "nothing shows it or takes it" in said and "stays on them at `chartbook lock inputs --update`" in said
-        assert f'change the line under [pipelines."acme/upstream"] in {catalog} to: first_commit = "{second}"' in said
-        assert "[dependencies] entry of each pipeline that reads it by its ID" in said
+        assert "the catalog says that acme/upstream is another project." in said and f'{catalog} has first_commit = "{first}".' in said
+        assert "nothing shows this snapshot or takes it" in said
+        assert f'first_commit = "{second}" If it is another pipeline' in said
+        assert "[dependencies] entry of each pipeline that reads it:" in said
 
         from chartbook import index
         from chartbook.manifest import load_manifest
@@ -1282,7 +1282,7 @@ class TestAudit21TheSnapshotsNoteAsksTheStoreNothing:
         monkeypatch.setattr(snapshot, "readable_snapshots", lambda *a, **k: (_ for _ in ()).throw(AssertionError("every record of the store was read")))
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert result.exit_code == 0, (result.output, result.exception)
-        assert "from 2 repositories now" in " ".join(result.output.split())
+        assert "2 projects have the ID acme/upstream now" in " ".join(result.output.split())
 
     def test_the_report_says_the_repositories_from_the_records_the_making_listed(self, tmp_path, monkeypatch):
         from chartbook import snapshot
@@ -1387,7 +1387,7 @@ class TestAudit21AStoredVersionIsBuiltAsItWas:
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
         said = " ".join(result.output.split())
-        assert f"warning: acme/upstream at {taken.commit[:7]}: In this version, as its snapshot holds it: the note [notes.charts] is left out of the site" in said
+        assert f"Warning: acme/upstream at {taken.commit[:7]}: In this version, as its snapshot holds it: the note [notes.charts] is left out of the site" in said
         assert "could not be built" not in said
         (version,) = (path.parent / "docs" / "versions" / "acme--upstream").iterdir()
         front = (version / "index.html").read_text(encoding="utf-8")

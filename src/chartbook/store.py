@@ -762,8 +762,7 @@ class EarlierLayoutError(StoreError):
         self.store = str(store)
         super().__init__(
             f"The store at {self.store} has the layout of ChartBook 0.5, which this ChartBook reads and does not "
-            f"write. `{migrate_command(store)}` moves it to this version's; an earlier ChartBook will not read it "
-            f"afterwards."
+            f"write.\nTo move it to this version's, which an earlier ChartBook will not read:\n  {migrate_command(store)}"
         )
 
 
