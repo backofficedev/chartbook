@@ -139,14 +139,22 @@ class Problem:
 
 
 def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
-    """Return *path* relative to *relative_to* when it lies beneath it."""
+    """Return *path* relative to *relative_to* when it lies beneath it, by that folder's name or by its real one.
+
+    On Windows a person who came to a folder through a link stands in the
+    link, by the system's own word, and what ChartBook resolved is not
+    beneath it by name.
+    """
     if relative_to is None:
         return path
-    try:
-        relative = Path(os.path.relpath(path, relative_to))
-    except ValueError:  # different drive on Windows
-        return path
-    return path if relative.parts[:1] == ("..",) else relative
+    for folder in (os.path.abspath, os.path.realpath):
+        try:
+            relative = Path(os.path.relpath(path, folder(relative_to)))
+        except (OSError, ValueError):  # different drive on Windows
+            continue
+        if relative.parts[:1] != ("..",):
+            return relative
+    return path
 
 
 def _manifest_file(manifest: dict, pipeline_id: str, base_dir: Path) -> Path:

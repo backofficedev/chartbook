@@ -45,6 +45,8 @@ def name(function):
     return called.split(" at 0x")[0] if file == "~" else f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{line}({called})"
 calls = {}
 for function, (_, count, _, _, callers) in pstats.Stats(profile).stats.items():
+    if function[0] == "<string>":
+        continue  # written by Python itself, as a dataclass has its __init__: all of them have one name, and one's count is given for another's
     for caller, held in callers.items():
         pair = f"{name(function)} from {name(caller)}"
         calls[pair] = calls.get(pair, 0) + held[0]
