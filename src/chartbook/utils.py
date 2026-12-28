@@ -619,18 +619,22 @@ def current_notebook(notebook):
     if not isinstance(sheets, list):
         return notebook
     cells = []
-    for cell in (c for sheet in sheets if isinstance(sheet, dict) for c in sheet.get("cells") or []):
+
+    def listed(value):
+        return value if isinstance(value, list) else []
+
+    for cell in (c for sheet in sheets if isinstance(sheet, dict) for c in listed(sheet.get("cells"))):
         if not isinstance(cell, dict):
             continue
         kind, metadata = cell.get("cell_type"), cell.get("metadata") if isinstance(cell.get("metadata"), dict) else {}
         if kind == "code":
-            outputs = [_current_output(output) for output in cell.get("outputs") or [] if isinstance(output, dict)]
+            outputs = [_current_output(output) for output in listed(cell.get("outputs")) if isinstance(output, dict)]
             cells.append({"cell_type": "code", "execution_count": cell.get("prompt_number"), "metadata": metadata,
                           "source": cell.get("input", ""), "outputs": outputs})
             continue
         source = cell.get("source", "")
         if kind == "heading":
-            text = "".join(source) if isinstance(source, list) else str(source)
+            text = "".join(map(str, source)) if isinstance(source, list) else str(source)
             level = cell.get("level") if isinstance(cell.get("level"), int) else 1
             source = "#" * min(max(level, 1), 6) + " " + " ".join(text.split())
         cells.append({"cell_type": "raw" if kind == "raw" else "markdown", "metadata": metadata, "source": source})

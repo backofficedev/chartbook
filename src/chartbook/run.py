@@ -2270,12 +2270,14 @@ def run(
                     f"If you trust it, run `chartbook trust` there."
                 )
             unused = None
-            if step.source != "git" and _surroundings.needs_a_python(command) and not _surroundings.makes_its_own(command):
+            if step.source != "git" and _surroundings.needs_a_python(command) and not (
+                _surroundings.makes_its_own(command) or _surroundings.names_its_python(command)
+            ):
                 unused = _surroundings.left_unused(step.directory, os.environ)
             if unused is not None:
                 echo(
-                    f"note: this project has an environment of its own, {unused[0]}, and its script runs with another, {unused[1]}, since "
-                    f"this chartbook was not installed by itself. To use the project's, activate it first; one installed with "
+                    f"note: this project has an environment of its own, {unused[0]}, and the first Python its script finds is another's, "
+                    f"{unused[1]}, since this chartbook was not installed by itself. To use the project's, activate it first; one installed with "
                     f"`uv tool install chartbook-cli` or `pipx install chartbook-cli` uses it by itself."
                 )
             where = "" if step.directory == here else f"    in {step.directory}"

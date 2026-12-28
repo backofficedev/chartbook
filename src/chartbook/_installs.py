@@ -189,6 +189,9 @@ def add_said(*packages: str) -> str:
 
 def upgrade_said(name: str) -> str:
     """What brings a package that ChartBook uses up to date in this environment: the tool's, by what installed it, or a project's."""
+    if installer() == "pipx":
+        # Its `upgrade` brings the tool alone up to date, and leaves a package that the tool still admits as it is
+        return f"`pipx reinstall {package()}`"
     if installer():
         return f"`{install_line(upgrade=True)}`"
     return f"`{'uv pip' if _made_by_uv() else 'pip'} install -U {name}`, or `uv sync --upgrade-package {name}` in a uv project"

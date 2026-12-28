@@ -91,6 +91,12 @@ LOOK = """() => {
         drawn: !main?.checkVisibility() ? 0 : (main?.innerText.trim().length ?? 0) + (main?.querySelectorAll('img, svg, iframe').length ?? 0),
         wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         pictures: [...document.images].filter((i) => i.complete && !i.naturalWidth).map((i) => i.getAttribute('src').slice(0, 80)),
+        // Words of one column that touch those of the next, and a chart that is not as wide as the text it is in
+        close: [...document.querySelectorAll('main table:not(.highlighttable) td + td, article table:not(.highlighttable) td + td')].filter((cell) => {
+            const gap = parseFloat(getComputedStyle(cell).paddingLeft) + parseFloat(getComputedStyle(cell.previousElementSibling).paddingRight);
+            return cell.checkVisibility() && gap < 4;
+        }).length,
+        narrow: [...document.querySelectorAll('.cb-embed > iframe')].filter((frame) => frame.clientWidth < 0.9 * frame.closest('.cb-embed').parentElement.clientWidth).length,
         ran: window.RAN,
     };
 }"""
@@ -133,6 +139,10 @@ def test_every_page_is_drawn(sites, browser, which):  # noqa: F811
             seen = page.evaluate(LOOK)
             if seen["wide"] > 0:
                 faults.append(f"it is {seen['wide']} px too wide{name}")
+            if seen["close"]:
+                faults.append(f"columns of a table run together{name}")
+            if seen["narrow"]:
+                faults.append(f"a chart in a note is narrower than the text{name}")
         faults += dict.fromkeys(said)
         if not seen["drawn"]:
             faults.append("nothing is drawn")

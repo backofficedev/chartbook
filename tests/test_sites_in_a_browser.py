@@ -211,6 +211,8 @@ def found(tmp_path_factory):
         pl.DataFrame({"season": ["2020-01-01", "2021-01-01"], "constructor": ["Ferrari", "McLaren"]}).with_columns(pl.col("season").str.to_date()).write_parquet(folder / "races.parquet")
         late = pl.Series("at", ["2025-01-01T23:30:00-0500", "2025-01-02T23:30:00-0500"]).str.to_datetime(time_zone="America/New_York")
         pl.DataFrame({"at": late, "x": [1, 2]}).write_parquet(folder / "trades.parquet")
+        end = pl.Series("at", ["2025-01-31T23:30:00-0500"]).str.to_datetime(time_zone="America/New_York")
+        pl.DataFrame({"at": end}).write_parquet(folder / "january.parquet")
         go.Figure(go.Pie(labels=["a", "b"], values=[1, 2])).write_html(folder / "pie.html", include_plotlyjs="directory")
         new = nbformat.v4
         nbformat.write(new.new_notebook(cells=[new.new_code_cell("fit()", execution_count=1, outputs=[new.new_output("stream", name="stderr", text="\r  0%| | 0/2\r 50%|# | 1/2\r100%|##| 2/2\n")])]), folder / "bar.ipynb")
@@ -223,7 +225,7 @@ def found(tmp_path_factory):
         (folder / ".gitignore").write_text("docs/\n_docs*/\n", encoding="utf-8")
         (folder / "chartbook.toml").write_text(
             '[project]\nid = "acme/found"\n[scripts]\nbuild = "echo built"\n[dataframes.races]\npath = "./races.parquet"\ndate_col = "season"\n'
-            '[dataframes.trades]\npath = "./trades.parquet"\ndate_col = "at"\n'
+            '[dataframes.trades]\npath = "./trades.parquet"\ndate_col = "at"\n[dataframes.january]\npath = "./january.parquet"\ndate_col = "at"\n'
             '[charts.pie]\npath = "./pie.html"\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
@@ -268,6 +270,8 @@ def test_a_page_says_the_same_of_the_data_wherever_it_is_read(found, browser):
                 text = reader.page.locator("main").inner_text()
                 assert name != "trades" or "Jan 2, 2025" in text
                 said.setdefault((name, tab), set()).add(tuple(re.findall(r"\w{3} \d+, \d{4}", text)))
+        reader.open(found["own"], "/data")
+        assert "Jan 2025 – Jan 2025" in reader.page.locator("main tr", has_text="january").inner_text(), zone
         reader.context.close()
     assert {page for page, texts in said.items() if len(texts) > 1} == set()
 

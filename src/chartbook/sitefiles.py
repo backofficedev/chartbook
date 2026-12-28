@@ -296,6 +296,11 @@ PREVIEW_SHOWN = "Its preview_path is shown in its place."
 NAME_A_PREVIEW = "Where the chart names a preview_path (a .png), that picture is shown in its place."
 
 
+#: A script that sets formulas, and draws no chart: Plotly's write_html(include_mathjax="cdn") names it beside its own, which is in the file
+_SETS_FORMULAS = re.compile(r"""(?<![\w-])src\s*=\s*["']?[^"'\s>]*mathjax""", re.IGNORECASE)
+_SCRIPT_TAG = re.compile(r"<script\b[^>]{0,1000}>", re.IGNORECASE)
+
+
 def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optional[str]:
     """What a site made from a store shows for an ``.html`` chart whose scripts its frame does not run; None for one that it draws.
 
@@ -310,7 +315,8 @@ def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optiona
 
     from chartbook.writers.react import draws_with_blocked_scripts
 
-    if not draws_with_blocked_scripts(Path(source).read_text(encoding="utf-8", errors="replace")):
+    text = Path(source).read_text(encoding="utf-8", errors="replace")
+    if not draws_with_blocked_scripts(_SCRIPT_TAG.sub(lambda tag: "<script>" if _SETS_FORMULAS.search(tag[0]) else tag[0], text)):
         return None
     picture = ""
     if preview is not None and Path(preview).is_file():
@@ -559,6 +565,21 @@ def _read_notebook(copied: Path, record: dict) -> dict:
             json.dump(notebook, file, indent=1, ensure_ascii=False)
             file.write("\n")
     return notebook
+
+
+def _as_a_current_notebook(copied: Path) -> None:
+    """Write the copy of a notebook from before nbformat 4 again as the site tools read it; any other file is left as it is."""
+    from chartbook.utils import current_notebook
+
+    try:
+        written = json.loads(copied.read_text(encoding="utf-8"))
+    except (ValueError, RecursionError):
+        return
+    notebook = current_notebook(written)
+    if notebook is not written:
+        with open(copied, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(notebook, file, indent=1, ensure_ascii=False)
+            file.write("\n")
 
 
 def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
@@ -1352,6 +1373,8 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+            if source.suffix.lower() == ".ipynb":
+                _as_a_current_notebook(destination)
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":

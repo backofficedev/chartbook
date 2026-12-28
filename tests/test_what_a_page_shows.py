@@ -416,6 +416,9 @@ def test_a_notebook_of_an_old_jupyter_is_read_as_a_new_one():
     assert set(new["cells"][2]["outputs"][1]["data"]) == {"text/plain", "image/png"}
     assert new["cells"][3]["outputs"][0]["output_type"] == "error"
     assert current_notebook(new) == new and current_notebook([1]) == [1]
+    # A damaged one is read as far as it goes: what reads it catches no TypeError
+    for cells in (5, [{"cell_type": "code", "input": "x", "outputs": 3}], [{"cell_type": "heading", "source": ["a", 3]}]):
+        assert "cells" in current_notebook({"nbformat": 3, "worksheets": [{"cells": cells}]})
 
 
 @pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
@@ -430,6 +433,18 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
     assert any("forty_two" in text and "printed" in text and "ZeroDivisionError" in text for text in (path.read_text(encoding="utf-8") for path in pages))
     front = (site / ("site.js" if writer == "react" else "index.html")).read_text(encoding="utf-8")
     assert "An old notebook" in front
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_an_old_notebook_in_the_site_folder_has_its_page_too(tmp_path, writer):
+    """It is copied by another way than one that the manifest names, and still stopped an MkDocs build."""
+    folder = _project(tmp_path, "", {"docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD)})
+    _chartbook(folder, "trust", writer)
+    _chartbook(folder, "docs build", writer)
+    (page,) = (path for path in (folder / "docs/old.html", folder / "docs/old/index.html") if path.is_file())
+    text = page.read_text(encoding="utf-8")
+    assert "An old notebook" in text and "forty_two" in text and "ZeroDivisionError" in text
+    assert json.loads((folder / "docs_src/site/old.ipynb").read_text(encoding="utf-8")) == OLD
 
 
 ALTAIR = '<html><head><script src="https://cdn.jsdelivr.net/npm/vega@5"></script></head><body><div id="vis"></div></body></html>'
@@ -461,6 +476,21 @@ def test_a_catalog_says_why_a_chart_is_not_drawn(tmp_path, writer):
     assert (folder / "docs/_static/acme--shown/web.html").read_text(encoding="utf-8") == ALTAIR
 
 
+def test_a_chart_that_asks_the_web_only_for_its_formulas_is_drawn(tmp_path):
+    """Plotly's ``write_html(include_mathjax="cdn")`` has the chart whole: its frame draws it, with the formulas as they were typed."""
+    import plotly.graph_objects as go
+
+    from chartbook.sitefiles import withheld_chart_page
+
+    chart = tmp_path / "chart.html"
+    whole = go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs=True, include_mathjax="cdn")
+    assert re.search(r"src=.{0,60}mathjax", whole, re.IGNORECASE)
+    chart.write_text(whole, encoding="utf-8")
+    assert withheld_chart_page(chart) is None
+    chart.write_text(go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs="cdn", include_mathjax="cdn"), encoding="utf-8")
+    assert "drawn by scripts that are not in its file" in withheld_chart_page(chart)
+
+
 def test_publish_stages_the_script_beside_a_chart(tmp_path):
     """The staged chart was an empty box: ``include_plotlyjs="directory"`` leaves plotly.min.js beside it."""
     folder = tmp_path / "pipe"
@@ -473,6 +503,19 @@ def test_publish_stages_the_script_beside_a_chart(tmp_path):
     _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
     staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
     assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
+
+
+def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
+    """``publish = false`` keeps a file out of the staged folder, also where a chart that is staged loads it."""
+    folder = tmp_path / "pipe"
+    folder.mkdir()
+    page = '<script src="../inner/data.js"></script><script src="rows.js"></script><script src="draw.js"></script>'
+    _project(folder, '[charts.c]\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
+        "out/c.html": page, "out/draw.js": "draw()", "out/rows.js": "rows = 1", "inner/data.js": "data = 1",
+    })
+    _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
+    assert {"c.html", "draw.js"} <= staged and not {"rows.js", "data.js"} & staged
 
 
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])

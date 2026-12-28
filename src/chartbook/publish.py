@@ -247,15 +247,36 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 # By the path as declared: a link and its target, both declared, are both staged
                 publishing_plan[Path(os.path.abspath(candidate))] = dest
 
-    def _add_scripts_of(base_dir, html_path):
-        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box."""
+    def _kept_back(base_dir, pipeline_manifest):
+        """The files of the entries that say ``publish = false``, by where they really are."""
+        from chartbook import hashing
+        from chartbook.refs import KIND_TABLES
+
+        kept = set()
+        for table in KIND_TABLES.values():
+            for entry in (pipeline_manifest.get(table) or {}).values():
+                if not isinstance(entry, dict) or entry.get("publish") is not False:
+                    continue
+                for key, declared in entry.items():
+                    if (key == "path" or key.endswith("_path")) and isinstance(declared, str) and declared:
+                        found = hashing.find_files(base_dir / declared)
+                        kept.update(os.path.realpath(one) for one in (found.files if found is not None else ()))
+        return kept
+
+    def _add_scripts_of(base_dir, html_path, pipeline_manifest):
+        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box.
+
+        Not one that an entry with ``publish = false`` holds: a chart that loads its data from it does not publish it.
+        """
         from chartbook import hashing
         from chartbook.sitefiles import scripts_beside
 
         if not isinstance(html_path, str) or not html_path.lower().endswith((".html", ".htm")) or hashing.is_pattern(html_path):
             return
-        for script in scripts_beside(base_dir / html_path, base_dir)[0].values():
-            if hashing.escapes(script, base_dir) is None:
+        scripts = scripts_beside(base_dir / html_path, base_dir)[0].values()
+        kept_back = _kept_back(base_dir, pipeline_manifest) if scripts else set()
+        for script in scripts:
+            if hashing.escapes(script, base_dir) is None and os.path.realpath(script) not in kept_back:
                 _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
 
     for pipeline_id in pipeline_ids:
@@ -292,7 +313,7 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             for key in ("path", "preview_path", "excel_path"):
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get(key))
             for key in ("path", "preview_path"):
-                _add_scripts_of(pipeline_base_dir, chart_manifest.get(key))
+                _add_scripts_of(pipeline_base_dir, chart_manifest.get(key), pipeline_manifest)
             if chart_manifest.get("_doc_mode") == "path":
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get("docs_path"))
 
@@ -303,7 +324,7 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             for key in ("path", "data_path", "preview_path"):
                 _add_file_to_plan(pipeline_base_dir, table_manifest.get(key))
             for key in ("path", "preview_path"):
-                _add_scripts_of(pipeline_base_dir, table_manifest.get(key))
+                _add_scripts_of(pipeline_base_dir, table_manifest.get(key), pipeline_manifest)
             if table_manifest.get("_doc_mode") == "path":
                 _add_file_to_plan(pipeline_base_dir, table_manifest.get("docs_path"))
 
