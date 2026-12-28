@@ -12,6 +12,7 @@
  * Pure: the sanitizer is passed in, so that this file is tested without a DOM
  * (test/widgets.test.ts); src/widgets.ts passes DOMPurify.
  */
+import { own } from "./own.ts";
 
 export const PURIFY = {
   USE_PROFILES: { html: true, svg: true, mathMl: true },
@@ -54,7 +55,7 @@ export function pairedView(modelName: unknown, viewName: unknown): boolean {
   if (typeof modelName !== "string" || typeof viewName !== "string" || !modelName.endsWith("Model")) return false;
   if (viewName === `${modelName.slice(0, -5)}View`) return true;
   if (modelName.endsWith("StyleModel") && viewName === "StyleView") return true;
-  return Object.hasOwn(OTHER_VIEWS, modelName) && OTHER_VIEWS[modelName] === viewName;
+  return own(OTHER_VIEWS, modelName) === viewName;
 }
 /** The outputs an Output widget draws as HTML (Markdown too: without a parser it is put in a <pre> as it is). */
 export const HTML_OUTPUT_MIMES: readonly string[] = ["text/html", "image/svg+xml", "text/markdown"];
@@ -98,7 +99,7 @@ export function cleanFields(modelName: unknown, state: Record<string, unknown>, 
 
 /** A saved state as a frame may draw it: every HTML field cleaned, and a model whose class names are not ipywidgets' kind left out. */
 export function cleanModels(models: Record<string, unknown>, clean: Clean): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+  const out: [string, unknown][] = [];
   for (const [id, m] of Object.entries(models ?? {})) {
     if (!m || typeof m !== "object") continue;
     const model = m as Model;
@@ -107,9 +108,9 @@ export function cleanModels(models: Record<string, unknown>, clean: Clean): Reco
     const modelName = state._model_name || model.model_name;
     if (!(model.model_name === undefined || model.model_name === null || model.model_name === "" || model.model_name === modelName)) continue;
     if (!pairedView(modelName, state._view_name)) continue;
-    out[id] = { ...model, state: cleanFields(model.model_name, state, clean) };
+    out.push([id, { ...model, state: cleanFields(model.model_name, state, clean) }]);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** The fields a model's later change must be cleaned in (a jslink can copy a Text widget's value into an HTML widget). */

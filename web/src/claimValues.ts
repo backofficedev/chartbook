@@ -1,6 +1,7 @@
 // A claim's or table's values as rows: nested TOML tables flattened by "/", an estimate
 // ({value, se, p_value, …}) or a vector ({values}) one row. The values views of the claim and
 // table pages and of an embed all read them so; tested by Node (test/claimValues.test.ts).
+import { own } from "./own.ts";
 
 /** Whether a value is an estimate: a table with a `value`. */
 export const isEstimate = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v) && "value" in v;
@@ -115,7 +116,7 @@ export function keyColumns(table: { key_col?: unknown; key_cols?: unknown } | un
 
 /** A row's part: its key columns' values joined by "/" (`full/1`), as a link names it (writers/values.py row_key). */
 export function rowKey(row: Record<string, any> | undefined, keyCols: string[]): string {
-  return keyCols.map((c) => cellText(row?.[c])).join("/");
+  return keyCols.map((c) => cellText(own(row, c))).join("/");
 }
 
 /** What a link's part lights in a keyed table: the row (`full/1`), or one cell of it (`full/1/mean`). */
@@ -126,7 +127,7 @@ export function partHit(activePart: string | undefined, key: string, col: string
 
 /** A column's head with its unit, as a table's page shows it: `mean (pct)` (sphinx.py _column_head). */
 export function columnHead(col: string, units: Record<string, unknown> | undefined): string {
-  const unit = units?.[col];
+  const unit = own(units, col);
   return typeof unit === "string" && unit ? `${col} (${unit})` : col;
 }
 

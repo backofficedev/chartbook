@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { Link } from "@tanstack/react-router";
 import type { Rec } from "../data";
 import { notebookRoute, pageTitle, type NavGroup, type NavItem } from "../sitePages";
@@ -12,7 +13,7 @@ export function navOf(p: Rec): NavGroup[] {
 }
 
 function Item({ p, it, current, depth, dense }: { p: Rec; it: NavItem; current?: string; depth: number; dense?: boolean }) {
-  const title = it.title ?? (it.page ? pageTitle(it.page, p.pages?.[it.page]) : it.url ?? "");
+  const title = it.title ?? (it.page ? pageTitle(it.page, own(p.pages, it.page)) : it.url ?? "");
   const active = !!it.page && it.page === current;
   const row = cx(
     "block rounded-md px-2 leading-snug transition",

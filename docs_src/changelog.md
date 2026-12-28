@@ -188,6 +188,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Smaller things on the sites:** an asset's page reads well at 1024 pixels; years under a dataset's coverage are at their dates; `\cmidrule(lr){3-5}` and `\cline{2-3}` are drawn; a table has the same numbers and sides in a note as on its page; a tag leads to what has it; the Files, Models, Tables and Notes of a catalog name their pipelines and can be filtered by them; an asset of another pipeline is called by its name; Diagnostics fits a phone; an empty list says that it is empty.
 - `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
 - `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
+- **A dataset with a column named `constructor` has its Columns tab.** Formula 1 data has one, and the whole site became "Something went wrong!", as it did for `toString` and `valueOf`. An error in one page now leaves the menu, the search and the other pages.
 
 ## [0.8.0] - 2026-12-24
 

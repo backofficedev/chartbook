@@ -369,6 +369,26 @@ def test_a_search_by_keyboard_opens_a_page_and_back_returns(sites, browser):
     reader.context.close()
 
 
+def test_a_page_that_stops_leaves_the_menu_and_the_other_pages(sites, browser, tmp_path):
+    """An error in one page took the place of the whole site, its menu and its search too."""
+    import shutil
+
+    site = tmp_path / "site"
+    shutil.copytree(sites["own"], site)
+    said = (site / "site.js").read_text(encoding="utf-8")
+    broken = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+    chart = next(record for record in broken["records"] if record["id"].endswith("chart/heat"))
+    chart["description"] = {"no": "text"}  # which React does not draw
+    (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(broken) + ";", encoding="utf-8")
+    reader = _Reader(browser, 1280, "light")
+    reader.open(site, "/p/acme--hostile/chart/heat")
+    page = reader.page
+    assert "This page stopped on an error" in page.locator("main").inner_text()
+    page.locator("aside a", has_text="Notes").first.click()
+    page.wait_for_function("location.hash === '#/notes' && !/stopped on an error/.test(document.body.innerText)")
+    reader.context.close()
+
+
 # --- bugs found by opening pages on 2026-12-27, each until it is mended ----------------------------
 
 
@@ -420,7 +440,7 @@ FOUND = {
 
 
 #: Those not mended yet
-OPEN = set(FOUND) | {"plotly beside a chart"}
+OPEN = set(FOUND) - {"a column named constructor"} | {"plotly beside a chart"}
 
 
 def _until_mended(bug):

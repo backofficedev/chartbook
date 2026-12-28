@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, shortHash, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
@@ -87,7 +88,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
           <tbody className="block divide-y divide-line sm:table-row-group">
             {reviews.map((rev) => {
               const f = rev.fields ?? {};
-              const said = (k: string) => fmtReviewField(f[k]) || undefined;
+              const said = (k: string) => fmtReviewField(own(f, k)) || undefined;
               const reviewedAt = said("reviewed_at");
               const isDate = reviewedAt ? !Number.isNaN(Date.parse(reviewedAt)) : false;
               const extra = Object.entries(f).filter(([k, v]) => !SAID.has(k) && v != null);

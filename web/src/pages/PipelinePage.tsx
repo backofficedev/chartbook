@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { fmtScore } from "../claimValues";
 import { hasLineage } from "../lineageScale";
 import { counted } from "../text";
@@ -29,6 +30,8 @@ function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string })
   );
 }
 
+const KIND_LABEL: Record<string, string> = { Note: "Notes", Dataframe: "Data", Chart: "Charts", Claim: "Claims", File: "Files", Model: "Models", Notebook: "Notebooks", Table: "Tables" };
+
 export { pageTitle };
 
 /** One of the pipeline's site pages: where it is in the page list, its text, and the pages before and after it there. */
@@ -52,7 +55,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
       <span className="inline-flex items-center gap-1 text-[12px] text-ink-3">
         {dir === "prev" ? <><ArrowLeft className="size-3" /> Previous</> : <>Next <ArrowRight className="size-3" /></>}
       </span>
-      <span className="max-w-full truncate text-[14px] font-medium text-ink">{pageTitle(to, p.pages?.[to])}</span>
+      <span className="max-w-full truncate text-[14px] font-medium text-ink">{pageTitle(to, own(p.pages, to))}</span>
     </Link>
   );
   return (
@@ -69,7 +72,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
         )}
         {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
       </div>
-      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} cbEmbeds={p.page_cb_embeds?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      <Markdown key={page} text={own<string>(p.pages, page) ?? ""} links={own<Record<string, string>>(p.page_links, page)} cbLinks={own(p.page_cb_links, page)} cbEmbeds={own(p.page_cb_embeds, page)} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
       {(before || after) && (
         <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
           {before ? step(before, "prev") : <span className="flex-1" />}
@@ -89,7 +92,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const hasPages = Object.keys(p?.pages ?? {}).length > 0 || (p ? navOf(p).some((g) => g.items.length > 0) : false);
   const known = (t: unknown): t is string =>
     typeof t === "string" &&
-    (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
+    (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof own(p?.pages, t.slice(5)) === "string"));
   const tab = known(asked) ? asked : "overview";
   const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, tab: t === "overview" ? undefined : t }) } as any);
   // the shell scrolls to the top on a new route; a page opened from another is a new tab of this one
@@ -108,8 +111,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
     list.push(r);
     byKind.set(k, list);
   }
-  const kindLabel = (k: string) =>
-    ({ Note: "Notes", Dataframe: "Data", Chart: "Charts", Claim: "Claims", File: "Files", Model: "Models", Notebook: "Notebooks", Table: "Tables" })[k] ?? k;
+  const kindLabel = (k: string) => KIND_LABEL[k] ?? k;
   const pinnedOrder = new Map<string, number>([["Note", 0], ["Dataframe", 1]]);
   const orderedKinds = [...byKind.keys()].sort((ka, kb) => {
     const pa = pinnedOrder.get(ka);

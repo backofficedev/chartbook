@@ -1,6 +1,7 @@
 // A pipeline's own site pages (its site_dir): their titles, how a toctree's entry names one, and
 // the navigation the writer reads from index_toc.md (chartbook.writers.react.site_navigation).
 // Nothing here draws: components/Myst.tsx and pages/PipelinePage.tsx do.
+import { own } from "./own.ts";
 import { withoutMarkers } from "./text.ts";
 
 /** A site page's title: its first heading, or its file's name. */
@@ -156,9 +157,10 @@ export function glueMarkdown(g: Glued): string | undefined {
 /** The value a glue role or directive names, and the format spec after its ":" (a name may hold ":" itself). */
 export function glued(glue: Record<string, Glued> | undefined, written: string): [Glued | undefined, string] {
   const whole = written.trim();
-  if (glue?.[whole]) return [glue[whole], ""];
+  const value = own(glue, whole);
+  if (value) return [value, ""];
   const at = whole.lastIndexOf(":");
-  return at > 0 ? [glue?.[whole.slice(0, at).trim()], whole.slice(at + 1)] : [undefined, ""];
+  return at > 0 ? [own(glue, whole.slice(0, at).trim()), whole.slice(at + 1)] : [undefined, ""];
 }
 
 /** A glued value's text as myst-nb pastes it with no spec: a string without its quotes. */
@@ -174,5 +176,5 @@ export function plainText(g: Glued): string | undefined {
 export function glueText(glue: Record<string, Glued> | undefined, written: string): string | undefined {
   const [g, spec] = glued(glue, written);
   if (!g || typeof g.text !== "string") return undefined;
-  return g.formats?.[spec] ?? plainText(g);
+  return own(g.formats, spec) ?? plainText(g);
 }

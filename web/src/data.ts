@@ -2,6 +2,7 @@
 // the per-chart and per-notebook files it loads when a page opens. The shapes
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
+import { own } from "./own";
 import { isGone } from "./gone";
 import { counted, localDate } from "./text";
 
@@ -168,6 +169,8 @@ export interface Rec {
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
   /** Whether a Plotly HTML chart references an external script (e.g. CDN) blocked under store CSP */
   external_script?: boolean;
+  /** A dataset's columns as small lines, by the column's name */
+  sparks?: Record<string, number[]>;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
   /** A model's versions, newest first */
@@ -437,7 +440,7 @@ export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c
  * read the one its lockfile pins: where the two differ, the count is the pinned one's.
  */
 export function rowsRead(r: Rec, d: Rec): string | undefined {
-  const pin = r.pinned_inputs?.[d.id];
+  const pin = own(r.pinned_inputs as Record<string, unknown> | undefined, d.id);
   if (typeof pin !== "string" || !d.content_hash || pin === d.content_hash) return d.row_count != null ? counted(d.row_count, "row") : undefined;
   const then = (d.snapshots ?? []).find((s) => s.content_hash === pin);
   return then?.row_count != null ? `${counted(then.row_count, "row")}, in an earlier snapshot` : "an earlier snapshot";
