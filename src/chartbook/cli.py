@@ -2348,8 +2348,8 @@ def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
         )
 
 
-def _from_the_store(manifest, kinds=("Dataframe", "Chart", "Table", "Claim")):
-    """The dataframes and charts of each pipeline a catalog names with no folder here, by pipeline ID.
+def _from_the_store(manifest, kinds):
+    """The assets of these kinds of each pipeline a catalog names with no folder here, by pipeline ID.
 
     As the newest snapshot of each in the store lists them, each as
     ``(ID, name)``; its name is plain text, as its owner wrote it.
@@ -2465,15 +2465,15 @@ def _ls_records(manifest, kinds=None):
 def ls(ctx, catalog):
     """List the pipelines in your catalog, and what each has.
 
-    Under each pipeline are its dataframes, charts, tables and claims. A
-    subcommand lists one kind, by the full ID that other commands take:
+    Under each pipeline is everything it declares: its dataframes, charts,
+    tables, notebooks, notes, models, files and claims. A subcommand lists
+    one kind, by the full ID that other commands take:
     `acme/rates:dataframe/yields`.
 
-    With --json, a list for every kind (models, files, notes and notebooks
-    too), each asset with its id, kind, pipeline, name and description and
-    the newest snapshot it is read from; `chartbook ls dataframes --json` has
-    the columns too. The id is what `chartbook path`, `chartbook get-docs` and
-    `data.load` take.
+    With --json, a list for every kind, each asset with its id, kind,
+    pipeline, name and description and the newest snapshot it is read from;
+    `chartbook ls dataframes --json` has the columns too. The id is what
+    `chartbook path`, `chartbook get-docs` and `data.load` take.
 
     \b
     Examples:
@@ -2506,14 +2506,15 @@ def ls(ctx, catalog):
                 click.echo(f"  and {more} more")
 
 
-#: The kinds `chartbook ls` lists, in this order
-_LISTED_KINDS = ("dataframe", "chart", "table", "claim")
+def _listed(manifest, kinds=None) -> dict:
+    """What a listing shows, by pipeline ID: its name, the ID and name of each asset, and how many more there are.
 
-
-def _listed(manifest, kinds=_LISTED_KINDS) -> dict:
-    """What a listing shows, by pipeline ID: its name, the ID and name of each asset, and how many more there are."""
+    :param kinds: Only the assets of these kinds, in this order; every kind there is if None.
+    """
     from chartbook.identity import plain_line
-    from chartbook.refs import KIND_TABLES
+    from chartbook.refs import KIND_TABLES, KINDS
+
+    kinds = kinds or KINDS
 
     def declared(pipeline_id, own, published_only):
         assets = []
@@ -3802,14 +3803,14 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
     What a person reads on the asset's page in the catalog, for a script or
-    an agent, in Markdown. A dataframe's is its whole page: its name,
-    description, sources and license, its rows and dates, its write-up, and
-    a table of its columns and their types. A chart's, model's or files
-    asset's is its write-up (its docs or docs_path), and a note's its text.
-    Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
+    an agent, in Markdown. It begins with the asset's name, description, ID
+    and snapshot; then comes its write-up (its docs or docs_path), and a
+    note's is its text. A dataframe's has its sources and license, its rows
+    and dates and a table of its columns too, and a claim's what it states
+    and its values. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
     A bare name is a pipeline, so `chartbook get-docs yield_curve` is its
-    README. A notebook has no write-up apart from itself. Read from the
-    pipeline's newest snapshot in the catalog's stores.
+    README. A notebook has no write-up: its page says where its file is.
+    Read from the pipeline's newest snapshot in the catalog's stores.
 
     \b
     Examples:
@@ -3891,34 +3892,14 @@ def _assets_called(name, catalog) -> list:
     return []
 
 
-def _claim_values_said(values, indent=""):
-    """A claim's values as index.json holds them, as Markdown list lines: ``- peak = 4.98 pct``."""
-    lines = []
-    for key in sorted(values or {}):
-        item = values[key]
-        if isinstance(item, dict) and "value" in item:
-            unit = f" {item['unit']}" if item.get("unit") else ""
-            extras = [f"{label}={item[field]}" for label, field in (("se", "se"), ("p", "p_value"), ("n", "n")) if item.get(field) is not None]
-            lines.append(f"{indent}- {key} = {item['value']}{unit}" + (f" ({', '.join(extras)})" if extras else ""))
-        elif isinstance(item, dict) and "values" in item:
-            unit = f" [{item['unit']}]" if item.get("unit") else ""
-            lines.append(f"{indent}- {key}{unit} = {item['values']}")
-        elif isinstance(item, dict):
-            lines.append(f"{indent}- {key}:")
-            lines.extend(_claim_values_said(item, indent + "  "))
-        else:
-            lines.append(f"{indent}- {key} = {item}")
-    return lines
-
-
 def _claim_page(pipeline, asset, catalog):
     """What a claim's page shows, in Markdown, for `chartbook get-docs` of a claim with no docs; None if *asset* is no claim.
 
     Its name, its statement (``body``, with ``body_path`` read) and its
-    values, from the pipeline's newest snapshot in the catalog's stores, or
-    from its folder where the catalog has no stores.
+    values, from its folder, where the catalog has no stores: a page of a
+    snapshot is :func:`chartbook.assets.get_docs_page`'s.
     """
-    from chartbook.assets import _load_catalog_for_pipeline
+    from chartbook.assets import _load_catalog_for_pipeline, claim_lines
     from chartbook.manifest import load_manifest
     from chartbook.refs import AssetRef, parse_asset_ref
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
@@ -3930,38 +3911,19 @@ def _claim_page(pipeline, asset, catalog):
     manifest = _load_catalog_for_pipeline(resolved, pipeline) or load_manifest(base_dir=resolved.parent)
     pipeline_key = locate_in_catalog(manifest, pipeline)
     if manifest.get("stores") is not None:
-        from chartbook.assets import _newest_snapshot
-        from chartbook.snapshot import _stored_records
+        return None  # get_docs_page has made it, from the snapshot's record of it
+    from chartbook import claims as claims_mod
 
-        stores, taken = _newest_snapshot(manifest, pipeline_key)
-        wanted = f"{taken.pipeline}:claim/{ref.name}"
-        with stores.reading():
-            record = next(
-                (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Claim" and r.get("id") == wanted),
-                None,
-            )
-        if record is None:
-            return None
-        name, body, values = record.get("name"), record.get("body"), record.get("values")
-    else:
-        from chartbook import claims as claims_mod
-
-        pipeline_manifest = manifest["pipelines"][pipeline_key]
-        entry = (pipeline_manifest.get("claims") or {}).get(ref.name)
-        if not isinstance(entry, dict):
-            return None
-        base_dir = Path(pipeline_manifest["base_dir"])
-        body = entry.get("body")
-        if not body and isinstance(entry.get("body_path"), str):
-            body = (base_dir / entry["body_path"]).read_text(encoding="utf-8")
-        name = entry.get("name")
-        values = claims_mod.load(f"claim/{ref.name}", project_dir=base_dir).values_for_index()
-    lines = [f"# {name or ref.name}", ""]
-    if isinstance(body, str) and body.strip():
-        lines += [body.strip(), ""]
-    if values:
-        lines += ["## Values", "", *_claim_values_said(values), ""]
-    return "\n".join(lines)
+    pipeline_manifest = manifest["pipelines"][pipeline_key]
+    entry = (pipeline_manifest.get("claims") or {}).get(ref.name)
+    if not isinstance(entry, dict):
+        return None
+    base_dir = Path(pipeline_manifest["base_dir"])
+    body = entry.get("body")
+    if not body and isinstance(entry.get("body_path"), str):
+        body = (base_dir / entry["body_path"]).read_text(encoding="utf-8")
+    values = claims_mod.load(f"claim/{ref.name}", project_dir=base_dir).values_for_index()
+    return "\n".join([f"# {entry.get('name') or ref.name}", "", *claim_lines(body, values)])
 
 
 def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=False):

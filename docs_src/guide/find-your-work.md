@@ -144,7 +144,7 @@ chartbook search SVENY10 --type dataframe
 chartbook search curve --tag "Yield Curve"
 ```
 
-Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list the dataframes, charts, tables and claims of every pipeline instead, type `chartbook ls`.
+Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list everything every pipeline has instead, type `chartbook ls`.
 
 ## Next
 

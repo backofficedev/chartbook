@@ -115,7 +115,7 @@ chartbook store add NAME URL  # Add a store; a pipeline enters by snapshot
 chartbook catalog disable <id>  # Leave a pipeline out of the catalog's builds; `chartbook catalog enable <id>` brings it back
 chartbook catalog build   # Render the catalog site
 chartbook catalog open       # Open the catalog site in the browser. At a terminal it asks to build first when the site is behind the stores (snapshots made or cleared since its last build), or was never built; off a terminal it opens what there is and says how far behind it is
-chartbook ls                 # List all pipelines, dataframes, charts
+chartbook ls                 # List all pipelines, and every asset of each
 chartbook ls dataframes      # List dataframes only
 chartbook ls claims          # List declared [claims.*] in this pipeline (--project-dir)
 chartbook claims show <ref>                  # Show a claim's body, values, depends_on, and hashes
@@ -135,7 +135,7 @@ chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; `ok` is true exactly where the exit code is 0, and nothing is asked
 chartbook ls --json                       # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind
 chartbook search <query>                  # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
-chartbook get-docs <pipeline>:chart/<name>  # Any asset's write-up, by its id; a bare <pipeline> is its README
+chartbook get-docs <pipeline>:chart/<name>  # Any asset's page, by its id: name, ID, snapshot, write-up; a bare <pipeline> is its README
 ```
 
 ## Python API

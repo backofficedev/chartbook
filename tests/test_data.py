@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from chartbook import config, data
+from chartbook.refs import KINDS
 
 
 @pytest.fixture
@@ -300,6 +301,29 @@ def catalog_with_write_ups(tmp_path):
     return publish_catalog(root)
 
 
+@pytest.fixture
+def catalog_with_every_kind(tmp_path):
+    """A catalog of one pipeline with an asset of every kind there is, each called ``one`` and each with a name."""
+    from tests.fixtures import create_catalog_project, publish_catalog
+
+    root = create_catalog_project(tmp_path / "catalog_every_kind", pipeline_ids=["pipeline_k"])
+    folder = root / "pipelines" / "pipeline_k"
+    for name, holds in (
+        ("one.csv", "date,value\n2020-01-01,1\n"), ("one.html", "<p>drawn</p>\n"), ("one.tex", "1 & 2 \\\\\n"), ("one.bin", "weights\n"), ("one.txt", "raw\n"),
+        ("one.md", "# The note\n\nHow it was done.\n"), ("one.ipynb", '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}\n'),
+    ):
+        (folder / "docs_src" / name).write_text(holds, encoding="utf-8", newline="\n")
+    with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+        for kind, says in (
+            ("dataframe", 'path = "docs_src/one.csv"'), ("chart", 'path = "docs_src/one.html"'), ("table", 'path = "docs_src/one.tex"'),
+            ("notebook", 'path = "docs_src/one.ipynb"'), ("note", 'path = "docs_src/one.md"'), ("model", 'path = "docs_src/one.bin"'),
+            ("file", 'path = "docs_src/one.txt"'), ("claim", 'body = "It [rose](#rise)."\ndata = { rise = { value = 4.98, unit = "pct" } }'),
+        ):
+            docs = "" if kind in ("notebook", "note") else f'docs = "Written of the {kind}."\n'
+            manifest.write(f'\n[{kind}s.one]\nname = "The {kind}"\ndescription = "What the {kind} is"\n{docs}{says}\n')
+    return publish_catalog(root)
+
+
 @pytest.mark.parametrize(
     ("asset", "expected"),
     [
@@ -375,7 +399,7 @@ def test_cli_get_docs_takes_an_id_or_keywords(catalog_with_write_ups):
         refused = CliRunner().invoke(main, ["get-docs", *arguments, *catalog])
         assert refused.exit_code == 2 and said in refused.output, refused.output
     notebook = CliRunner().invoke(main, ["get-docs", "pipeline_w:notebook/analysis", *catalog])
-    assert notebook.exit_code == 1 and "no write-up of its own" in notebook.output
+    assert notebook.exit_code == 1 and "pipeline_w declares no notebook 'analysis' in its newest snapshot" in notebook.output
 
 
 def test_cli_get_docs_prints_a_dataframes_whole_page(catalog_with_write_ups):
@@ -400,32 +424,81 @@ def test_cli_get_docs_prints_a_dataframes_whole_page(catalog_with_write_ups):
     assert missing.exit_code == 1 and "dataframe 'dataframe_9'" in missing.output, missing.output
     same = CliRunner().invoke(main, ["data", "get-docs", "--pipeline", "pipeline_w", "--dataframe", "dataframe_0", *catalog])
     assert same.exit_code == 0 and same.output == page.output, same.output
-    # The write-up alone is still the Python call's, and a chart's page is its write-up
+    # The write-up alone is still the Python call's
     assert "## Columns" not in assets.get_docs("pipeline_w", "dataframe/dataframe_0", catalog_path=catalog_with_write_ups)
-    assert assets.get_docs_page("pipeline_w", "chart/chart_0_0", catalog_path=catalog_with_write_ups) == assets.get_docs(
-        "pipeline_w", "chart/chart_0_0", catalog_path=catalog_with_write_ups
-    )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_page_of_every_kind_begins_with_what_it_is(catalog_with_every_kind, kind):
+    """`get-docs` of a chart began with its write-up, so that nothing said which chart, of which snapshot; a notebook had no page at all."""
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+
+    said = CliRunner().invoke(main, ["get-docs", f"pipeline_k:{kind}/one", "--catalog", str(catalog_with_every_kind)])
+    assert said.exit_code == 0, said.output
+    lines = said.output.splitlines()
+    assert lines[:4] == [f"# The {kind}", "", f"What the {kind} is", ""], said.output
+    assert f"- ID: pipeline_k:{'' if kind == 'dataframe' else kind + '/'}one" in lines
+    facts = [line for line in lines if line.startswith("- ")]
+    assert any(line.startswith("- Snapshot: ") and ", made 2" in line for line in facts), said.output
+    assert lines.count(f"# The {kind}") == 1  # a note's own title is not said twice
+    if kind == "notebook":
+        assert "- Notebook: docs_src/one.ipynb" in facts
+    elif kind == "note":
+        assert "How it was done." in lines
+    else:
+        assert f"Written of the {kind}." in lines
+    if kind == "claim":
+        assert "It [rose](#rise)." in lines and "- rise = 4.98 pct" in lines
+
+
+def test_ls_has_every_kind_a_pipeline_can_declare(catalog_with_every_kind):
+    """`chartbook ls` had no line for a model, a notebook, a note or a files asset. A kind that is added is in it, or this fails."""
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+    from chartbook.manifest import ENTITY_SECTIONS
+
+    assert sorted(f"{kind}s" for kind in KINDS) == sorted(ENTITY_SECTIONS)  # the fixture has one of each of these
+    listed = CliRunner().invoke(main, ["ls", "--catalog", str(catalog_with_every_kind)])
+    assert listed.exit_code == 0, listed.output
+    ones = [line.split() for line in listed.output.splitlines() if "/one " in line]
+    assert ones == [[f"{kind}/one", "The", kind] for kind in KINDS], listed.output
+    # In the pipeline's own folder too, of what its chartbook.toml declares
+    own = CliRunner().invoke(main, ["ls", "--catalog", str(catalog_with_every_kind / "pipelines" / "pipeline_k" / "chartbook.toml")])
+    assert [line.split() for line in own.output.splitlines() if "/one " in line] == ones, own.output
+
+
+def test_ls_has_no_line_for_a_kind_a_pipeline_has_none_of(catalog_with_write_ups):
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+
+    listed = CliRunner().invoke(main, ["ls", "--catalog", str(catalog_with_write_ups)]).output
+    assert "  model/forecaster" in listed and "  file/filings" in listed and "  note/methodology" in listed
+    assert "claim" not in listed and "table" not in listed and "notebook" not in listed
 
 
 def test_a_dataframes_page_has_the_units_and_words_of_its_columns():
     from types import SimpleNamespace
 
-    from chartbook.assets import _dataframe_page
+    from chartbook.assets import _page
 
     taken = SimpleNamespace(commit="0123456789abcdef", made_at="2026-11-02T22:14:54Z")
     record = {"id": "p:d", "name": "D", "columns": [{"name": "day", "dtype": "date"}, {"name": "price", "dtype": "f64"}]}
     series = {"price": {"unit": "USD", "description": "Mean | posted price"}, "day": {}}
-    assert _dataframe_page(record, taken, None, series).endswith(
+    assert _page(record, taken, None, series).endswith(
         "| Column | Type | Unit | Description |\n|---|---|---|---|\n| day | date |  |  |\n| price | f64 | USD | Mean \\| posted price |\n"
     )
-    assert _dataframe_page(record, taken, None, {"price": {}}).endswith("| Column | Type |\n|---|---|\n| day | date |\n| price | f64 |\n")
+    assert _page(record, taken, None, {"price": {}}).endswith("| Column | Type |\n|---|---|\n| day | date |\n| price | f64 |\n")
 
 
-def test_dataframe_page_reads_a_stored_record_as_someone_elses_text():
+def test_page_reads_a_stored_record_as_someone_elses_text():
     """Anyone who can write to a shared store wrote the record: what does not print is a space, bars are escaped, wrong shapes are left out."""
     from types import SimpleNamespace
 
-    from chartbook.assets import _dataframe_page
+    from chartbook.assets import _page
 
     taken = SimpleNamespace(commit="0123456789abcdef", made_at="2026-11-02T22:14:54.791033Z")
     record = {
@@ -437,14 +510,14 @@ def test_dataframe_page_reads_a_stored_record_as_someone_elses_text():
         "date_range": {"first": "2020-01-01T00:00:00", "last": None},
         "columns": [{"name": "a|b\nc", "dtype": "f64"}, "not a column", {"dtype": "no name"}],
     }
-    page = _dataframe_page(record, taken, "# Yields\n\nThe write-up.\n")
+    page = _page(record, taken, "# Yields\n\nThe write-up.\n")
     lines = page.splitlines()
     assert lines[0] == "# Yields [2J"
     assert "- Sources: Board" in lines and "- Snapshot: 0123456, made 2026-11-02T22:14:54Z" in lines
     assert not any(line.startswith(("- Rows", "- Dates")) for line in lines)
     assert "not" not in lines and "The write-up." in lines
     assert lines[-1] == "| a\\|b c | f64 |" and lines.count("|---|---|") == 1
-    assert _dataframe_page({"id": "acme/rates:yields", "columns": "no"}, taken, None).splitlines()[0] == "# acme/rates:yields"
+    assert _page({"id": "acme/rates:yields", "columns": "no"}, taken, None).splitlines()[0] == "# acme/rates:yields"
     # A snapshot whose commit or time ends in a newline is not read at all
     from chartbook.snapshot import _COMMIT, _MADE_AT
 
