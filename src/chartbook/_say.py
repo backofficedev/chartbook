@@ -252,6 +252,12 @@ def count(number: int, what: str, many: str = "") -> str:
     return f"{number:,} {what}"
 
 
+def a_few(names: Iterable, most: int = 4) -> str:
+    """Names in a row, the first few of many: ``a, b, c, d and 12 more``."""
+    names = list(names)
+    return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
+
+
 def when(made_at: Optional[str]) -> str:
     """A time that a store or a file holds, as a person reads it: ``2026-10-13 18:22 UTC``."""
     return f"{made_at[:10]} {made_at[11:16]} UTC" if made_at else "at an unknown time"

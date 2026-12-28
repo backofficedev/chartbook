@@ -22,6 +22,7 @@ from chartbook import _say, config, index, lock, run, snapshot
 from chartbook.cli import main
 from chartbook.gitcache import GitCache, forget_built, is_built, mark_built
 from chartbook.manifest import load_manifest, read_scripts
+from chartbook.missing import _quoted
 from chartbook.run import _STOP_ON_FAILURE, RunError, Step, _batch_script, execute, plan
 from chartbook.store import default_store
 
@@ -463,7 +464,7 @@ class TestFrozen:
         monkeypatch.chdir(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 1, result.output
-        assert "chartbook.lock does not exist" in result.output and "To put it right:\n  chartbook lock inputs\n" in result.output
+        assert "chartbook.lock does not exist" in result.output and "To put it right, and then commit the lockfile:\n  chartbook lock inputs\n" in result.output
         lock.pin(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 0, result.output
@@ -998,15 +999,15 @@ class TestGitDependencies:
         run.run(downstream, echo=_quiet)
         (repository / "data" / "committed.parquet").write_bytes(b"hello again")
         _git(repository, "commit", "--quiet", "-am", "New data")
-        monkeypatch.chdir(downstream)
-        result = CliRunner().invoke(main, ["lock", "inputs", "--update"])
+        monkeypatch.chdir(downstream.parent)
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(downstream)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
         assert "acme/upstream: 1 moved, 1 let go" in lines
         assert "  let go: built (./_data/built.parquet)" in lines
         assert (
             "  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:"
-        ) in lines and "    chartbook run" in lines
+        ) in lines and f"    chartbook run --project-dir {_quoted(downstream)}" in lines
 
     def test_one_that_does_not_name_itself_goes_by_the_name_it_is_declared_under(self, work):
         """Its working copy's directory is named after a commit, which says nothing."""

@@ -474,7 +474,7 @@ class TestStoreVerify:
             f"  acme/rates  {_folder_of(second).name}  1 file",
             f"{table}: {problem.message}",
             "",
-            f"1 of {len(first.hashes() | second.hashes())} objects in {store} are not what their names say.",
+            f"1 of {len(first.hashes() | second.hashes())} objects in {store} is not what its name says.",
         ]
         # Asked of the bytes alone, the store has them: a read is handed the older snapshot's copy
         assert FolderStore(store.root).verify([table]) == []
@@ -526,7 +526,7 @@ class TestStoreVerify:
         result = CliRunner().invoke(main, ["store", "verify"])
         lines = result.output.splitlines()
         assert result.exit_code == 1 and len(lines) == 3 and lines[0].startswith(f"{put.content_hash}: ")
-        assert lines[1:] == ["", f"1 of 1 object in {store} are not what their names say."]
+        assert lines[1:] == ["", f"1 of 1 object in {store} is not what its name says."]
 
     def test_a_record_it_cannot_read_is_named_with_why_on_a_line_of_its_own(self, holed, store):
         """Found by review: a record that is not read was passed over without a word, and nothing of its snapshot was checked. Each has a line: the record, as the store shows it, and why. The first line stays the count of files, and the last says the records by themselves."""
@@ -544,7 +544,7 @@ class TestStoreVerify:
         assert lines[2].startswith(f"The snapshot record {record} cannot be read: it is not JSON (")
         assert lines[2].endswith("), as a file is that a sync has brought part of. Nothing of its snapshot is checked.")
         assert lines[3].endswith(f": _data/treasury.parquet is not in the store (the snapshot {_folder_of(second).name})") and lines[4] == ""
-        assert lines[5] == f"1 of {len(second.hashes())} objects in {store} are not what their names say. 1 snapshot record in {store} cannot be read."
+        assert lines[5] == f"1 of {len(second.hashes())} objects in {store} is not what its name says. 1 snapshot record in {store} cannot be read."
         # One that is JSON and of another version: what the reader of records says of it
         document = json.loads(whole)
         document["schema"] = "chartbook/snapshot/v9"

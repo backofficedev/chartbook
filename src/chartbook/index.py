@@ -1530,7 +1530,7 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
         return
     if unreadable:
         warnings.warn(
-            f"{_say.count(len(unreadable), 'snapshot record')} in the store cannot be read and are not shown, "
+            f"{_say.count(len(unreadable), 'snapshot record')} in the store cannot be read and {'is' if len(unreadable) == 1 else 'are'} not shown, "
             f"{unreadable[0][0].name} first: {unreadable[0][1]}",
             stacklevel=3,
         )

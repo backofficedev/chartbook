@@ -379,7 +379,7 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             set_route(pipeline, [to], stores.catalog)
         except (OSError, ValueError) as error:
             raise StoreError(
-                f"{_say.count(count, 'snapshot')} of {pipeline} are copied to {to!r}, and the catalog could not be rewritten to "
+                f"{_say.count(count, 'snapshot')} of {pipeline} {'is' if count == 1 else 'are'} copied to {to!r}, and the catalog could not be rewritten to "
                 f"send it there ({str(error).rstrip('.')}). Nothing was removed from where they came from, and the "
                 f"catalog's routing is as it was: put {stores.catalog} right and move again."
             ) from None

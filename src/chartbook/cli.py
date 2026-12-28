@@ -2132,6 +2132,8 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     if not any((project_dir / name).is_file() for name in ("chartbook.toml", "catalog.toml")):
         from chartbook.errors import no_manifest_said
 
+        if _answer:
+            _answer.code = "not_found"
         _say.error(no_manifest_said(project_dir))
         raise SystemExit(1)
     # The report reads the files the manifest names: in a folder the user
@@ -2161,7 +2163,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
 
         sys.exit(1)
     except Exception as e:  # noqa: BLE001 - said on one line, with exit 1
-        click.echo(f"Error generating data glimpses: {e}", err=True)
+        _say.error(_said(e))
         import sys
 
         sys.exit(1)
@@ -2531,10 +2533,18 @@ def _listed(manifest, kinds=_LISTED_KINDS) -> dict:
     return dict(sorted(listed.items()))
 
 
+def _not_all_read(stores, unreadable=()) -> bool:
+    """Whether a list with nothing in it may be one of stores that are away, or of records that cannot be read: it is then not said that there is nothing yet."""
+    return bool(unreadable) or any(entry.gone_from_here for entry in getattr(stores, "entries", None) or ())
+
+
 def _say_nothing_listed(manifest, what) -> None:
     """That there is nothing to list, and, of a catalog with no pipeline in it, how one gets there."""
     is_catalog = manifest["project"]["type"] == "catalog"
     if is_catalog and not (manifest["pipelines"] or manifest.get("store_pipelines") or manifest.get("_left_out")):
+        if _not_all_read(manifest.get("stores"), (manifest.get("_snapshots") or ((), ()))[1]):
+            click.echo("No pipelines in what could be read of your stores.")
+            return
         click.echo("The catalog has no pipelines yet.")
         _say.to_type("To put one in it, in the pipeline's folder:", "chartbook snapshot")
         return
@@ -4015,7 +4025,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         }
         # What changed upstream is named beside its number, where there is no more to say of it
         stale = [e for e in assets if e.status == "stale"]
-        named = {"stale": f" ({_a_few(_in_its_pipeline(e.asset) for e in stale)})"} if stale and not any(e.detail for e in stale) else {}
+        named = {"stale": f" ({_say.a_few(_in_its_pipeline(e.asset) for e in stale)})"} if stale and not any(e.detail for e in stale) else {}
         summary = ", ".join(
             f"{counts[status]} {words[status]}{named.get(status, '')}" for status in words if status in counts
         )
@@ -4128,7 +4138,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             )
         if dependency in report.git and counts.get("let_go"):
             click.echo("  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:")
-            click.echo("    chartbook run")
+            click.echo(f"    chartbook run{_in_its_folder(report.lockfile.parent)}")
         elif counts.get("let_go"):
             click.echo("  What was let go is not built in the snapshot this moved to.")
         if dependency in report.git and counts.get("not_built"):
@@ -4169,12 +4179,6 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
 def _in_its_pipeline(asset: str) -> str:
     """An asset's name without its pipeline's ID, for a line under that pipeline: `returns`, `model/ar`."""
     return asset.split(":", 1)[-1]
-
-
-def _a_few(names, most: int = 4) -> str:
-    """Names in a row, the first few of many: `a, b, c, d and 12 more`."""
-    names = list(names)
-    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
 def _say_not_pinned(events: list, others: bool) -> None:
@@ -4251,9 +4255,10 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         raise SystemExit(1)
     if listing is not None:
         _say_not_in_store(missing.said(listing, again=again, done="pinned"))
+    # Before the answer: with --json that says which could not be, and an error said after it would take its place
+    _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if _answer:
         _answer.pinned(report, listing)
-    _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if report.problems:
         if unpinned_refuses is not None and on_refused is not None and any(
             event.dependency == unpinned_refuses for event in report.problems
@@ -4355,20 +4360,20 @@ def _echo_frozen_report(step, report):
                 click.echo(f"{who}{problem.dependency}: " + "\n".join(once), err=True)
             continue
         where = problem.asset or problem.dependency
-        message, remedy = _parted_from_its_command(problem.message)
+        message, remedy, commit = _parted_from_its_command(problem.message)
         if remedy:
-            remedies[remedy] = True
+            remedies[remedy] = remedies.get(remedy) or commit
         click.echo(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}", err=True)
     if remedies:
-        _say.to_type("To put it right:", *remedies, err=True)
+        _say.to_type("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies, err=True)
 
 
 def _parted_from_its_command(message: str) -> tuple:
-    """A message without the ``Run `chartbook …`.`` it ends in, and that command: one that several problems share is then said once."""
+    """A message without the ``Run `chartbook …`.`` it ends in, that command, and whether the lockfile is to be committed after it: one that several problems share is then said once."""
     import re
 
     found = re.search(r"\s*Run `(chartbook [^`]+)`( and commit the lockfile)?\.$", message)
-    return (message[: found.start()], found[1]) if found else (message, "")
+    return (message[: found.start()], found[1], bool(found[2])) if found else (message, "", False)
 
 
 def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
@@ -4388,8 +4393,8 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
         click.echo(f"No longer locked: {', '.join(ev.name for ev in removed)}")
     for ev in unbuilt:
         click.echo(f"Not locked: {ev.name} ({ev.detail})")
-    for tip in report.tips:
-        _say.line(f"Tip: {tip}")
+    for tip in lock.tips_said(report.tips):
+        _say.line(tip)
     if report.skipped_sources:
         click.echo(f"Not locked, having no path: {', '.join(report.skipped_sources)}")
     floor = getattr(report, "floor", None)
@@ -4633,10 +4638,10 @@ def lock_inputs(names, project_dir, moving, check_only):
         raise SystemExit(1)
     if listing is not None:
         _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
+    _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
     if _answer:
         _answer.pinned(report, listing)
     if report.problems:
-        _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
         raise SystemExit(1)
     if moved:
         if _can_ask() and _confirm("Move the pins to what is newest?", default=False):
@@ -5354,7 +5359,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             )
         raise SystemExit(1)
 
-    _echo_snapshot(report)
+    _echo_snapshot(report, folder=project_dir)
     if _answer:
         _answer.snapshotted(report)
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
@@ -5618,7 +5623,7 @@ def lineage_command(project_dir, check, rehash):
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
         if gaps:
             click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))} in {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
-        elif found.snapshots:
+        elif found.root.children:  # one pinned from git is upstream too, and is no snapshot
             click.echo(f"{_say.good('No gaps')}: {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
@@ -5868,8 +5873,11 @@ _LEFT_THE_NEWEST = {
 }
 
 
-def _echo_snapshot(report, upstream=False):
-    """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it."""
+def _echo_snapshot(report, upstream=False, folder=None):
+    """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it.
+
+    :param folder: The pipeline's folder, for a command that is to be typed for it.
+    """
     taken = report.snapshot
     built = sum(1 for record in taken.assets.values() if record.get("content_hash"))
     kept = getattr(report, "kept", None)
@@ -5961,8 +5969,11 @@ def _echo_snapshot(report, upstream=False):
         )
         if report.newer_why != "ahead":
             click.echo("  To have them get these files instead, make a new commit and a snapshot of it:")
-            click.echo("    git commit --allow-empty")
-            click.echo("    chartbook run --snapshot")
+            from chartbook.missing import _quoted
+
+            there = _in_its_folder(folder) if folder is not None else ""
+            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty")
+            click.echo(f"    chartbook run --snapshot{there}")
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
@@ -6121,7 +6132,7 @@ def _run_script(
             force=force,
             snapshot=snapshot,
             on_snapshot=lambda step, made: (
-                _echo_snapshot(made, upstream=step.snapshot_first),
+                _echo_snapshot(made, upstream=step.snapshot_first, folder=step.directory),
                 None if step.snapshot_first else _remind_of_gc(no_gc_reminder, pipeline=step.id),
             ),
             frozen=frozen,
@@ -6181,7 +6192,7 @@ def _run_script(
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
     if others:
-        click.echo(f"{_say.good('Ran')} {script} in {_a_few(others)}.")
+        click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
@@ -6748,8 +6759,9 @@ def store_info(store_name):
             with code_remembered():
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
-                    status = ([] if entry.reachable else ["not there now"]) + (["read-only"] if entry.read_only else [])
-                    if entry.reachable:
+                    gone = entry.gone_from_here
+                    status = (["not there now"] if gone else []) + (["read-only"] if entry.read_only else [])
+                    if not gone:
                         status.append(_whose(entry.store).lstrip(", "))
                     click.echo(f"{_say.bold(entry.name)}   {_near(entry.store)}" + (f"   {', '.join(filter(None, status))}" if any(status) else ""))
                     if entry.reachable:
@@ -6774,7 +6786,10 @@ def store_info(store_name):
                                 counts[taken.pipeline] = counts.get(taken.pipeline, 0) + 1
                             for line in _table([(_printable(pipeline), _counted(count, "snapshot")) for pipeline, count in sorted(counts.items())]):
                                 click.echo(line)
-                            click.echo(f"  The newest was made {_when(found[-1].made_at)}." if found else "  No snapshots yet.")
+                            if found:
+                                click.echo(f"  The newest was made {_when(found[-1].made_at)}.")
+                            elif not gone:
+                                click.echo("  No snapshots that this ChartBook can read." if unreadable else "  No snapshots yet.")
                             if unreadable:
                                 click.echo(f"  {_counted(len(unreadable), 'unreadable record')}")
                             if _answer:
@@ -7594,7 +7609,7 @@ def store_verify():
         if unread < len(problems):
             # By object: one that two snapshots have each lost a file of is said twice above, and is one object
             wrong = len({problem.content_hash for problem in problems if not getattr(problem, "of_record", False)})
-            closing.append(f"{wrong} of {_counted(total, 'object')} in {the_store} are not what their names say.")
+            closing.append(f"{wrong} of {_counted(total, 'object')} in {the_store} {'is not what its name says' if wrong == 1 else 'are not what their names say'}.")
         if unread:
             closing.append(f"{_counted(unread, 'snapshot record')} in {the_store} cannot be read.")
         click.echo("\n" + " ".join(closing), err=True)
@@ -9180,9 +9195,11 @@ def config(catalog_path):
     current = _default_catalog_path()
     if current is not None and catalog_path is None:
         click.echo(f"Your catalog: {_near(current)}")
+    elif current is None and catalog_path is None:
+        click.echo("No catalog is named yet.")
 
     raw_path = catalog_path if catalog_path is not None else click.prompt(
-        "Another catalog.toml, or its folder",
+        "Another catalog.toml, or its folder" if current is not None else "Your catalog.toml, or its folder",
         type=str,
     )
     catalog_path = Path(raw_path.strip()).expanduser()
@@ -9558,7 +9575,7 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    states = [", ".join((["read-only"] if entry.read_only else []) + ([] if entry.reachable else ["not there now"])) for entry in stores.entries]
+    states = [", ".join((["read-only"] if entry.read_only else []) + (["not there now"] if entry.gone_from_here else [])) for entry in stores.entries]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
 
@@ -9585,7 +9602,7 @@ def ls_versions(ctx):
         else:
             several = len(stores.entries) > 1  # else the store is the only one there is, and is not said on every line
             if not found:
-                click.echo("No snapshots yet.")
+                click.echo("No snapshots in what could be read of your stores." if _not_all_read(stores, unreadable) else "No snapshots yet.")
             for line in _table(
                 [(_printable(t.pipeline), _short_hash(t.commit), _when(t.made_at), *([stores.name_of(t.path)] if several else [])) for t in reversed(found)],
                 indent=0,
@@ -10471,7 +10488,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         )
     elif entry.scope == reviews_mod.PIPELINE_SCOPE:
         click.echo(
-            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
         click.echo(

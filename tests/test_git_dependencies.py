@@ -38,6 +38,7 @@ from chartbook.gitcache import (
 )
 from chartbook.lock import LOCK_FILE
 from chartbook.manifest import load_manifest, validate_dependencies
+from chartbook.missing import _quoted
 from chartbook.store import default_store
 from tests.fixtures import pin_from_snapshots
 
@@ -962,6 +963,17 @@ class TestCommands:
             "  [dependencies] now says ../upstream at main, and it stays pinned where it was. To follow it:\n"
             "    chartbook lock inputs --update acme/upstream\n"
         ) in result.output
+        monkeypatch.chdir(downstream.parent)
+        result = self._run("lock", "inputs", "--project-dir", str(downstream))
+        assert f"    chartbook lock inputs --update acme/upstream --project-dir {_quoted(downstream)}\n" in result.output
+
+    def test_one_that_is_pinned_from_git_is_read_from_too(self, downstream, monkeypatch):
+        """It has no snapshot, and `lineage` lists it: the last line is not then that nothing is read."""
+        monkeypatch.chdir(downstream)
+        self._run("lock", "inputs")
+        result = self._run("lineage")
+        assert "acme/upstream" in result.output and "It reads from no other pipeline." not in result.output
+        assert result.output.endswith("No gaps: 0 snapshots upstream.\n"), result.output
 
     def test_a_repository_that_cannot_be_reached_fails_without_its_token(
         self, downstream, monkeypatch

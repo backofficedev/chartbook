@@ -8777,9 +8777,9 @@ class GcError(LockError):
         self.failures = failures
         said = "\n".join(f"  {what}: {why}" for what, why in failures)
         super().__init__(
-            f"{_say.count(len(failures), 'thing')} could not be removed; {_say.count(removed_snapshots, 'snapshot')}"
+            f"{_say.count(len(failures), 'thing')} could not be removed. Removed: {_say.count(removed_snapshots, 'snapshot')}"
             + (f", {_say.count(pinned, 'snapshot')} a pin made from a repository" if pinned else "")
-            + f" and {_say.count(removed, 'object')} were:\n{said}"
+            + f" and {_say.count(removed, 'object')}. Not removed:\n{said}"
         )
 
 
@@ -9498,12 +9498,21 @@ def format_output_check(check: standins.OutputCheck) -> str:
 
 
 def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]:
-    """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several."""
+    """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several: the lockfile has them all, and of many the first are said."""
 
     head = f"{word} {_say.count(len(events), 'output')} in {where}:"
     if len(events) == 1:
         return [f"{head} {events[0].name} ({events[0].detail})"]
-    return [head, *(f"  {one.name}: {one.detail}" for one in events)]
+    more = [f"  and {len(events) - 10:,} more"] if len(events) > 10 else []
+    return [head, *(f"  {one.name}: {one.detail}" for one in events[:10]), *more]
+
+
+def tips_said(tips: Sequence[str]) -> list[str]:
+    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first ten of it and how many more."""
+    of_dates = [tip for tip in tips if "adding date_col = " in tip]
+    left_out = set(of_dates[10:])
+    more = [f"{len(of_dates) - 10:,} more dataframes have a date column and no date_col."] if left_out else []
+    return [f"Tip: {tip}" for tip in (*(tip for tip in tips if tip not in left_out), *more)]
 
 
 def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Sequence = ()) -> list[str]:
@@ -9708,11 +9717,14 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
     try:
         built.check(project_dir, root)
     except built.NotHeld as error:
-        first = "\nBuild it first:\n  chartbook run\nOr lock the files as they are now:\n  chartbook lock outputs --as-is"
+        from chartbook.run import in_its_folder
+
+        there = in_its_folder(project_dir)
+        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  chartbook lock outputs --as-is{there}"
         if error.why in ("links", "linked"):
             return (
                 f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
-                f"Delete chartbook.links.toml, and build again:\n  chartbook run"
+                f"Delete chartbook.links.toml, and build again:\n  chartbook run{there}"
             )
         if error.why == "began":
             return (

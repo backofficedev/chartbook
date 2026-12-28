@@ -586,8 +586,8 @@ class TestNoLineSaysToMoveOutAFolderThatARecordMayNameFilesIn:
             assert f"The snapshot record {broken} cannot be followed (it is not a record this ChartBook reads), so the store is not moved" in said
             assert (
                 "If a sync is still bringing it, wait and run this again; if it is no snapshot of yours, move that record out of "
-                "the store and leave its folder where it is: 1 file in the folder are named by other snapshots of the "
-                "pipeline, and are moved with those. `chartbook store verify` says more."
+                "the store and leave its folder where it is: 1 file in the folder is named by other snapshots of the "
+                "pipeline, and moved with those. `chartbook store verify` says more."
             ) in said
             assert "move its folder out" not in said and "remove" not in said
         # The way out, carried out: the folder is then one with files and no record, and the other snapshot has its file

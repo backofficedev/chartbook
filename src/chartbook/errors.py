@@ -359,15 +359,18 @@ class DependencyNotDeclaredError(LookupError):
         else:
             # What the lockfile pins or the store has a snapshot of is known with no declared key
             in_the_store = any(declared_key is None and (name == key or name.rsplit("/", 1)[-1] == key) for name, declared_key in known.items())
+            from chartbook.run import in_its_folder
+
+            there = in_its_folder(Path(manifest_path).parent)
             if in_the_store:
-                lines += ["To declare it, and pin its newest snapshot in your store:", f"  chartbook add {key}"]
+                lines += ["To declare it, and pin its newest snapshot in your store:", f"  chartbook add {key}{there}"]
             else:
                 lines += [
                     "To declare it, say where it is:",
                     "  [dependencies]",
                     (f'  "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'  "{key}" = {{ path = "{where}" }}'),
                     "Then pin it:",
-                    "  chartbook lock inputs",
+                    f"  chartbook lock inputs{there}",
                 ]
         if self.declared:
             lines.append(f"Declared now: {', '.join(self.declared)}")
@@ -519,13 +522,15 @@ class MissingSourceFilesError(Exception):
             "The following files were not found:",
         ]
 
-        for mf in self.missing_files:
+        for mf in self.missing_files[:10]:
             label, key = _where_declared(mf)
             lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
             lines.append(
                 f"    Referenced by: {click.style(key, fg='yellow')} "
                 f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
             )
+        if len(self.missing_files) > 10:
+            lines.append(f"  and {len(self.missing_files) - 10:,} more")
 
         lines.append("")
         first, *rest = self.hint

@@ -22,6 +22,7 @@ from chartbook import check, config, lock, sitefiles, snapshot
 from chartbook.audit import _format_review_tags, evaluate_review_policies
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from chartbook.missing import _quoted
 from chartbook.store import FolderStore, default_store
 from tests.test_lock_by_kind import _git
 
@@ -133,7 +134,9 @@ class TestTheNewestAgain:
         _snapshot(up)
         _git(up, "switch", "-q", "feat")
         said = _said(_snapshot(up))
-        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said and "--allow-empty" in said
+        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said
+        # From another folder, each command names this one
+        assert f"git -C {_quoted(up)} commit --allow-empty chartbook run --snapshot --project-dir {_quoted(up)}" in said
         # With a commit of its own, snapshotted before main's: another line of work, and still not main's
         (up / "x.csv").write_text("a\n5\n", encoding="utf-8")
         _commit(up)

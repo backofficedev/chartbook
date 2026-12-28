@@ -24,6 +24,7 @@ from chartbook.identity import UnsupportedRegistryError, UnsupportedRevisionErro
 from chartbook.manifest import load_manifest
 from chartbook.refs import KindMismatchError
 from chartbook.resolve import UnsupportedReferenceError, resolve
+from chartbook.run import in_its_folder
 from chartbook.store import FolderStore, Store
 from tests.fixtures import (
     create_catalog_project,
@@ -231,7 +232,7 @@ class TestWhatIsMissing:
         message = str(error)
         assert message.startswith("'macro' is not declared in [dependencies] of ")
         assert '\n  "macro" = { path = "../macro" }\n' in message
-        assert "\n  chartbook lock inputs\n" in message
+        assert f"\n  chartbook lock inputs{in_its_folder(pinned)}\n" in message
         assert "Declared now: acme/rates" in message
         assert isinstance(error, LookupError)
 
@@ -251,7 +252,7 @@ class TestWhatIsMissing:
         with pytest.raises(DependencyNotDeclaredError) as e:
             data.path("pipeline_a:dataframe_0", project_dir=pinned)
         message = str(e.value)
-        assert "To declare it, and pin its newest snapshot in your store:\n  chartbook add pipeline_a\n" in message
+        assert "To declare it, and pin its newest snapshot in your store:\n  chartbook add pipeline_a" + in_its_folder(pinned) + "\n" in message
 
     def test_a_dependency_that_has_not_been_pinned(self, downstream, store, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_BATCH", "1")  # a batch run does not pin on first read
@@ -289,7 +290,7 @@ class TestWhatIsMissing:
         assert "had no dataframe 'treasuri' when it was pinned" in message
         assert "Did you mean 'treasury'?" in message
         assert ": by_year, not_built, treasury.\n" in message
-        assert message.endswith("If it has one since:\n  chartbook lock inputs --update")
+        assert message.endswith("If it has one since:\n  chartbook lock inputs --update" + in_its_folder(pinned))
 
     def test_it_looks_among_assets_of_the_kind_asked_for(self, pinned):
         with pytest.raises(AssetNotPinnedError, match="had no chart 'treasury'") as e:
