@@ -4,7 +4,7 @@
 // things the writer read from the files they name.
 import { own } from "./own";
 import { isGone } from "./gone";
-import { counted, localDate } from "./text";
+import { counted, dayOf, localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
 
@@ -420,6 +420,8 @@ export function ago(iso?: string) {
 }
 export const fmtDate = (iso?: string, opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" }) =>
   iso ? localDate(iso).toLocaleDateString("en-US", opts) : "";
+/** A date in the data, which is one day wherever it is read; `fmtDate` is for when something was done. */
+export const fmtDataDate = (iso?: string) => fmtDate(iso && dayOf(iso));
 export const fmtDateTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 export function fmtBytes(n?: number) {

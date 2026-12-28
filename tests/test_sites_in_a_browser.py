@@ -72,8 +72,8 @@ def _pages(site):
 class _Reader:
     """One window of the browser, which keeps what each page it opens complained of."""
 
-    def __init__(self, browser, width, scheme):
-        self.context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+    def __init__(self, browser, width, scheme, zone=None):
+        self.context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme, timezone_id=zone)
         self.page, self.wrong = self.context.new_page(), []
         self.page.on("console", lambda m: self.wrong.append(f"console: {m.text[:200]}") if m.type == "error" else None)
         self.page.on("pageerror", lambda error: self.wrong.append(f"error: {str(error)[:200]}"))
@@ -207,6 +207,8 @@ def found(tmp_path_factory):
         folder = root / "found"
         folder.mkdir()
         pl.DataFrame({"season": ["2020-01-01", "2021-01-01"], "constructor": ["Ferrari", "McLaren"]}).with_columns(pl.col("season").str.to_date()).write_parquet(folder / "races.parquet")
+        late = pl.Series("at", ["2025-01-01T23:30:00-0500", "2025-01-02T23:30:00-0500"]).str.to_datetime(time_zone="America/New_York")
+        pl.DataFrame({"at": late, "x": [1, 2]}).write_parquet(folder / "trades.parquet")
         go.Figure(go.Pie(labels=["a", "b"], values=[1, 2])).write_html(folder / "pie.html", include_plotlyjs="directory")
         new = nbformat.v4
         nbformat.write(new.new_notebook(cells=[new.new_code_cell("fit()", execution_count=1, outputs=[new.new_output("stream", name="stderr", text="\r  0%| | 0/2\r 50%|# | 1/2\r100%|##| 2/2\n")])]), folder / "bar.ipynb")
@@ -219,6 +221,7 @@ def found(tmp_path_factory):
         (folder / ".gitignore").write_text("docs/\n_docs*/\n", encoding="utf-8")
         (folder / "chartbook.toml").write_text(
             '[project]\nid = "acme/found"\n[scripts]\nbuild = "echo built"\n[dataframes.races]\npath = "./races.parquet"\ndate_col = "season"\n'
+            '[dataframes.trades]\npath = "./trades.parquet"\ndate_col = "at"\n'
             '[charts.pie]\npath = "./pie.html"\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
@@ -250,6 +253,21 @@ def test_what_opening_pages_found(found, browser, bug):
         assert reader.page.evaluate(holds)
     finally:
         reader.context.close()
+
+
+def test_a_page_says_the_same_of_the_data_wherever_it_is_read(found, browser):
+    """Data to 23:30 in New York was "through Jan 2" there and "through Jan 3" in London."""
+    said = {}
+    for zone in ("America/New_York", "UTC", "Asia/Tokyo"):
+        reader = _Reader(browser, 1280, "light", zone)
+        for name in ("races", "trades"):
+            for tab in ("", "?tab=columns", "?tab=preview"):
+                reader.open(found["own"], f"/p/acme--found/data/{name}{tab}")
+                text = reader.page.locator("main").inner_text()
+                assert name != "trades" or "Jan 2, 2025" in text
+                said.setdefault((name, tab), set()).add(tuple(re.findall(r"\w{3} \d+, \d{4}", text)))
+        reader.context.close()
+    assert {page for page, texts in said.items() if len(texts) > 1} == set()
 
 
 def test_a_link_to_a_heading_brings_it_into_view(found, browser):

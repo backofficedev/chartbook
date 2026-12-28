@@ -123,6 +123,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A Sphinx site prints whole, and fits a phone.** Each printed page lost its right edge, more of it where a table has a hash, and a page with a long ID or word scrolled to the side.
 - On an MkDocs site, the columns of a claim's or table's values no longer run together, and a chart in a note is as wide as the text.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
+- On a React site, "through Jan 1" of data with times in a zone is the day that the data says, for every reader. East of that zone it was the next day, beside a preview that said the first.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 
 ### Fixed
