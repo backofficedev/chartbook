@@ -210,9 +210,16 @@ checks that are made already.
   The kinds that found bugs before ("possibly unbound") could be held at none once the 51 there are written plainly.
 - A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
 - Names and texts chosen to break a page (`<`, `|`, `$`, `[[`), through every writer.
-- A browser that opens each kind of page and reads the console.
+- A browser that opens the pages of a Sphinx and of an MkDocs site too: `tests/test_sites_in_a_browser.py` opens a React site's.
 
 ## Smaller things, noted so they are not lost
+
+Found by opening the pages of sites in a browser, on 2026-12-27:
+
+- On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React
+  site has the file. Such a link could go to the file's page on GitHub, at the commit the site was built from, in every writer.
+- A catalog built with Sphinx or MkDocs does not show a table that is a Markdown file; a React one does.
+- An MkDocs site shows a formula as it is written, `$a_1$`: it draws none.
 
 Found by a review of 0.8.0:
 

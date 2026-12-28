@@ -87,7 +87,7 @@ export function Filters({ of, view, change, tags = false, children }: { of: Rec[
         )}
       </div>
       {tagged.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 [overflow-wrap:anywhere]">
           {tagged.map((t) => (
             <button
               key={t}

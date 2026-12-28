@@ -2,6 +2,7 @@
 // claim's values, from the record the writer resolved (cb_embeds). Nothing here
 // reads the write-up's own HTML: a .tex table is drawn from chartbook.texir's
 // IR, a chart or HTML table only in a sandboxed frame.
+import { own } from "../own";
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
 import { MathBox } from "./MathBox";
@@ -60,7 +61,7 @@ function toReact(node: Node, key: number): ReactNode {
     const name = attr.name.toLowerCase();
     if (name === "class") props.className = attr.value;
     else if (name === "style") props.style = styleOf(attr.value);
-    else if (KATEX_ATTRS.has(name)) props[REACT_NAME[name] ?? name] = attr.value;
+    else if (KATEX_ATTRS.has(name)) props[own(REACT_NAME, name) ?? name] = attr.value;
   }
   return createElement(tag, props, ...Array.from(el.childNodes).map((c, i) => toReact(c, i)));
 }

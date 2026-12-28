@@ -2,6 +2,7 @@ import "./index.css";
 import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { PageStopped } from "./components/PageStopped";
 import { Shell } from "./components/Shell";
 import { site, siteName } from "./data";
 import { ChartPage, ClaimPage, DataPage, FilePage, ModelPage, NotePage, TablePage } from "./pages/AssetPages";
@@ -85,7 +86,8 @@ const tree = root.addChildren([
 // It is createHashHistory's, but with links written "#/p/…", relative to the page they are on
 // (createHashHistory writes "/#/p/…" on a site served from its root, a dead link in a new tab
 // from a copy in a folder or under a sub-path)
-const router = createRouter({ routeTree: tree, history: relativeHashHistory(), defaultPreload: "intent" });
+// An error in one page is that page's: without a component of its own, the root's took its place, menu and all
+const router = createRouter({ routeTree: tree, history: relativeHashHistory(), defaultPreload: "intent", defaultErrorComponent: PageStopped });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

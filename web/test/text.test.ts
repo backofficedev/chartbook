@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas } from "../src/text.ts";
+import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -94,4 +94,17 @@ test("a text's formulas are told from its words, and money is no formula", () =>
   assert.deepEqual(mathParts("slope $s_t$, share $$1/T$$."), [{ t: "text", v: "slope " }, { t: "math", v: "s_t" }, { t: "text", v: ", share " }, { t: "math", v: "1/T" }, { t: "text", v: "." }]);
   assert.deepEqual(mathParts("from $5 to $10 a share"), [{ t: "text", v: "from $5 to $10 a share" }]);
   assert.equal(withoutFormulas("so $R^2 = 0.4$ here"), "so [formula] here");
+});
+
+test("a heading is found by the anchor GitHub gives it", () => {
+  assert.equal(headingSlug("1. Introduction"), "1-introduction");
+  assert.equal(headingSlug("Résumé & Co: `a_b`"), "résumé--co-a_b");
+  assert.equal(headingSlug("Daten für 2020"), "daten-für-2020");
+  assert.equal(headingSlug("データ"), "データ");
+  const headings = ["Data", "2020 results", "Data", "constructor"];
+  assert.equal(headingNamed("data", headings), 0);
+  assert.equal(headingNamed("Data-1", headings), 2);
+  assert.equal(headingNamed("2020-results", headings), 1);
+  assert.equal(headingNamed("constructor", headings), 3);
+  assert.equal(headingNamed("none", headings), -1);
 });

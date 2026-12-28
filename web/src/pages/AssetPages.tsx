@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
 import { counted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
@@ -515,8 +516,8 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const feeds = usedBy.get(r.id) ?? [];
   const cols: { name: string; dtype: string }[] = r.columns ?? r.preview?.columns ?? [];
   const covBy = new Map<string, any>((r.coverage?.columns ?? []).map((c: any) => [c.name, c]));
-  const docs: Record<string, string> = r.series_docs ?? {};
-  const hasShape = cols.some((c) => r.sparks?.[c.name]);
+  const docs: Record<string, string> | undefined = r.series_docs;
+  const hasShape = cols.some((c) => own(r.sparks, c.name));
   const loc = r.location ?? { kind: "" };
 
   return (
@@ -664,6 +665,8 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
               <tbody className="divide-y divide-line">
                 {cols.map((c) => {
                   const cv = covBy.get(c.name);
+                  const meta = own(r.series_meta, c.name);
+                  const spark = own(r.sparks, c.name);
                   return (
                     <tr key={c.name} data-part-hit={c.name === activePart || undefined} className={cx("hover:bg-surface-2/60", c.name === activePart && "bg-accent-soft/40")}>
                       <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
@@ -674,12 +677,12 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         <DtypeBadge t={shortDtype(c.dtype)} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-ink-2">
-                        {r.series_meta?.[c.name]?.unit ?? r.series_meta?.[c.name]?.units ?? ""}
-                        {r.series_meta?.[c.name]?.bounds && (
-                          <span className="ml-1.5"><Badge tone="neutral">{r.series_meta[c.name].bounds}</Badge></span>
+                        {meta?.unit ?? meta?.units ?? ""}
+                        {meta?.bounds && (
+                          <span className="ml-1.5"><Badge tone="neutral">{meta.bounds}</Badge></span>
                         )}
                       </td>
-                      {hasShape && <td className="px-3 py-2.5">{r.sparks?.[c.name] && <Spark values={r.sparks[c.name]} />}</td>}
+                      {hasShape && <td className="px-3 py-2.5">{spark && <Spark values={spark} />}</td>}
                       {covBy.size > 0 && <td className="tnum px-3 py-2.5 text-ink-2">
                         {cv && (
                           <span className="flex items-center gap-2">
@@ -691,7 +694,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         )}
                       </td>}
                       {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>}
-                      <td className="px-5 py-2.5 text-ink-2">{docs[c.name] ?? r.series_meta?.[c.name]?.description ?? ""}</td>
+                      <td className="px-5 py-2.5 text-ink-2">{own(docs, c.name) ?? meta?.description ?? ""}</td>
                     </tr>
                   );
                 })}
@@ -781,7 +784,7 @@ function ModelVersions({ versions = [] }: { versions?: ModelVersion[] }) {
                   <td className="tnum whitespace-nowrap px-3 py-3 text-ink-2" title={fmtDateTime(v.made_at)}>{fmtDate(v.made_at)}</td>
                   <td className="whitespace-nowrap px-3 py-3 font-mono text-[12.5px] text-ink-2" title={v.commit}>{v.commit.slice(0, 7)}</td>
                   {shown.map((k) => (
-                    <td key={k} className="tnum whitespace-nowrap px-3 py-3 text-right text-ink-2 last:pr-5">{v.metrics?.[k] === undefined ? "" : fmtScore(v.metrics[k])}</td>
+                    <td key={k} className="tnum whitespace-nowrap px-3 py-3 text-right text-ink-2 last:pr-5">{own(v.metrics, k) === undefined ? "" : fmtScore(own(v.metrics, k))}</td>
                   ))}
                 </tr>
               ))}
@@ -939,7 +942,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
                       <tr key={f.path} className="hover:bg-surface-2/60">
                         <td className="px-5 py-2.5 font-mono text-[12px] text-ink [overflow-wrap:anywhere]">{f.path}</td>
                         {keys.map((k) => (
-                          <td key={k} className="whitespace-nowrap px-3 py-2.5 text-ink-2">{f.partitions?.[k]}</td>
+                          <td key={k} className="whitespace-nowrap px-3 py-2.5 text-ink-2">{own<string>(f.partitions, k)}</td>
                         ))}
                         <td className="whitespace-nowrap px-3 py-2.5 text-right text-ink-3">{f.row_count != null ? `${fmtInt(f.row_count)} rows` : ""}</td>
                         <td className="whitespace-nowrap px-5 py-2.5 text-right text-ink-3">{fmtBytes(f.size_bytes)}</td>

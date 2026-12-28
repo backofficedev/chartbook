@@ -1,4 +1,5 @@
 // What a line of a snapshot says changed in it: on a Snapshots tab and in the catalog's Activity.
+import { own } from "./own.ts";
 
 type Said = { changes?: string | number; words?: string; present?: boolean; no_index?: string; details?: boolean };
 
@@ -63,7 +64,10 @@ type Reviewed = { scope?: string; current?: boolean; fields?: Record<string, any
 
 /** The newest review of a record that gives a verdict: a review of another whole pipeline is not of this record. */
 export function latestVerdict(reviews: Reviewed[] | undefined) {
-  const said = (r: Reviewed, k: string) => (typeof r.fields?.[k] === "string" && r.fields[k].trim() ? (r.fields[k] as string) : undefined);
+  const said = (r: Reviewed, k: string) => {
+    const v = own(r.fields, k);
+    return typeof v === "string" && v.trim() ? v : undefined;
+  };
   const at = (r: Reviewed) => Date.parse(said(r, "reviewed_at") ?? "") || 0;
   const last = (reviews ?? []).filter((r) => r.scope !== "pipeline" && said(r, "verdict")).sort((a, b) => at(b) - at(a))[0];
   return last && { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer: said(last, "reviewer"), at: said(last, "reviewed_at"), current: Boolean(last.current) };

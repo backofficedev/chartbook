@@ -201,6 +201,9 @@ def run_sphinx_build(_docs_dir: Path):
     if result.returncode != 0:
         raise RuntimeError(f"Sphinx build failed:\n{result.stderr}")
     _echo_sphinx_warnings(result.stderr, _docs_dir)
+    from chartbook.sitefiles import copy_pictures_in_html
+
+    copy_pictures_in_html(Path(_docs_dir), Path(_docs_dir) / "_build" / "html")
     return result.stdout
 
 
@@ -906,7 +909,7 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
         # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
         mark_own(output_dir)
         _write_over(html_build_dir, output_dir, project_dir, lambda theirs: copy_tree(html_build_dir, output_dir))
-        (output_dir / ".nojekyll").touch()
+        _no_jekyll(output_dir)
 
 
 def _write_over(html_dir: Path, output_dir: Path, project_dir: Path, write, mirrors: bool = False):
@@ -1192,6 +1195,12 @@ def _sweep(html_dir: Path, produced: set) -> None:
             folder.rmdir()
 
 
+def _no_jekyll(output_dir: Path) -> None:
+    """The file that has GitHub Pages serve ``_static``: written once, so a build that changes nothing leaves its time as it was."""
+    if not (output_dir / ".nojekyll").exists():
+        (output_dir / ".nojekyll").touch()
+
+
 def _sync_site(html_dir: Path, output_dir: Path, project_dir: Path, by_content: bool = False) -> None:
     """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
 
@@ -1217,7 +1226,7 @@ def _sync_site(html_dir: Path, output_dir: Path, project_dir: Path, by_content: 
         same=incremental.same_bytes if by_content else incremental.same_as_copied,
         keep_time=True,
     ), mirrors=True)
-    (output_dir / ".nojekyll").touch()
+    _no_jekyll(output_dir)
     click.echo(
         f"Site: {len(result.written)} file(s) written, {len(result.deleted)} removed, {result.unchanged} unchanged.",
         err=True,
@@ -1636,7 +1645,7 @@ def _generate_docs_incremental(
                 same=incremental.same_bytes if plan.fresh else incremental.same_as_copied,
                 keep_time=True,
             ), mirrors=True)
-            (output_dir / ".nojekyll").touch()
+            _no_jekyll(output_dir)
             output_written = len(output.written)
             _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:

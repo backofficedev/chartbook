@@ -314,13 +314,13 @@ docs_path = "./docs_src/charts/revenue_trend.md"
 
 A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.) or a static image/PDF (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.pdf`). For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) lets `chartbook export tex` (`\cbchart`) embed a static graphic in LaTeX while the catalog renders the interactive HTML.
 
-**What a catalog can show.** A pipeline's own site shows every one of these. A catalog is made from a store that other people may write to, so it is stricter:
+**What a catalog can show.** A pipeline's own site shows every one of these, with the scripts that an `.html` file loads from its own folder (Plotly's `include_plotlyjs="directory"`). A catalog is made from a store that other people may write to, so it is stricter:
 
 | The chart's file | In a catalog |
 |---|---|
 | `.html` that Plotly wrote | Drawn, interactive |
 | Other `.html` that holds all it needs | Drawn, in a frame of its own with no access to the web |
-| `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair without `inline=True`) | Not drawn |
+| Other `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair without `inline=True`), or from a file beside it | Not drawn |
 | `.svg`, which can hold a script | Not drawn |
 | `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
 

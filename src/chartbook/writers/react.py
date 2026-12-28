@@ -271,8 +271,9 @@ def _decode(values):
 _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
 #: The call after it that gives an animation its frames, to where they begin: plotly.py puts this id in single quotes
 _ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
-#: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
-_EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
+#: A ``<script src="...">`` tag, whose script is on the web or in a file beside the chart: the frame of a chart from a store
+#: runs neither, so a Plotly chart is drawn from its figure there
+_EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*(?<![\w-])src\s*=\s*["\']?\s*[^\s"\'>]', re.IGNORECASE)
 #: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
 _EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s{0,50}(?:[\w$\s{},*]{1,300}\bfrom\s{0,50})?\(?\s{0,50}["'](?:https?:|//)""")
 _COMMENT_OR_SCRIPT = re.compile(r"<!--|<script\b", re.IGNORECASE)
@@ -304,11 +305,16 @@ def _scripts_of(html: str) -> tuple[list[str], list[str]]:
 
 def _from_the_web(html: str) -> bool:
     """Whether a page has a ``<script src="https://...">``."""
+    return any(re.search(r"""\bsrc\s*=\s*["']?\s*(?:https?:|//)""", tag, re.IGNORECASE) for tag in _scripts_of(html)[0])
+
+
+def _loads_scripts(html: str) -> bool:
+    """Whether a page has a ``<script src="...">``: a script that is not in the page."""
     return any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in _scripts_of(html)[0])
 
 
 def draws_with_blocked_scripts(html: str) -> bool:
-    """Whether an HTML chart needs scripts that its frame does not run: those from the web."""
+    """Whether an HTML chart needs scripts that a stored chart's frame does not run: those from the web, or from another file."""
     tags, texts = _scripts_of(html)
     if any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in tags):
         return True
@@ -765,7 +771,8 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     for name, bundle in (attachments or {}).items():
         for mime, data in (bundle or {}).items():
             if mime.startswith("image/"):
-                source = source.replace(f"attachment:{name}", f"data:{mime};base64,{_text(data).strip()}")
+                for written in dict.fromkeys((name, quote(name))):  # a name with a space is written my%20shot.png
+                    source = source.replace(f"attachment:{written}", f"data:{mime};base64,{_text(data).strip()}")
                 break
     return source
 
@@ -880,6 +887,8 @@ def notebook_page(notebook: dict) -> dict:
     ``MAX_WIDGET_OUTPUTS`` of them, or hand their frames more than
     ``MAX_WIDGET_BYTES`` of state in all.
     """
+    from chartbook.sitefiles import settled_streams
+
     models = saved_widgets(notebook)
     groups = widget_groups(models) if models else {}
     places: dict = {}  # a group -> its place in `widgets`
@@ -915,7 +924,7 @@ def notebook_page(notebook: dict) -> dict:
             continue
         if cell.get("cell_type") != "code":
             continue
-        outputs = [] if "remove-output" in tags else [o for o in map(shown_output, cell.get("outputs", [])) if o]
+        outputs = [] if "remove-output" in tags else [o for o in map(shown_output, settled_streams(cell.get("outputs", []))) if o]
         if "remove-stderr" in tags:
             outputs = [o for o in outputs if not (o["t"] == "stream" and o["name"] == "stderr")]
         shown = {"t": "code", "src": "" if "remove-input" in tags else source, "n": cell.get("execution_count"), "out": outputs}
@@ -1514,7 +1523,7 @@ class ReactWriter(SphinxWriter):
 
     def _write_up_text(self, record: dict) -> Optional[str]:
         """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
-        from chartbook.writers.stored import inert_markdown
+        from chartbook.writers.stored import inert_markdown, without_front_matter
 
         if "write_up" in record:
             resolve = lambda href: self._stored_cb(href, record)  # noqa: E731
@@ -1531,7 +1540,7 @@ class ReactWriter(SphinxWriter):
                 loc = record.get("location") or {}
                 rp = loc.get("resolved_path")
                 if isinstance(rp, str) and Path(rp).is_file():
-                    return Path(rp).read_text(encoding="utf-8") or None
+                    return without_front_matter(Path(rp).read_text(encoding="utf-8")) or None
             return self._write_up(record, base, None) or None
         except (OSError, UnicodeDecodeError):
             return None
@@ -1555,19 +1564,22 @@ class ReactWriter(SphinxWriter):
 
         A link to one of the pipeline's own site pages becomes ``page:<its
         path>``, which the shell opens as the page's tab. One to the file of a
-        declared notebook or note becomes ``asset:<kind>/<name>``, its page. Any other file the
+        declared notebook or note becomes ``asset:<kind>/<name>``, its page. Either
+        keeps its ``#`` part, the section to open it at. Any other file the
         link names, inside the pipeline's folder, is copied to
         ``_files/<pipeline>/<its path in the folder>`` and linked there, so
         that ``![](figures/a.png)`` shows its picture. A file outside the
         pipeline's folder, a hidden one (``.env``), a Markdown file that is
-        no site page, and one over ``size_threshold`` is not copied: its
-        link is left as written. In a write-up, one to a Markdown file that is no page is its words alone. A site laid out from a store
-        (``untrusted_source()``) copies pictures only.
+        no site page, and one over ``size_threshold`` is not copied. A link to
+        one, or to a folder or a file that is not there, becomes ``asset:``: its
+        words alone, where the link would leave the site for an error. A link that
+        begins with ``/`` is read from the pipeline's folder, as GitHub reads it. A site laid out from a store
+        (``untrusted_source()``) copies pictures only, and so does a notebook in any.
 
         :param targets: The links, when the caller has them already (a notebook's); else read from *text*.
         """
         from chartbook.config import untrusted_source
-        from chartbook.sitefiles import UNTRUSTED_SITE_FILES
+        from chartbook.sitefiles import PICTURES, UNTRUSTED_SITE_FILES
 
         pipeline = self.records.get(record["id"] if record["kind"] == "Pipeline" else record.get("pipeline"), {})
         root = self._base_dir(record)
@@ -1580,7 +1592,7 @@ class ReactWriter(SphinxWriter):
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
         assets = {}
-        for asset in self.records.values() if targets is None else ():
+        for asset in self.records.values():
             named = (asset.get("location") or {}).get("path")
             if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
                 assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
@@ -1588,12 +1600,15 @@ class ReactWriter(SphinxWriter):
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
             target = as_the_page_reads(written)
-            split = relative_target(target)
+            from_the_top = target.startswith("/") and not target.startswith("//")
+            split = relative_target(target[1:] if from_the_top else target)
             if split is None:
                 continue
             path, fragment = split
+            section = f"#{fragment}" if fragment else ""
+            links[written] = links[target] = "asset:"
             try:
-                source = (folder / path).resolve()
+                source = ((root if from_the_top else folder) / path).resolve()
                 relative = source.relative_to(root)
             except (OSError, ValueError, RuntimeError):  # outside the pipeline's folder, or a loop of links
                 continue
@@ -1603,16 +1618,14 @@ class ReactWriter(SphinxWriter):
                 except (OSError, ValueError):
                     page = None
                 if page in pages and page.endswith(".md"):
-                    links[written] = links[target] = "page:" + page
+                    links[written] = links[target] = "page:" + page.replace("#", "%23") + section
                     continue
             if relative.as_posix() in assets:
-                links[written] = links[target] = assets[relative.as_posix()]
+                links[written] = links[target] = assets[relative.as_posix()] + section
                 continue
             if any(part.startswith(".") for part in relative.parts):
                 continue
-            if source.suffix.lower() == ".md":
-                if targets is None and source.is_file():
-                    links[written] = links[target] = "asset:"  # no page of this site: a link would only fail
+            if source.suffix.lower() == ".md" or (targets is not None and source.suffix.lower() not in PICTURES):
                 continue
             if untrusted_source() and source.suffix.lower() not in UNTRUSTED_SITE_FILES:
                 continue
@@ -1625,7 +1638,7 @@ class ReactWriter(SphinxWriter):
                 continue
             # percent-encoded, as a link is read: fig#1.png's '#' or a?b.png's '?' would end its path
             href = quote(copy.relative_to(html_dir).as_posix(), safe="/!$&'()*+,;=:@~")
-            links[written] = links[target] = href + (f"#{fragment}" if fragment else "")
+            links[written] = links[target] = href + section
         return links
 
     def _stored_pictures(self, record: dict, targets: list, html_dir: Path) -> dict:
@@ -1633,20 +1646,24 @@ class ReactWriter(SphinxWriter):
 
         As :meth:`_linked_files`, of the pictures the notebook's snapshot keeps
         (:func:`chartbook.snapshot.stored_pictures`): a folder of the pipeline
-        is not here. A picture the snapshot does not hold is left as written.
+        is not here. A link to anything else of it is its words alone (``asset:``).
         """
         from chartbook.snapshot import _read_regular_file, safe_relative
 
         held = record.get("_notebook_pictures")
         notebook = safe_relative((record.get("location") or {}).get("path"))
-        if not held or notebook is None:
+        if notebook is None:
             return {}
+        held = held or {}
         links = {}
         for written in targets:
             target = as_the_page_reads(written)
             split = relative_target(target)
             if split is None:
+                if target.startswith("/") and not target.startswith("//"):
+                    links[written] = links[target] = "asset:"
                 continue
+            links[written] = links[target] = "asset:"
             path, fragment = split
             relative = posixpath.normpath(posixpath.join(posixpath.dirname(notebook), path))
             source = held.get(relative)
@@ -1669,6 +1686,7 @@ class ReactWriter(SphinxWriter):
     def _site_pages(self, pipeline: dict) -> dict:
         """The pipeline's own site pages (guides, methodology…), by their path in its site folder, as MyST text."""
         from chartbook.snapshot import safe_relative
+        from chartbook.writers.stored import without_front_matter
 
         folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {}
@@ -1678,7 +1696,7 @@ class ReactWriter(SphinxWriter):
                 continue  # a table of contents is Sphinx's; the shell makes its own
             path = Path(folder) / plain
             try:
-                pages[str(page)] = path.read_text(encoding="utf-8")
+                pages[str(page)] = without_front_matter(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
         return pages
@@ -1826,6 +1844,7 @@ class ReactWriter(SphinxWriter):
         self._remembered = {}
         produced = set()
         self._not_framed = set()
+        self._beside = set()
         self._html_dir = html_dir
         for item in shell.iterdir():
             if item.name.startswith("."):
@@ -2031,6 +2050,7 @@ class ReactWriter(SphinxWriter):
         }
         produced.update(self._files_of(views, html_dir))
         produced.update(file for file in self._not_framed if not file.startswith("versions/"))
+        produced.update(self._beside)
         produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
         text = _site_text(site)
         time_before = self._time_of_the_site_before()
@@ -2151,6 +2171,34 @@ class ReactWriter(SphinxWriter):
         if not keep_time and stamp is not None:
             self._remembered[key] = [*stamp, target.stat().st_size]
 
+    def _copy_exhibit(self, source: Path, target: Path, inside: bool) -> Optional[str]:
+        """Copy a chart's or table's file into the site; an HTML one with the scripts it loads from files beside it.
+
+        :param inside: Whether the scripts go into the copy, and not beside it for several charts to share.
+        :returns: ``missing`` where a script it names is not there, else ``beside`` where one went beside the copy.
+        """
+        from chartbook import framepolicy, sitefiles
+
+        if source.suffix.lower() not in (".html", ".htm") or framepolicy.needs_policy(target):
+            self._copy(source, target)
+            return None
+        stamp = _stamp(source)
+        found, missing = sitefiles.scripts_beside(source, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
+        if not found:
+            self._copy(source, target)
+            return "missing" if missing else None
+        copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
+        beside = [] if inside else [target.parent / copy for copy in copies.values()]
+        self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies])
+        there = _stamp(target)
+        if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            sitefiles.copy_with_scripts(source, target, found, copies, inside)
+            there = _stamp(target)
+        self._remembered[key] = [*stamp, there[1]]
+        return "missing" if missing else None if inside else "beside"
+
     @property
     def _memory_of_copies(self) -> dict:
         return self.__dict__.setdefault("_memory", {})
@@ -2159,7 +2207,7 @@ class ReactWriter(SphinxWriter):
         # What one build reads and keeps, there before write() starts one: a method called on its own has none
         if name in ("_memory", "_remembered"):
             return self.__dict__.setdefault(name, {})
-        if name == "_not_framed":
+        if name in ("_not_framed", "_beside"):
             return self.__dict__.setdefault(name, set())
         raise AttributeError(name)
 
@@ -2412,19 +2460,24 @@ class ReactWriter(SphinxWriter):
                     location = record.get("location") or {}
                     if location.get("kind") == "file":
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
-                        self._copy(path, copy)
+                        if kind != "html":
+                            self._copy(path, copy)
                         view["file"] = copy.relative_to(html_dir).as_posix()
                     else:
                         view["file"] = path.relative_to(html_dir).as_posix()
                 if kind == "html" and size <= MAX_DATA_BYTES:
                     key = view["key"]
                     data_file = html_dir / "data" / "charts" / f"{key}.js"
-                    sources = [_stamp(path), key, 4]
+                    sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
                         shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
+                    if location.get("kind") == "file":
+                        loaded = self._copy_exhibit(path, copy, inside=not shown.get("figure"))
+                        if loaded:
+                            view["loads"] = loaded
                     if shown.get("figure"):
                         sizes[key] = shown["size"]
                     elif untrusted and shown.get("scripts"):
@@ -2484,12 +2537,16 @@ class ReactWriter(SphinxWriter):
         with the frame policy first in it (:mod:`chartbook.framepolicy`), an
         ``.svg`` one is not copied at all (a picture's file can hold a script
         that would run in the site's origin when the file is opened by its
-        address), nor a preview outside the pipeline's folder.
+        address), nor a preview outside the pipeline's folder. A catalog's own
+        page of a table shows the copies in its newest version's site.
         """
         from chartbook.config import untrusted_source
         from chartbook.hashing import escapes
 
         location = record.get("location") or {}
+        if location.get("kind") == "store":
+            self._stored_table(record, view, html_dir)
+            return
         if location.get("kind") != "file":
             return
         untrusted = untrusted_source()
@@ -2506,7 +2563,7 @@ class ReactWriter(SphinxWriter):
                         view["too_large"] = size
                     elif not (suffix == ".svg" and untrusted):
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}{suffix}"
-                        self._copy(path, copy)
+                        self._copy_exhibit(path, copy, inside=True)
                         view["file"] = copy.relative_to(html_dir).as_posix()
                 elif kind == "md":
                     if size > self.MAX_MD_TABLE_BYTES:
@@ -2521,6 +2578,10 @@ class ReactWriter(SphinxWriter):
                         )
                         if md_cb:
                             view["md_cb_links"] = md_cb
+                        if untrusted:  # a version's site: the catalog's own page of the table reads it there
+                            copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}.md"
+                            self._copy(path, copy)
+                            self._beside.add(copy.relative_to(html_dir).as_posix())
         base = self._base_dir(record)
         preview = record.get("preview_path")
         if base is None or not isinstance(preview, str) or not preview:
@@ -2537,6 +2598,33 @@ class ReactWriter(SphinxWriter):
         view["preview_file"] = copy.relative_to(html_dir).as_posix()
         view["preview_kind"] = kind
 
+    def _stored_table(self, record: dict, view: dict, html_dir: Path) -> None:
+        """A catalog's own page of a table: its display file, or its preview, as its newest version's site has it."""
+        from chartbook.writers.stored import inert_markdown
+
+        def of_the_version(declared, preview: str = "") -> Optional[Path]:
+            suffix = Path(declared).suffix.lower() if isinstance(declared, str) else ""
+            suffix = ".md" if self._TABLE_SOURCES.get(suffix) == "md" else suffix
+            if suffix != ".md" and suffix not in self._TABLE_FILES:
+                return None
+            found = self._stored_chart_file(record, html_dir, f"tables/{_local_name(record)}{preview}{suffix}")
+            return found if found is not None and found.stat().st_size <= MAX_DATA_BYTES else None
+
+        path = of_the_version((record.get("location") or {}).get("path"))
+        if path is not None and path.suffix == ".md":
+            view["file_kind"] = "md"
+            resolve = lambda href: self._stored_cb(href, record)  # noqa: E731
+            text = path.read_text(encoding="utf-8", errors="replace")
+            view["md_text"] = inert_markdown(text, resolve_cb=resolve, resolve_cb_embed=resolve, as_written=True)
+        elif path is not None:
+            view["file_kind"] = self._TABLE_FILES[path.suffix]
+            view["file"] = path.relative_to(html_dir).as_posix()
+        # A record from the store keeps what it declared under "stored"
+        preview = of_the_version(record.get("preview_path") or (record.get("stored") or {}).get("preview_path"), ".preview")
+        if preview is not None and preview.suffix != ".md":
+            view["preview_file"] = preview.relative_to(html_dir).as_posix()
+            view["preview_kind"] = self._TABLE_FILES[preview.suffix]
+
     @staticmethod
     def _read_chart(path: Path, data_file: Path, key: str) -> dict:
         """A chart's card and figure, read from its HTML; the figure written to its data file."""
@@ -2547,7 +2635,7 @@ class ReactWriter(SphinxWriter):
             figure = figure_from_html(html)
             if figure is None:
                 if draws_with_blocked_scripts(html):
-                    shown["scripts"] = True  # it draws with scripts from the web
+                    shown["scripts"] = True  # it draws with scripts that are not in it
                 return shown
             shown["thumb"] = thumbnail(figure)
         except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
@@ -2561,7 +2649,7 @@ class ReactWriter(SphinxWriter):
             shown["too_large"] = size
             return shown
         shown["figure"] = True
-        if _from_the_web(html):
+        if _loads_scripts(html):
             shown["external_script"] = True
         shown["size"] = size
         return shown
@@ -2640,13 +2728,11 @@ class ReactWriter(SphinxWriter):
         # What the site's search reads of it: the markdown, which says what the notebook is about
         # (a picture pasted into a cell is a data URL, which is no word)
         markdown = [cell["src"] for cell in cells if cell["t"] == "md"]
-        # Each relative link of its markdown, once; a picture pasted into a cell (a data URL) is none
-        # (pictures only, as the Sphinx site and a snapshot take: a notebook's other links are not published with it)
-        from chartbook.sitefiles import PICTURES
-
+        # Each link of its markdown that is no web address, once; a picture pasted into a cell (a data URL) is none
+        # (of the files they name, only pictures are published with it, as the Sphinx site and a snapshot take them)
         view["links"] = [
             t for t in dict.fromkeys(t for text in markdown for t in link_targets(text))
-            if (split := relative_target(as_the_page_reads(t))) and Path(split[0]).suffix.lower() in PICTURES
+            if relative_target(as_the_page_reads(t).lstrip("/"))
         ]
         words = "\n\n".join(markdown)
         words = re.sub(r"\(data:[^)]*\)", "()", words)[:SEARCH_TEXT_CHARS]

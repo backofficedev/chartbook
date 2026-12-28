@@ -206,6 +206,7 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
         pass
 
     files.update(_pictures_shown(pipeline_manifest, base_dir))
+    files.update(_scripts_loaded(pipeline_manifest, base_dir))
 
     from chartbook.backends import duckdb_path
 
@@ -257,6 +258,20 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
                 declared = entry.get("path")
                 if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
                     found.update(_shown_by(base_dir / declared, base_dir, notebook=True))
+    return found
+
+
+def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
+    """The scripts that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""
+    from chartbook.sitefiles import scripts_beside
+
+    found: set = set()
+    for section in ("charts", "tables"):
+        for entry in (pipeline_manifest.get(section) or {}).values():
+            for key in ("path", "preview_path"):
+                declared = entry.get(key) if isinstance(entry, dict) else None
+                if isinstance(declared, str) and declared.lower().endswith((".html", ".htm")) and not is_glob_pattern(declared):
+                    found.update(scripts_beside(base_dir / declared)[0].values())
     return found
 
 

@@ -1,4 +1,5 @@
 // Small pure helpers for text and dates the pages show. Tested by Node (test/text.test.ts).
+import { own } from "./own.ts";
 
 /** A URL part decoded, or as written where it is not a valid escape (`#%E0%A4`): never a thrown URIError. */
 export function safeDecode(s: string): string {
@@ -7,6 +8,23 @@ export function safeDecode(s: string): string {
   } catch {
     return s;
   }
+}
+
+/** A heading's words as GitHub makes its anchor of them: lower case, a hyphen for a space, no punctuation, and any letter kept. */
+export function headingSlug(words: string): string {
+  return words.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /g, "-");
+}
+
+/** Where a link's `#name` goes among a text's headings, by their words in order: GitHub calls the second of one name `name-1`. -1 for none. */
+export function headingNamed(name: string, headings: string[]): number {
+  const wanted = name.toLowerCase();
+  const met = new Map<string, number>();
+  return headings.findIndex((words) => {
+    const slug = headingSlug(words);
+    const before = met.get(slug) ?? 0;
+    met.set(slug, before + 1);
+    return (before ? `${slug}-${before}` : slug) === wanted;
+  });
 }
 
 /** A search parameter as text. The router reads `?part=2020` and `?q=true` as a number and a boolean. */
@@ -62,7 +80,7 @@ export function upstreamWords(id: string): { name: string; from: string; kind: s
   if (colon < 0) return { name: id.split("/").pop() || id, from: id.includes("/") ? id : "", kind: "Pipeline" };
   const rest = id.slice(colon + 1);
   const slash = rest.indexOf("/");
-  const kind = slash < 0 ? "Data" : KIND_WORDS[rest.slice(0, slash)];
+  const kind = slash < 0 ? "Data" : own(KIND_WORDS, rest.slice(0, slash));
   return { name: (kind && slash >= 0 ? rest.slice(slash + 1) : rest) || id, from: id.slice(0, colon), kind: kind ?? "Asset" };
 }
 
@@ -97,7 +115,7 @@ const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', a
  */
 export function decodeReferences(text: string): string {
   return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,6});/gi, (whole, ref: string) => {
-    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    if (ref[0] !== "#") return own(NAMED, ref.toLowerCase()) ?? whole;
     const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
