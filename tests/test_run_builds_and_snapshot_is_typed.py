@@ -44,9 +44,9 @@ IGNORED = "/out.csv\n/build.log\n"
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
 
-def _closing(pipeline: str = "acme/demo", where: str = "") -> list:
-    """The last three lines of a run that built and was not asked for a snapshot."""
-    return [f"Built {pipeline}.", "For other pipelines to read it, commit, then:", f"  chartbook snapshot{where}"]
+def _closing(pipeline: str = "acme/demo", where: str = "", committed: bool = False) -> list:
+    """The last three lines of a run that built and was not asked for a snapshot: to commit comes first, unless there is nothing to."""
+    return [f"Built {pipeline}.", f"For other pipelines to read it{'' if committed else ', commit, then'}:", f"  chartbook snapshot{where}"]
 
 
 @pytest.fixture
@@ -155,14 +155,14 @@ def _after_the_run(result, pipeline: str = "acme/demo") -> list:
 
 
 class TestARunMakesNoSnapshot:
-    """It builds, and says in its last three lines what makes the build available to other pipelines and the catalog. The same lines, whatever state the folder is in."""
+    """It builds, and says in its last three lines what makes the build available to other pipelines and the catalog: to commit first, where git says that something is not."""
 
     def test_of_committed_work(self, demo, store):
         result = _run()
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["acme/demo: build", *_closing()]
-        assert "\n".join(_closing()) in result.stdout and result.stderr == ""  # no failure, and not said as one
-        assert all(len(line) <= 80 for line in _closing())  # each fits a terminal of eighty
+        assert result.output.splitlines() == ["acme/demo: build", *_closing(committed=True)]
+        assert "\n".join(_closing(committed=True)) in result.stdout and result.stderr == ""  # no failure, and not said as one
+        assert all(len(line) <= 80 for line in _closing(committed=True))  # each fits a terminal of eighty
         assert _snapshots(store) == [] and _ran(demo) == 1
         # Nothing of what it built is put in a store, and no store or catalog is made for it
         assert not store.root.exists() and not config.get_global_catalog_path().exists()
@@ -182,7 +182,7 @@ class TestARunMakesNoSnapshot:
 
     def test_however_often_it_is_run(self, demo, store):
         for _ in range(3):
-            assert _after_the_run(_run()) == _closing()
+            assert _after_the_run(_run()) == _closing(committed=True)
         assert _snapshots(store) == [] and _ran(demo) == 3
 
     def test_of_work_that_is_not_committed(self, demo, store):
@@ -192,6 +192,20 @@ class TestARunMakesNoSnapshot:
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == ["acme/demo: build", *_closing()]
         assert _snapshots(store) == []
+
+    def test_once_it_is_committed_the_line_no_longer_says_to(self, demo, store):
+        """It said "commit, then" to someone who had, whose `git commit` then answers that there is nothing to."""
+        (demo / "notes.txt").write_text("to do\n", encoding="utf-8", newline="\n")
+        assert "For other pipelines to read it, commit, then:" in _run().output.splitlines()
+        _committed(demo)
+        assert "For other pipelines to read it:" in _run().output.splitlines()
+
+    def test_where_git_does_not_say_it_says_to_commit(self, demo, store, monkeypatch):
+        def refused(*arguments, **more):
+            raise snapshot.SnapshotError("git could not be asked")
+
+        monkeypatch.setattr(snapshot, "uncommitted", refused)
+        assert _after_the_run(_run()) == _closing()
 
     def test_in_a_folder_in_no_repository(self, work, store, monkeypatch):
         monkeypatch.chdir(_folder(work / "loose"))
@@ -214,7 +228,7 @@ class TestARunMakesNoSnapshot:
         _git(demo, "checkout", "--quiet", "--detach")
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing() and _snapshots(store) == []
+        assert _after_the_run(result) == _closing(committed=True) and _snapshots(store) == []
 
     def test_of_a_build_that_leaves_files_git_does_not_have(self, work, store, monkeypatch):
         directory = _folder(work / "leaves", {**DEMO, "scripts": {"build": BUILD + " && echo made > report.txt && echo more >> tracked.txt"}})
@@ -230,10 +244,10 @@ class TestARunMakesNoSnapshot:
         _committed(demo)
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing() and _snapshots(store) == []
+        assert _after_the_run(result) == _closing(committed=True) and _snapshots(store) == []
 
     def test_it_asks_nothing_that_only_a_snapshot_asks(self, demo, store, monkeypatch):
-        """The line is not chosen by what is committed or by what the store holds: what stands in a snapshot's way is the snapshot's to say."""
+        """The lines are not chosen by what the store holds, only by whether anything is left to commit: what else stands in a snapshot's way is the snapshot's to say."""
         def asked(*arguments, **more):
             raise AssertionError("a plain run asked what only a snapshot asks")
 
@@ -241,7 +255,7 @@ class TestARunMakesNoSnapshot:
             monkeypatch.setattr(snapshot, name, asked)
         result = _run()
         assert result.exit_code == 0 and result.exception is None, result.output
-        assert _after_the_run(result) == _closing()
+        assert _after_the_run(result) == _closing(committed=True)
 
     def test_only_a_build_is_followed_by_the_line(self, demo, store):
         result = _run("test")
@@ -262,7 +276,7 @@ class TestARunMakesNoSnapshot:
         monkeypatch.chdir(work)
         result = _run("--project-dir", str(demo))
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing(where=f" --project-dir {missing._quoted(demo)}")
+        assert _after_the_run(result) == _closing(committed=True, where=f" --project-dir {missing._quoted(demo)}")
 
     def test_a_folder_whose_name_a_shell_would_split_is_quoted(self, work, store, monkeypatch):
         directory = _committed(_folder(work / "my demo"))
@@ -272,7 +286,7 @@ class TestARunMakesNoSnapshot:
         # As this system's shell takes it: `'/work/my demo'`, and `"C:\work\my demo"` at a prompt of cmd.exe
         quoted = missing._quoted(directory)
         assert quoted != str(directory) and quoted[0] == quoted[-1] and quoted[0] in "'\""
-        assert _after_the_run(result) == _closing(where=f" --project-dir {quoted}")
+        assert _after_the_run(result) == _closing(committed=True, where=f" --project-dir {quoted}")
 
     @posix
     def test_the_command_it_names_makes_the_snapshot(self, work, store, monkeypatch):
@@ -325,7 +339,7 @@ class TestARunMakesNoSnapshot:
         _committed(demo)
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing() and _ran(demo) == 1
+        assert _after_the_run(result) == _closing(committed=True) and _ran(demo) == 1
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and _ran(demo) == 1
         assert [taken.pipeline for taken in _snapshots(store)] == ["acme/up"]
@@ -417,7 +431,7 @@ class TestAPipelineThatDeclaresNothing:
         assert run.unwritten(directory) == []
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result, "acme/tables") == _closing("acme/tables")
+        assert _after_the_run(result, "acme/tables") == _closing("acme/tables", committed=True)
         typed = _snapshot()
         assert typed.exit_code == 1 and _snapshots(store) == []
         said = typed.output.splitlines()
@@ -574,7 +588,7 @@ class TestASnapshotIsTyped:
         assert {taken.subdirectory for taken in _snapshots(store)} == {""}
         # And from inside the folder, however it was spelled, a run's last line names no folder
         monkeypatch.chdir(demo)
-        assert _after_the_run(_run("--project-dir", str(other))) == _closing()
+        assert _after_the_run(_run("--project-dir", str(other))) == _closing(committed=True)
 
     def test_a_folder_of_a_larger_repository_named_in_another_letter_case_is_recorded_under_the_disks_name(self, work, store, monkeypatch):
         """Found by review: such a snapshot recorded the spelling as the pipeline's place, and a pipeline that read the
@@ -701,7 +715,7 @@ class TestRunSnapshot:
 
     def test_a_plain_run_puts_nothing_in_either(self, stores, demo, work):
         result = _run()
-        assert result.exit_code == 0 and _after_the_run(result) == _closing()
+        assert result.exit_code == 0 and _after_the_run(result) == _closing(committed=True)
         assert _stored(work, "first") == [] and _stored(work, "second") == []
 
 
@@ -811,7 +825,7 @@ class TestAFirstStoreThatIsOnlyRead:
         """It writes to no store, so a store it could not write is nothing to it."""
         stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
         result = _run()
-        assert result.exit_code == 0 and _after_the_run(result) == _closing() and _ran(demo) == 1
+        assert result.exit_code == 0 and _after_the_run(result) == _closing(committed=True) and _ran(demo) == 1
 
     def test_a_store_named_by_hand_is_the_one_that_was_meant(self, stores, demo, work):
         stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})

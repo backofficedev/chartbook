@@ -160,7 +160,7 @@ class TestUpstream:
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
             # The upstream was snapshotted, for this run to pin. The pipeline asked for was built, and no more
-            "For other pipelines to read it, commit, then:",
+            "For other pipelines to read it:",
             "  chartbook snapshot",
         ]
         assert _snapshots_of("down") == [] and len(_snapshots_of("up")) == 1

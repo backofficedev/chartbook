@@ -6197,9 +6197,9 @@ def _run_script(
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
     # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
-    # last, where it is seen, and the same every time, with no look at git or at the store. Most runs
-    # are of work that is not committed yet, so it always says to commit. Not under --frozen, which is
-    # for CI and for a store one may only read: a snapshot is not what comes next there
+    # last, where it is seen, with no look at the store. To commit comes first, unless git says that
+    # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
+    # snapshot is not what comes next there
     for step in () if frozen else report.to_snapshot:
         for line in runner.date_cols_missing(step.directory):
             _say.warning(line)
@@ -6224,8 +6224,22 @@ def _run_script(
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
-        first, again = ("put this folder in git, commit, then:", [f"chartbook run{there}"]) if step.id in report.not_in_git else ("commit, then:", [])
-        _say.to_type(f"For other pipelines to read it, {first}", *again, f"chartbook snapshot{there}")
+        if step.id in report.not_in_git:
+            _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+        elif step.id not in report.not_as_locked and _all_committed(step.directory):
+            _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
+        else:
+            _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
+
+
+def _all_committed(directory) -> bool:
+    """Whether git has all of a pipeline's folder as it is, so that a snapshot asks for no commit; False where git does not say."""
+    from chartbook import snapshot
+
+    try:
+        return not snapshot.uncommitted(directory)
+    except (snapshot.SnapshotError, OSError, ValueError):
+        return False
 
 
 @main.command("restore", short_help="Put back files marked `keep = true` from a snapshot")
