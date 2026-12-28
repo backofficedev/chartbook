@@ -6325,7 +6325,7 @@ def restore_command(names, project_dir):
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
     if any(why.startswith("on disk at ") for _, why in report.left):
-        click.echo("To have the store's version in its place, delete the file, and type this again.", err=True)
+        click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:
