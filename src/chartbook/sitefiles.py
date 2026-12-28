@@ -561,6 +561,21 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     return notebook
 
 
+def _as_a_current_notebook(copied: Path) -> None:
+    """Write the copy of a notebook from before nbformat 4 again as the site tools read it; any other file is left as it is."""
+    from chartbook.utils import current_notebook
+
+    try:
+        written = json.loads(copied.read_text(encoding="utf-8"))
+    except (ValueError, RecursionError):
+        return
+    notebook = current_notebook(written)
+    if notebook is not written:
+        with open(copied, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(notebook, file, indent=1, ensure_ascii=False)
+            file.write("\n")
+
+
 def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
     """Give each copied notebook a title cell if its first cell is not a heading.
 
@@ -1352,6 +1367,8 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+            if source.suffix.lower() == ".ipynb":
+                _as_a_current_notebook(destination)
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":

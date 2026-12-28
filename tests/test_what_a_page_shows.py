@@ -416,6 +416,9 @@ def test_a_notebook_of_an_old_jupyter_is_read_as_a_new_one():
     assert set(new["cells"][2]["outputs"][1]["data"]) == {"text/plain", "image/png"}
     assert new["cells"][3]["outputs"][0]["output_type"] == "error"
     assert current_notebook(new) == new and current_notebook([1]) == [1]
+    # A damaged one is read as far as it goes: what reads it catches no TypeError
+    for cells in (5, [{"cell_type": "code", "input": "x", "outputs": 3}], [{"cell_type": "heading", "source": ["a", 3]}]):
+        assert "cells" in current_notebook({"nbformat": 3, "worksheets": [{"cells": cells}]})
 
 
 @pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
@@ -430,6 +433,18 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
     assert any("forty_two" in text and "printed" in text and "ZeroDivisionError" in text for text in (path.read_text(encoding="utf-8") for path in pages))
     front = (site / ("site.js" if writer == "react" else "index.html")).read_text(encoding="utf-8")
     assert "An old notebook" in front
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_an_old_notebook_in_the_site_folder_has_its_page_too(tmp_path, writer):
+    """It is copied by another way than one that the manifest names, and still stopped an MkDocs build."""
+    folder = _project(tmp_path, "", {"docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD)})
+    _chartbook(folder, "trust", writer)
+    _chartbook(folder, "docs build", writer)
+    (page,) = (path for path in (folder / "docs/old.html", folder / "docs/old/index.html") if path.is_file())
+    text = page.read_text(encoding="utf-8")
+    assert "An old notebook" in text and "forty_two" in text and "ZeroDivisionError" in text
+    assert json.loads((folder / "docs_src/site/old.ipynb").read_text(encoding="utf-8")) == OLD
 
 
 ALTAIR = '<html><head><script src="https://cdn.jsdelivr.net/npm/vega@5"></script></head><body><div id="vis"></div></body></html>'
