@@ -72,6 +72,8 @@ $ chartbook store gc --json
 
 `code` is one word for a program: {ref}`the list <json-error-codes>`. `message` is what is wrong, for a person, and its words may change. `hint` is what to do about it, or null.
 
+A command that was killed, or whose reader or disk could not take the answer, leaves none or a part of one: look at the exit code before you read it.
+
 A check that finds something wrong did what you asked: `ok` is false, and there is a `result`, which says what it found. Most have `passed`:
 
 ```bash
