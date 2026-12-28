@@ -6203,6 +6203,13 @@ class _FolderPending(PendingSnapshot):
             if os.path.lexists(target):
                 if expect is not None and _hash_once(target) == content_hash:
                     return  # there already: a write tried a second time
+                spelled = self._spelled_apart(target)
+                if spelled:
+                    raise StoreError(
+                        f"Two paths of this snapshot differ only in the case of their letters, and the disk the store is on takes them "
+                        f"for one file: {spelled[0]} and {spelled[1]}. If they are one file, spell its path one way in chartbook.toml; "
+                        f"if they are two, rename one. No snapshot was made."
+                    )
                 raise StoreError(f"{target} is in the store already, with other bytes than {source}.")
             try:
                 rename_when_let(temporary, target)
@@ -6211,6 +6218,15 @@ class _FolderPending(PendingSnapshot):
                 if attempt == 2 or not os.path.exists(temporary):
                     raise  # the folder went again and again (a `store gc` elsewhere): said as it is
         self.store._forget()
+
+    def _spelled_apart(self, target: Path) -> list[str]:
+        """The paths of this snapshot that are *target* but for the case of their letters, if there are two."""
+        folded, by_path = target.as_posix().casefold(), {}
+        for path in self._here:
+            if folded.endswith("/" + path.casefold()):
+                by_path.setdefault(path.casefold(), []).append(path)
+        spelled = sorted(by_path[max(by_path, key=len)]) if by_path else []
+        return spelled if len(spelled) > 1 else []
 
     def _inside(self, target: Path) -> None:
         """Refuse to write where a link leads: a record or a folder of the store may be anyone's."""
