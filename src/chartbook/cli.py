@@ -9354,8 +9354,8 @@ def ls_versions(ctx, as_json):
         else:
             for taken in reversed(found):
                 click.echo(f"{taken.pipeline} {taken.commit[:12]} {taken.made_at} {stores.name_of(taken.path)}")
-    for path, why in unreadable:
-        click.echo(f"warning: {path}: {why}", err=True)
+    for _, why in unreadable:
+        click.echo(f"warning: {why}", err=True)
 
 
 @ls.command("claims")

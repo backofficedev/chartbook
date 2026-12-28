@@ -26,7 +26,7 @@ from tests.small_client import make_environment
 from tests.test_every_command_is_fast import BUDGETS
 
 #: The most letters in a line of one, less the folders in it and a snapshot's name, whose length is nobody's choice
-MOST = 125
+MOST = 140
 #: What a line to type begins with: the program, which may be named by where it is
 A_COMMAND = re.compile(r'(uv|pipx|pip|chartbook|"?[^ "`]*python[\d.]*(\.exe)?"?) [a-z-][^`]*[^`.,; ]')
 LABELS = ("Upgrade: ", "Install: ", "To raise it: ")

@@ -408,7 +408,8 @@ Every key is optional — an empty `chartbook.toml` is a valid pipeline manifest
 
 ## Troubleshooting
 
-- **`This needs the ChartBook tool, which isn't on this computer`**: the project has the small `chartbook` package, and the command is `chartbook-cli`. Ask the person, then `uv tool install chartbook-cli` (once per computer)
+- **`The chartbook command is now a package of its own`**: the project has the small `chartbook` package, and the command is `chartbook-cli`. Ask the person, then type the line it gives, such as `uv tool install chartbook-cli` (once per computer)
+- **`Upgrade: ` and a command**: the project, or a file in it, needs a later ChartBook. The command is the right one for how this one was installed. Ask the person, then type it as it is
 - **`No module named 'pandas'`** (or pyarrow, numpy, duckdb): the project's own scripts need it, and ChartBook does not bring it: `uv add pandas`. For `data.sql()`, `uv add "chartbook[sql]"`
 - **`python: command not found`, or a module the project has is not found, under `chartbook run`**: a build runs in the project's `.venv`, active or not, and otherwise in the environment that is active. Make the `.venv` (`uv sync`), or activate the conda environment, and list the module among the project's requirements
 - **Which ChartBook answers**: `uv run chartbook --version`, in the project, names the project's and the tool's

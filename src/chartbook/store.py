@@ -5279,14 +5279,10 @@ class FolderStore(Store):
             if not record.readable:
                 # Not passed over: nothing of this snapshot is checked, and what sends a person here (a move that
                 # could not follow the record) is told which record, and why
-                unread.append(StoreProblem(
-                    "", record.folder,
-                    and_also(
-                        f"The snapshot record {self._shown(record.path)} cannot be read: {why_not_read(record.path)}",
-                        "Nothing of its snapshot is checked.",
-                    ),
-                    of_record=True,
-                ))
+                why = why_not_read(record.path)
+                if "\nUpgrade: " not in why:  # which names the snapshot itself
+                    why = f"The snapshot record {self._shown(record.path)} cannot be read: {why}"
+                unread.append(StoreProblem("", record.folder, and_also(why, "Nothing of its snapshot is checked."), of_record=True))
                 continue
             # What it names and gives no place for: a hole for a run, for gc and for a move, which send a person here
             for content_hash in _not_followed(record):

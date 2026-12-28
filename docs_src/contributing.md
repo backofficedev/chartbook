@@ -104,6 +104,26 @@ Use consistent verb prefixes to indicate function behavior:
 4. **Distinguish I/O from memory**: Use `load_*` for disk operations, `get_*` for in-memory access
 5. **Be specific and descriptive**: Names should clearly indicate what the function does
 
+### What a command prints
+
+It is read by somebody at a terminal who wants to go on with something else.
+
+- What the command was asked for goes to standard output. What it has to say about it goes to standard error.
+- Say the outcome first, and one idea a line. Fit 80 columns where you can.
+- A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.
+- An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.
+- At most one notice that nobody asked for, at the end of a command. A reminder that is said calls `_newer.not_now()`, and the notice of a later version waits for another command.
+- Colour is for a terminal, never with `NO_COLOR` or `TERM=dumb`, and never the only sign of anything.
+
+What is said of versions has one form, from `chartbook._installs.install_line`, which knows how this ChartBook was installed:
+
+```text
+Error: this project needs ChartBook 0.10 or later, and this is 0.9.0.
+Upgrade: uv tool upgrade chartbook-cli
+```
+
+To say more about such an error, use `chartbook.utils.and_also`: it puts your sentence before the line to type, and not after it.
+
 ## Testing
 
 - Write tests for new features
@@ -136,11 +156,13 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR`, and every `chartbook …` in a message or a page is a command that exists, with options it has |
 | `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store, the heavy packages it imports, and a time limit well above what it takes |
 | `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing |
+| `tests/test_messages_about_versions.py` | every command that meets a manifest, a lockfile, a store or a snapshot of a later ChartBook says it in one sentence and one command that is alone on its line, however ChartBook was installed |
+| `tests/test_newer.py` | the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI |
 | `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
 | `tests/test_sphinx_and_mkdocs_in_a_browser.py` | the same of every page of a Sphinx and of an MkDocs site, each also at a phone's width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (`uv run --with playwright pytest …`), and CI requires it too |
 | `web/test/own.test.ts` | the shell reads a name that comes from the data with `own(map, name)`: a column named `constructor` once stopped its page |
 | `tests/conftest.py` | every React site that a test builds in its own process has every file its pages name |
-| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, and each line that is then said is typed as it is |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
 
 A new command fails the suite until it has a line in `BUDGETS`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
