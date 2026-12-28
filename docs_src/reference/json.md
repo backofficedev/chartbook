@@ -52,7 +52,9 @@ Use it from a script, from an agent, or from a language that has no ChartBook pa
 - **Nothing is asked**, by the build script either: at a terminal it reads an empty input. Where a command would ask, the error names the option that answers, as `--yes` does for `chartbook store gc`.
 - `--watch` builds until you stop it, so it does not go with `--json`.
 
-A command that could not do what you asked has an `error` in place of the `result`:
+A command that could not do what you asked has an `error`, and no `result`. (A later version may add a `result` with the part that was done, so look at `ok` or `error`, and not at whether there is a `result`.)
+
+For example:
 
 ```console
 $ chartbook store gc --json

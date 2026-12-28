@@ -818,14 +818,14 @@ class TestReadingAndWriting:
     )
     def test_a_file_that_is_not_a_lockfile(self, work, content):
         (work / LOCK_FILE).write_text(content, encoding="utf-8", newline="\n")
-        with pytest.raises(LockError, match="Cannot read"):
+        with pytest.raises(LockError, match="Cannot read|was written by a later ChartBook"):
             lock.read_lock(work)
 
     def test_a_lockfile_from_a_later_version_says_so(self, work):
         (work / LOCK_FILE).write_text(
             '{"schema": "chartbook/lock/v9", "root": "x", "records": []}', encoding="utf-8", newline="\n"
         )
-        with pytest.raises(LockError, match="reads 'chartbook/lock/v4'"):
+        with pytest.raises(LockError, match=r"was written by a later ChartBook than this one .*\nUpgrade: "):
             lock.read_lock(work)
 
     def test_write_lock_leaves_an_identical_file_alone(self, work):
