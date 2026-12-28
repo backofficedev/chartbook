@@ -697,7 +697,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_pin_check_says_beside_its_advice_that_a_store_is_away(self, from_a_colleague):
         consumer = from_a_colleague["consumer"]
         lines = _run("lock", "inputs", "--check", "--project-dir", str(consumer)).output.splitlines()
-        offered = lines.index("  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod")
+        offered = lines.index(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod --project-dir {consumer}")
         beside = " ".join(lines[offered + 1].split())
         assert beside == (
             "(The store second cannot be reached now: while it cannot, the update moves a pin only to a snapshot newer "
@@ -706,7 +706,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         # And what the check says of each such pin, which a frozen run prints, says it in the same words
         (problem,) = lock.verify(consumer).problems
         assert (
-            "`chartbook lock inputs --update acme/prod` moves to a snapshot the store has (the store second cannot be reached now: "
+            f"`chartbook lock inputs --update acme/prod --project-dir {consumer}` moves to a snapshot the store has (the store second cannot be reached now: "
             "while it cannot, the update moves a pin only to a snapshot newer than it"
         ) in problem.message
 
@@ -737,7 +737,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
         (tmp_path / "second.not-mounted").rename(tmp_path / "second")
         lines = _run("lock", "inputs", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
-        offered = lines.index("  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod")
+        offered = lines.index(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod --project-dir {from_a_colleague['consumer']}")
         assert "cannot be reached" not in lines[offered + 1]
 
 

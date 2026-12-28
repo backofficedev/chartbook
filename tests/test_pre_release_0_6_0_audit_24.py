@@ -157,8 +157,8 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         assert result.exit_code == 1, result.output
         there = f" --project-dir {_quoted(kept.resolve())}"
         lines = result.output.splitlines()
-        assert f"  chartbook restore{there} puts it back" in lines, result.output
-        assert f"  chartbook run --remake{there} runs the build without it, which makes it again" in lines, result.output
+        assert f"  chartbook restore{there}  puts it back" in lines, result.output
+        assert f"  chartbook run --remake{there}  runs the build without it, which makes it again" in lines, result.output
         # ...and each does what it says, typed here
         put_back = CliRunner().invoke(main, ["restore", "--project-dir", str(kept)])
         assert put_back.exit_code == 0 and (kept / "_data" / "out.csv").is_file(), put_back.output

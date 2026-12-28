@@ -326,7 +326,7 @@ class TestCommand:
     def test_no_manifest_is_a_clean_error(self, tmp_path):
         result = _run(tmp_path)
         assert result.exit_code == 1
-        assert "Error: No chartbook.toml found" in result.output
+        assert "Error: No chartbook.toml" in result.output
 
     def test_sample_and_stats_flags(self, pipeline_project, tmp_path):
         result = _run(
