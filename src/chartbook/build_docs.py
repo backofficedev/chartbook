@@ -417,7 +417,7 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
         elif manifest["project"].get("build"):
             hint.append(
                 "`chartbook run` runs the build script, which makes data, charts, notebooks "
-                "and models. The script owns the documentation step."
+                "and models. Then type `chartbook docs build` again, where the script does not."
             )
     return hint
 
