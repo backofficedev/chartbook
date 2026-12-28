@@ -116,3 +116,32 @@ def test_one_that_is_refused_changes_nothing(computer):
                 computer.put_back()
     assert asked > 300
     assert not wrong, "\n".join([f"{len(wrong)} of {asked}:", *wrong])
+
+
+def _nearly(line: Line):
+    """*line* with a pipeline's ID as a slip writes it: its name alone, in capitals, with a letter too many or its last left out."""
+    for one in [word for word in line.args.split() if word.startswith("acme/")]:
+        whole, colon, asset = one.partition(":")
+        for slip in (whole.partition("/")[2], whole.upper(), f"{whole}s", whole[:-1]):
+            yield line.args.replace(one, slip + colon + asset, 1)
+
+
+def test_an_id_that_is_nearly_one_is_not_written(computer):
+    """It is taken for the one that is meant, or changes nothing, or is said to be in no store: else a file names a pipeline that is not there, in silence."""
+    def written() -> dict:
+        return {name: (computer.here / name).read_bytes() for name in computer.changed() if name.endswith(".toml") and (computer.here / name).is_file()}
+
+    wrong = []
+    for line in WRITES:
+        if "acme/" not in line.args:
+            continue
+        computer.run(line)
+        meant = written()
+        computer.put_back()
+        for args in _nearly(line):
+            ended = computer.run(line._replace(args=args))
+            said = not ended.code and (written() == meant or "No store" in ended.said)
+            if ended.crash or (computer.changed() and not said):
+                wrong.append(f"chartbook {args}, in {line.where}: exit {ended.code}, and changed {computer.changed()[:5]}: {ended.crash or ended.said[-300:]!r}")
+            computer.put_back()
+    assert not wrong, "\n".join(wrong)
