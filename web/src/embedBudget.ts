@@ -4,6 +4,7 @@
 // are read here, in a pass over the page's trees before any is drawn. So the answer is the same
 // however the page renders, and nothing hangs on the writer seeing the text as MyST does.
 
+import { own } from "./own.ts";
 import type { MystNode } from "./myst";
 
 /** A page draws so many embeds in place (crosslinks.MAX_EMBEDS_PER_PAGE); any more are links. */
@@ -43,7 +44,7 @@ export function drawnEmbeds(texts: EmbedText[], before = 0, cap = MAX_EMBEDS_PER
   let count = 0;
   const consider = (n: MystNode, embeds: Record<string, Drawable>) => {
     const key = embedKey(n, embeds);
-    if (key === undefined || embeds[key]?.drawable === false || before + count >= cap) return;
+    if (key === undefined || own(embeds, key)?.drawable === false || before + count >= cap) return;
     drawn.add(n);
     count += 1;
   };

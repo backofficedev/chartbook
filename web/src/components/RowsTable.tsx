@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { fmtNum, keyColumns, partHit, rowKey, shownColumns } from "../claimValues";
 import type { Rec } from "../data";
 import { cx } from "./ui";
@@ -13,8 +14,8 @@ import { cx } from "./ui";
 export function RowsTable({ table, activePart, anchors = false, limit }: { table: NonNullable<Rec["table"]>; activePart?: string; anchors?: boolean; limit?: number }) {
   const rows = (table.rows ?? []).slice(0, limit);
   const cols = shownColumns(table.columns, table.rows ?? []);
-  const units = table.units ?? {};
-  const bounds = table.bounds ?? {};
+  const unitOf = (col: string) => own(table.units, col);
+  const boundsOf = (col: string) => own(table.bounds, col);
   const keyCols = keyColumns(table);
   return (
     <table className="cb-embed-table tnum w-full text-[13px]">
@@ -23,11 +24,11 @@ export function RowsTable({ table, activePart, anchors = false, limit }: { table
           {cols.map((col) => (
             <th key={col} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 align-top font-mono font-medium", keyCols.includes(col) ? "text-left text-ink" : "text-right")}>
               <div>{col}</div>
-              {(units[col] || bounds[col]) && (
+              {(unitOf(col) || boundsOf(col)) && (
                 <div className="mt-0.5 text-[11px] font-normal text-ink-3">
-                  {units[col] ?? ""}
-                  {units[col] && bounds[col] ? " · " : ""}
-                  {bounds[col] ?? ""}
+                  {unitOf(col) ?? ""}
+                  {unitOf(col) && boundsOf(col) ? " · " : ""}
+                  {boundsOf(col) ?? ""}
                 </div>
               )}
             </th>
@@ -54,7 +55,7 @@ export function RowsTable({ table, activePart, anchors = false, limit }: { table
                     partHit(activePart, rkey, col).cell && "bg-accent-soft font-semibold text-accent-ink",
                   )}
                 >
-                  {fmtNum(row?.[col], Boolean(units[col]) && !keyCols.includes(col))}
+                  {fmtNum(own(row, col), Boolean(unitOf(col)) && !keyCols.includes(col))}
                 </td>
               ))}
             </tr>

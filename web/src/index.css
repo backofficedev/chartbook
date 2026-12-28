@@ -395,9 +395,17 @@ body {
   color: var(--ink);
   font-weight: 600;
 }
-/* a long link or path in the text (a URL, `_data/archive/a_long_name.jsonl.gz`) breaks rather than widening a phone's page */
-.prose-cb :is(p, li) :is(a, code) {
+/* a long word, link or path in the text (a URL, `_data/archive/a_long_name.jsonl.gz`) breaks rather than widening a phone's page */
+.prose-cb :is(p, li, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, figcaption, summary, aside) {
   overflow-wrap: anywhere;
+}
+/* a table scrolls in itself instead: broken anywhere, its narrow columns would be a letter wide */
+.prose-cb table {
+  overflow-wrap: normal;
+}
+/* a section that a link opens is not under the bar at the top of a phone */
+.prose-cb :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 5rem;
 }
 .prose-cb a {
   color: var(--accent-ink);

@@ -2282,6 +2282,28 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                     )
 
 
+def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
+    """Say which HTML charts and tables load a script from a file that is not there: a browser shows an empty box for one."""
+    from chartbook.sitefiles import scripts_beside
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for table in ("charts", "tables"):
+            for name, entry in (pipeline_manifest.get(table) or {}).items():
+                written = entry.get("path") if isinstance(entry, dict) else None
+                if not isinstance(written, str) or not written.lower().endswith((".html", ".htm")):
+                    continue
+                file = Path(pipeline_dir) / written
+                missing = scripts_beside(file)[1]
+                if missing:
+                    warnings.warn(
+                        f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, so it may show an "
+                        f"empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+
+
 def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
     """Say which tags of a pipeline differ only in their capitals: they are two tags, which is seldom meant."""
     from chartbook.refs import KIND_TABLES
@@ -3210,6 +3232,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     """The body of :func:`run_checks`."""
     warn_of_picture_files(manifest, base_dir)
     warn_of_tags_alike(manifest, base_dir)
+    warn_of_chart_scripts(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

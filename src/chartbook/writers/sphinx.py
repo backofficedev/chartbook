@@ -2373,6 +2373,10 @@ class SphinxWriter:
 
     def _readme_lines(self, pipeline: dict, base_dir: Path) -> list:
         """The pipeline's README, line by line, from the file its record names."""
+        from io import StringIO
+
+        from chartbook.writers.stored import without_front_matter
+
         docs = pipeline.get("docs") or {}
         if not docs.get("path"):
             return []
@@ -2385,7 +2389,7 @@ class SphinxWriter:
         # readlines(), not splitlines(): a form feed or a NEL inside a line
         # is not a line break to the page
         with open(readme_path, encoding="utf-8") as file:
-            return file.readlines()
+            return StringIO(without_front_matter(file.read())).readlines()
 
     def _model_manifest(self, record: dict) -> dict:
         """The model as the templates read it: its declared fields and its path."""
@@ -2709,11 +2713,12 @@ class SphinxWriter:
         elif docs.get("path"):
             # Text, read from the pipeline's folder; never a template, and never from elsewhere
             from chartbook.snapshot import safe_relative
+            from chartbook.writers.stored import without_front_matter
 
             plain = safe_relative(docs["path"])
             if plain is None:
                 raise FileNotFoundError(f"The write-up {docs['path']!r} is not a path inside {base_dir}.")
-            text = (Path(base_dir) / plain).read_text(encoding="utf-8")
+            text = without_front_matter((Path(base_dir) / plain).read_text(encoding="utf-8"))
         if text and environment is not None:
             # Rewrite cb: cross-links for Sphinx/MkDocs (React passes environment=None and uses site.js cb_links)
             try:
@@ -2819,6 +2824,8 @@ class SphinxWriter:
             # A chart gone from the newest version stays out of the listings, as other kinds do
             front = self._chart_hub_front_matter(record) if record.get("current", True) else []
             lines = front + lines + self._chart_hub_embed(record, prefix)
+        elif kind == "Table" and not (record.get("tex") or stored.get("tex")) and self._stored_table_ext(record):
+            lines += self._chart_hub_embed(record, prefix)
         def _resolve_stored_cb(href: str) -> Optional[str]:
             from chartbook import crosslinks
 
@@ -3418,8 +3425,20 @@ class SphinxWriter:
         ext = Path(declared).suffix.lower() if isinstance(declared, str) and declared else ".html"
         return ext if ext in TABLE_FILES else ".html"
 
+    @staticmethod
+    def _stored_table_ext(record: dict) -> str:
+        """The ending of a stored table's display file, or else of its preview, in its version's site (``sitefiles.table_display_file``); empty for neither."""
+        from chartbook.sitefiles import TABLE_FILES
+
+        preview = record.get("preview_path") or (record.get("stored") or {}).get("preview_path")
+        for declared in ((record.get("location") or {}).get("path"), preview):
+            ext = Path(declared).suffix.lower() if isinstance(declared, str) else ""
+            if ext in TABLE_FILES and ext != ".svg":
+                return ext
+        return ""
+
     def _chart_hub_embed(self, record: dict, prefix: str) -> list:
-        """The chart itself on its hub: the file in the newest version's site that has it, named as that version."""
+        """The chart itself on its hub, or a table's display file: the file in the newest version's site that has it, named as that version."""
         from chartbook.versions import site_path
 
         for entry in record.get("snapshots") or []:
@@ -3433,25 +3452,27 @@ class SphinxWriter:
             from chartbook.sitefiles import TABLE_FILES
 
             site = prefix + site_path(record["pipeline"], entry["name"])
-            ext = self._stored_chart_ext(record)
+            is_table = record.get("kind") == "Table"
+            word = "table" if is_table else "chart"
+            ext = self._stored_table_ext(record) if is_table else self._stored_chart_ext(record)
             if ext == ".svg":
                 return []
             kind = TABLE_FILES[ext]
-            chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}"
+            chart = f"{site}/_static/{_slug(record['pipeline'])}/{'tables/' if is_table else ''}{_local_name(record)}{ext}"
             if kind == "image":
                 # In a paragraph: MyST takes a bare <img> for an image of its own, and looks for the file in the sources
                 embed = f'<p><img src="{chart}" alt="{_local_name(record)}" style="max-width: 100%; height: auto;"></p>'
             elif kind == "pdf":
-                embed = f'<a href="{chart}" target="_blank" rel="noopener noreferrer">Open PDF chart</a>'
+                embed = f'<a href="{chart}" target="_blank" rel="noopener noreferrer">Open PDF {word}</a>'
             else:
                 # Another person's chart: its scripts run, apart from the catalog's page
                 embed = f'<iframe src="{chart}" height="500px" width="100%" sandbox="allow-scripts"></iframe>'
             return [
-                "## Chart",
+                f"## {word.capitalize()}",
                 "",
                 embed,
                 "",
-                f'<a href="{chart}">Full screen chart</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
+                f'<a href="{chart}">Full screen {word}</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
                 "",
             ]
         return []

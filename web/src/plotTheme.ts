@@ -1,3 +1,4 @@
+import { own } from "./own.ts";
 import { decodeReferences } from "./search.ts";
 
 export type PlotFigure = { data: any[]; layout: any; frames?: any[] };
@@ -14,7 +15,7 @@ export type PlotPalette = {
 
 /** A colour's red, green and blue: of `#rgb`, `#rrggbb`, `rgb(…)`, black and white. Null for one spelled otherwise. */
 function rgb(color: string): number[] | null {
-  const text = ({ black: "#000", white: "#fff" } as Record<string, string>)[color.trim().toLowerCase()] ?? color.trim();
+  const text = own({ black: "#000", white: "#fff" }, color.trim().toLowerCase()) ?? color.trim();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text)?.[1];
   if (hex) {
     const n = parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16);
@@ -180,8 +181,8 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
         out.marker = { ...t.marker, color, size, line: outlined(t) ? outline(t) : { color: surface, width: edge } };
       }
       if (t.fill && t.fill !== "none") out.fillcolor = t.fillcolor ?? alpha(c, 0.12);
-    } else if (!t.colorscale && !t.coloraxis && template?.data?.[type]?.[0]?.colorscale) {
-      out.colorscale = template.data[type][0].colorscale; // the template goes, and a heatmap's colours are its
+    } else if (!t.colorscale && !t.coloraxis && own<any>(template?.data, type)?.[0]?.colorscale) {
+      out.colorscale = own<any>(template.data, type)[0].colorscale; // the template goes, and a heatmap's colours are its
     }
     out.hoverlabel = { ...t.hoverlabel, bordercolor: lineStrong };
     return out;
