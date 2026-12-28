@@ -206,8 +206,11 @@ decided or found out first. They are roughly in order of how soon they could sta
 These would find more of the bugs ChartBook has had, before a person does. {doc}`contributing` lists the
 checks that are made already.
 
-- A type checker. Two were tried on 2026-12-27, and each has over a thousand complaints and no bug among those read.
-  The kinds that found bugs before ("possibly unbound") could be held at none once the 51 there are written plainly.
+- The type checker on more kinds. CI holds "possibly unbound" at none (`[tool.ty.rules]`). "`None` used as a value" would have
+  found about ten past bugs, and says some 700 things of today's code, with no bug among the ten read: most are of a
+  dictionary read from a file. Typing what `chartbook.toml` and `chartbook.lock` hold would make it worth asking.
+- The handlers in `_PASS_OVER_A_STORE` (`tests/test_source_rules.py`) pass over a store that is away and do not say why. Each
+  needs a look: say why, or raise.
 - A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
 - Names and texts chosen to break a page (`<`, `|`, `$`, `[[`), through every writer.
 - A browser that opens the pages of a Sphinx and of an MkDocs site too: `tests/test_sites_in_a_browser.py` opens a React site's.

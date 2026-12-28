@@ -132,8 +132,12 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 
 | Check | What it holds |
 |---|---|
-| `uv run ruff check` | undefined names, a file opened with no encoding, a loop variable read too late: the short list in `[tool.ruff.lint]` |
-| `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR`, and every `chartbook …` in a message or a page is a command that exists, with options it has |
+| `uv run ruff check` | undefined names, a file opened with no encoding, a loop variable read too late, the clock asked with no time zone, any exception caught with no reason given: the short list in `[tool.ruff.lint]` |
+| `uvx ty@1.5.0 check` | a name read where it may have no value yet. Only the two kinds in `[tool.ty.rules]`, which are held at none |
+| `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR`, every `chartbook …` in a message or a page is a command that exists, with options it has, and what is put into one is quoted; a pattern of a whole text ends in `\Z`, not `$`; and a store that is away is not passed over without a reason |
+| `tests/test_every_reader_agrees.py` | every way to read a table gives the same names, types and values: `data.load` in each format, `data.sql`, a path given to polars, from the project and from a snapshot, for each file format. One list has the types (`TYPES`), one the names, one the readers and one the few right differences, each with its reason (`RIGHTLY_OTHERWISE`); a format, a reader or a polars type that is in none fails the suite |
+| `tests/test_names_to_paths.py` | two names never have one file, folder or page, and each path made from a name is one that Windows takes. A function that makes a path from a name fails the suite until it is in `MAKERS`, or in `NO_NAME` with a reason |
+| `TZ` in two CI jobs | the suite passes a day ahead of UTC and a day behind it |
 | `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store, the heavy packages it imports, and a time limit well above what it takes |
 | `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing |
 | `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
