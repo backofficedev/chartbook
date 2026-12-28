@@ -179,7 +179,7 @@ class TestLayout:
             lambda: list(newer.hashes()),
             lambda: newer.verify(),
         ):
-            with pytest.raises(StoreError, match="has the layout 'chartbook/store/v9'"):
+            with pytest.raises(StoreError, match="was written by a later ChartBook than this one"):
                 operation()
 
     def test_a_marker_that_cannot_be_read_is_refused(self, store, rates):

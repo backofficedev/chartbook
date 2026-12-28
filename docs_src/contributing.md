@@ -104,6 +104,26 @@ Use consistent verb prefixes to indicate function behavior:
 4. **Distinguish I/O from memory**: Use `load_*` for disk operations, `get_*` for in-memory access
 5. **Be specific and descriptive**: Names should clearly indicate what the function does
 
+### What a command prints
+
+It is read by somebody at a terminal who wants to go on with something else.
+
+- What the command was asked for goes to standard output. What it has to say about it goes to standard error.
+- Say the outcome first, and one idea a line. Fit 80 columns where you can.
+- A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.
+- An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.
+- At most one notice that nobody asked for, at the end of a command. A reminder that is said calls `_newer.not_now()`, and the notice of a later version waits for another command.
+- Colour is for a terminal, never with `NO_COLOR` or `TERM=dumb`, and never the only sign of anything.
+
+What is said of versions has one form, from `chartbook._installs.install_line`, which knows how this ChartBook was installed:
+
+```text
+Error: this project needs ChartBook 0.10 or later, and this is 0.9.0.
+Upgrade: uv tool upgrade chartbook-cli
+```
+
+To say more about such an error, use `chartbook.utils.and_also`: it puts your sentence before the line to type, and not after it.
+
 ## Testing
 
 - Write tests for new features
@@ -145,6 +165,8 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_every_command_stopped_at_a_write.py` | a command that writes, stopped at its writes by Ctrl-C, a full disk or a kill, leaves each file whole or absent, and finishes when it is typed again |
 | `tests/test_every_command_beside_another.py` | two commands that write, one held at a write while the other runs, end as if one had come after the other |
 | `tests/test_every_command_with_a_broken_file.py` | every kind of file that a command opens, made empty, cut short, nested too deep, a folder, not to be read, or given a value of a wrong type at any key: no traceback, the file is named, and nothing is changed. All JSON is read through `chartbook.jsonfile` |
+| `tests/test_messages_about_versions.py` | every command that meets a manifest, a lockfile, a store or a snapshot of a later ChartBook says it in one sentence and one command that is alone on its line, however ChartBook was installed |
+| `tests/test_newer.py` | the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI |
 | `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
 | `tests/test_sphinx_and_mkdocs_in_a_browser.py` | the same of every page of a Sphinx and of an MkDocs site, each also at a phone's width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (`uv run --with playwright pytest …`), and CI requires it too |
 | `web/test/own.test.ts` | the shell reads a name that comes from the data with `own(map, name)`: a column named `constructor` once stopped its page |
@@ -154,7 +176,7 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_a_site_built_again.py` | a site built again after a change is, byte for byte, the one built from nothing, and one built again with no change writes nothing. Every file that a page is made of is changed in turn |
 | `tests/test_a_site_of_an_untrusted_folder.py` | from a folder that is somebody else's, a site has nothing from outside it: by a link, by a field, or by what a text asks for. What a snapshot says runs nothing on a catalog's own pages |
 | `tests/test_a_report_with_files_beside_it.py` | an HTML report with a folder of pictures and styles beside it is whole on every site and in what `publish` stages |
-| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, and each line that is then said is typed as it is |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
 
 A new command fails the suite until it has a line in `BUDGETS`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 

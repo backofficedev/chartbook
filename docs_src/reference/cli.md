@@ -45,7 +45,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`, `store forget`) stores, move a pipeline from one to another (`store move`), or send its snapshots to someone (`store export`, `store import`). |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |
 | `chartbook trust` | Mark a pipeline folder as trusted so its build scripts can run as yours. |
-| `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in current grammar. |
+| `chartbook upgrade` | Preview or rewrite a 0.6 / v1 `chartbook.toml` in current grammar. ChartBook itself: `uv tool upgrade chartbook-cli` ({ref}`more <update-notice>`). |
 
 ```{click} chartbook.cli:main
 :prog: chartbook

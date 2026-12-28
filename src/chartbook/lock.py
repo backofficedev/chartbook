@@ -123,6 +123,7 @@ from chartbook.store import (
     ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
     other_store_said,
 )
+from chartbook.utils import and_also
 
 #: The lockfile's name, beside ``chartbook.toml``.
 LOCK_FILE = "chartbook.lock"
@@ -727,10 +728,11 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         if not isinstance(document, dict):
             raise TypeError(document)
         if document.get("schema") not in READS:
-            raise ValueError(
-                f"its schema is {document.get('schema')!r}, and this version of "
-                f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
-            )
+            here = os.path.normcase(os.path.dirname(os.path.realpath(where))) == os.path.normcase(os.path.realpath(os.getcwd()))
+            later = later_form_said(os.path.basename(where) if here else where, document.get("schema"), SCHEMA)
+            if later:
+                raise LockError(later)
+            raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")
         problem = _shape_problem(document)
         if problem is not None:
             raise ValueError(
@@ -1157,22 +1159,15 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
         manifest's: `` --project-dir FOLDER``, to follow ``chartbook lock inputs``
         (:func:`where_to_pin`).
     """
-    why = f"{lockfile} is of a version that began with ChartBook {SINCE}, and an earlier one cannot read it"
+    why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
     if floor.written:
-        return (
-            f'{shown}: requires_chartbook is now "{floor.now}" (it was "{floor.was}"). {why}: with this line it is '
-            f"told to upgrade, and how. Commit the manifest with the lockfile."
-        )
+        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}. Commit both files.'
     if floor.asked or not floor.by_pin:
         return (
-            f'{shown}: write requires_chartbook = "{floor.now}" under [project] (it says "{floor.was}"). {why}: '
-            f"with that line it is told to upgrade, and how. It was not written for you: {floor.why_not}."
+            f'{shown}: write requires_chartbook = "{floor.now}" under [project], in place of "{floor.was}", {why}. '
+            f"It was not written for you: {floor.why_not}."
         )
-    return (
-        f'{shown}: requires_chartbook = "{floor.was}" admits a ChartBook that cannot read {lockfile}, which is of a '
-        f'version that began with {SINCE}: such a one says only which version it reads. `chartbook lock inputs{where}` raises '
-        f'the line to "{floor.now}", and it is then told to upgrade, and how.'
-    )
+    return f'{shown} has requires_chartbook = "{floor.was}", and is to have "{floor.now}", {why}.\nTo raise it: chartbook lock inputs{where}'
 
 
 def where_to_pin(floor: Floor) -> str:
@@ -3227,8 +3222,11 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen, only_there=only_there,
         )
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
-        said = without_credentials(str(error)).rstrip(".")
-        return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
+        why = without_credentials(str(error))
+        if "\nUpgrade: " in why:
+            return False, why  # the store is a later ChartBook's, and there is one thing to do
+        said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
+        return False, and_also(said, "`chartbook store gc` goes by the note it has.")
     return wrote, _unseen_said(unseen, locked.root)
 
 
@@ -8658,7 +8656,7 @@ def _plan_pinned(
         try:
             pinned.append(snapshot.read(path))
         except snapshot.SnapshotError as error:
-            raise LockError(f"{error}. Nothing is removed from a store when what it must keep is in doubt.") from None
+            raise LockError(and_also(error, "Nothing is removed from a store when what it must keep is in doubt.")) from None
     held = _held_by_pipeline(plan.snapshots_kept)  # by the pipeline's own snapshots alone, as a read finds them
     newest_of_commit: set = set()
     for taken in sorted(pinned, key=lambda taken: taken.made_at, reverse=True):

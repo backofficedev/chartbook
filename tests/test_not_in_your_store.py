@@ -2332,7 +2332,7 @@ class TestTheOtherCommands:
         result = _run(work, monkeypatch, "lock", "inputs")
         assert _head(work, "1 pipeline it reads is", done="pinned") in _said(result)
         assert "requires_chartbook" in (report / "chartbook.toml").read_text(encoding="utf-8")
-        assert any("requires_chartbook is now" in line and '(it was ">=0.3.0")' in line for line in _said(result))
+        assert any("chartbook.toml now has requires_chartbook" in line and '(it was ">=0.3.0")' in line for line in _said(result))
 
     def test_an_update_does_not(self, work, theirs, mine, monkeypatch):
         """It asks for the newest of each, which is not the commit a pin names: said as before."""

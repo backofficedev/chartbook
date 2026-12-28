@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from chartbook import jsonfile
-from chartbook._launcher import TOOL_PACKAGE, has_tool
+from chartbook._launcher import TOOL_PACKAGE, _same_folder, has_tool, tool_places
 
 #: The extras that both packages have, or the tool alone: what a tool installed as `chartbook` may have had
 _TOOL_EXTRAS = frozenset({"s3", "databricks", "sphinx", "mkdocs"})
@@ -56,6 +57,7 @@ class _Asked(NamedTuple):
     extras: frozenset = frozenset()
     version: str = ""  #: The specifier, where one was named
     others: tuple = ()  #: The options that name the other packages: ``--with "pytest>=8"``; of pipx, what it injected, by name
+    place: bool = False  #: Whether it came from a file, a folder or a repository that was named, which an upgrade looks in again
 
 
 def _asked_for(environment: str = "") -> _Asked:
@@ -63,14 +65,17 @@ def _asked_for(environment: str = "") -> _Asked:
     folder = environment or sys.prefix
     try:
         if installer(environment) == "pipx":
-            from packaging.requirements import Requirement
+            from packaging.requirements import InvalidRequirement, Requirement
 
             with open(os.path.join(folder, "pipx_metadata.json"), encoding="utf-8") as file:
                 kept = jsonfile.load(file)
-            main = Requirement(kept["main_package"]["package_or_url"])
+            try:
+                main = Requirement(kept["main_package"]["package_or_url"])
+            except InvalidRequirement:  # the path of a file, or an address
+                return _Asked(place=True)
             injected = kept.get("injected_packages") or {}
             others = tuple(_as_typed(str(injected[name].get("package_or_url") or name)) for name in sorted(injected))
-            return _Asked(main.name, frozenset(main.extras), str(main.specifier), others)
+            return _Asked(main.name, frozenset(main.extras), str(main.specifier), others, bool(main.url))
         from chartbook import tomlfile
 
         requirements = tomlfile.read(os.path.join(folder, "uv-receipt.toml"))["tool"]["requirements"]
@@ -79,7 +84,7 @@ def _asked_for(environment: str = "") -> _Asked:
         main = named.get(name, {})
         # `chartbook` beside the tool is no other package: the tool brings it, at its own version
         others = tuple(_with(one) for one in requirements if one["name"] not in (TOOL_PACKAGE, "chartbook"))
-        return _Asked(name, frozenset(main.get("extras", ())), main.get("specifier", ""), others)
+        return _Asked(name, frozenset(main.get("extras", ())), main.get("specifier", ""), others, bool(set(main) - {"name", "extras", "specifier", "marker"}))
     except Exception:  # noqa: BLE001 - uvx keeps no receipt, and a form not known here is no reason to say nothing
         return _Asked()
 
@@ -122,22 +127,151 @@ def _requirement(name: str, extras=(), version: str = "") -> str:
     return _as_typed(f"{name}{'[' + ','.join(sorted(extras)) + ']' if extras else ''}{version}")
 
 
-def install_line(extra: str = "", version: str = "", upgrade: bool = False, again: bool = False) -> str:
-    """The command that puts ChartBook in this environment with an extra, or at a version, and keeps what else it was asked to have.
+def install_line(extra: str = "", version: str = "", upgrade: bool = False, again: bool = False, to: str = "") -> str:
+    """The one command that puts ChartBook in this environment with an extra, or at a version, and keeps what else it was asked to have.
+
+    It works as it is typed, where the person is: what installed this
+    ChartBook can be seen, so nobody is asked to choose.
 
     :param extra: An extra to have: ``sphinx``.
     :param version: A specifier to meet: ``>=0.9``.
     :param upgrade: Whether a later one than is here is wanted.
     :param again: Whether what is here is to be put in anew, since something of it is missing.
+    :param to: A later release that there is, for what cannot be upgraded without naming one.
     """
     name, by = package(extra), installer()
     if not by:
-        pip, anew = ("uv pip", "--reinstall ") if _made_by_uv() else ("pip", "--force-reinstall ")
-        return f"{pip} install {anew if again else '-U ' if upgrade else ''}{_requirement(name, {extra} - {''}, version)}"
+        return line_in(sys.prefix, name, {extra} - {""}, version, upgrade, again, to)
     asked = _asked_for()
-    if upgrade and not (extra or version or asked.version) and is_a_tool():
+    if upgrade and not extra and not asked.place and _only_a_floor(asked.version) and _only_a_floor(version) and is_a_tool():
         return f"uv tool upgrade {name}" if by == "uv" else f"pipx upgrade {name}"
+    # An upgrade past a version, or a file, that was named when it was installed: that is not named again
+    version = "" if upgrade and _only_a_floor(version) else version
     return _tool_line(by, name, asked, extra, version, "--reinstall " if again else "--upgrade " if upgrade else "")
+
+
+def line_in(
+    environment: str, name: str = "chartbook", extras=(), version: str = "", upgrade: bool = False, again: bool = False, to: str = ""
+) -> str:
+    """The command that puts a package of ChartBook's in an environment that is no tool's own: a project's, or conda's base.
+
+    In a uv project it is ``uv add``, which writes it down for everybody who
+    has the project, and moves one that is kept at a version too: so it
+    names a version where a later one is wanted.
+    """
+    project = uv_project(environment)
+    if not project:
+        return _pip_line(environment, _requirement(name, extras, version), "--reinstall" if again else "-U" if upgrade else "")
+    there = "" if _is_within(os.getcwd(), project) else f"--project {_as_typed(project)} "
+    if again:
+        return f"uv sync {there}--reinstall-package {name}"
+    if upgrade and not version:
+        from chartbook.__about__ import __version__
+
+        version = f">={to}" if to else f">{__version__}"
+    return f"uv add {there}{_kept_in(project, name)}{_requirement(name, extras, version)}"
+
+
+def uv_project(environment: str) -> str:
+    """The folder of the uv project whose own environment this is: the one above its ``.venv``, with a ``uv.lock`` or a ``[tool.uv]``; else empty."""
+    from chartbook import tomlfile
+
+    folder = os.path.dirname(os.path.abspath(environment))
+    if os.path.basename(os.path.abspath(environment)) != ".venv":
+        return ""
+    if os.path.isfile(os.path.join(folder, "uv.lock")):
+        return folder
+    try:
+        said = tomlfile.read(os.path.join(folder, "pyproject.toml"))
+        return folder if "project" in said and "uv" in said.get("tool", {}) else ""
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
+def _kept_in(project: str, name: str) -> str:
+    """The option that has ``uv add`` change a package where the project lists it, and not list it a second time."""
+    from packaging.requirements import Requirement
+
+    from chartbook import tomlfile
+
+    def lists(requirements) -> bool:
+        return any(isinstance(one, str) and Requirement(one).name.lower().replace("_", "-") == name for one in requirements)
+
+    try:
+        said = tomlfile.read(os.path.join(project, "pyproject.toml"))
+        if lists(said.get("project", {}).get("dependencies", ())):
+            return ""
+        for group, listed in said.get("dependency-groups", {}).items():
+            if lists(listed):
+                return "--dev " if group == "dev" else f"--group {group} "
+        for extra, listed in said.get("project", {}).get("optional-dependencies", {}).items():
+            if lists(listed):
+                return f"--optional {extra} "
+    except Exception:  # noqa: BLE001 - a file that uv will say more of
+        pass
+    return ""
+
+
+def _pip_line(environment: str, wanted: str, how: str = "") -> str:
+    """The command that has pip, or uv's, install something in an environment, whichever one a shell would take it for.
+
+    ``pip`` alone only where the first one that the shell finds is that
+    environment's: the tool may be in conda's base and a project's own
+    environment active. What a build has on its ``PATH`` is not what the
+    person's shell has, so there the environment is named too.
+    """
+    how = f"{how} " if how else ""
+    if _made_by_uv(environment) and _uv_is_here():
+        there = "" if _is_active(environment) else f"--python {_from_here(environment)} "
+        return f"uv pip install {there}{how}{wanted}"
+    how = how.replace("--reinstall", "--force-reinstall")
+    python = _python_in(environment)
+    pip = "pip" if not python or _its_pip_is_first(environment) else f"{_from_here(python)} -m pip"
+    return f"{pip} install {how}{wanted}"
+
+
+def _python_in(environment: str) -> str:
+    """The Python of an environment; empty where it has none."""
+    if _same_folder(environment, sys.prefix):
+        return sys.executable
+    places = [os.path.join(environment, *place) for place in (("bin", "python"), ("Scripts", "python.exe"), ("python.exe",))]
+    return next((place for place in places if os.path.exists(place)), "")
+
+
+def _uv_is_here() -> bool:
+    """Whether there is a uv to type: on the ``PATH``, or the one that started this (which sets ``UV``)."""
+    return bool(shutil.which("uv") or os.environ.get("UV"))
+
+
+def _is_not_the_shells() -> bool:
+    """Whether the variables here are not those of the person's shell: ``chartbook run`` and ``uv run`` make an environment active for what they start."""
+    return bool(os.environ.get("CHARTBOOK_RUN_DIR") or os.environ.get("UV_RUN_RECURSION_DEPTH"))
+
+
+def _is_active(environment: str) -> bool:
+    active = os.environ.get("VIRTUAL_ENV", "")
+    return bool(active) and not _is_not_the_shells() and _same_folder(active, environment)
+
+
+def _its_pip_is_first(environment: str) -> bool:
+    pip = shutil.which("pip")
+    return pip is not None and not _is_not_the_shells() and _same_folder(os.path.dirname(os.path.dirname(os.path.abspath(pip))), environment)
+
+
+def _is_within(folder: str, project: str) -> bool:
+    folder, project = (os.path.normcase(os.path.realpath(one)) for one in (folder, project))
+    return folder == project or folder.startswith(os.path.join(project, ""))
+
+
+def _from_here(path: str) -> str:
+    """A path as it is typed: from the folder the person is in, where it is within that."""
+    path, here = os.path.abspath(path), os.getcwd()
+    return _as_typed(os.path.relpath(path, here) if _is_within(os.path.dirname(path), here) else path)
+
+
+def _only_a_floor(version: str) -> bool:
+    """Whether a specifier asks for no more than a later release, which is what an upgrade gives."""
+    return all(one.strip().startswith(">") for one in version.split(",")) if version else True
 
 
 def _tool_line(by: str, name: str, asked: _Asked, extra: str = "", version: str = "", how: str = "") -> str:
@@ -148,43 +282,41 @@ def _tool_line(by: str, name: str, asked: _Asked, extra: str = "", version: str 
     return f"uv tool install {how}{''.join(f'{one} ' for one in asked.others)}{wanted}"
 
 
-def _made_by_uv() -> bool:
-    """Whether ``uv venv`` or ``uv sync`` made this environment, which then has no pip: the one a shell finds is another's."""
+def _made_by_uv(environment: str = "") -> bool:
+    """Whether ``uv venv`` or ``uv sync`` made an environment, which then has no pip: the one a shell finds is another's."""
     try:
-        with open(os.path.join(sys.prefix, "pyvenv.cfg"), encoding="utf-8", errors="replace") as file:
+        with open(os.path.join(environment or sys.prefix, "pyvenv.cfg"), encoding="utf-8", errors="replace") as file:
             return any(line.partition("=")[0].strip() == "uv" for line in file)
     except OSError:
         return False
 
 
 def lines_to_mend(environment: str) -> list:
-    """What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where none is known."""
-    asked, by = _asked_for(environment), installer(environment)
-    if not by:
-        # An environment of the person's own, as conda's base, if it is not a tool's whose note is gone
-        places = [os.path.join(environment, *place) for place in (("bin", "python"), ("Scripts", "python.exe"), ("python.exe",))]
-        python = next((place for place in places if os.path.exists(place)), "python")
-        return [
-            f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}",
-            f"{_as_typed(python)} -m pip install --force-reinstall {TOOL_PACKAGE}",
-        ]
-    return [_tool_line(by, TOOL_PACKAGE, asked, version=asked.version if asked.package == TOOL_PACKAGE else "", how="--reinstall ")]
+    """What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where none can be told."""
+    asked, by = _asked_for(environment), installer(environment) or _installer_by_place(environment)
+    if by:
+        return [_tool_line(by, TOOL_PACKAGE, asked, version=asked.version if asked.package == TOOL_PACKAGE else "", how="--reinstall ")]
+    if _python_in(environment):
+        return [line_in(environment, TOOL_PACKAGE, again=True)]  # the person's own, as conda's base
+    return [f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}"]
+
+
+def _installer_by_place(environment: str) -> str:
+    """uv or pipx, for an environment with no receipt that is where one of them keeps the tool."""
+    places = tool_places(os.environ, os.path.expanduser("~"))[:-1]  # the last is ChartBook's own folder
+    found = next((place for place in places if _same_folder(place, environment)), "")
+    return "" if not found else "pipx" if os.path.basename(os.path.dirname(found)) == "venvs" else "uv"
 
 
 def install_said(extra: str = "", version: str = "", upgrade: bool = False) -> str:
-    """:func:`install_line` in a sentence, with what a uv project types where this environment may be one's."""
-    line = f"`{install_line(extra, version, upgrade)}`"
-    if installer():
-        return line
-    if upgrade and not extra and not version:
-        return f"{line}, or `uv sync --upgrade-package {package()}` in a uv project"
-    return f"{line}, or `uv add {_requirement(package(extra), {extra} - {''}, version)}` in a uv project"
+    """:func:`install_line` in a sentence."""
+    return f"`{install_line(extra, version, upgrade)}`"
 
 
 def add_said(*packages: str) -> str:
-    """What adds other packages to this environment, a project's: with what made it, or in a uv project."""
+    """What adds other packages to this environment, a project's, with what made it."""
     named = " ".join(packages)
-    return f"`{'uv pip' if _made_by_uv() else 'pip'} install {named}`, or `uv add {named}` in a uv project"
+    return f"`uv add {named}`" if uv_project(sys.prefix) else f"`{_pip_line(sys.prefix, named)}`"
 
 
 def upgrade_said(name: str) -> str:
@@ -194,7 +326,16 @@ def upgrade_said(name: str) -> str:
         return f"`pipx reinstall {package()}`"
     if installer():
         return f"`{install_line(upgrade=True)}`"
-    return f"`{'uv pip' if _made_by_uv() else 'pip'} install -U {name}`, or `uv sync --upgrade-package {name}` in a uv project"
+    return f"`uv sync --upgrade-package {name}`" if uv_project(sys.prefix) else f"`{_pip_line(sys.prefix, name, '-U')}`"
+
+
+def line_to_the_tool() -> str:
+    """What installs the tool on a computer that has none: once for every project, by uv or by pipx, and else by pip in this environment, a client's."""
+    if _uv_is_here():
+        return f"uv tool install {TOOL_PACKAGE}"
+    if shutil.which("pipx"):
+        return f"pipx install {TOOL_PACKAGE}"
+    return line_in(sys.prefix, TOOL_PACKAGE)
 
 
 def lines_to_the_tool(environment: str = "") -> list:

@@ -73,11 +73,13 @@ from chartbook.manifest import (
     BUILD_SCRIPT,
     RequiresChartbookError,
     read_scripts,
+    require_client,
     resolve_project_type,
     validate_dependencies,
 )
 from chartbook.resolve import BATCH_ENV_VAR, MANIFEST_NAME, UNDECLARED_ENV_VAR
 from chartbook.store import ReadOnlyStoreError, Store, StoreError, StoreNotAvailableError, default_store
+from chartbook.utils import and_also
 
 
 #: Set for a script while ChartBook runs it: the pipeline's directory, and
@@ -744,7 +746,7 @@ def _read_manifest(directory: Path) -> dict:
     try:
         merged, _ = read_merged_manifest(directory)
         return merged
-    except FileNotFoundError:
+    except (FileNotFoundError, RequiresChartbookError):
         raise
     except ValueError as error:
         manifest_path = str(directory / MANIFEST_NAME)
@@ -940,7 +942,7 @@ def plan(
         except RequiresChartbookError as error:
             if source == "git":
                 # Its path is ChartBook's own copy, which says nothing to the user
-                raise RequiresChartbookError(f"the git dependency {name!r}: {error}") from None
+                raise RequiresChartbookError.of(f"the git dependency {name!r}", error.needs) from None
             raise
         except FileNotFoundError:
             done.add(directory)
@@ -2044,7 +2046,7 @@ def run(
                     now = snapshots.require_committed(step.directory, step.id, ignoring=(lock.LOCK_FILE,)).commit
                 except snapshots.SnapshotError as error:
                     report.failed, report.exit_code = step, 1
-                    report.reason = f"{str(error).rstrip('.')}. It changed before its turn came, and was not built"
+                    report.reason = and_also(error, "It changed before its turn came, and was not built")
                     break
                 if now != commits_before.get(step.directory, now):
                     report.failed, report.exit_code = step, 1
@@ -2089,7 +2091,7 @@ def run(
                     linked = links.followed(step.directory)
                 except (ValueError, OSError) as error:
                     report.failed, report.exit_code = step, 1
-                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    report.reason = and_also(error, "It was not built")
                     break
 
             if building and frozen:
@@ -2207,7 +2209,7 @@ def run(
                     lock.read_lock(step.directory)
                 except lock.LockError as error:
                     report.failed, report.exit_code = step, 1
-                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    report.reason = and_also(error, "It was not built")
                     break
                 _, unnoted = lock.note_other_branches(step.directory, step.id, store)
                 if unnoted:
@@ -2257,12 +2259,14 @@ def run(
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
             used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
-            older = None if used is None else _surroundings.older_client(used)
-            if older is not None:
-                echo(
-                    f"note: {used} has chartbook {older}, which this project's code reads with, and this command is a newer one. "
-                    f"To bring it up to date, {_surroundings.add_it(step.directory, upgrade=True)}."
-                )
+            try:
+                # Which one a project's own environment has is the project's choice, and nothing is said of it but where
+                # it is not one that the project asks for: its code would stop at the first read, half-way
+                require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME))
+            except RequiresChartbookError as error:
+                report.failed, report.exit_code = step, 1
+                report.reason = str(RequiresChartbookError.of(step.id, error.needs))
+                break
             above = None
             if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
                 above = _surroundings.passed_over(step.directory)

@@ -31,14 +31,10 @@ needs_the_command = pytest.mark.skipif(not TOOL.is_file(), reason="chartbook is 
 on_mac_and_linux = pytest.mark.skipif(WINDOWS, reason="os.execv, and signals sent to a group of processes")
 
 NO_TOOL = """\
-This needs the ChartBook tool, which isn't on this computer.
+The chartbook command is now a package of its own.
 Install it once, for every project:
 
     uv tool install chartbook-cli
-
-Without uv:
-
-    pipx install chartbook-cli
 """
 
 
@@ -268,11 +264,14 @@ class TestWhichOneIsTaken:
         command.write_text(f"#!{command.parent}/python3.12\n", encoding="utf-8", newline="\n")
         assert self._which(monkeypatch, False, PATH=str(command.parent)) == str(command)
 
-    def test_how_to_mend_one_names_pip_too_where_no_installer_is_known(self, tmp_path):
+    def test_how_to_mend_one_is_a_line_for_whoever_installed_it(self, tmp_path):
         from chartbook._installs import lines_to_mend
 
-        lines = lines_to_mend(str(self._on_the_path(tmp_path / "base", True).parent.parent))
-        assert len(lines) == 3 and lines[-1].endswith("python -m pip install --force-reinstall chartbook-cli"), lines
+        command = self._on_the_path(tmp_path / "base", True)
+        base = str(command.parent.parent)
+        assert lines_to_mend(base) == ["uv tool install --reinstall chartbook-cli", "pipx reinstall chartbook-cli"]  # not known
+        command.with_name("python.exe" if WINDOWS else "python").write_text("", encoding="utf-8", newline="\n")
+        assert lines_to_mend(base) == ["pip install --force-reinstall chartbook-cli"]
 
     def test_one_that_uv_installed_comes_before_the_paths(self, places, monkeypatch, tmp_path):
         tool = self._on_the_path(tmp_path / "base", True)
@@ -394,13 +393,23 @@ def client(tmp_path_factory):
     return make_environment(tmp_path_factory.mktemp("a project") / ".venv")
 
 
-def _run(python: Path, *arguments, **variables):
+def _run(python: Path, *arguments, installers=("uv",), **variables):
     """`chartbook` in an environment, which a module run stands for: no command of the project's own is installed."""
     env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA", "CONDA_EXE")}
     # The tests run in an environment that has the tool, and whoever runs them may have another
     env["PATH"] = os.pathsep.join(
-        folder for folder in env.get("PATH", "").split(os.pathsep) if not (Path(folder) / ("chartbook.exe" if WINDOWS else "chartbook")).exists()
+        folder for folder in env.get("PATH", "").split(os.pathsep)
+        if folder and not any((Path(folder) / (name + (".exe" if WINDOWS else ""))).exists() for name in ("chartbook", "uv", "pipx", "pip"))
     )
+    for name in ("UV", "CHARTBOOK_RUN_DIR"):
+        env.pop(name, None)
+    # And this computer may have uv or not: here it has what the test says, each no more than a file
+    theirs = python.parent.parent.with_name(f"{python.parent.parent.name} and {' '.join(installers)}")
+    theirs.mkdir(exist_ok=True)
+    for name in installers:
+        (theirs / (f"{name}.exe" if WINDOWS else name)).write_text("", encoding="utf-8", newline="\n")
+        (theirs / (f"{name}.exe" if WINDOWS else name)).chmod(0o755)
+    env["PATH"] = os.pathsep.join((str(theirs), env["PATH"]))
     return subprocess.run(
         [str(python), "-m", "chartbook._launcher", *arguments],
         capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables}, timeout=60,
@@ -414,19 +423,18 @@ class TestAProjectWithOnlyTheClient:
             done = _run(client, *arguments)
             assert (done.returncode, done.stdout, done.stderr) == (1, "", NO_TOOL), arguments
 
-    def test_in_a_conda_environment_pip_is_named_too(self, tmp_path):
+    def test_with_neither_uv_nor_pipx_it_is_pip(self, tmp_path):
         """Someone with conda alone was sent to two installers they do not have (0.9.0's review)."""
-        python = make_environment(tmp_path / "conda")
-        (tmp_path / "conda" / "conda-meta").mkdir()
-        said = _run(python, "run").stderr
-        assert said == NO_TOOL + "\nWith neither, in this conda environment:\n\n    pip install chartbook-cli\n"
+        said = _run(make_environment(tmp_path / "conda"), "run", installers=()).stderr
+        first, how = said.replace("Install it in this environment:", "Install it once, for every project:").rsplit("    ", 1)
+        assert first == NO_TOOL.rsplit("    ", 1)[0] and how.endswith("pip install chartbook-cli\n")
 
     def test_with_no_tool_the_version_is_the_clients(self, client):
         done = _run(client, "--version")
-        assert done.returncode == 0 and done.stderr == ""
+        assert (done.returncode, done.stderr) == (0, f"\n{NO_TOOL}")
         assert done.stdout.splitlines() == [
             f"chartbook {__version__} (client, in this environment)",
-            "chartbook-cli (tool) is not on this computer. Install it once: uv tool install chartbook-cli",
+            "chartbook-cli (tool) is not on this computer",
         ]
 
     def test_where_the_tool_is_from_before_0_9_the_version_says_how_to_replace_it(self, client, tmp_path):
@@ -438,7 +446,7 @@ class TestAProjectWithOnlyTheClient:
         command.chmod(0o755)
         (old / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "chartbook" }]\n', encoding="utf-8", newline="\n")
         done = _run(client, "--version", UV_TOOL_DIR=str(old.parent))
-        assert done.stdout.splitlines()[1].endswith("Install it once: uv tool uninstall chartbook, then uv tool install chartbook-cli")
+        assert done.stderr.endswith("\n\n    uv tool uninstall chartbook\n    uv tool install chartbook-cli\n")
 
     def test_with_no_tool_help_is_shown_and_then_what_to_install(self, client):
         done = _run(client, "--help")

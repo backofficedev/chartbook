@@ -21,6 +21,7 @@ import importlib.resources
 import os
 import re
 import subprocess
+import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
@@ -138,7 +139,21 @@ def _is_look_table(table) -> bool:
 
 
 class RequiresChartbookError(ValueError):
-    """A manifest's ``requires_chartbook`` that the ChartBook running does not meet."""
+    """A manifest's ``requires_chartbook`` that the ChartBook running does not meet.
+
+    What is wrong in one sentence, and then what to type, on a line of its
+    own: the last two lines of a traceback too.
+    """
+
+    @classmethod
+    def of(cls, whose: str, needs: str) -> "RequiresChartbookError":
+        """One that says whose manifest it is: ``this project``, ``the git dependency 'rates'``."""
+        return cls(f"{whose} needs {needs}")
+
+    @property
+    def needs(self) -> str:
+        """What it needs, and what to type, to be said of it by another name (:meth:`of`)."""
+        return str(self).rpartition(" needs ")[2]
 
 
 def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> None:
@@ -197,36 +212,115 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        from chartbook._installs import _made_by_uv, has_tool, install_said
-
-        said = (
-            f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook {__version__}. "
-        )
-        wanted = SpecifierSet(value)
-        later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
-        if any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later):
-            # The tool has no such version: until 0.9 there was one package, with everything in it
-            asked = f'install "chartbook{value}"'
-            if has_tool():
-                # This environment is the tool's, conda's base say, and need not be the project's: pip typed here puts the
-                # earlier ChartBook in the tool's place, for every project
-                how = f"activate that environment and type `pip {asked}` (one that uv made: `uv pip {asked}`)"
-            else:
-                how = f"`{'uv pip' if _made_by_uv() else 'pip'} {asked}`"
-            raise RequiresChartbookError(
-                f'{said}Install one that meets it in the project\'s own environment: {how}, or `uv add "chartbook{value}"` in '
-                f"a uv project. Then type `uv run chartbook`, or `chartbook` with that environment active, so that its own "
-                f"command is the one that runs."
-            )
-        raise RequiresChartbookError(f"{said}Install one that meets it: {install_said(version=value, upgrade=True)}.")
+        how = _an_earlier_one(value, source) if _is_before_the_tool(value) else _another_one(value)
+        raise RequiresChartbookError.of(_whose(source), f"{_in_words(value)}, and this is {__version__}.\n{how}")
 
 
-def later_form_said(found, reads: str) -> str:
-    """What to add where a file is in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
+def require_client(raw_manifest: dict, environment: Optional[Union[str, Path]], source: str = "chartbook.toml") -> None:
+    """Stop where the environment that a project's code runs in has a ``chartbook`` that is not one the project asks for.
+
+    :param environment: Its folder; None where nothing is known of it.
+    :raises RequiresChartbookError: If that is so. One that has none says so when the code imports it.
+    """
+    from chartbook._installs import line_in
+    from chartbook._surroundings import client_version
+
+    project = raw_manifest.get("project")
+    value = project.get("requires_chartbook", "") if isinstance(project, dict) else ""
+    there = client_version(environment) if environment is not None and value else None
+    if there is None or _admits(value, there):
+        return
+    raise RequiresChartbookError.of(
+        _whose(source), f"{_in_words(value)}, and its own environment has {there}.\nUpgrade: {line_in(str(environment), version=value, upgrade=True)}"
+    )
+
+
+def _whose(source: str) -> str:
+    """Whose manifest a file is, as a person names it: ``this project`` for the one they are in."""
+    path = Path(source)
+    if source == "chartbook.toml":
+        return "this project"
+    if not path.is_file():
+        return f"{source}: this project"
+    kind, folder = "catalog" if path.name == "catalog.toml" else "project", path.resolve().parent
+    return f"this {kind}" if Path.cwd().resolve().is_relative_to(folder) else f"the {kind} in {folder}"
+
+
+def _in_words(value: str) -> str:
+    """A specifier in words, where it is one that a person would say: ``ChartBook 0.10 or later``."""
+    one = re.fullmatch(r"\s*(>=|<|==)\s*([0-9][^\s,*]*?)(\.\*)?\s*(?:,\s*<\s*([0-9][^\s,*]*)\s*)?", value)
+    if one is None or one[4] and one[1] != ">=":
+        return f"ChartBook {' '.join(value.split())}"
+    if one[1] == "<":
+        return f"a ChartBook from before {one[2]}"
+    return f"ChartBook {one[2]}{' or later' if one[1] == '>=' else ''}{f', and before {one[4]}' if one[4] else ''}"
+
+
+def _is_before_the_tool(value: str) -> bool:
+    """Whether a specifier admits only a ChartBook of before 0.9, when it was one package with everything in it, the command too."""
+    from packaging.specifiers import SpecifierSet
+
+    wanted = SpecifierSet(value)
+    later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
+    return any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later)
+
+
+def _another_one(value: str) -> str:
+    """The line that puts a ChartBook a specifier admits in the place of this one."""
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import InvalidVersion, Version
+
+    from chartbook.__about__ import __version__
+    from chartbook._installs import install_line
+
+    def is_later(one) -> bool:
+        try:
+            return Version(one.version.removesuffix(".*")) > Version(__version__)
+        except InvalidVersion:
+            return False
+
+    later = any(one.operator in (">=", ">", "==", "~=") and is_later(one) for one in SpecifierSet(value))
+    return f"Upgrade: {install_line(version=value, upgrade=True)}" if later else f"Install: {install_line(version=value)}"
+
+
+def _an_earlier_one(value: str, source: str) -> str:
+    """How a project that is kept at a ChartBook of before 0.9 is worked in, beside a later tool.
+
+    That one goes in the project's own environment, and never in the
+    tool's place, where every other project would get it; and its own
+    command is the one to type.
+    """
+    from chartbook._installs import _from_here, has_tool, line_in, uv_project
+    from chartbook._launcher import command_in
+    from chartbook._surroundings import client_version
+
+    path = Path(source)
+    folder = path.resolve().parent if path.is_file() else Path.cwd()
+    environment = str(folder / ".venv") if has_tool() else sys.prefix
+    command = command_in(environment)
+    its_own = "uv run chartbook" if uv_project(environment) else _from_here(command)
+    there = client_version(environment)
+    if there is not None and Path(command).is_file() and _admits(value, there):
+        return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
+    if uv_project(environment) or Path(environment).is_dir():
+        return f"Install: {line_in(environment, version=value)}\nThen, in place of chartbook, type: {its_own}"
+    return f'Activate the environment of that project, and install one there.\nInstall: pip install "chartbook{value}"'
+
+
+def _admits(value: str, version: str) -> bool:
+    from packaging.specifiers import SpecifierSet
+
+    return SpecifierSet(value).contains(version, prereleases=True)
+
+
+def later_form_said(what: str, found, reads: str) -> str:
+    """What is said of a file in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
 
     ``chartbook/lock/v4`` beside the ``chartbook/lock/v3`` this one reads
     is a later one's file. Anything else (another kind of file, an earlier
     form no longer read, no form at all) gets no advice: empty.
+
+    :param what: The file, as the message is to begin.
     """
     from chartbook.__about__ import __version__
 
@@ -235,9 +329,9 @@ def later_form_said(found, reads: str) -> str:
     ours = is_form.fullmatch(reads)
     if not theirs or not ours or theirs.group(1) != ours.group(1) or int(theirs.group(2)) <= int(ours.group(2)):
         return ""
-    from chartbook._installs import install_said
+    from chartbook._installs import install_line
 
-    return f". A later ChartBook than this one ({__version__}) wrote it. Install it: {install_said(upgrade=True)}"
+    return f"{what} was written by a later ChartBook than this one ({__version__}).\nUpgrade: {install_line(upgrade=True)}"
 
 
 def _versions_before(since: str) -> list:
@@ -4018,9 +4112,8 @@ def _discover_member_pipelines(
                 member = derive_pipeline_id(
                     member_raw.get("project") if isinstance(member_raw.get("project"), dict) else {}, member_dir
                 )
-                raise RequiresChartbookError(
-                    f"{source}: catalog member {error}\nTo build the catalog without it until then: "
-                    f"`chartbook catalog disable {member}`, or add {member!r} to pipelines.disabled."
+                raise RequiresChartbookError.of(
+                    f"{member}, a member of this catalog,", f"{error.needs}\nTo leave it out until then: chartbook catalog disable {member}"
                 ) from None
             if member_type != "pipeline":
                 if is_glob:

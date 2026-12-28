@@ -25,6 +25,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Concepts](docs_src/guide/concepts.md): pipeline, asset, snapshot, store, lockfile, catalog
 - [Let Your Agent Use It](docs_src/guide/agents.md): what is there (`chartbook ls --json`), what it is (`chartbook get-docs ID`), use it (`chartbook add`, `data.load`, `chartbook path`), can it be trusted (`chartbook lineage`)
 - [Vocabulary](docs_src/reference/vocabulary.md): the words, defined once. A manifest asks, a lockfile records what was got, a snapshot records what was made, an index records what a site shows; repository → index → pages → site; a writer per site tool
+- [Upgrading ChartBook](docs_src/reference/configuration.md#update-notice): the command, once per computer: `uv tool upgrade chartbook-cli`; it says at most once a day when there is a later one (`CHARTBOOK_NO_UPDATE_CHECK=1` turns that off), and a project's `chartbook` stays as pinned. If a command ends in `Upgrade: ` and a line, give the person that line; do not run it unasked
 - [CLI Reference](docs_src/reference/cli.md): generated reference for all `chartbook` commands and options
 
 ## Guides

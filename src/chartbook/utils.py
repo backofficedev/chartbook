@@ -16,6 +16,19 @@ if TYPE_CHECKING:
     import polars as pl
 
 
+def and_also(error: object, more: str = "") -> str:
+    """An error as a sentence, and another about it.
+
+    Where the error ends in what to type (``Upgrade: uv tool upgrade
+    chartbook-cli``), the sentence goes before that: a command is alone on
+    its line, and works as it is typed.
+    """
+    lines = str(error).split("\n")
+    typed = next((n for n, line in enumerate(lines) if n and line.startswith(("Upgrade: ", "Install: "))), len(lines))
+    said = "\n".join(lines[:typed]).rstrip(".")
+    return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])
+
+
 def is_glob_pattern(path_str) -> bool:
     """Check if a path string contains glob pattern characters.
 

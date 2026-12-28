@@ -25,6 +25,8 @@ uv tool install chartbook-cli
 
 Without uv: `pipx install chartbook-cli`, or `pip install chartbook-cli` in the conda environment you work in.
 
+Later, `uv tool upgrade chartbook-cli` brings a newer one. `chartbook` tells you when there is one, at most once a day, with the line that upgrades yours ({ref}`how it knows, and how to turn it off <update-notice>`).
+
 Then make a folder with its own environment:
 
 ::::{tab-set}

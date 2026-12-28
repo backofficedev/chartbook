@@ -71,3 +71,5 @@ The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python
 Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **`chartbook snapshot` is yours to run or to ask for**, after you have read the git diff and the change to `chartbook.lock`: other people may read what it puts in the store.
 
 The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.
+
+An agent that sees `Upgrade: ` and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins ({ref}`more <update-notice>`).

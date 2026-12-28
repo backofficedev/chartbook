@@ -165,7 +165,9 @@ def test_json_is_read_by_its_own_reader():
     ended every command that lists the store in a traceback."""
     wrong = [
         _at(path, node) + ": read it with chartbook.jsonfile, which raises a ValueError for any JSON that cannot be read"
-        for path, node in _calls() if ast.unparse(node.func) in ("json.load", "json.loads", "_json.load", "_json.loads") and path.name != "jsonfile.py"
+        for path, node in _calls() if ast.unparse(node.func) in ("json.load", "json.loads", "_json.load", "_json.loads")
+        # _newer.py runs with nothing of ChartBook around it as it asks, and passes over whatever a note or an answer raises
+        and path.name not in ("jsonfile.py", "_newer.py")
     ]
     assert not wrong, "\n".join(wrong)
 
