@@ -355,6 +355,14 @@ def test_a_share_stored_with_no_unit(label, stored, said):
     assert not said or units.check_prose_match(stored, label, stored_unit="decimal").ok
 
 
+def test_the_format_given_with_no_name(tmp_path, monkeypatch):
+    """`data.load("yields", "pandas")` looked for a pipeline named yields in the catalog."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "catalog.toml").write_text(f'[stores.default]\nurl = "{tmp_path.as_posix()}"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(TypeError, match=r"data\.load\('yields', format='pandas'\)"):
+        data.load("yields", "pandas", catalog_path=tmp_path / "catalog.toml")
+
+
 def test_completion_names_the_modules():
     """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
     named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout

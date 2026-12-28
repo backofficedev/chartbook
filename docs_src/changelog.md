@@ -224,7 +224,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A slip in `chartbook.toml` is said in words, beside the parser's own:** a comma left out, text without quotes, curly quotes, a backslash in a path, `True` for `true`, a key written twice, `acme/rates` without quotes. `dependencies = [...]` under `[project]`, as `pyproject.toml` has it, is told that it is a table of its own.
 - **`run --check` and a read say so when a dataframe's file is a workbook, a Stata file, a pickle or another file that no read takes.** `chartbook run` locks its bytes, as before.
 - **A name that is not declared is answered better.** The message says when a dependency has it, or that the name of the file was given and not the asset's, and the table it says to add loads as it is written. `chartbook get-docs` names the asset that was meant.
-- `data.load("yields")` outside a pipeline says how to name a dataframe of the store. `chartbook path acme/rates:yields` keeps the pipeline's name in what it says to write.
+- `data.load("yields")` outside a pipeline says how to name a dataframe of the store. `data.load("yields", "pandas")` says to write `format="pandas"`. `chartbook path acme/rates:yields` keeps the pipeline's name in what it says to write.
 - `chartbook.<TAB>` in a notebook or a terminal offers `data`, `assets`, `claims`, `files`, `models` and `tables` before one of them was imported.
 - **Where two repositories claim one ID, both ways out that the note gives can be followed to the end.** The line it printed for the second was the first's.
 - **A project of `chartbook init` keeps ruff's settings in `ruff.toml`.** With pip, conda or pixi it had none, and the commands of its README found errors in a new project. ruff leaves the skill files alone.
