@@ -214,7 +214,7 @@ def test_the_build_says_nothing_of_the_look_nobody_chose(pipeline_project, shell
     monkeypatch.chdir(pipeline_project)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code == 0, result.output
-    assert "Site look" not in result.output and "docs/index.html" in result.output
+    assert "Site look" not in result.output and str(Path("docs/index.html")) in result.output
 
 
 def test_a_warning_is_said_once_per_command(capsys):

@@ -492,7 +492,7 @@ class TestStoreInfo:
         work, machine, rates = drive
         monkeypatch.delenv("CHARTBOOK_STORE")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert "Your store: ~/.chartbook/store" in result.output
+        assert f"Your store: {Path('~/.chartbook/store')}" in result.output
         assert "the default" in result.output and "nothing is there yet" in result.output
         system = tmp_path / "system.toml"
         system.write_text(tomli_w.dumps({"store": {"url": str(work / "org-store")}}), encoding="utf-8", newline="\n")

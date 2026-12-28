@@ -205,7 +205,7 @@ class TestThroughACatalog:
         (tmp_path / "second").mkdir()
         result = CliRunner().invoke(main, ["store", "add", "second", str(tmp_path / "second")])
         said = _joined(result.output)
-        assert result.exit_code != 0 and "It is the store 'team' of the catalog ~/.chartbook/catalog.toml: `chartbook store remove team` takes it out" in said, result.output
+        assert result.exit_code != 0 and f"It is the store 'team' of the catalog {Path('~/.chartbook/catalog.toml')}: `chartbook store remove team` takes it out" in said, result.output
         assert sorted(tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]) == ["mine", "team"]
         assert [p.name for p in catalog.parent.iterdir() if p.suffix == ".toml" and p.name not in ("catalog.toml", "settings.toml")] == []
 
