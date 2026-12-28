@@ -140,6 +140,10 @@ class _Main(_Group):
             raise SystemExit(1)
         except BrokenPipeError:
             _reader_gone()
+        except RuntimeError as error:  # what Path.resolve raises before Python 3.13, where later ones leave it to whoever opens the file
+            if not str(error).startswith("Symlink loop from "):
+                raise
+            raise click.ClickException(f"{str(error)[len('Symlink loop from '):].strip(chr(39))} is a link that leads back to itself. Delete it.") from None
 
     def format_commands(self, ctx, formatter):
         """The commands everyone learns, as they are typed, and then the rest by name.

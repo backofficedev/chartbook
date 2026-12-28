@@ -255,3 +255,17 @@ def test_the_export_is_put_in_place_whole_by_a_temporary_file_of_its_own(paper, 
     with pytest.raises(PermissionError):
         export_tex(paper, out, relative_to=paper)
     assert sorted(path.name for path in out.parent.iterdir()) == ["v.tex", "v.tex.tmp"]  # no temporary file left
+
+
+def test_an_export_that_fails_leaves_none_of_the_folders_it_made(paper, tmp_path, monkeypatch):
+    """`chartbook export tex no/such:thing/x` on Windows ended in an error, and left the folder `no`."""
+    from chartbook import export_tex as module
+
+    def refused(source, target):
+        raise PermissionError("held open")
+
+    monkeypatch.setattr(module, "replace_when_let", refused)
+    (tmp_path / "there").mkdir()
+    with pytest.raises(PermissionError):
+        export_tex(paper, tmp_path / "there" / "new" / "newer" / "v.tex", relative_to=paper)
+    assert list((tmp_path / "there").iterdir()) == []

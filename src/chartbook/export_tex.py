@@ -499,17 +499,22 @@ def export_tex(
                 return report
     except OSError:
         pass
-    out.parent.mkdir(parents=True, exist_ok=True)
+    made = [folder for folder in (out.parent, *out.parent.parents) if not os.path.lexists(folder)]
     # A temporary file of its own beside the export, so two exports at once never write into one, then put in
     # place whole, tried again for a moment where Windows refuses it (a viewer holding the old one open)
     # (opened "x", with the folder's usual permissions, which a mkstemp file would not have)
     tmp_name = out.with_name(f".{out.name}.{uuid.uuid4().hex[:12]}.tmp")
     try:
+        out.parent.mkdir(parents=True, exist_ok=True)
         with open(tmp_name, "x", encoding="utf-8", newline="\n") as f:
             f.write("".join(lines))
         replace_when_let(tmp_name, out)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
+        with contextlib.suppress(OSError):  # the folders made for it, the innermost first, unless something is in one by now
+            for folder in made:
+                if folder.is_dir():
+                    folder.rmdir()
         raise
     return report
