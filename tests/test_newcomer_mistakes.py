@@ -8,6 +8,7 @@ import threading
 import warnings
 from pathlib import Path
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -304,3 +305,42 @@ def test_completion_names_the_modules():
 def test_a_name_alone_outside_a_pipeline_says_how_to_name_one_in_the_store(tmp_path):
     with pytest.raises(FileNotFoundError, match="data.load..rates:yields"):
         data.load("yields", project_dir=tmp_path)
+
+
+def _paths_of(command, words=()):
+    """Every parameter of the tool that takes a path, as ("docs build", its name, its type)."""
+    for param in command.params:
+        if isinstance(param.type, click.Path):
+            yield " ".join(words), param.name, param.type
+    for name, under in getattr(command, "commands", {}).items():
+        yield from _paths_of(under, (*words, name))
+
+
+class TestAHomeFolderWrittenAsATilde:
+    """`--publish-dir=~/site`, or quoted, or in cmd.exe, made a folder named `~` in the project."""
+
+    def test_every_path_the_tool_takes_reads_it(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        (tmp_path / "there").mkdir()
+        (tmp_path / "there.csv").write_text("a\n", encoding="utf-8", newline="\n")
+        found = list(_paths_of(main))
+        assert len(found) > 40
+        literal = []
+        for command, name, kind in found:
+            given = "~/there.csv" if not kind.dir_okay else "~/there"
+            if Path(kind.convert(given, None, None)) != tmp_path / given[2:]:
+                literal.append(f"chartbook {command}: {name}")
+        assert not literal, literal
+
+    def test_no_folder_named_so_is_made(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        folder = tmp_path / "rates"
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text('[project]\nid = "rates"\nname = "Rates"\n', encoding="utf-8", newline="\n")
+        monkeypatch.chdir(folder)
+        made = CliRunner().invoke(main, ["publish", "--publish-dir", "~/public-site"])
+        assert made.exit_code == 0, made.output
+        assert (tmp_path / "public-site" / "rates" / "chartbook.toml").is_file()
+        assert not (folder / "~").exists()
