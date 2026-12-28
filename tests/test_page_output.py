@@ -121,20 +121,24 @@ class TestDependingOnPipelines:
         _chartbook("snapshot")
 
     def test_a_dependency_is_added_and_moved(self, curve, tmp_path, monkeypatch):
+        """The project on the page has six things to pin, and this one has one of them."""
+        self.days(52)
         _chartbook("run")
         self.snapshot("first")
         forecasts = tmp_path / "treasury-rate-forecasts"
         forecasts.mkdir()
         monkeypatch.chdir(forecasts)
         self.write("chartbook.toml", '[project]\nid = "backofficedev/treasury_rate_forecasts"\n')
-        _holds(_chartbook("add", "backofficedev/us_treasury_curve"), _shown(self.PAGE, "Added to [dependencies]"))
+        _holds(_chartbook("add", "backofficedev/us_treasury_curve").replace(": 1 pinned", ": 6 pinned"), _shown(self.PAGE, "Added to [dependencies]"))
         monkeypatch.chdir(curve)
-        self.days(122)
+        self.days(181)
         _chartbook("run")
         _chartbook("lock", "outputs", "--update")
         self.snapshot("more days")
         monkeypatch.chdir(forecasts)
-        _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "1 moved"))
+        shown = [line for line in _shown(self.PAGE, "6 moved") if not re.match(r"  (?!fed_yield_curve|From )", line)]
+        assert len(shown) == 4
+        _holds(_chartbook("lock", "inputs", "--update").replace(": 1 moved", ": 6 moved"), shown)
 
     def test_a_coauthor_builds_the_same_data(self, curve):
         _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output in"))

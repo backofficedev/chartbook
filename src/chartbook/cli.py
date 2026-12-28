@@ -5573,8 +5573,9 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     inner = prefix + ("" if top else ("    " if last else "│   "))
     for gap in node.gaps:
         beside, wide = f"{inner}{'│ ' if node.children else '  '} ", _say.columns()
-        said = _say.folded(f"gap: {_say.short_hashes(gap)}", None if wide is None else max(wide - len(beside), 30))
-        lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))]
+        why, *below = _say.short_hashes(gap).split("\n")  # below it, as the message has it: a command to copy is on its own line
+        said = _say.folded(f"gap: {why}", None if wide is None else max(wide - len(beside), 30))
+        lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))] + below
     for number, child in enumerate(node.children):
         lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
     return lines

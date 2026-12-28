@@ -423,7 +423,7 @@ class TestCheck:
     def test_summary_counts_files_assets(self, project, monkeypatch):
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["run", "--check"])
-        assert "3 files assets" in result.output
+        assert ", 3 files" in result.output
 
     def test_diagnostics_have_a_row_per_files_asset(self, project):
         rows = [r for r in build_diagnostics(load_manifest(project)) if r.object_type == "file"]
