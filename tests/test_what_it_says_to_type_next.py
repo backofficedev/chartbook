@@ -74,6 +74,26 @@ class TestItIsTrue:
             store.rename(store.with_name(f"{store.name}-away"))
         assert "\nThe stores default, team could not be reached, and may have it: " in _typed(computer, "lock inputs", code=1)
 
+    def test_nothing_is_said_of_what_was_not_read(self, computer):
+        """With each store away, or every record damaged, a list is empty: not because there is nothing yet."""
+        records = [*computer.default.rglob("snapshot.json"), *computer.team.rglob("snapshot.json")]
+        for record in records:
+            record.chmod(0o644)
+            record.write_text("{not json", encoding="utf-8")
+        self._nothing_yet_is_not_said(computer)
+        assert _typed(computer, "store info").count("  No snapshots that this ChartBook can read.\n") == 2
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+        self._nothing_yet_is_not_said(computer)
+        for args in ("store info", "ls stores"):
+            assert sum(line.endswith("   not there now") for line in _typed(computer, args).splitlines()) == 2, args
+
+    @staticmethod
+    def _nothing_yet_is_not_said(computer) -> None:
+        for args in ("ls", "ls pipelines", "ls dataframes", "ls versions"):
+            said = _typed(computer, args)
+            assert " in what could be read of your stores.\n" in said and "Warning: " in said and " yet." not in said, said
+
     def test_a_manifest_that_cannot_be_read_is_named_as_every_command_names_it(self, computer):
         (computer.study / "chartbook.toml").write_text("[project\n", encoding="utf-8")
         glimpses, checked = (_typed(computer, args, code=1) for args in ("create-data-glimpses", "lock outputs"))

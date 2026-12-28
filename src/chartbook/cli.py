@@ -2533,10 +2533,18 @@ def _listed(manifest, kinds=_LISTED_KINDS) -> dict:
     return dict(sorted(listed.items()))
 
 
+def _not_all_read(stores, unreadable=()) -> bool:
+    """Whether a list with nothing in it may be one of stores that are away, or of records that cannot be read: it is then not said that there is nothing yet."""
+    return bool(unreadable) or any(entry.gone_from_here for entry in getattr(stores, "entries", None) or ())
+
+
 def _say_nothing_listed(manifest, what) -> None:
     """That there is nothing to list, and, of a catalog with no pipeline in it, how one gets there."""
     is_catalog = manifest["project"]["type"] == "catalog"
     if is_catalog and not (manifest["pipelines"] or manifest.get("store_pipelines") or manifest.get("_left_out")):
+        if _not_all_read(manifest.get("stores"), (manifest.get("_snapshots") or ((), ()))[1]):
+            click.echo("No pipelines in what could be read of your stores.")
+            return
         click.echo("The catalog has no pipelines yet.")
         _say.to_type("To put one in it, in the pipeline's folder:", "chartbook snapshot")
         return
@@ -6749,8 +6757,9 @@ def store_info(store_name):
             with code_remembered():
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
-                    status = ([] if entry.reachable else ["not there now"]) + (["read-only"] if entry.read_only else [])
-                    if entry.reachable:
+                    gone = entry.gone_from_here
+                    status = (["not there now"] if gone else []) + (["read-only"] if entry.read_only else [])
+                    if not gone:
                         status.append(_whose(entry.store).lstrip(", "))
                     click.echo(f"{_say.bold(entry.name)}   {_near(entry.store)}" + (f"   {', '.join(filter(None, status))}" if any(status) else ""))
                     if entry.reachable:
@@ -6775,7 +6784,10 @@ def store_info(store_name):
                                 counts[taken.pipeline] = counts.get(taken.pipeline, 0) + 1
                             for line in _table([(_printable(pipeline), _counted(count, "snapshot")) for pipeline, count in sorted(counts.items())]):
                                 click.echo(line)
-                            click.echo(f"  The newest was made {_when(found[-1].made_at)}." if found else "  No snapshots yet.")
+                            if found:
+                                click.echo(f"  The newest was made {_when(found[-1].made_at)}.")
+                            elif not gone:
+                                click.echo("  No snapshots that this ChartBook can read." if unreadable else "  No snapshots yet.")
                             if unreadable:
                                 click.echo(f"  {_counted(len(unreadable), 'unreadable record')}")
                             if _answer:
@@ -9561,7 +9573,7 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    states = [", ".join((["read-only"] if entry.read_only else []) + ([] if entry.reachable else ["not there now"])) for entry in stores.entries]
+    states = [", ".join((["read-only"] if entry.read_only else []) + (["not there now"] if entry.gone_from_here else [])) for entry in stores.entries]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
 
@@ -9588,7 +9600,7 @@ def ls_versions(ctx):
         else:
             several = len(stores.entries) > 1  # else the store is the only one there is, and is not said on every line
             if not found:
-                click.echo("No snapshots yet.")
+                click.echo("No snapshots in what could be read of your stores." if _not_all_read(stores, unreadable) else "No snapshots yet.")
             for line in _table(
                 [(_printable(t.pipeline), _short_hash(t.commit), _when(t.made_at), *([stores.name_of(t.path)] if several else [])) for t in reversed(found)],
                 indent=0,
