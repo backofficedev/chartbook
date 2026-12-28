@@ -29,6 +29,11 @@ def and_also(error: object, more: str = "") -> str:
     return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])
 
 
+def because(said: str, error: object) -> str:
+    """What could not be done, and the error that says why in brackets; or the error alone where it ends in what to type, which no bracket may follow."""
+    return str(error) if "\nUpgrade: " in str(error) or "\nInstall: " in str(error) else f"{said} ({str(error).rstrip('.')})"
+
+
 def is_glob_pattern(path_str) -> bool:
     """Check if a path string contains glob pattern characters.
 

@@ -150,4 +150,6 @@ def test_a_record_of_a_later_version_says_so(tmp_path, monkeypatch):
     record.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(Exception) as said:
         data.load("acme/upstream:dataframe_0")
-    assert "v99" in str(said.value) or "this version of ChartBook" in str(said.value), str(said.value)
+    first, _, typed = str(said.value).partition("\n")
+    assert "was written by a later ChartBook than this one" in first and first.endswith("An older one is not read in its place."), first
+    assert typed.startswith("Upgrade: ") and typed.count("\n") == 0 and not typed.endswith((")", ".")), typed

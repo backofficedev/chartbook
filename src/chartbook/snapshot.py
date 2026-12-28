@@ -2431,6 +2431,10 @@ def unreadable_newer(
                 try:
                     read(record)
                 except (SnapshotError, OSError, ValueError) as error:
+                    if "\nUpgrade: " in str(error):  # of a later ChartBook: whole as it is, and what to type is alone on its line
+                        from chartbook.utils import and_also
+
+                        return and_also(error, "It may be the one asked for" if holding else "An older one is not read in its place")
                     return (
                         f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
                         f"({str(error).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "

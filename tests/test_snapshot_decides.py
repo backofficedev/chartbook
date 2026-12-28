@@ -1686,7 +1686,7 @@ class TestWhatThePagesSay:
 
         for page in (("llms.txt",), ("llm", "llms.txt"), ("llm", "llms-full.txt"), ("src", "chartbook", "skills", "SKILL.md")):
             said = " ".join(_page(*page).split())
-            assert "listed in the same two words" in said, page
+            assert re.search(r"each complete \([^)]*\) or an increment", said), page
             assert "standalone or shared" not in said, page
         snapshot.make(steady, store=FolderStore(store.root), made_at=_at(0))
         _drawn(steady, 1)

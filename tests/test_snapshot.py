@@ -413,7 +413,7 @@ class TestSeveral:
     def test_a_record_that_cannot_be_read_is_an_error(self, maker):
         taken = snapshot.make(maker).snapshot
         taken.path.write_text('{"schema": "chartbook/snapshot/v9"}', encoding="utf-8", newline="\n")
-        with pytest.raises(SnapshotError, match="Cannot read the snapshot"):
+        with pytest.raises(SnapshotError, match=r"Snapshot .* was written by a later ChartBook than this one .*\nUpgrade: "):
             snapshot.find(default_store(), taken.commit, "maker")
 
 

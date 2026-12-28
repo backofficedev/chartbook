@@ -75,7 +75,7 @@ from chartbook.identity import (
     match_pipeline_ref,
 )
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
-from chartbook.utils import and_also
+from chartbook.utils import and_also, because
 
 MANIFEST_NAME = "chartbook.toml"
 
@@ -2834,7 +2834,7 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
     except StoreNotAvailableError:
         raise
     except Exception as error:  # noqa: BLE001 - an unreadable store is a reason, said in the error
-        return None, f"the store cannot be read ({error})", None, True
+        return None, because("the store cannot be read", error), None, True
     pipeline_id = asset.pipeline_id
     ids = {taken.pipeline for taken in found}
     if pipeline_id not in ids:
@@ -3330,7 +3330,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     try:
         found = _snapshots_in(store)
     except Exception as error:  # noqa: BLE001 - an unreadable store: no folder is read for want of it
-        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"the store cannot be read ({error}).") from None
+        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(because("the store cannot be read", error))) from None
     has_snapshots = any(taken.pipeline == real_id for taken in found)
 
     # Declared, and nothing of it pinned: pin it now, from its newest

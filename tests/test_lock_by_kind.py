@@ -606,7 +606,7 @@ class TestALockfileOfVersion1:
         document = _document(pinned)
         document["schema"] = "chartbook/lock/v5"
         (pinned / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v4'"):
+        with pytest.raises(lock.LockError, match=r"was written by a later ChartBook than this one .*\nUpgrade: "):
             lock.read_lock(pinned)
 
     def test_lineage_still_matches_a_snapshot_made_from_one(self, pinned, store, work):
