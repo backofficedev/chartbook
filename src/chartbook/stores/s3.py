@@ -11,7 +11,7 @@ point and its tests, which make it directly and keep it from rotting until
 it is brought to the layout; ChartBook 0.5 still reads and writes a bucket.
 What follows describes it as it is.
 
-Needs boto3 1.35 or newer, which ``pip install chartbook[s3]`` installs.
+Needs boto3 1.35 or newer, which ``pip install "chartbook[s3]"`` installs.
 The bucket is laid out exactly as a folder store of ChartBook 0.5 is
 (:data:`chartbook.store.V2_LAYOUT`), under the prefix: ``store.json``;
 ``pipelines/<pipeline>/<snapshot>/`` with the pipeline's files at their
@@ -1267,7 +1267,7 @@ class S3Store(Store):
             try:
                 self._try_delete(old)
             except StoreError:
-                pass  # left for the next gc
+                pass  # left for the next gc, as where the store is away
 
     def _tidy_origins(self, records: list[KeptRecord], now: float) -> None:
         """Remove each note of origins that no snapshot an owner made at its commit is left to use, an hour after it was written.
@@ -1397,9 +1397,10 @@ class S3Store(Store):
         missing = wrong = None
         tried: set = set()
         own = self._pipeline_seen(pipeline)
-        for seen in ([own] if own is not None else []) + [None]:
-            first = seen is not None
-            seen = seen if seen is not None else self._seen()
+        seen = own if own is not None else self._seen()
+        for first in (True, False) if own is not None else (False,):
+            if not first:
+                seen = self._seen()
             held = self._held(seen, content_hash, pipeline)
             if first and name and held and not any(asset.single for asset in held):
                 # Asked for one file by its name, and the pipeline's own folder holds only an asset of
@@ -2076,7 +2077,7 @@ class _S3Pending(PendingSnapshot):
                     if self.store._read(key) == self._claim_text:
                         self.store._try_delete([key])
                 except StoreError:
-                    pass  # beside a snapshot's files, `store gc` takes it an hour on
+                    pass  # as where the store is away: beside a snapshot's files, `store gc` takes it an hour on
             else:
                 raise StoreError(f"No folder is free for a snapshot of {self.pipeline} in the store {self.store}.")
             self.store._claimed.add((self.folder, self.name))
@@ -2114,7 +2115,7 @@ class _S3Pending(PendingSnapshot):
             try:
                 self.store._try_delete([self.store._key(TMP_DIR, self._note)])
             except StoreError:
-                pass  # it is old in a day, and kept nothing since
+                pass  # the store is away, or may not be written: it is old in a day, and kept nothing since
             self._note = None
             self._lines = []
 
@@ -2237,6 +2238,7 @@ class _S3Pending(PendingSnapshot):
         # The store keeps only its own bytes: a clone or a copy, never a link to a file outside it
         links = tuple(kind for kind in links if kind in FROZEN_LINKS) or ("copy",)
         self._alive()
+        at = place
         if single:
             ((name, source),) = listed
             at = place.rpartition("/")[0]
@@ -2367,7 +2369,7 @@ class _S3Pending(PendingSnapshot):
         try:
             self.store._try_delete([self._claim_key])  # the record says now what the claim said
         except StoreError:
-            pass  # a writer that may not delete: `store gc` takes the claim with the folder's other leftovers
+            pass  # a writer that may not delete, or a store away since: `store gc` takes the claim with the folder's other leftovers
         self._drop_note()
         local = self.store._local(key)
         self.store._keep_locally(local, body, _md5_tag(body))
@@ -2381,7 +2383,7 @@ class _S3Pending(PendingSnapshot):
             try:
                 written = self.store._exists(record)
             except StoreError:
-                written = True  # not known: nothing is removed that a record there may name
+                written = True  # not known, the store away since: nothing is removed that a record there may name
             if written:
                 # Written, though the answer was lost (a connection cut, a Ctrl-C): its files are kept
                 self._written = True
@@ -2392,7 +2394,7 @@ class _S3Pending(PendingSnapshot):
             try:
                 self.store._try_delete(keys)
             except StoreError:
-                pass  # `store gc` clears a folder that has no record, a day on
+                pass  # as where the store is away: `store gc` clears a folder that has no record, a day on
         self.name = None
         self._claim_key = None
         self._uploaded = []

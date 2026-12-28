@@ -6029,7 +6029,7 @@ def _process_is_there(number: int) -> bool:
                 return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
             finally:
                 kernel.CloseHandle(handle)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - taken to run still, which removes nothing of it
             return True
     try:
         os.kill(number, 0)
@@ -6429,7 +6429,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                         inc_data = tomlfile.loads(
                             tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
                         )
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001 - an included file that cannot be read declares nothing
                         continue
                     if not isinstance(inc_data, dict):
                         continue
@@ -6544,11 +6544,9 @@ def materialize(
     private_doc_paths: set[str] = set()
     kept_docs_preview: Optional[dict] = None
     if published_only and docs_present:
-        try:
-            kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
-        except StoreError:
-            kept_docs_preview = None
+        # Not read, it stops here: laid out without this, a site would show what its owner does not publish
+        kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
 
     def _is_unpublished_asset(asset_key: str, rec: dict) -> bool:
         if not published_only:

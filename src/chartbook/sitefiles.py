@@ -585,7 +585,7 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
 
 
 #: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.
-_RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\Z")
 #: A line that opens or closes a fenced code block.
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 

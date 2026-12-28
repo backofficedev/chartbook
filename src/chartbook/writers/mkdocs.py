@@ -405,7 +405,7 @@ def _first_heading(path: Path) -> Optional[str]:
         if stripped.startswith(("```", "~~~")):
             fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
             continue
-        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\Z", line)
         if heading and heading.group(1).strip():
             # attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title
             # attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space
@@ -416,7 +416,7 @@ def _first_heading(path: Path) -> Optional[str]:
         following = lines[number + 1] if number + 1 < len(lines) else ""
         starts_paragraph = number == 0 or not lines[number - 1].strip()
         if (
-            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*$", following)
+            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*\Z", following)
             and re.match(r"^ {0,3}\S", line) and not re.match(r"^ {0,3}([-*+>#]|\d+[.)])", line)
         ):
             return stripped

@@ -199,7 +199,7 @@ def normalize_ref_to_id(ref: str) -> str:
         candidate = candidate.split(":", 1)[-1]
         is_url = True
     else:
-        scheme_match = re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(.*)$", candidate)
+        scheme_match = re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(.*)\Z", candidate)
         if scheme_match:
             candidate = scheme_match.group(1)
             is_url = True
@@ -455,10 +455,10 @@ def remote_to_web_url(remote: Optional[str]) -> str:
     if _DRIVE_PATH.match(remote):
         return ""
 
-    scp_like = re.match(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!/)(.+)$", remote)
+    scp_like = re.match(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!/)(.+)\Z", remote)
     url_like = re.match(
         r"^(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?:[^@/]*@)?"
-        r"(?P<host>[^/:]+)(?P<port>:\d+)?/(?P<path>.+)$",
+        r"(?P<host>[^/:]+)(?P<port>:\d+)?/(?P<path>.+)\Z",
         remote,
     )
     if url_like and url_like["scheme"].lower() != "file":
@@ -505,7 +505,7 @@ def repository_key(address: Optional[str]) -> str:
     :returns: The key, or ``""`` for no address or one with no host.
     """
     web = remote_to_web_url(address) if address else ""
-    found = re.match(r"^https?://([^/]+)(/.*)?$", web, re.IGNORECASE)
+    found = re.match(r"^https?://([^/]+)(/.*)?\Z", web, re.IGNORECASE)
     if not found:
         return ""
     host = re.sub(r":(80|443)$", "", found.group(1).lower())
@@ -939,7 +939,7 @@ def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optiona
 #: A reference in git's short form for a remote, ``[user@]host:path``: a host
 #: with a dot in it, or a user, so that neither a name with a colon nor a
 #: registry's port (``localhost:5000/acme/rates``) reads as one
-_SCP_REFERENCE = re.compile(r"^(?:[^@/:\s]+@[^:/\s]+|[^@:/\s]*\.[^@:/\s]+):(?!/)(?![0-9]+(?:/|$)).+$")
+_SCP_REFERENCE = re.compile(r"^(?:[^@/:\s]+@[^:/\s]+|[^@:/\s]*\.[^@:/\s]+):(?!/)(?![0-9]+(?:/|$)).+\Z")
 
 
 def in_another_case(keys: Iterable[str], ref: str) -> Optional[str]:

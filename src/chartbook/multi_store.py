@@ -278,7 +278,7 @@ def every_pin_is_shown(among, hashes, snapshots) -> bool:
         found, _ = snapshot.readable_snapshots(among)
         return wanted <= {(taken.commit, taken.made_at) for taken in found}
     except (StoreError, snapshot.SnapshotError, OSError, ValueError):
-        return False  # stores that cannot say show nothing
+        return False  # stores that are away or cannot say show nothing
 
 
 def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
@@ -324,7 +324,7 @@ def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
         if snapshot.readable_snapshots(store)[1]:
             return False
     except (StoreError, snapshot.SnapshotError, OSError, ValueError):
-        return False  # a store that cannot say is in doubt
+        return False  # a store that is away or cannot say is in doubt
     return every_pin_is_shown(store if among is None else among, hashes, snapshots)
 
 

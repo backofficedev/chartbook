@@ -967,11 +967,11 @@ def _known_ids(manifest_dir: Path, dependencies: dict) -> dict:
             for named in (entry.get("id"), (entry.get("location") or {}).get("pipeline")):
                 if isinstance(named, str):
                     known.setdefault(named, None)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - names to suggest, in a message about something else
         pass
     try:
         known.update((own, key) for key, own in _dependency_ids(manifest_dir, dependencies).items() if own)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - names to suggest, in a message about something else
         pass
     return known
 

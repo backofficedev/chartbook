@@ -186,13 +186,13 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
             try:
                 if len(SpecifierSet(bare)) > 0:
                     hint = f'Write requires_chartbook = "{bare}": the specifier alone, without the package\'s name.'
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - no specifier either: the next hint
                 pass
         if hint is None:
             try:
                 version = str(Version(bare))
                 hint = f'Write requires_chartbook = ">={version}" for {version} or later.'
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - no version: what to write instead
                 hint = f'Write requires_chartbook = ">={__version__}", or take the key out.'
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
@@ -673,7 +673,7 @@ def validate_manifest_file(path: Path = BASE_DIR) -> bool:
     except (V1FormatError, ValueError, FileNotFoundError):
         raise
     except Exception as e:
-        raise ValueError(f"Error loading {manifest_name}: {e}")
+        raise ValueError(f"Error loading {manifest_name}: {e}") from e
     return True
 
 
@@ -1789,7 +1789,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     if not project["name"]:
         project["name"] = Path(base_dir).resolve().name
     if not project["copyright"]:
-        project["copyright"] = str(datetime.now().year)
+        project["copyright"] = str(datetime.now().year)  # noqa: DTZ005 - the year it is here
     if not project["maintainer"] and project["contributors"]:
         project["maintainer"] = project["contributors"][0]
 
@@ -2731,8 +2731,8 @@ def _load_pipeline_manifest(raw_manifest):
         del manifest["sources"]
 
     # Process dataframes
-    if manifest.get("dataframes"):
-        from chartbook import formats
+    from chartbook import formats
+
     for dataframe_id in manifest.get("dataframes", {}):
         dataframe_manifest = manifest["dataframes"][dataframe_id]
         src = source_map.get(("dataframes", dataframe_id), base_dir / "chartbook.toml")
@@ -4475,7 +4475,7 @@ def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
         if isinstance(recorded, str):
             try:
                 moment = datetime.strptime(recorded, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-                return datetime.fromtimestamp(moment.timestamp())
+                return datetime.fromtimestamp(moment.timestamp())  # noqa: DTZ006 - this machine's time, which is made UTC where it is shown
             except (ValueError, OverflowError, OSError):
                 pass
         # A laid-out version has no git of its own: its files' times, not git's
@@ -4484,7 +4484,7 @@ def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
     if uncommitted is not None and not uncommitted.strip():
         committed = _git(base_dir, "log", "-1", "--format=%ct", "--", *SOURCE_PATHS)
         if committed and committed.strip().isdigit():
-            return datetime.fromtimestamp(int(committed.strip()))
+            return datetime.fromtimestamp(int(committed.strip()))  # noqa: DTZ006 - this machine's time, which is made UTC where it is shown
     return find_latest_source_modification(base_dir)
 
 
@@ -4532,7 +4532,7 @@ def get_file_modified_datetime(file_path: Union[Path, str]) -> datetime:
     """
     file_path = Path(file_path)
     mtime = os.path.getmtime(file_path)
-    return datetime.fromtimestamp(mtime)
+    return datetime.fromtimestamp(mtime)  # noqa: DTZ006 - this machine's time, which is made UTC where it is shown
 
 
 def get_default_branding_path(filename: str) -> Path:

@@ -219,7 +219,7 @@ def provenance(folder):
         try:
             commit = code_of(target).commit
             dirty = bool(uncommitted(target))
-        except Exception:
+        except Exception:  # noqa: BLE001 - both are shown as not known
             commit, dirty = None, None
         result.append({"pipeline": pipeline, "path": str(target), "commit": commit, "uncommitted": dirty})
     return result

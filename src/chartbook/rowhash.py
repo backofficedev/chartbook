@@ -2778,7 +2778,7 @@ def _hash_in(
     if ALL not in rows and not _dated_by(schema, date_col):
         try:
             total = int(table.scan().select(pl.len()).collect().item())
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - a count in a message, 0 where it cannot be read
             total = 0
         return Compared(sorted(rows) or [ALL], 0, 0, total, index_column, undated=True)
     if ALL in rows:

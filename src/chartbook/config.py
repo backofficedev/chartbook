@@ -294,7 +294,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
                 f"or \"\" for none."
             )
         host = host.strip()
-        if not re.match(r"^([A-Za-z]:)?[\\/]$", host):
+        if not re.match(r"^([A-Za-z]:)?[\\/]\Z", host):
             host = host.rstrip("/\\")  # but a root folder, / or C:\\, keeps its separator
         if _is_folder(host):
             host = str(_absolute_if_folder(os.path.expanduser(host), origin))  # a folder of repositories

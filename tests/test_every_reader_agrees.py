@@ -375,7 +375,7 @@ def test_every_reader_reads_text_alike(ours, fmt):
     ending, write = WRITERS[fmt]
     entries, tables = {}, {}
     for name, (frame, cases) in {**TABLES, **TEXT_BY_CHANCE, **_text_only()}.items():
-        if _version("polars") < (2, 0) and name in ("uint64", "int128"):
+        if _version("polars") < (2, 0) and {"uint64", "int128"} & set(cases.values()):
             continue  # polars 1 finds no number past 64 bits in text, and writes none to JSON
         try:
             write(frame, ours / "_data" / f"{name}.{ending}")

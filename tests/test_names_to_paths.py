@@ -49,13 +49,16 @@ def _valid(check, names) -> list:
     return taken
 
 
-IDS = _valid(identity.portable_pipeline_id, [*PARTS, *(f"{scope}/{name}" for scope, name in itertools.product(PARTS, PARTS))])
+_WRITTEN = [*PARTS, *(f"{scope}/{name}" for scope, name in itertools.product(PARTS, PARTS)), "x" * 200, "x" * 201, "x" * 150 + "/" + "y" * 150]
+IDS = _valid(identity.portable_pipeline_id, _WRITTEN)
+#: Those of a store or a lockfile written before an ID had to be one that Windows can hold, which are read as they are
+EARLIER_IDS = [one for one in _valid(identity.validate_pipeline_id, _WRITTEN) if len(one) <= identity.MAX_ID_LENGTH]
 FOLDERS = [*PARTS, *(f"{one}/{two}" for one, two in itertools.product(PARTS, PARTS) if ".." not in (one, two)), "a b", "é", "e", "a/b/c", "a--b/c"]
 FILES = [one for one in FOLDERS if ".." not in one.split("/")] + ["a b.png", "a%20b.png", "a_b.png", "a+b.png", "é.png", "e\u0301.png", "ü/a.png", "u/a.png", "a\nb.png"]
 URLS = [
     "https://host/a/b", "https://host/a--b", "https://host/a_b", "https://host/a b", "https://host/a%20b", "https://host/a/b/c", "https://host:8443/a/b", "https://host_8443/a/b",
     "https://other/a/b", "https://host/con/b", "https://host/_con/b", "https://host/a/aux.js", "https://host/a/b.", "https://host/a/b.x", "/repos/x", "/other/x", "/repos/x y", "/repos/x_y",
-    "/repos/con", "/repos/" + "x" * 300, "/repos/" + "x" * 301, "https://host/a/é", "https://host/a/_",
+    "/repos/con", "/repos/con.x", "/repos/" + "x" * 200, "/repos/" + "x" * 201, "https://host/a/é", "https://host/a/_",
 ]
 #: Ways to write one of them, which are one repository and so one clone
 SAME_URLS = [
@@ -84,7 +87,7 @@ def _refused_by_the_site(one: str, other: str) -> bool:
 #: Each function that makes a file's, a folder's or a page's name: how it is called, with what, and where two names may share what it
 #: makes: ``(whether these two may, why)``. They share it nowhere else
 MAKERS = {
-    "store.pipeline_folder": (store.pipeline_folder, IDS, None),
+    "store.pipeline_folder": (store.pipeline_folder, EARLIER_IDS, None),
     "store.snapshot_folder_name": (lambda at: store.snapshot_folder_name(*at), STAMPS, None),
     "store.root_name": (lambda at: store.root_name("/projects/" + at[0], at[1]), list(itertools.product(["a", "a b", "a/b", "a--b"], ["", "one", "two"])), None),
     "snapshot.record_name": (snapshot.record_name, FOLDERS, (_capitals, "two folders of one repository that no Mac or Windows can check out")),
@@ -142,7 +145,7 @@ def test_two_names_have_two_paths(name):
             legal = windows_can_name(part) and part not in ("", ".", "..")
             if not legal and not (name in AS_THE_USER_NAMED_IT and not all(windows_can_name(p) for p in str(one).split("/"))):
                 wrong.append(f"{one!r} is {made!r}, which Windows cannot hold")
-            if len(part.encode("utf-8")) > 250 and len(str(one)) <= identity.MAX_ID_LENGTH:
+            if len(part.encode("utf-8")) > 250:
                 wrong.append(f"{one!r} is {len(part)} characters long")
     assert not wrong, "\n".join(wrong[:20])
 

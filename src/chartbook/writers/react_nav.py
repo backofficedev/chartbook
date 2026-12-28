@@ -115,11 +115,11 @@ def toctrees(text: str) -> list:
             entry = line.strip()
             if not entry:
                 continue
-            option = re.match(r"^:([\w-]+):\s*(.*)$", entry)
+            option = re.match(r"^:([\w-]+):\s*(.*)\Z", entry)
             if option:
                 options[option.group(1)] = option.group(2).strip()
                 continue
-            titled = re.match(r"^(.*\S)\s*<([^<>]+)>$", entry)
+            titled = re.match(r"^(.*\S)\s*<([^<>]+)>\Z", entry)
             entries.append((titled.group(1), titled.group(2).strip()) if titled else (None, entry))
         try:
             maxdepth = int(options.get("maxdepth", ""))

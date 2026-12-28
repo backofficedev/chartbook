@@ -48,7 +48,7 @@ FETCH_TIMEOUT = 120
 _SUBJECT_LONGEST = 200
 _GIT_TIMEOUT = 30
 _FIELD, _RECORD = "\x1f", "\x1e"
-_COMMIT = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+_COMMIT = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?\Z")
 
 
 def settings() -> dict:

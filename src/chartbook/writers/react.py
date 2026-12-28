@@ -1966,9 +1966,9 @@ class ReactWriter(SphinxWriter):
                 pages = self._site_pages(record)
                 index_toc = self._index_toc(record)
                 if pages or index_toc is not None:
-                    site_folder = Path(record["site_dir"]["resolved_path"])
-                    self._site_navigation(record, view, pages, index_toc, site_folder, html_dir)
+                    self._site_navigation(record, view, pages, index_toc, Path(record["site_dir"]["resolved_path"]), html_dir)
                 if pages:
+                    site_folder = Path(record["site_dir"]["resolved_path"])
                     view["pages"] = pages
                     page_links = {
                         page: links
@@ -2454,14 +2454,14 @@ class ReactWriter(SphinxWriter):
             if kind is not None:
                 view["file_kind"] = kind
                 size = path.stat().st_size
+                location = record.get("location") or {}
+                copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                 if size > MAX_DATA_BYTES:
                     view["too_large"] = size
                 elif suffix == ".svg" and untrusted:
                     view["withheld"] = "svg"
                 else:
-                    location = record.get("location") or {}
                     if location.get("kind") == "file":
-                        copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                         if kind != "html":
                             self._copy(path, copy)
                         view["file"] = copy.relative_to(html_dir).as_posix()

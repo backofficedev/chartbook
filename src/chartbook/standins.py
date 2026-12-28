@@ -418,7 +418,7 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
         if not columns:
             try:
                 columns = rowhash.index_columns_of(rowhash.Table.at(_held(store, dict(after), taken.pipeline)))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - the usual name of an index
                 columns = []
         named_index = columns[0] if columns else rowhash.INDEX_COLUMN
         told += (

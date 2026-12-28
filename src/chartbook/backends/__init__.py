@@ -25,7 +25,7 @@ always been: it reads the file, parquet, CSV, JSON lines or Arrow IPC
 and runs any SQL that mentions them, and reads those files too, so a
 query can join a table of one source with a file of this pipeline.
 ``databricks`` is a SQL warehouse (:mod:`chartbook.backends.databricks`),
-whose driver ``pip install chartbook[databricks]`` installs. A source's
+whose driver ``pip install "chartbook[databricks]"`` installs. A source's
 backend is found by its name: ``duckdb`` here, any other in the entry-point
 group ``chartbook.backends``, as a kind of store is in ``chartbook.stores``.
 What a backend does for ChartBook is :class:`Backend`. A manifest that
