@@ -126,18 +126,15 @@ class TestTheScoresGoWithTheModel:
         assert "The scores" not in _restore(two)
 
 
-    def test_the_right_model_beside_anothers_scores_is_said_and_makes_no_snapshot(self, two):
+    def test_the_right_model_beside_anothers_scores_is_said_and_stops_nothing(self, two):
         side = _git(two, "rev-parse", "--short=7", "side")
         (two / "_o" / "m.bin").unlink()
         _restore(two)
-        for typed, code in (("run", 0), ("snapshot", 1)):
+        for typed in ("run", "snapshot"):
             told = _chartbook(two, typed)
-            assert told.exit_code == code, told.output
+            assert told.exit_code == 0, told.output
             assert f"what is on disk is this branch's version with the scores of the version of {side}" in told.output, told.output
             assert "back, delete ./_o/m.json, then:" in told.output
-        (two / "_o" / "m.json").unlink()
-        _restore(two)
-        assert _scores(two) == "one" and "the scores of" not in _chartbook(two, "run").output
 
     def test_beside_an_older_ones_of_this_branch_it_is_said_alone(self, p):
         _trained(p, "two")
@@ -239,33 +236,44 @@ class TestAFolderInAnotherLetterCase:
 
 
 class TestAnOutputRenamedOnOneBranch:
-    def test_what_is_put_back_after_a_rename_there_and_back_is_what_run_asks_for(self, p):
-        """``restore`` gave the version by the present name, ``run`` asked for the newer one by the other, and neither ended."""
-        _manifest(p, "big")
-        _trained(p, "two")
-        _manifest(p)
-        _commit(p)
+    def test_a_different_model_that_had_the_path_is_not_taken_for_it(self, p):
+        """Its commit was reverted: the older model is right, and the newer one is said."""
+        _manifest(p, "other")
+        other = _trained(p, "two")
+        _git(p, "revert", "--no-edit", "HEAD")
         _gone(p)
-        _restore(p)
-        assert _model(p) == "two"
+        assert f"The snapshot of {other} is newer, and has model/other at this path." in _restore(p)
+        assert _model(p) == "one"
         assert "is kept" not in _chartbook(p, "run").output
         assert _chartbook(p, "snapshot").exit_code == 0
 
-    def test_nor_after_a_merge(self, p):
-        _git(p, "checkout", "-qb", "side")
-        _trained(p, "two")
-        _git(p, "checkout", "-q", "main")
-        _gone(p)
-        _restore(p)
+    def test_nor_by_a_branch_that_a_newer_one_was_merged_into(self, p):
+        """``run`` and ``restore`` agree."""
+        _git(p, "branch", "side")
         _manifest(p, "big")
         _commit(p)
         assert _chartbook(p, "run").exit_code == 0
         assert _chartbook(p, "snapshot").exit_code == 0
+        _git(p, "checkout", "-q", "side")
+        _trained(p, "two")
+        _git(p, "checkout", "-q", "main")
         _git(p, "merge", "-q", "side", "-m", "merge")
         _gone(p)
-        _restore(p)
+        assert "is newer, and has model/m at this path." in _restore(p)
+        assert _model(p) == "one"
         assert "is kept" not in _chartbook(p, "run").output
-        assert _chartbook(p, "snapshot").exit_code == 0
+
+    def test_a_different_model_squashed_in_is_put_back(self, p):
+        """This branch has no snapshot of it, and has one of the model that it took the place of."""
+        _git(p, "checkout", "-qb", "side")
+        _manifest(p, "other")
+        _trained(p, "two")
+        _git(p, "checkout", "-q", "main")
+        _git(p, "merge", "-q", "--squash", "side")
+        _commit(p)
+        _gone(p)
+        _restore(p)
+        assert _model(p) == "two"
 
     def test_anothers_version_on_disk_is_told(self, two):
         side = _git(two, "rev-parse", "--short=7", "side")
@@ -275,18 +283,6 @@ class TestAnOutputRenamedOnOneBranch:
         assert f"model/big is kept, and what is on disk is the version of {side}, a commit of another branch." in told, told
         refused = _chartbook(two, "snapshot")
         assert refused.exit_code == 1 and "so no snapshot was made" in refused.output, refused.output
-
-    def test_so_is_the_older_one_on_the_branch_that_renamed_it(self, p):
-        main = _git(p, "rev-parse", "--short=7", "main")
-        _git(p, "checkout", "-qb", "side")
-        _manifest(p, "big")
-        _trained(p, "two")
-        _git(p, "checkout", "-q", "main")
-        _gone(p)
-        _restore(p)
-        _git(p, "checkout", "-q", "side")
-        told = _chartbook(p, "run").output
-        assert f"model/big is kept, and what is on disk is the version of {main}, an older commit of this branch." in told, told
 
     def test_nothing_is_said_of_a_rename_alone(self, p):
         _manifest(p, "big")
@@ -335,11 +331,37 @@ def test_an_older_version_is_not_put_back_while_the_store_with_the_newest_is_awa
     (work / "b-away").rename(work / "b")
     _restore(p)
     assert _model(p) == "three"
-    # One that its snapshots do not go to stops nothing
+    # One that the catalog sends it elsewhere from stops nothing
     (work / "a").rename(work / "a-away")
     _gone(p)
     _restore(p)
     assert _model(p) == "three"
+
+
+@pytest.mark.parametrize("away, at_hand", [("b", "two"), ("a", "three")])
+def test_where_the_catalog_sends_it_nowhere_the_store_that_is_away_is_said(work, p, monkeypatch, away, at_hand):
+    monkeypatch.delenv(config.STORE_ENV_VAR)
+    for name in ("a", "b"):
+        (work / name).mkdir()
+    catalog = config.get_global_catalog_path()
+    catalog.parent.mkdir(parents=True, exist_ok=True)
+    catalog.write_text(tomli_w.dumps({
+        "project": {"type": "catalog", "name": "C"}, "stores": {one: {"url": str(work / one)} for one in ("a", "b")},
+    }), encoding="utf-8", newline="\n")
+    for name, said in (("a", "two"), ("b", "three")):
+        (p / "m.txt").write_text(said, encoding="utf-8")
+        _gone(p)
+        _commit(p)
+        for typed in (["run", "--remake"], ["snapshot", "--store", name]):
+            told = _chartbook(p, *typed)
+            assert told.exit_code == 0, told.output
+    (work / away).rename(work / f"{away}-away")
+    for more in ([], ["--json"]):
+        _gone(p)
+        told = _chartbook(p, "restore", *more)
+        assert told.exit_code == 0, told.output
+        assert f"There may be a newer version: which one is the newest cannot be told while the store '{away}'" in told.output, told.output
+        assert _model(p) == at_hand
 
 
 class TestAMarkThatABranchGives:

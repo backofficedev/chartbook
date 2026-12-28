@@ -147,7 +147,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
-def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it", written_to: bool = False) -> str:
+def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it") -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
     With its drive not mounted, a store reads as one that holds nothing:
@@ -161,8 +161,6 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
     for the catalog that the settings name, where that is not there.
 
     :param what: What cannot be told, as the sentence begins.
-    :param written_to: Ask only of the stores that *pipeline*'s snapshots go
-        to, as :meth:`MultiStore.for_writing` chooses them: its newest is there.
     """
     from chartbook.config import without_credentials
 
@@ -173,8 +171,6 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
             f"is not mounted, a sync not started), so the stores it lists are not known"
         )
     entries = getattr(store, "entries", None)
-    if entries is not None and written_to:
-        entries = [entry for entry in entries if pipeline in entry.pipelines] or entries[:1]
     if entries is None:
         away = [str(store)] if seen_and_missing(store) else []
     else:
@@ -197,6 +193,20 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
     return f"{what} cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+
+
+def newest_may_be_away(store, pipeline: str) -> tuple:
+    """Whether the newest version of what a pipeline made may be in a store that is away: why it cannot be told, or an empty text, and whether that stops a restore of the newest one at hand.
+
+    It does where the catalog sends the pipeline to that store, and one it
+    sends it elsewhere from is not asked. Where the catalog sends it nowhere,
+    ``--store`` may have put a snapshot in any: that is said, and no more.
+    """
+    sent = [entry for entry in getattr(store, "entries", None) or () if pipeline in entry.pipelines]
+    if not sent:
+        return stores_away_said(store, pipeline, "There may be a newer version: which one is the newest"), False
+    away = [entry for entry in sent if not entry.reachable or seen_and_missing(entry.store)]
+    return (stores_away_said(store, pipeline, "which version is the newest"), True) if away else ("", False)
 
 
 def named_and_not_there(store) -> bool:

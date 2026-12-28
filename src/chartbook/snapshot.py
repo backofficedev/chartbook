@@ -7318,12 +7318,14 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
 
 
 def _newest_that_can_be_told(snapshots: list, store: Store, name: str, pipeline: str, line: Line) -> tuple[Optional[Snapshot], str]:
-    """:func:`newest_of_this_line`, or why not where the store that this pipeline's snapshots go to is away: a newer version may be in it, and an older one is never put back in its place."""
-    from chartbook.multi_store import stores_away_said
+    """:func:`newest_of_this_line`, or why not where the store that the catalog sends this pipeline to is away; where another that is may have a newer version, that is said (:func:`chartbook.multi_store.newest_may_be_away`)."""
+    from chartbook.multi_store import newest_may_be_away
 
     found, why = newest_of_this_line(snapshots, store, name, pipeline, line)
-    away = stores_away_said(store, pipeline, "which version is the newest", written_to=True) if found is not None else ""
-    return (None, CannotTell(away)) if away else (found, why)
+    away, stops = newest_may_be_away(store, pipeline) if found is not None else ("", False)
+    if stops:
+        return None, CannotTell(away)
+    return found, f"{why} {away}.".strip() if away else why
 
 
 def version_to_restore(
@@ -7336,7 +7338,7 @@ def version_to_restore(
     commit, else of this branch (*line*, :func:`newest_of_this_line`), else
     of all, and then it is said that it is another branch's: a model of a
     side branch put back on ``main`` was snapshotted there as ``main``'s
-    own. While the store its snapshots go to is away, none, as it may have a newer one. Of one it
+    own. While the store the catalog sends it to is away, none, as it may have a newer one. Of one it
     locks, the newest version that passes the lock and that the store has
     whole: a newer one that cannot be had just now is passed over, and
     that is said. Only where none can be had is it as for one not locked.
@@ -7396,14 +7398,14 @@ def to_put_back_from(directory: Path, store: Store, raw: Mapping, names: Iterabl
     moved are looked for too.
     """
     raws = history(directory, store)
-    found = by_the_names_of_now(raws, directory, raw)
+    found = by_the_names_of_now(raws, directory, raw, line)
     if _built_in(taken for taken in found if not line.head or taken.commit in line.before or taken.commit in line.once).issuperset(names):
         return found
     before = _made_in_another_folder(directory, store, raw)
     if not before:
         return found
     every = {taken.path: taken for taken in [*before, *raws]}.values()
-    return by_the_names_of_now(sorted(every, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at))), directory, raw)
+    return by_the_names_of_now(sorted(every, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at))), directory, raw, line)
 
 
 def _built_in(snapshots: Iterable[Snapshot]) -> set:
@@ -7483,18 +7485,26 @@ def _made_in_another_folder(directory: Path, store: Store, raw: Mapping) -> list
     return found
 
 
-def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping) -> list:
-    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, in each that has it by another name only.
+def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Line = Line()) -> list:
+    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot of this branch (*line*) has that name.
 
     So a costly output that was renamed is found where it is missing from
     the disk, and is not made again: in a clone made after the rename,
     say, where the store has it under its old name only. It is the one of
     its kind that the manifest declares no more, and that has its path; or,
     where no snapshot has the new name, the bytes chartbook.lock has for
-    it. Its record then says what it was called, as ``formerly``. What is
-    put back and what is told of a file on disk (:func:`kept_otherwise`)
-    both go by this list: with one of its own each, the one asked for a
-    version that the other never gave.
+    it. Its record then says what it was called, as ``formerly``.
+
+    Where this branch has a snapshot by the present name, those of that name
+    alone count: a different model may have had the path for a while, and
+    the commit that made it was reverted. A newer one by another name is
+    noted in the records as ``later_as``, to be said. Nor is another
+    branch's version by the present name passed over where its work is here,
+    as after a squash.
+
+    What is put back and what is told of a file on disk
+    (:func:`kept_otherwise`) both go by this list: with one of its own each,
+    the one asked for a version that the other never gave.
     """
     from chartbook.lock import LockError
 
@@ -7519,6 +7529,22 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping) -> list:
         name: [old for old in gone if old.rpartition("/")[0] == name.rpartition("/")[0] and any(of(taken, old, name) for taken in snapshots)]
         for name in new
     }
+
+    def ours(taken: Snapshot) -> bool:
+        return not line.head or taken.commit in line.before or taken.commit in line.once
+
+    def came_here(name: str) -> bool:
+        commits = dict.fromkeys(taken.commit for taken in reversed(snapshots) if (taken.assets.get(name) or {}).get("content_hash"))
+        # A commit that changed the manifest alone renamed the asset, and made nothing in another way
+        return any(_is_here(directory, line.head, commit, all, besides=MANIFEST_NAME) for commit in list(commits)[:_MOST_ASKED])
+
+    built_here = _built_in(filter(ours, snapshots))
+    later = {}
+    for name, olds in called.items():
+        if olds and (name in built_here or (name in built and came_here(name))):
+            old, taken = next((old, taken) for taken in reversed(snapshots) for old in olds if of(taken, old, name))
+            later[name] = (old, taken)
+            called[name] = []
     found = []
     for taken in snapshots:
         renamed = {}
@@ -7527,6 +7553,10 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping) -> list:
             if olds and not (taken.assets.get(name) or {}).get("content_hash"):
                 old = next((one for one in olds if of(taken, one, name)), olds[0])
                 renamed[name] = {**taken.assets[old], "formerly": old}
+        for name, (old, newer) in later.items():
+            record = taken.assets.get(name) or {}
+            if record.get("content_hash") not in (None, newer.assets[old]["content_hash"]) and taken.made_at < newer.made_at:
+                renamed[name] = {**record, "later_as": (old, newer.commit[:7])}
         found.append(replace(taken, assets={**taken.assets, **renamed}) if renamed else taken)
     return found
 
@@ -7544,9 +7574,12 @@ def _in_the_manifest(raw: Mapping, name: str) -> bool:
 
 
 def formerly_said(taken: Snapshot, name: str) -> str:
-    """What a snapshot calls an asset that was renamed since (:func:`by_the_names_of_now`), in a sentence; empty for any other."""
-    old = (taken.assets.get(name) or {}).get("formerly")
-    return f"It is called {old} there, its name before." if old else ""
+    """What a snapshot calls an asset that was renamed since, or what a newer one at its path is called (:func:`by_the_names_of_now`), in a sentence; empty for any other."""
+    record = taken.assets.get(name) or {}
+    if record.get("later_as"):
+        other, commit = record["later_as"]
+        return f"The snapshot of {commit} is newer, and has {other} at this path."
+    return f"It is called {record['formerly']} there, its name before." if record.get("formerly") else ""
 
 
 class KeptOtherwise(NamedTuple):
@@ -7565,8 +7598,8 @@ class KeptOtherwise(NamedTuple):
 _MOST_ASKED = 10
 
 
-def _is_here(directory: Path, since: str, commit: str, how: Callable[[Iterable[bool]], bool]) -> bool:
-    """Whether what a commit has changed in a pipeline's folder, since it and another parted, is as it left it in the commit the folder is on: *how* many of the files, all or any. Not where it changed none, or git cannot say."""
+def _is_here(directory: Path, since: str, commit: str, how: Callable[[Iterable[bool]], bool], besides: str = "") -> bool:
+    """Whether what a commit has changed in a pipeline's folder, *besides* one file of it, since it and another parted, is as it left it in the commit the folder is on: *how* many of the files, all or any. Not where it changed none, or git cannot say."""
     try:
         code = code_of(directory)
         parted = _git(code.top, "merge-base", since, commit).split()[0]
@@ -7576,6 +7609,7 @@ def _is_here(directory: Path, since: str, commit: str, how: Callable[[Iterable[b
             return set(_git(code.top, "--literal-pathspecs", "diff-tree", "-r", "-z", "--no-renames", "--name-only", one, other, *in_it).split("\0")) - {""}
 
         changed, now = differ(parted, commit), differ(commit, code.commit)
+        changed -= {f"{code.subdirectory}/{besides}".lstrip("/")} if besides else set()
     except (SnapshotError, IndexError):
         return False
     return bool(changed) and how(name not in now for name in changed)
@@ -7625,7 +7659,7 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
     line = history_line(directory)
     if not line.head:
         return []
-    snapshots = by_the_names_of_now(history(directory, store), directory, raw)
+    snapshots = by_the_names_of_now(history(directory, store), directory, raw, line)
     otherwise = []
     for name, path, absolute, size in there:
         if name in locked:
@@ -7655,11 +7689,8 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
             alike = [taken for taken in reversed(snapshots) if scores and (taken.assets.get(name) or {}).get("content_hash") and not _scores_beside(directory, entry, taken.assets[name])]
             alike = [taken for taken in alike if isinstance(taken.assets[name].get("metrics"), dict)]
             if alike and all(taken.assets[name]["content_hash"] != held.content_hash for taken in alike):
-                theirs = next((taken for taken in alike if taken.commit in line.elsewhere), alike[0])
-                # As with the model of another branch: once recorded, those are the scores that a restore gives this one
-                otherwise.append(KeptOtherwise(
-                    name, scores, own, f"this branch's version with the scores of the version of {theirs.commit[:7]}", theirs.commit in line.elsewhere, scores=scores
-                ))
+                # Said alone: two versions may well score the same
+                otherwise.append(KeptOtherwise(name, scores, own, f"this branch's version with the scores of the version of {alike[0].commit[:7]}", scores=scores))
             continue
         here = [taken for taken in holding if taken.commit in line.before or taken.commit in line.once]
         if here:
@@ -7713,7 +7744,7 @@ def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], 
     the way, and deleted is meant to be here, and the run says it.
 
     :param as_is: The command that takes what is on disk as it is.
-    :returns: The models that are right and have beside them the scores of a version that is no other branch's, to be said: they stop nothing.
+    :returns: The models that are right and have the scores of another version beside them, to be said: they stop nothing.
     """
     from chartbook.lock import LockError
 
