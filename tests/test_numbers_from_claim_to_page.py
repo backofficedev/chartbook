@@ -199,3 +199,33 @@ def test_another_name_is_refused_and_the_stored_one_said():
     said = check_prose_match("AR(1)", "AR(2)")
     assert not said.ok and "'AR(1)'" in said.message
     assert not check_prose_match("4.98", "4.980").ok  # text is matched as text: a number is stored as one
+
+
+# Writing values -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("typed", "kept"), [
+    (".5", 0.5), ("-.5", -0.5), ("5.", 5.0), ("+5", 5), ("-0.0034", -0.0034), ("1e-5", 1e-5),
+    ("01001", "01001"), ("1,234", "1,234"), ("5%", "5%"), ("1.2.3", "1.2.3"), (".", "."), ("2024-01-02", "2024-01-02"),
+])
+def test_what_set_takes_for_a_number(typed, kept):
+    """Stata writes a half as `.5`, which was kept as text: nothing then checked its unit, bounds or rounding."""
+    from chartbook.cli import _parse_cli_set_value
+
+    read = _parse_cli_set_value(typed)
+    assert read == kept and type(read) is type(kept)
+
+
+def test_an_array_is_written_as_a_list_of_values(tmp_path):
+    np, pl = pytest.importorskip("numpy"), pytest.importorskip("polars")
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/w"\nname = "W"\n[claims.a]\nname = "A"\nbody = "[1](#x/0)"\ndata_path = "a.toml"\n', encoding="utf-8",
+    )
+    for given, written in (
+        (np.array([1.5, -2.0]), "x = [1.5, -2.0]"), (np.array([3.5]), "x = 3.5"), (pl.Series([4.5]), "x = [4.5]"),
+        ({"values": np.array([1.5]), "unit": "pct"}, 'x = { values = [1.5], unit = "pct" }'),
+    ):
+        claims.write("a", {"x": given}, project_dir=tmp_path)
+        assert (tmp_path / "a.toml").read_text(encoding="utf-8").strip() == written
+    with pytest.raises(ValueError, match="finite"):
+        claims.write("a", {"x": np.array([1.0, np.nan])}, project_dir=tmp_path)

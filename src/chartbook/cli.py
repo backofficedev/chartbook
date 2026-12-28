@@ -9731,11 +9731,14 @@ def claims_get(ref, as_unit, project_dir):
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
 
+    from chartbook.claims import number_in
+
     text = raw.strip()
     try:
         return jsonfile.loads(text)
     except ValueError:
-        return text
+        number = number_in(text)  # .5, which is no JSON: as text it had no unit, bounds or sign to check
+        return text if number is None else number
 
 
 def _payload_in(file):

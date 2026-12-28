@@ -934,6 +934,13 @@ def _plain_key(text: str) -> str:
     return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
 
 
+def number_in(text: str) -> Optional[Union[int, float]]:
+    """The number *text* writes, also as Stata and awk do, ``.5`` and ``-.5``; None for a word, and for a code such as 01001."""
+    if re.match(r"[+-]?0\d", text) or not _FLOAT_RE.match(text):
+        return None
+    return int(text) if _INT_RE.match(text) else float(text)
+
+
 def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool, is_code: bool = False) -> Any:
     text = raw_val.strip()
     if is_key_col:
@@ -1254,6 +1261,21 @@ def _refuse_null(item: Any, where: str) -> None:
         _refuse_null(one, f"{where}.{key}")
 
 
+def _arrays_listed(item: Any, *, one_too: bool = False) -> Any:
+    """*item* with each numpy array and each polars or pandas column in it as a list, as a regression gives its coefficients.
+
+    A numpy array of one number is that number, but under ``values`` (*one_too*).
+    """
+    if isinstance(item, dict):
+        return {key: _arrays_listed(value, one_too=key == "values") for key, value in item.items()}
+    shape, library = getattr(item, "shape", ()), type(item).__module__.partition(".")[0]
+    if library in ("polars", "pandas") and shape or library == "numpy" and shape and (one_too or math.prod(shape) != 1):
+        for name in ("tolist", "to_list"):
+            if hasattr(item, name):
+                return getattr(item, name)()
+    return item
+
+
 def _normalize_write_payload(
     payload: Mapping[str, Any], *, where: str
 ) -> dict[str, Union[ClaimValue, ClaimVector]]:
@@ -1261,6 +1283,7 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+        item = _arrays_listed(item)
         _refuse_null(item, f"{where}.{key}")
         if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
