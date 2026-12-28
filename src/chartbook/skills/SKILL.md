@@ -403,6 +403,6 @@ How a site looks (`writer`, `theme`, `accent_color`) is not in `chartbook.toml`:
 - **Which ChartBook answers**: `uv run chartbook --version`, in the project, names the project's and the tool's
 - **Anything in `chartbook.toml`, a link, or a file that is not there**: `chartbook run --check` names it, a misspelled key too
 - **`is not a pipeline you trust`**: the site is made with no query run and nothing read through a link out of the folder. Ask the person; `chartbook trust` is theirs to type
-- **`Store 'team' is unreachable`**: a drive not mounted or a sync not finished. Reads go on; a snapshot into it, `restore`, `store gc`, and a run whose `keep = true` output is missing stop. Ask the person to connect it. Do not type `--remake`, and do not remove the store
+- **`Store 'team' is unreachable`**: a drive not mounted or a sync not finished. Reads go on; a snapshot into it, `restore`, `store gc`, and a run whose `keep = true` output is missing stop. **`there is no store at …`** is the same for a folder that `CHARTBOOK_STORE` or the settings name: not mounted, or misspelled. Ask the person to connect it. Only for a new store, make that folder. Do not type `--remake`, and do not remove the store
 - **`this pipeline was acme/rates at its last build`**: its git remote gave it another ID. To keep one history, write `id = "acme/rates"` under `[project]`
 - **site_dir errors**: Ensure the directory exists and does not contain a `cb/` subdirectory (reserved namespace)

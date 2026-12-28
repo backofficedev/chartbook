@@ -300,7 +300,42 @@ class TestTheStoreIsAway:
             assert told.exit_code == 1 and "cannot be told while the store 'team'" in " ".join(told.output.split()), told.output
         assert not (folder / "_o" / "m.bin").exists()
 
-    def test_a_store_yet_to_be_made_stops_nothing(self, work):
+    @pytest.mark.parametrize("named_in", ["environment", "settings"])
+    @pytest.mark.parametrize("name", ["stroe", "drive/not/mounted"])
+    def test_a_folder_that_somebody_named_and_that_is_not_there(self, work, monkeypatch, named_in, name):
+        """A slip in CHARTBOOK_STORE, a drive that this computer never saw: made again with no word, and "no snapshot holds it" with exit code 0."""
+        folder = self._kept(work)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        if named_in == "environment":
+            monkeypatch.setenv(config.STORE_ENV_VAR, str(work / name))
+        else:
+            monkeypatch.delenv(config.STORE_ENV_VAR)
+            (home / "settings.toml").write_text(tomli_w.dumps({"store": {"url": str(work / name)}}), encoding="utf-8")
+        for command in ("run", "restore"):
+            told = _chartbook(folder, command)
+            said = " ".join(told.output.split())
+            assert told.exit_code == 1 and "there is no store at" in said and "make that folder first" in said, told.output
+            assert ("a slip in CHARTBOOK_STORE" in said) == (named_in == "environment"), told.output
+        assert not (folder / "_o" / "m.bin").exists() and not (work / name).exists()
+        # What it says to do works: the folder of a new store, or the word that it is to be made again
+        assert _chartbook(folder, "run", "--remake").exit_code == 0
+        (folder / "_o" / "m.bin").unlink()
+        (work / name).mkdir(parents=True)
+        assert _chartbook(folder, "run").exit_code == 0
+
+    def test_chartbooks_own_place_with_no_store_yet_stops_nothing(self, work, monkeypatch):
+        """Nobody named it: a new computer, and the first build of a kept output."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: work / "home" / ".chartbook")
+        assert _chartbook(folder, "restore").exit_code == 0
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 0 and (folder / "_o" / "m.bin").exists(), told.output
+
+    def test_a_store_yet_to_be_made_stops_nothing_once_its_folder_is_there(self, work):
+        (work / "store").mkdir(exist_ok=True)
         folder = _project(work / "n", {
             "project": {"id": "acme/n", "lock_outputs": False}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
             "scripts": {"build": "echo made > _o/m.bin"},

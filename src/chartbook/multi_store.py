@@ -153,10 +153,14 @@ def stores_away_said(store, pipeline: str = "") -> str:
     With its drive not mounted, a store reads as one that holds nothing:
     a costly output it has was made again, with no word. One that a
     catalog lists for others and this machine never had (a coauthor's drive) says
-    nothing: it would stop every first build of such an output. Nor does
-    one that ``CHARTBOOK_STORE`` names: it is for a shell or a CI job, and is
-    not noted as seen.
+    nothing: it would stop every first build of such an output.
+
+    The one store that is written to, which ``CHARTBOOK_STORE``, the settings or the
+    catalog's first line names, says so also where this machine has never
+    seen it (:func:`_named_and_not_there`).
     """
+    from chartbook.config import without_credentials
+
     entries = getattr(store, "entries", None)
     if entries is None:
         away = [str(store)] if seen_and_missing(store) else []
@@ -166,11 +170,34 @@ def stores_away_said(store, pipeline: str = "") -> str:
             if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
         ]
     if not away:
-        return ""
-    from chartbook.config import without_credentials
+        first = next((entry.store for entry in entries if entry.create), None) if entries is not None else store
+        if not _named_and_not_there(first):
+            return ""
+        slip = ", or a slip in CHARTBOOK_STORE" if os.environ.get("CHARTBOOK_STORE", "").strip() else ""
+        return (
+            f"whether a snapshot holds it cannot be told, as there is no store at {without_credentials(str(first))} (a drive that is "
+            f"not mounted, a sync not started{slip}). If a new store is to be there, make that folder first"
+        )
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
     return f"whether a snapshot holds it cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+
+
+def _named_and_not_there(store) -> bool:
+    """Whether a store's folder is not there, and is not ChartBook's own place for a store (``~/.chartbook/store``), so that somebody named it.
+
+    A name with a slip in it and a drive that is not mounted look like a
+    store yet to be made. A person who starts one has a folder to make; one
+    who was told nothing had a costly output made again. ChartBook's own
+    place is on the computer's own disk, and nobody has to name it: with
+    none there, no snapshot was made.
+    """
+    from chartbook.config import get_global_config_dir
+
+    return (
+        isinstance(store, FolderStore) and not store.root.is_dir()
+        and os.path.normcase(os.path.abspath(store.root)) != os.path.normcase(os.path.abspath(get_global_config_dir() / "store"))
+    )
 
 
 def away_said(entry) -> str:

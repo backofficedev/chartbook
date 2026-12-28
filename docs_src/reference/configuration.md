@@ -1091,6 +1091,7 @@ A store's owner and its notes name people by their git email (`git config --glob
 - ChartBook checks file names and byte sizes before reading or pinning, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
 - While a sync has brought the newest snapshot of a pipeline only in part, and its record cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export`, `chartbook restore`) stops and says so, and takes no older one. `chartbook store move` and `chartbook store gc` stop too. Wait for the sync to finish, and try again.
 - An empty folder where a store was counts as a drive that is not mounted: nothing is written there ({doc}`../guide/catalogs-and-data`, "When a store is away").
+- A store's folder that you named, in `CHARTBOOK_STORE` or in the settings, and that is not there, stops `chartbook restore` and a run whose `keep = true` output is missing. For a new store, make the folder first.
 - The notes of who uses a snapshot are in the store, under `_chartbook/roots/`, one for each clone on each computer. `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI) tells computers apart: never copy it, and never sync `~/.chartbook` itself.
 - If the store's folder has snapshots in it but no `store.json`, or a drive is not connected, `chartbook store gc` and `chartbook store own` stop and change nothing. Wait for the sync to finish, and try again.
 
