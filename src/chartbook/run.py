@@ -327,10 +327,10 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
             holder, why = snapshots.restorable_table(
                 directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline, line
             )
-            # Its data may be on its way, in a sync. A picture alone is drawn again from the data that is here: no snapshot
-            # may have one of this data, and a stop for it would never end
-            of_its_data = any(which == "data" for which, _ in parts_missing[name]) and why != snapshots.NO_SNAPSHOT_HOLDS_IT
-            if holder is None and (of_its_data or isinstance(why, snapshots.CannotTell)):
+            # With its data on disk, only its picture is missing, which the build draws again from it: no snapshot may
+            # have one of this data, and a stop for it would never end
+            data_gone = any(which == "data" for which, _ in parts_missing[name])
+            if holder is None and (isinstance(why, snapshots.CannotTell) or (data_gone and why != snapshots.NO_SNAPSHOT_HOLDS_IT)):
                 raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))

@@ -801,7 +801,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             snapshot.make(other, made_at=LATER)
         said = " ".join(str(refused.value).split())
         assert f"The store 'first' ({there['first']}) is not there, though this machine has seen a store there before" in said
-        assert "Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove`), make that folder, and add it again (`chartbook store add`)." in said
+        assert "Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove first`), make that folder, and add it again (`chartbook store add first " in said
         assert not there["first"].exists(), "a snapshot made the first store's folder anew where its drive is not mounted"
         result = _run("lock", "inputs", "--update", "--project-dir", str(there["consumer"]))
         assert result.exit_code == 1 and "not moved" in result.output, result.output
@@ -830,14 +830,72 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         there = the_first_store_seen_and_away
         there["first"].mkdir()
         other = _pipeline(tmp_path / "other", "acme/other", rows=15)
-        with pytest.raises(StoreError):
+        with pytest.raises(StoreError, match="nothing of a store is in its folder.*chartbook store remove first.*chartbook store add first "):
             snapshot.make(other, made_at=LATER)
-        assert _run("store", "remove", "first").exit_code == 0
+        removed = _run("store", "remove", "first")
+        assert removed.exit_code == 0 and "New snapshots go to store second now" in removed.output
         assert _run("store", "add", "first", str(there["first"])).exit_code == 0
         second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
         assert [done.exit_code for done in second] == [0, 0]
         made = snapshot.make(other, made_at=LATER).snapshot
         assert made.path.is_relative_to(there["first"])
+
+    @pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0, reason="needs a folder that may not be opened")
+    def test_a_store_that_may_not_be_opened_stops_no_list_of_the_others(self, tmp_path, monkeypatch):
+        """A store whose folder this user has no right to was an error of every command that asks which stores can be reached."""
+        mine, theirs = tmp_path / "mine", tmp_path / "theirs"
+        _catalog(tmp_path, monkeypatch, {"mine": {"url": str(mine)}, "theirs": {"url": str(theirs)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        theirs.mkdir()
+        for name in ("mine", "theirs"):
+            snapshot.make(prod, store_names=[name], made_at=LONG_AGO)
+        assert _run("store", "ls").exit_code == 0
+        theirs.chmod(0)
+        try:
+            listed = _run("store", "ls")
+        finally:
+            theirs.chmod(0o755)
+        assert "acme/prod" in listed.output and "theirs: not read" in listed.output and "Permission denied" in listed.output, listed.output
+
+    def test_a_folder_that_answers_with_another_error_is_away_too(self, tmp_path, monkeypatch):
+        """A drive that is not ready, or a mount whose server is gone, does not say "no such file"."""
+        import errno
+
+        from chartbook import multi_store
+
+        root = tmp_path / "drive"
+        root.mkdir()
+        (root / "store.json").write_text("{}", encoding="utf-8")
+        multi_store._remember(root)
+        (root / "store.json").unlink()
+        root.rmdir()
+
+        def not_ready(path):
+            raise OSError(errno.EIO, os.strerror(errno.EIO), str(path))
+
+        monkeypatch.setattr(multi_store.os, "listdir", not_ready)
+        assert multi_store.seen_and_missing(FolderStore(root))
+
+    def test_a_store_named_through_a_link_can_be_started_again(self, tmp_path, monkeypatch):
+        """Its folder was noted by its own path, and forgotten by the link's: every snapshot was refused, and the way out changed nothing."""
+        (tmp_path / "drive" / "team").mkdir(parents=True)
+        try:
+            (tmp_path / "link").symlink_to(tmp_path / "drive", target_is_directory=True)
+        except OSError:
+            pytest.skip("no links here")
+        named = tmp_path / "link" / "team"
+        _catalog(tmp_path, monkeypatch, {"team": {"url": str(named)}, "other": {"url": str(tmp_path / "other-store")}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, store_names=["team"], made_at=LONG_AGO)
+        assert _run("store", "ls").exit_code == 0  # this machine has seen it
+        (tmp_path / "drive" / "team").rename(tmp_path / "away")
+        named.mkdir()
+        with pytest.raises(StoreError, match="nothing of a store is in its folder"):
+            snapshot.make(prod, store_names=["team"], made_at=LATER)
+        assert _run("store", "remove", "team").exit_code == 0
+        added = _run("store", "add", "team", str(named))
+        assert added.exit_code == 0, added.output
+        assert snapshot.make(prod, store_names=["team"], made_at=LATER).snapshot.path.is_file()
 
     @pytest.mark.parametrize("where", ["a folder whose parent is not made yet", "a folder the catalog routes to"])
     def test_a_new_users_first_store_is_made_by_the_first_snapshot(self, tmp_path, monkeypatch, where):

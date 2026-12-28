@@ -2171,9 +2171,10 @@ class ReactWriter(SphinxWriter):
         if not keep_time and stamp is not None:
             self._remembered[key] = [*stamp, target.stat().st_size]
 
-    def _copy_exhibit(self, source: Path, target: Path, inside: bool) -> Optional[str]:
+    def _copy_exhibit(self, source: Path, target: Path, root: Optional[Path], inside: bool) -> Optional[str]:
         """Copy a chart's or table's file into the site; an HTML one with the scripts it loads from files beside it.
 
+        :param root: The pipeline's folder, which a script is taken from.
         :param inside: Whether the scripts go into the copy, and not beside it for several charts to share.
         :returns: ``missing`` where a script it names is not there, else ``beside`` where one went beside the copy.
         """
@@ -2183,7 +2184,7 @@ class ReactWriter(SphinxWriter):
             self._copy(source, target)
             return None
         stamp = _stamp(source)
-        found, missing = sitefiles.scripts_beside(source, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
+        found, missing = sitefiles.scripts_beside(source, root, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
         if not found:
             self._copy(source, target)
             return "missing" if missing else None
@@ -2475,7 +2476,7 @@ class ReactWriter(SphinxWriter):
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if location.get("kind") == "file":
-                        loaded = self._copy_exhibit(path, copy, inside=not shown.get("figure"))
+                        loaded = self._copy_exhibit(path, copy, self._base_dir(record), inside=not shown.get("figure"))
                         if loaded:
                             view["loads"] = loaded
                     if shown.get("figure"):
@@ -2563,7 +2564,7 @@ class ReactWriter(SphinxWriter):
                         view["too_large"] = size
                     elif not (suffix == ".svg" and untrusted):
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}{suffix}"
-                        self._copy_exhibit(path, copy, inside=True)
+                        self._copy_exhibit(path, copy, self._base_dir(record), inside=True)
                         view["file"] = copy.relative_to(html_dir).as_posix()
                 elif kind == "md":
                     if size > self.MAX_MD_TABLE_BYTES:

@@ -245,20 +245,25 @@ def download_link(record: dict) -> dict:
     }
 
 
-def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
+def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) -> None:
     """Copy each file to where the plan says, making the folders on the way.
 
     An ``.html`` chart or table in a site laid out from a store is copied with
     the frame policy first in it (:mod:`chartbook.framepolicy`); in the
     pipeline's own site, with the scripts it loads from files beside it.
+
+    :param folders: The folders of the pipelines, which a script is taken from (:func:`scripts_beside`).
     """
     from chartbook import framepolicy
 
+    folders = list(folders)
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if framepolicy.needs_policy(destination):
             framepolicy.copy_with_policy(source, destination)
-        elif destination.suffix.lower() in (".html", ".htm") and (scripts := scripts_beside(source)[0]):
+        elif destination.suffix.lower() in (".html", ".htm") and (
+            scripts := scripts_beside(source, next((folder for folder in folders if Path(source).is_relative_to(folder)), None))[0]
+        ):
             # In the file: a page frames it, and Sphinx gives it alone as a download
             copy_with_scripts(source, destination, scripts, inside=True)
         else:
@@ -268,6 +273,8 @@ def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
 #: How much of an HTML file is read for the scripts it loads: they are named before the figure they draw
 _SCRIPTS_WITHIN = 512 * 1024
 _SCRIPT_SRC = re.compile(r"""(?<![\w-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+#: What a ``<script src>`` tag says where its script runs once the page is read, or is a module
+_WAITS = re.compile(rb"""\s(?:defer(?=[\s=>/])|type\s*=\s*["']?module\b)""", re.IGNORECASE)
 #: Where the scripts of a site's charts are kept, beside the charts, each in a folder named by its hash
 SCRIPTS_DIR = "scripts"
 
@@ -294,17 +301,25 @@ def scripts_named(html_file: Path) -> list:
     return named
 
 
-def scripts_beside(html_file: Path, named: Optional[list] = None) -> tuple[dict, list]:
-    """The files of the scripts an HTML file loads (:func:`scripts_named`), by each as written, and those that are not there."""
+def scripts_beside(html_file: Path, root: Optional[Path] = None, named: Optional[list] = None) -> tuple[dict, list]:
+    """The files of the scripts an HTML file loads (:func:`scripts_named`), by each as written, and those that are not there.
+
+    One is taken from the pipeline's folder, *root*, or from the file's own
+    (which may be on another disk, by a link), and by where it really is: a
+    ``../../elsewhere/x.js``, or a link to one, would put a file in the site
+    that the pipeline does not have. It is as one that is not there.
+    """
     import html
     from urllib.parse import unquote
 
+    inside = [os.path.realpath(folder) for folder in (Path(html_file).parent, root) if folder is not None]
     found, missing = {}, []
     for written in scripts_named(html_file) if named is None else named:
         plain = unquote(re.split(r"[?#]", html.unescape(written).strip())[0])
         path = Path(html_file).parent / plain
         try:
             there = Path(plain).suffix.lower() in (".js", ".mjs", ".cjs") and not plain.startswith(("/", "\\")) and path.is_file()
+            there = there and any(Path(os.path.realpath(path)).is_relative_to(folder) for folder in inside)
         except (OSError, ValueError):
             there = False
         if there:
@@ -325,20 +340,31 @@ def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Op
     """Copy an HTML file with the *scripts* it loads from files beside it (:func:`scripts_beside`), which the copy names where they went.
 
     :param copies: Where each goes (:func:`script_copy`), when the caller knows.
-    :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file.
+    :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file. As
+        the text of its element; one that waits for the page (``defer``), or is a module, as an address that holds it, since a
+        browser runs the text of an element at once, and as no module.
     """
     data = Path(source).read_bytes()
     head, rest = data[:_SCRIPTS_WITHIN], data[_SCRIPTS_WITHIN:]
     for written, script in scripts.items():
         if inside:
             tag = re.compile(rb"<script\b[^>]*?(?<![\w-])src\s*=\s*([\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])\1[^>]*>", re.IGNORECASE)
-            # no text of a script ends its element: `<\/script` is the same string in JavaScript
-            text = b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", Path(script).read_bytes(), flags=re.IGNORECASE)
-            head = tag.sub(lambda _, text=text: text, head)
+            content = Path(script).read_bytes()
+
+            def put(found, content=content, address=written.encode("utf-8")):
+                if _WAITS.search(found[0].replace(address, b"")):
+                    return re.sub(
+                        rb"""(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+                        lambda src: src[1] + b'"data:text/javascript;base64,' + base64.b64encode(content) + b'"', found[0], count=1, flags=re.IGNORECASE,
+                    )
+                # no text of a script ends its element: `<\/script` is the same string in JavaScript
+                return b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", content, flags=re.IGNORECASE)
+
+            head = tag.sub(put, head)
             continue
         copy = copies[written] if copies is not None else script_copy(script)
         target = Path(destination).parent / copy
-        if not target.is_file():
+        if not target.is_file() or target.stat().st_size != Path(script).stat().st_size:  # part of one: a build was stopped
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(script, target)
         named = re.compile(rb"(<script\b[^>]*?(?<![\w-])src\s*=\s*[\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])", re.IGNORECASE)
@@ -991,7 +1017,8 @@ def write_pasted_pictures(notebook: dict, copied: Path) -> int:
     changed = 0
     for number, text in markdown_cells(notebook):
         attached = notebook["cells"][number].get("attachments")
-        moved = {}
+        moved: dict = {}
+        used: dict = {}  # the name each picture of the cell has here: image.png and image.jpg may both be PNGs
         for written in link_targets(text) if isinstance(attached, dict) else []:
             target = as_the_page_reads(written)
             name = target[len("attachment:"):]
@@ -1004,7 +1031,11 @@ def write_pasted_pictures(notebook: dict, copied: Path) -> int:
                 content = base64.b64decode("".join(data) if isinstance(data, list) else data)
             except (TypeError, ValueError):
                 continue
-            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".") or "picture"
+            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".")[:80] or "picture"
+            plainly, again = named, 1
+            while used.setdefault(f"{named}{_PASTED[kinds[0]]}".casefold(), content) != content:
+                again += 1
+                named = f"{plainly}-{again}"
             plain = f"{NOTEBOOK_FILES_DIR}/+pasted/{_plain_path(copied.stem)}/{number}/{named}{_PASTED[kinds[0]]}"
             target_file = copied.parent / plain
             target_file.parent.mkdir(parents=True, exist_ok=True)
@@ -1042,8 +1073,8 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
     copied: list = []
     for page in sorted(Path(html_dir).rglob("*.html")):
         folder = page.relative_to(html_dir).parent
-        if folder.parts[:1] == (VERSIONS_DIR,):
-            continue  # each version's site is built on its own
+        if folder.parts[:1] in ((VERSIONS_DIR,), ("_static",)):
+            continue  # each version's site is built on its own, and a chart's own file, often of megabytes, is no page
         for found in _PICTURE_IN_HTML.finditer(page.read_text(encoding="utf-8", errors="replace")):
             split = html.unescape(next(group for group in found.groups() if group is not None)).split("#")[0].split("?")[0]
             name = os.path.normpath(folder / unquote(split)) if split and ":" not in split and "\x00" not in split else ".."
@@ -1051,7 +1082,7 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
             if relative.is_absolute() or relative.parts[:1] in ((), ("..",)) or relative.suffix.lower() not in allowed:
                 continue
             source, target = Path(docs_dir) / relative, Path(html_dir) / relative
-            if target.exists() or not source.is_file():
+            if os.path.exists(target) or not os.path.isfile(source):  # which say no for a name no disk takes, and a Path raises
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
@@ -1432,7 +1463,8 @@ def write_site(
             skip=set(skip_pipelines or ()),
             reused=set(reuse_pipelines or ()),
             with_notes=pipeline_theme == "pipeline",
-        )
+        ),
+        folders.values(),
     )
     if pipeline_theme == "pipeline":
         # Notes are copied again on every build, so their pictures are too

@@ -36,10 +36,11 @@ class NamedStore:
 
         if self.unavailable:
             return False
-        if not isinstance(self.store, FolderStore) or (self.store.root / MARKER_FILE).is_file():
-            return True  # asked first, and alone where a store is there: a list of versions asks for each pipeline
+        # Its marker is asked for first, and alone where a store is there: a list of versions asks for each pipeline
+        if not isinstance(self.store, FolderStore) or os.path.isfile(self.store.root / MARKER_FILE):
+            return True
         if self.store.root.is_dir():
-            return not seen_and_missing(self.store)
+            return not emptied(self.store)
         return self.create and not self.read_only
 
     @property
@@ -124,18 +125,23 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and _nothing_of_a_store_in(store.root) and _seen_here(store.root)
 
 
+def emptied(store) -> bool:
+    """Whether a store's folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied."""
+    return isinstance(store, FolderStore) and store.root.is_dir() and seen_and_missing(store)
+
+
 def _nothing_of_a_store_in(root: Path) -> bool:
     """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
     from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
 
-    if (root / MARKER_FILE).is_file():
+    if os.path.isfile(root / MARKER_FILE):  # a folder that may not be opened raises of a Path, and says no here
         return False
     try:
         held = {name.casefold() for name in os.listdir(root)}
     except FileNotFoundError:
         return True
     except OSError:
-        return False
+        return not os.path.isdir(root)  # one that may not be opened is there; a drive that is not ready, or a dead mount, is not
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
@@ -167,6 +173,11 @@ def stores_away_said(store, pipeline: str = "") -> str:
 
 def away_said(entry) -> str:
     """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
+    if emptied(entry.store):
+        return (
+            f"Store {entry.name!r} is unreachable: nothing of a store is in its folder, {entry.store} (a drive that is not "
+            f"mounted, a sync not started)"
+        )
     if not entry.reachable:
         return f"Store {entry.name!r} is unreachable: {entry.store}"
     return (
@@ -177,12 +188,17 @@ def away_said(entry) -> str:
 
 def seen_and_missing_said(name, store) -> str:
     """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
+    from chartbook.missing import _quoted
+
     named = f"The store {name!r} ({store})" if name else f"The store at {store}"
+    there = emptied(store)
+    remove = f"chartbook store remove {_quoted(name)}" if name else "chartbook store remove NAME"
+    add = f"chartbook store add {_quoted(name) if name else 'NAME'} {_quoted(store)}"
     return (
-        f"{named} is not there, though this machine has seen a store there before: its drive may not be mounted, or "
-        f"its sync not started. Nothing was written, since a write would make the store anew in that place. Mount it "
-        f"and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove`), "
-        f"make that folder, and add it again (`chartbook store add`)."
+        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there "
+        f"before: its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew "
+        f"in that place. Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog "
+        f"(`{remove}`), {'' if there else 'make that folder, '}and add it again (`{add}`)."
     )
 
 
@@ -225,9 +241,14 @@ def _remember(root: Path) -> None:
 
 
 def forget_seen(root: Path) -> None:
-    """Forget that a store was seen in a folder (:func:`_remember`): one added to the catalog again may be started from nothing."""
-    with contextlib.suppress(OSError, ValueError):
-        _seen_file(root).unlink(missing_ok=True)
+    """Forget that a store was seen in a folder (:func:`_remember`): one added to the catalog again may be started from nothing.
+
+    By the folder's own path too, where *root* goes through a link: a
+    catalog's stores are noted by it (:meth:`Stores.configured`).
+    """
+    for path in (root, Path(os.path.realpath(root))):
+        with contextlib.suppress(OSError, ValueError):
+            _seen_file(path).unlink(missing_ok=True)
 
 
 def shows_a_pin(store, hashes, snapshots) -> bool:
@@ -527,8 +548,10 @@ class Stores:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
             if not entry.reachable:
                 other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
+                # An empty folder is plain to see at that path: why it is no store, and how to make one there, is said
+                said = seen_and_missing_said(entry.name, entry.store).rstrip(".") if emptied(entry.store) else away_said(entry)
                 raise StoreUnreachableError(
-                    f"Store {entry.name!r} is unreachable: {entry.store}"
+                    said
                     + (f". Until it is back, `chartbook snapshot --store {other}` puts a snapshot in store {other!r}" if other else "")
                 )
             if entry.gone_from_here:

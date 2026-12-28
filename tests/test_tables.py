@@ -726,6 +726,16 @@ class TestAKeptTable:
         assert not restored.put_back
         assert "display file" in restored.left[0][1] and restored.lost == ["table/t2"]
 
+    def test_a_display_that_no_snapshot_has_of_the_new_data_stops_no_build(self, paper, store):
+        """Its data was edited since the snapshot, and its picture is to be drawn again: that is what the build is for."""
+        from chartbook import run
+
+        _kept(paper)
+        snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False)
+        (paper / "tables" / "t2.toml").write_text('[ols]\nbeta = { value = 0.5, se = 0.08 }\n', encoding="utf-8", newline="\n")
+        (paper / "_output" / "t2.tex").unlink()
+        assert run.kept_missing(paper, store) == []
+
     def test_gc_keeps_the_drawing_of_every_version_of_a_kept_tables_data(self, paper, store):
         _kept(paper)
         first = snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False).snapshot

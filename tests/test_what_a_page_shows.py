@@ -145,9 +145,40 @@ def test_a_script_put_in_a_file_does_not_end_its_element(tmp_path):
     from chartbook.sitefiles import copy_with_scripts, scripts_beside
 
     (tmp_path / "a.js").write_text('let s = "</script>\\1";', encoding="utf-8")
-    (tmp_path / "x.html").write_text('<script charset="utf-8" src="a.js" defer></script><p>after</p>', encoding="utf-8")
+    (tmp_path / "x.html").write_text('<script charset="utf-8" src="a.js"></script><p>after</p>', encoding="utf-8")
     copy_with_scripts(tmp_path / "x.html", tmp_path / "y.html", scripts_beside(tmp_path / "x.html")[0], inside=True)
     assert (tmp_path / "y.html").read_text(encoding="utf-8") == '<script>let s = "<\\/script>\\1";</script><p>after</p>'
+
+
+@pytest.mark.parametrize("tag", ['<script defer src="a.js">', "<script SRC='a.js' defer>", '<script type="module" src=a.js>', '<script type=module src="a.js" crossorigin>'])
+def test_a_script_that_waits_for_the_page_still_does_in_the_file(tmp_path, tag):
+    """As the text of its element it ran before there was anything to draw in, and a module's ``import`` was an error: an empty box."""
+    from chartbook.sitefiles import copy_with_scripts, scripts_beside
+
+    (tmp_path / "a.js").write_text("draw()", encoding="utf-8")
+    (tmp_path / "x.html").write_text(tag + "</script><p>after</p>", encoding="utf-8")
+    copy_with_scripts(tmp_path / "x.html", tmp_path / "y.html", scripts_beside(tmp_path / "x.html")[0], inside=True)
+    held = '"data:text/javascript;base64,' + base64.b64encode(b"draw()").decode("ascii") + '"'
+    assert (tmp_path / "y.html").read_text(encoding="utf-8") == re.sub("""["']?a\\.js["']?""", held, tag) + "</script><p>after</p>"
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx"])
+def test_a_script_outside_the_pipelines_folder_is_not_published(tmp_path, writer):
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "x.js").write_text("window.PRIVATE = 1", encoding="utf-8")
+    folder = tmp_path / "work" / "p"
+    (folder / "_output").mkdir(parents=True)
+    tags = '<script src="../../../elsewhere/x.js"></script><script src="../lib/own.js"></script>'
+    try:
+        (folder / "_output" / "linked.js").symlink_to(tmp_path / "elsewhere" / "x.js")
+        tags += '<script src="linked.js"></script>'
+    except OSError:
+        pass  # no links here
+    _project(folder, '[charts.c]\npath = "_output/c.html"\n[tables.t]\npath = "_output/c.html"\n', {"_output/c.html": tags, "lib/own.js": "window.OWN = 1"})
+    assert "loads ../../../elsewhere/x.js" in " ".join(_chartbook(folder, "run --check", writer).split())
+    _chartbook(folder, "docs build", writer)
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in (folder / "docs").rglob("*") if path.is_file()]
+    assert any("window.OWN = 1" in text for text in texts) and not any("window.PRIVATE" in text for text in texts)
 
 
 def test_the_scripts_an_html_file_loads(tmp_path):
@@ -250,8 +281,19 @@ def test_text_between_two_rules_is_not_front_matter():
 
     assert without_front_matter(FRONT + "# P\n") == "# P\n"
     assert without_front_matter(FRONT.replace("\n", "\r\n") + "# P\r\n") == "# P\r\n"
-    for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", "---\na: 2020-13-45\n---\n", ""):
+    for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", ""):
         assert without_front_matter(kept) == kept
+
+
+@pytest.mark.parametrize("value", [
+    "2020-13-45", "!!timestamp x", "!!int ''", "!!bool x",
+    "1\n" + "\n".join(f"k{i}: &k{i} " + (f"{{<<: [*k{i - 1}, *k{i - 1}]}}" if i else "{b: 1}") for i in range(60)),
+], ids=["no date", "no time", "no number", "no truth", "a merge of merges"])
+def test_front_matter_of_another_person_stops_no_catalog(value):
+    """Each is well-formed, and cannot be made into a value: an error of the YAML reader's own, or 2 to the 60 steps."""
+    from chartbook.writers.stored import inert_markdown
+
+    assert inert_markdown(f"---\na: {value}\n---\nwords\n").strip() == "words"
 
 
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
@@ -307,6 +349,17 @@ def test_a_picture_in_a_block_of_html_is_in_the_site(tmp_path, writer, build):
         assert not [p for p in (folder / "docs").rglob("c*.png") if p.read_bytes() == PICTURE + b"c"]
 
 
+def test_a_picture_in_html_with_a_name_no_disk_takes_stops_no_build(tmp_path):
+    from chartbook.sitefiles import copy_pictures_in_html
+
+    page = tmp_path / "docs" / "_build" / "html" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(f'<p><img src="{"a" * 400}.png"><img src="b.png"></p>', encoding="utf-8")
+    (tmp_path / "docs" / "b.png").write_bytes(PICTURE)
+    copy_pictures_in_html(tmp_path / "docs", page.parent)
+    assert (page.parent / "b.png").read_bytes() == PICTURE
+
+
 @pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
 def test_a_picture_pasted_into_a_notebook_shows(tmp_path, writer):
     """Jupyter keeps a pasted picture in its cell, under ``attachment:``; a Sphinx site showed a broken picture."""
@@ -314,16 +367,20 @@ def test_a_picture_pasted_into_a_notebook_shows(tmp_path, writer):
         return {"cell_type": "markdown", "metadata": {}, "source": f"# Pasted\n\n![a picture]({link})\n",
                 "attachments": {name: {"image/png": base64.b64encode(PICTURE + end).decode("ascii")}}}
 
-    cells = [cell(b"one", "image.png", "attachment:image.png"), cell(b"two", "image.png", "attachment:image.png"), cell(b"three", "my shot.png", "attachment:my%20shot.png")]
+    alike = cell(b"four", "image.png", "attachment:image.png)\n\n![a picture](attachment:image.jpg")  # another picture, of the same type
+    alike["source"] += f"\n![a picture](attachment:{'n' * 300}.png)\n"  # a name no disk takes
+    alike["attachments"]["n" * 300 + ".png"] = {"image/png": base64.b64encode(PICTURE + b"six").decode("ascii")}
+    alike["attachments"]["image.jpg"] = {"image/png": base64.b64encode(PICTURE + b"five").decode("ascii")}
+    cells = [cell(b"one", "image.png", "attachment:image.png"), cell(b"two", "image.png", "attachment:image.png"), cell(b"three", "my shot.png", "attachment:my%20shot.png"), alike]
     folder = _project(tmp_path, '[notebooks.nb]\npath = "nb.ipynb"\n', {"nb.ipynb": json.dumps({"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 4})})
     _chartbook(folder, "docs build", writer)
     if writer == "react":
         said = "".join(p.read_text(encoding="utf-8") for p in (folder / "docs" / "data" / "notebooks").glob("*.js"))
-        assert "attachment:" not in said and all(base64.b64encode(PICTURE + end).decode("ascii") in said for end in (b"one", b"two", b"three"))
+        assert "attachment:" not in said and all(base64.b64encode(PICTURE + end).decode("ascii") in said for end in (b"one", b"two", b"three", b"four", b"five", b"six"))
         return
     page = next(p for p in (folder / "docs").rglob("*.html") if "notebooks" in p.parts and "a picture" in p.read_text(encoding="utf-8"))
     shown = []
     for tag in re.findall(r'<img[^>]*alt="a picture"[^>]*>', page.read_text(encoding="utf-8")):
         src = re.search(r'src="([^"]*)"', tag)[1]
         shown.append(base64.b64decode(src.split(",", 1)[1]) if src.startswith("data:") else (page.parent / src).read_bytes())
-    assert [one[len(PICTURE):] for one in shown] == [b"one", b"two", b"three"]
+    assert [one[len(PICTURE):] for one in shown] == [b"one", b"two", b"three", b"four", b"five", b"six"]
