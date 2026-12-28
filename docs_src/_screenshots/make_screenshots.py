@@ -11,6 +11,8 @@ With ``--catalog DOCS``, it photographs the tutorial's catalog too: the site ``c
 build`` wrote after the tutorial's four pipelines (github.com/backofficedev/us-macro-indicators,
 us-treasury-curve, treasury-rate-forecasts, and us-rates-outlook) were cloned, built and snapshotted
 as the tutorial says; ``DOCS`` is that site's folder, ``~/.chartbook/docs`` for the default catalog.
+For ``tutorial-versions``, us-treasury-curve has two older snapshots there, of earlier commits (with
+an ``END_DATE`` some months before, the first one's data is shorter).
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
