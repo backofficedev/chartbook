@@ -257,3 +257,27 @@ class TestANameThatIsNotDeclared:
             file.write(f"\n{table}\n")
         added = {k: v for k, v in load_manifest(folder).items() if isinstance(v, dict)}
         assert name.removesuffix(".csv") in added[KIND_TABLES[kind]]
+
+
+@pytest.mark.parametrize("text, meant", [
+    ('a = ["x" "y"]', "a comma between two items"),
+    ('a = [\n  "x"\n  "y"\n]', "a comma between two items"),
+    ('[dataframes.my rates]', "with no space"),
+    ('[p]\npath = ./x.csv', "text goes in quotes"),
+    ('[p]\nname = \u201cRates\u201d', "type straight ones"),
+    ('[p]\nkeep = True', "in small letters"),
+    ('[p]\nname =', "nothing is written after ="),
+    ('[p]\nname = "Rates\npath = "x"', "the closing quote"),
+    ('[p]\npath = "_data\\rates.csv"\nx = "\\Users"', "write / and not"),
+    ('[p]\npath = "C:\\Users\\ann"', "write / and not"),
+    ('[p]\nname: "Rates"', "with = and not :"),
+    ('[p]\ndescription = "The "best" one"', "a quote inside a text"),
+    ('[p]\n// a comment', "begins with #"),
+    ('[p]\na = 1\na = 2', "written twice"),
+])
+def test_a_slip_in_toml_is_said_in_words(tmp_path, text, meant):
+    """The parser says "Unclosed array" of a comma left out: true, and no help on a first day."""
+    (tmp_path / "chartbook.toml").write_text(text + "\n", encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=r"chartbook.toml is not valid TOML: .*\(at line \d") as said:
+        load_manifest(tmp_path)
+    assert meant in str(said.value)

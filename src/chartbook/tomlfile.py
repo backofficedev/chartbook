@@ -77,6 +77,40 @@ def read_text(path: Union[str, Path]) -> str:
         return text_of(f.read(), path)
 
 
+def _meant(said: str, rest: str, *, after_line: bool) -> Optional[str]:
+    """What the parser's message most often means, for somebody who has not met TOML before; None where it says enough.
+
+    :param said: The parser's message.
+    :param rest: The line from the place it names on.
+    :param after_line: Whether that place is the end of a line.
+    """
+    if said == "Unclosed array":
+        return "a comma between two items, or the closing ], is missing before this place"
+    if said == "Unclosed inline table":
+        return "a comma between two entries, or the closing }, is missing before this place"
+    if said.startswith("Expected ']' at the end of a table") and not after_line:
+        return "a name in [ ] is made of the letters a to z, digits, _ and -, with no space"
+    if said.startswith("Illegal character '\\n'"):
+        return "the closing quote of this line is missing"
+    if said.startswith(("Unescaped '\\'", "Invalid hex value")):
+        return "in a path, write / and not \\, on Windows too"
+    if said.startswith("Expected '=' after a key"):
+        return "write `key = value`, with = and not :" if rest.startswith(":") else "write `key = value`, and no space inside the key"
+    if said.startswith("Expected newline or end of document"):
+        return "one line holds one `key = value`, and a quote inside a text is written \\\""
+    if said == "Invalid statement" and rest.startswith("//"):
+        return "a comment begins with #"
+    if said == "Cannot overwrite a value":
+        return "this key is written twice"
+    if said == "Invalid value":
+        if rest.startswith(("\u201c", "\u201d", "\u2018", "\u2019")):
+            return "these quotes are curly: type straight ones"
+        if rest.split("#")[0].strip() in ("True", "False", "TRUE", "FALSE"):
+            return "true and false are written in small letters"
+        return "text goes in quotes" if rest.strip() else "nothing is written after ="
+    return None
+
+
 def loads(text: str) -> dict[str, Any]:
     """What a TOML text holds, a byte-order mark at its start read past.
 
@@ -88,7 +122,10 @@ def loads(text: str) -> dict[str, Any]:
     except TOMLDecodeError as error:
         marks = [number for number, line in enumerate(text.splitlines(), start=1) if line.startswith(("<<<<<<< ", ">>>>>>> "))]
         if not marks:
-            raise
+            meant = _meant(error.msg, text[error.pos:].partition("\n")[0], after_line=text[error.pos:error.pos + 1] in ("\n", ""))
+            if meant is None:
+                raise
+            raise TOMLDecodeError(f"{error.msg}: {meant}", text, error.pos) from None
         # As tomli's own, so that what reads a place out of it still does
         raise TOMLDecodeError(f"Git's conflict marks are in it, at line {marks[0]}: edit it to what it should say, and take them out", text, error.pos) from None
     except RecursionError as error:
