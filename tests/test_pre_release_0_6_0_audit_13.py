@@ -184,6 +184,7 @@ class TestLockLineageIdentityCliAudit13:
 
     def test_lock_put_note_writes_healthy_store_when_other_store_root_of_fails(self, tmp_path):
         healthy = FolderStore(tmp_path / "healthy")
+        healthy.root.mkdir()
         broken = MagicMock()
         broken.root_of.side_effect = StoreUnreachableError("offline")
         lock_path = tmp_path / "proj" / "chartbook.lock"
