@@ -1327,6 +1327,9 @@ def _write_trust(raw: dict) -> Path:
     finally:
         if temporary.exists():
             temporary.unlink()
+    from chartbook.identity import forget_which_are_trusted
+
+    forget_which_are_trusted()
     return path
 
 

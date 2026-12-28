@@ -237,8 +237,9 @@ def _git_environment() -> dict:
     # A folder's own .git/config may name a program for git to run as it looks at the folder: core.fsmonitor
     # runs on `git status` and `git ls-files`. ChartBook asks git about folders it is not trusted to run (a
     # snapshot is refused for one only after git is asked), so that program is never run: it only makes git
-    # faster. Added to what the environment already gives git this way
-    return with_git_config(environment, {"core.fsmonitor": "false"})
+    # faster. log.showSignature runs its gpg.program on `git log`, for a commit that says it is signed. Both are
+    # added to what the environment already gives git this way
+    return with_git_config(environment, {"core.fsmonitor": "false", "log.showSignature": "false"})
 
 
 def with_git_config(environment: dict, settings: dict) -> dict:
@@ -256,32 +257,49 @@ def with_git_config(environment: dict, settings: dict) -> dict:
     return environment
 
 
-def no_filters_unless_trusted(directory, environment: dict) -> dict:
-    """*environment* for git in a folder, with each filter driver it names emptied where the folder is not trusted.
+def git_environment_for(directory) -> dict:
+    """:func:`_git_environment` for a command that reads a folder's files or its history, which takes no lock it need not.
 
-    A filter's ``clean`` or ``process`` program, named in the folder's own
-    ``.git/config`` and chosen by its ``.gitattributes``, runs on a ``git
-    status`` of a file whose time changed: a folder that arrived with its
-    ``.git/`` (an unpacked archive) would run code. In a folder trusted to
-    render or run, filters stay (Git LFS is one), as the user set them.
+    Where the folder is not trusted, two more ways for its own
+    ``.git/config`` to name a program are shut: a folder that arrived with
+    its ``.git/`` (an unpacked archive) would run code.
+
+    - A filter's ``clean`` or ``process`` program, chosen by its
+      ``.gitattributes``, runs on a ``git status`` of a file whose time
+      changed. Each filter driver it names is emptied.
+    - Where the repository says it is a partial clone, git fetches an
+      object that is not there, from its remote and by its
+      ``core.sshCommand``. No transport is allowed.
+
+    In a folder trusted to render or run, both are as the user set them:
+    Git LFS is a filter.
     """
+    environment = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
     key = str(directory)
     if key not in _filters_emptied:
         _filters_emptied[key] = _filters_to_empty(directory, environment)
     keys = _filters_emptied[key]
-    return with_git_config(environment, {name: "" for name in keys}) if keys else environment
+    if keys is None:
+        return environment
+    return {**with_git_config(environment, {name: "" for name in keys}), "GIT_ALLOW_PROTOCOL": "none"}
 
 
-#: What :func:`no_filters_unless_trusted` found of each folder, once a process: a snapshot asks git many times
+#: What :func:`git_environment_for` found of each folder, once a process: a snapshot asks git many times. None where it is trusted
 _filters_emptied: dict = {}
 
 
-def _filters_to_empty(directory, environment: dict) -> tuple:
+def forget_which_are_trusted() -> None:
+    """Look again at whether each folder is trusted: a person has just said that one is, and git runs their filters there."""
+    _filters_emptied.clear()
+
+
+def _filters_to_empty(directory, environment: dict) -> Optional[tuple]:
+    """The settings that name a filter's program in a folder that is not trusted; None for one that is."""
     from chartbook.config import trust_of
 
     try:
         if trust_of(directory) is not None:
-            return ()
+            return None
     except (OSError, ValueError):
         pass
     try:
@@ -323,7 +341,9 @@ def _ask_git(directory: str, *arguments: str) -> Optional[str]:
             text=True,
             timeout=5,
             # An address goes into the index, which is UTF-8: a byte that is not is replaced
-            env=_git_environment(), encoding="utf-8", errors="replace"
+            # Whether the folder is trusted is itself asked with `git config`, which reads no file of the folder
+            env=git_environment_for(directory) if arguments[0] == "rev-list" else _git_environment(),
+            encoding="utf-8", errors="replace"
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -752,7 +772,7 @@ class GitFileStatus:
                 cwd=self.repo_dir,
                 capture_output=True,
                 timeout=120,
-                env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1"},
+                env={**git_environment_for(self.repo_dir), "GIT_LITERAL_PATHSPECS": "1"},
                 check=False,
             )
         except (OSError, subprocess.SubprocessError):

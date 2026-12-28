@@ -124,4 +124,4 @@ def test_a_count_below_zero_does_not_hide_the_setting(monkeypatch):
 
     monkeypatch.setenv("GIT_CONFIG_COUNT", "-1")
     environment = identity._git_environment()
-    assert environment["GIT_CONFIG_COUNT"] == "1" and environment["GIT_CONFIG_KEY_0"] == "core.fsmonitor"
+    assert environment["GIT_CONFIG_COUNT"] == "2" and environment["GIT_CONFIG_KEY_0"] == "core.fsmonitor"

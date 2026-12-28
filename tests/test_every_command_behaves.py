@@ -2,6 +2,7 @@
 
 - A file that is damaged, missing or not text ends in a message that names it, and never in a traceback.
 - A project, a store and a home may be in folders with spaces, brackets, quotes and accents in their names.
+- A folder that nobody trusted runs no code, whatever command is typed in it.
 - A command that only reads changes no file, and one that writes, run again with nothing changed, writes nothing.
 
 The commands are those of ``test_every_command_is_fast.py``, which fails for a new command until it is listed.
@@ -12,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import subprocess
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -256,3 +259,61 @@ class TestWhatIsWritten:
             if changed:
                 wrong.append(f"chartbook {line}: {', '.join(changed[:5])}")
         assert not wrong, "\n".join(wrong)
+
+
+# --- A folder that nobody trusted ------------------------------------------------
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell scripts as the programs")
+class TestAFolderThatNobodyTrusted:
+    """An archive unpacked with its ``.git/``, as a stranger sends one: its ``.git/config`` names programs for git to run.
+
+    ``chartbook docs build`` ran two of them: it asked ``git status``, and ``git log``, of the folder.
+    """
+
+    @pytest.mark.parametrize("lacks_an_object", [False, True], ids=["programs", "partial clone"])
+    def test_runs_no_code_whatever_is_typed(self, world, lacks_an_object, monkeypatch, tmp_path):
+        monkeypatch.setattr(react, "shell_path", lambda: world.root / "shell" / react.SHELL_DIR)
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        folder, marker, program = tmp_path / "unpacked", tmp_path / "ran", tmp_path / "program.sh"
+        shutil.copytree(world.project, folder, symlinks=True)
+        program.write_text(f"#!/bin/sh\nps -o args= -p $PPID >> '{marker}'\nexit 1\n", encoding="utf-8")
+        program.chmod(0o755)
+
+        def git(*words: str, given: str = "") -> str:
+            return subprocess.run(["git", *words], cwd=folder, env=world.env, check=True, capture_output=True, text=True, input=given).stdout.strip()
+
+        (folder / "src").mkdir()
+        (folder / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+        (folder / ".gitattributes").write_text("* filter=evil\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        signed = git("cat-file", "commit", "HEAD").replace(
+            "\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\n", 1
+        )
+        git("update-ref", "HEAD", git("hash-object", "-t", "commit", "-w", "--stdin", given=signed + "\n"))
+        settings = {"filter.evil.clean": program, "core.fsmonitor": program, "log.showSignature": "true", "gpg.program": program, "core.pager": program}
+        if lacks_an_object:
+            tree = git("rev-parse", "HEAD:src")
+            gone = folder / ".git" / "objects" / tree[:2] / tree[2:]
+            gone.chmod(0o600)
+            gone.unlink()
+            settings = {
+                "core.repositoryformatversion": "1", "extensions.partialClone": "origin", "remote.origin.promisor": "true",
+                "remote.origin.url": "ssh://host.invalid/x", "core.sshCommand": program,
+            }
+        for name, value in settings.items():
+            git("config", name, str(value))
+        monkeypatch.chdir(folder)
+        ran = []
+        for line in LINES:
+            os.utime(folder / "chartbook.toml", (1_000_000_000, 1_000_000_000))  # its time changed: `git status` reads it again
+            if line == "trust":
+                continue
+            CliRunner().invoke(main, line.split())
+            if marker.exists():
+                ran.append(f"chartbook {line}: {marker.read_text(encoding='utf-8').splitlines()[0]}")
+                marker.unlink()
+        assert not ran, "\n".join(["These ran code of the folder:", *ran])

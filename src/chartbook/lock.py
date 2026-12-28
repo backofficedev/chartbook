@@ -5367,12 +5367,12 @@ def _behind(
     """
     if not locked_commit or not getattr(newest, "commit", None) or _one_commit(newest.commit, locked_commit):
         return False
-    from chartbook.identity import _git_environment
+    from chartbook.identity import git_environment_for
 
     try:
         found = subprocess.run(
             ["git", "-C", str(directory), "merge-base", "--is-ancestor", newest.commit, locked_commit],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment(),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=git_environment_for(directory),
         )
     except OSError:
         found = None

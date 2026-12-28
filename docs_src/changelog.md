@@ -220,6 +220,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
+- **A folder that nobody trusted runs no program that its `.git/config` names.** `chartbook docs build` in an unpacked archive ran a git filter or a `gpg.program` of it, and several commands ran its `core.sshCommand` where the repository lacked an object.
 
 ## [0.8.0] - 2026-12-24
 
