@@ -68,7 +68,7 @@ NO_GLIMPSE_RECORDED = (
 
 #: The sections of a dataframe page, as the generator orders them.
 _DATAFRAME_PAGE = (
-    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}` - {{name | heading}}\n\n"""
+    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}`{% if name %} - {{name | heading}}{% endif %}\n\n"""
     """{% include "freshness.md" %}\n\n"""
     """{{ write_up }}"""
     """\n\n
@@ -1253,7 +1253,9 @@ class SphinxWriter:
         # What the page says where it has no chart to show, nor a file to link to
         chart_said = None
         if chart_kind == "svg_withheld":
-            chart_said = "SVG chart withheld on untrusted store builds."
+            preview = record.get("preview_path")
+            held = isinstance(preview, str) and bool(preview) and (base_dir / preview).is_file()
+            chart_said = self._svg_withheld(record if held else {**record, "preview_path": None, "stored": None}, "../../")
         elif chart_kind != "html" and not_built(record):
             chart_said = not_built_text(path=_code(location.get("path", "")), command="`chartbook run`")
         template = environment.from_string(_CHART_PAGE)
@@ -3437,6 +3439,23 @@ class SphinxWriter:
                 return ext
         return ""
 
+    @staticmethod
+    def _svg_withheld(record: dict, site: str) -> str:
+        """What the page of an SVG chart says in a site made from a store, with the chart's preview picture where it names one.
+
+        :param site: The way from the page to the root of the site that holds the chart's files.
+        """
+        from chartbook.sitefiles import NAME_A_PREVIEW, PREVIEW_SHOWN, TABLE_FILES, WITHHELD
+
+        preview = record.get("preview_path") or (record.get("stored") or {}).get("preview_path")
+        ext = Path(preview).suffix.lower() if isinstance(preview, str) else ""
+        if TABLE_FILES.get(ext) != "image" or ext == ".svg":
+            return f"{WITHHELD['svg']} {NAME_A_PREVIEW}".replace("preview_path", "`preview_path`")
+        name = _local_name(record)
+        shown = f"{site}_static/{_slug(record['pipeline'])}/{name}.preview{ext}"
+        said = f"{WITHHELD['svg']} {PREVIEW_SHOWN}".replace("preview_path", "`preview_path`")
+        return f'{said}\n\n<p><img src="{shown}" alt="{name}" style="max-width: 100%; height: auto;"></p>'
+
     def _chart_hub_embed(self, record: dict, prefix: str) -> list:
         """The chart itself on its hub, or a table's display file: the file in the newest version's site that has it, named as that version."""
         from chartbook.versions import site_path
@@ -3456,7 +3475,7 @@ class SphinxWriter:
             word = "table" if is_table else "chart"
             ext = self._stored_table_ext(record) if is_table else self._stored_chart_ext(record)
             if ext == ".svg":
-                return []
+                return ["## Chart", "", self._svg_withheld(record, f"{site}/"), ""]
             kind = TABLE_FILES[ext]
             chart = f"{site}/_static/{_slug(record['pipeline'])}/{'tables/' if is_table else ''}{_local_name(record)}{ext}"
             if kind == "image":

@@ -384,3 +384,163 @@ def test_a_picture_pasted_into_a_notebook_shows(tmp_path, writer):
         src = re.search(r'src="([^"]*)"', tag)[1]
         shown.append(base64.b64decode(src.split(",", 1)[1]) if src.startswith("data:") else (page.parent / src).read_bytes())
     assert [one[len(PICTURE):] for one in shown] == [b"one", b"two", b"three", b"four", b"five", b"six"]
+
+
+# --- What a Sphinx or an MkDocs site did not show, found by opening one with every kind of exhibit (2026-12-27) ---
+
+OLD = {"nbformat": 3, "nbformat_minor": 0, "metadata": {"name": "x"}, "worksheets": [
+    {"metadata": {}, "cells": [
+        {"cell_type": "heading", "level": 1, "metadata": {}, "source": ["An old notebook"]},
+        {"cell_type": "markdown", "metadata": {}, "source": "See [the chart](cb:chart/pie).\n"},
+        {"cell_type": "code", "language": "python", "collapsed": False, "metadata": {}, "prompt_number": 1, "input": ["forty_two()"], "outputs": [
+            {"output_type": "stream", "stream": "stdout", "text": ["printed\n"]},
+            {"output_type": "pyout", "prompt_number": 1, "metadata": {}, "text": ["42"], "png": base64.b64encode(PICTURE).decode()},
+        ]},
+    ]},
+    {"metadata": {}, "cells": [
+        {"cell_type": "code", "language": "python", "collapsed": False, "metadata": {}, "input": "1/0", "outputs": [{"output_type": "pyerr", "ename": "ZeroDivisionError", "evalue": "no", "traceback": ["ZeroDivisionError: no"]}]},
+    ]},
+]}
+
+
+def test_a_notebook_of_an_old_jupyter_is_read_as_a_new_one():
+    import nbformat
+
+    from chartbook.utils import current_notebook
+
+    new = current_notebook(json.loads(json.dumps(OLD)))
+    nbformat.validate(nbformat.from_dict({**new, "cells": [{k: v for k, v in cell.items() if k != "id"} for cell in new["cells"]], "nbformat_minor": 4}))
+    assert [cell["cell_type"] for cell in new["cells"]] == ["markdown", "markdown", "code", "code"]
+    assert "".join(new["cells"][0]["source"]) == "# An old notebook"
+    assert [one["output_type"] for one in new["cells"][2]["outputs"]] == ["stream", "execute_result"]
+    assert set(new["cells"][2]["outputs"][1]["data"]) == {"text/plain", "image/png"}
+    assert new["cells"][3]["outputs"][0]["output_type"] == "error"
+    assert current_notebook(new) == new and current_notebook([1]) == [1]
+    # A damaged one is read as far as it goes: what reads it catches no TypeError
+    for cells in (5, [{"cell_type": "code", "input": "x", "outputs": 3}], [{"cell_type": "heading", "source": ["a", 3]}]):
+        assert "cells" in current_notebook({"nbformat": 3, "worksheets": [{"cells": cells}]})
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
+def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
+    """It stopped the whole of an MkDocs build ("AttributeError: cells"), and a React site said that it has no cells."""
+    _pie(tmp_path, "directory")
+    (tmp_path / "plotly.min.js").write_text("window.Plotly = 1", encoding="utf-8")
+    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n[notebooks.old]\npath = "./old.ipynb"\n', {"old.ipynb": json.dumps(OLD)})
+    _chartbook(folder, "docs build", writer)
+    site = folder / "docs"
+    pages = [path for path in site.rglob("*") if path.suffix in (".html", ".js") and "old" in path.as_posix().replace(folder.as_posix(), "")]
+    assert any("forty_two" in text and "printed" in text and "ZeroDivisionError" in text for text in (path.read_text(encoding="utf-8") for path in pages))
+    front = (site / ("site.js" if writer == "react" else "index.html")).read_text(encoding="utf-8")
+    assert "An old notebook" in front
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_an_old_notebook_in_the_site_folder_has_its_page_too(tmp_path, writer):
+    """It is copied by another way than one that the manifest names, and still stopped an MkDocs build."""
+    folder = _project(tmp_path, "", {"docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD)})
+    _chartbook(folder, "trust", writer)
+    _chartbook(folder, "docs build", writer)
+    (page,) = (path for path in (folder / "docs/old.html", folder / "docs/old/index.html") if path.is_file())
+    text = page.read_text(encoding="utf-8")
+    assert "An old notebook" in text and "forty_two" in text and "ZeroDivisionError" in text
+    assert json.loads((folder / "docs_src/site/old.ipynb").read_text(encoding="utf-8")) == OLD
+
+
+ALTAIR = '<html><head><script src="https://cdn.jsdelivr.net/npm/vega@5"></script></head><body><div id="vis"></div></body></html>'
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_catalog_says_why_a_chart_is_not_drawn(tmp_path, writer):
+    """An empty white box stood there, or nothing for an SVG file, where the React site and the reference say why and show the preview."""
+    folder = _project(tmp_path, "\n".join(
+        f'[charts.{name}]\npath = "./{file}"' + ('\npreview_path = "./a.png"' if shown else "")
+        for name, file, shown in (("web", "web.html", True), ("bare", "web.html", False), ("drawing", "a.svg", True), ("whole", "whole.html", False))
+    ) + "\n", {"web.html": ALTAIR, "whole.html": "<html><body><p>all of it</p></body></html>", "a.png": PICTURE, "a.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>"})
+    site = _catalog(folder, writer)
+
+    def frame(name):
+        (file,) = site.glob(f"versions/*/*/_static/acme--shown/{name}.html")
+        return file.read_text(encoding="utf-8")
+
+    assert "drawn by scripts that are not in its file" in frame("web") and "Content-Security-Policy" in frame("web")
+    assert base64.b64encode(PICTURE).decode() in frame("web")
+    assert "preview_path" in frame("bare") and "<img" not in frame("bare")
+    assert "all of it" in frame("whole")
+    page = next(iter(site.glob("cb/charts/acme--shown.drawing*"))).read_text(encoding="utf-8")
+    assert "can hold a script" in page
+    (picture,) = re.findall(r'<img[^>]* src="([^"]*versions/[^"]*)"', page)
+    assert (site / "cb/charts" / picture).resolve().read_bytes() == PICTURE
+    # The pipeline's own site draws its own chart as it is
+    _chartbook(folder, "docs build", writer)
+    assert (folder / "docs/_static/acme--shown/web.html").read_text(encoding="utf-8") == ALTAIR
+
+
+def test_a_chart_that_asks_the_web_only_for_its_formulas_is_drawn(tmp_path):
+    """Plotly's ``write_html(include_mathjax="cdn")`` has the chart whole: its frame draws it, with the formulas as they were typed."""
+    import plotly.graph_objects as go
+
+    from chartbook.sitefiles import withheld_chart_page
+
+    chart = tmp_path / "chart.html"
+    whole = go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs=True, include_mathjax="cdn")
+    assert re.search(r"src=.{0,60}mathjax", whole, re.IGNORECASE)
+    chart.write_text(whole, encoding="utf-8")
+    assert withheld_chart_page(chart) is None
+    chart.write_text(go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs="cdn", include_mathjax="cdn"), encoding="utf-8")
+    assert "drawn by scripts that are not in its file" in withheld_chart_page(chart)
+
+
+def test_publish_stages_the_script_beside_a_chart(tmp_path):
+    """The staged chart was an empty box: ``include_plotlyjs="directory"`` leaves plotly.min.js beside it."""
+    folder = tmp_path / "pipe"
+    folder.mkdir()
+    _pie(folder, "directory")
+    (tmp_path / "outside.js").write_text("secret", encoding="utf-8")
+    _project(folder, '[charts.pie]\npath = "./pie.html"\n[charts.out]\npath = "./out.html"\n', {
+        "plotly.min.js": "window.Plotly = 1", "out.html": '<script src="../outside.js"></script>',
+    })
+    _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
+    assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
+
+
+@pytest.mark.filterwarnings("default")
+def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
+    """``publish = false`` keeps a file out of the staged folder, also where a chart that is staged loads it."""
+    folder = tmp_path / "pipe"
+    folder.mkdir()
+    page = '<script src="../inner/data.js"></script><script src="rows.js"></script><script src="draw.js"></script>'
+    _project(folder, '[charts.c]\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
+        "out/c.html": page, "out/draw.js": "draw()", "out/rows.js": "rows = 1", "inner/data.js": "data = 1",
+    })
+    said = _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
+    assert {"c.html", "draw.js"} <= staged and not {"rows.js", "data.js"} & staged
+    # Said, and once each: what is staged may be an empty box
+    assert said.count("loads inner/data.js, which publish = false keeps back") == 1 == said.count("loads out/rows.js, which publish = false keeps back"), said
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_dataframe_with_no_name_has_no_dash_after_its_id(tmp_path, writer):
+    folder = _project(tmp_path, '[dataframes.d]\npath = "./d.csv"\n', {"d.csv": "a\n1\n"})
+    _chartbook(folder, "docs build", writer)
+    (page,) = (path for path in (folder / "docs").rglob("*.html") if path.as_posix().endswith(("dataframes/acme--shown/d.html", "dataframes/acme--shown/d/index.html")))
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", page.read_text(encoding="utf-8"), re.DOTALL)[1]
+    assert re.sub(r"<a class=\"headerlink.*|<[^>]*>", "", title, flags=re.DOTALL).strip().endswith("acme/shown:d")
+
+
+def test_a_notebook_that_names_no_language_is_read_as_python():
+    """Sphinx warned once for each of its cells, and coloured none: jupytext writes such a notebook."""
+    from chartbook.sitefiles import name_the_language
+
+    bare = {"cells": [], "metadata": {}}
+    name_the_language(bare)
+    assert bare["metadata"]["language_info"]["name"] == "python"
+    said = {"cells": [], "metadata": {"jupytext": {"main_language": "R"}}}
+    name_the_language(said)
+    assert said["metadata"]["language_info"]["name"] == "R"
+    for kept in ({"kernelspec": {"name": "ir", "language": "R"}}, {"language_info": {"name": "julia"}}):
+        one = {"cells": [], "metadata": dict(kept)}
+        name_the_language(one)
+        assert one["metadata"] == kept

@@ -172,6 +172,16 @@ class TestAToolThatHasLostPackages:
             assert str(raised.value).endswith(f'Install it again:\n\n    {again} "chartbook-cli[sphinx]"')
 
 
+def test_a_package_that_the_tool_uses_is_brought_up_to_date_by_what_does_so(here):
+    """``pipx upgrade`` left polars as it was: the tool still admitted it."""
+    assert _installs.upgrade_said("polars") == "`pip install -U polars`, or `uv sync --upgrade-package polars` in a uv project"
+    _uv(here, '{ name = "chartbook-cli" }')
+    assert _installs.upgrade_said("polars") == "`uv tool upgrade chartbook-cli`"
+    (here / "uv-receipt.toml").unlink()
+    _pipx(here, "chartbook-cli[s3]")
+    assert _installs.upgrade_said("polars") == "`pipx reinstall chartbook-cli`"
+
+
 def test_two_versions_in_one_environment_stop(monkeypatch):
     """`pip install -U chartbook` beside chartbook-cli leaves them so."""
     assert _launcher.which_tool({}) is None
@@ -188,3 +198,14 @@ def test_a_project_kept_before_0_9_is_told_of_the_one_package_there_was(asked, p
         manifest.require_chartbook({"project": {"requires_chartbook": asked}})
     assert f'"{package}{asked}"' in str(raised.value)
     assert ("in the project's own environment" in str(raised.value)) == (package == "chartbook")
+
+
+@pytest.mark.parametrize("tool", [True, False])
+def test_an_earlier_chartbook_is_not_put_in_the_tools_place(monkeypatch, tool):
+    """`pip install "chartbook<0.9"` typed where the tool answers, as in conda's base, made every project's command the earlier one."""
+    monkeypatch.setattr(_installs, "has_tool", lambda: tool)
+    monkeypatch.setattr(_installs, "_made_by_uv", lambda: False)
+    with pytest.raises(manifest.RequiresChartbookError) as raised:
+        manifest.require_chartbook({"project": {"requires_chartbook": "<0.9"}})
+    assert ('activate that environment and type `pip install "chartbook<0.9"`' in str(raised.value)) == tool
+    assert '`uv add "chartbook<0.9"` in a uv project' in str(raised.value)

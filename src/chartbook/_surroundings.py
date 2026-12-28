@@ -174,6 +174,15 @@ def makes_its_own(script: str) -> bool:
     return _BRINGS_ITS_OWN.search(script) is not None
 
 
+#: What names an environment, or a Python by its path: `.venv/bin/python x.py`, `source .venv/bin/activate && doit`
+_NAMES_ITS_PYTHON = re.compile(r"\.venv\b|\bactivate\b|[\\/]python[\d.]*(?:\.exe)?(?![\w.\\/-])", re.IGNORECASE)
+
+
+def names_its_python(script: str) -> bool:
+    """Whether a script says itself which environment it runs in, so that the first on ``PATH`` is not the one it uses."""
+    return _NAMES_ITS_PYTHON.search(script) is not None
+
+
 def in_use(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[Path]:
     """The environment a script of the project runs in, where it is the project's own or one that was chosen; else None."""
     own, chosen = for_the_project(directory, environment)
@@ -209,6 +218,34 @@ def for_the_project(directory: Union[str, Path], environment: Mapping[str, str])
         return None, None
     base = environment.get("CONDA_DEFAULT_ENV") == "base" and first == environment.get("CONDA_PREFIX", "").strip()
     return own, None if first is None or base or _is_another_projects(first, directory) else first
+
+
+def left_unused(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[tuple]:
+    """The project's own ``.venv`` and the Python its scripts run with, where that is another's because ChartBook was not installed by itself.
+
+    ``pip install chartbook-cli`` in conda's base: the Python beside
+    ``chartbook`` may be the one the build means (:func:`is_apart`), so it
+    is used, and nothing said that the project's packages were not.
+    """
+    folder = Path(directory).resolve()
+    own = folder / ".venv"
+    if is_apart(directory, environment) or _python_in(own) is None or _same(own, sys.prefix):
+        return None
+    python = shutil.which("python", path=environment.get("PATH"))
+    # On Windows conda keeps its Python at the environment's top
+    if python is None or any(_same(os.path.dirname(python), one) for one in (_bin(own), own)) or _is_laid_over(python, own):
+        return None
+    return own, Path(python)
+
+
+def _is_laid_over(python: str, prefix: Path) -> bool:
+    """Whether a Python is of an environment that has all the packages of *prefix* too: ``uv run --with`` makes one over the project's ``.venv``."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(python)), "pyvenv.cfg"), encoding="utf-8", errors="replace") as file:
+            lines = [line.partition("=") for line in file]
+    except OSError:
+        return False
+    return any(name.strip() == "extends-environment" and _same(value.strip(), prefix) for name, _, value in lines)
 
 
 def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) -> dict:

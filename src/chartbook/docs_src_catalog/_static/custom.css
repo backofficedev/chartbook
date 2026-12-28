@@ -133,3 +133,36 @@ body:has(.postlist) .bd-page-width {
     max-width: 320px;
     max-height: 320px;
 }
+
+/* A long word (a name, an ID, an address) breaks where it must: one took the whole page off the screen's side.
+   Not in a table, whose columns would be as narrow as a letter: a table scrolls. */
+.bd-container {
+    overflow-wrap: break-word;
+}
+
+.bd-container :is(h1, h2, h3, h4, h5, h6, p, li, dt, dd, a):not(table *) {
+    overflow-wrap: anywhere;
+}
+
+.bd-article h1,
+.bd-article h1 code.literal,
+.bd-article h1 code.literal .pre {
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+}
+
+/* On paper nothing scrolls: a hash in a table took the table past the edge of the sheet, and the text with it */
+@media print {
+    .bd-main .bd-content {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    .bd-article table td,
+    .bd-article table th,
+    .bd-article table code.literal,
+    .bd-article table code.literal .pre {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+}

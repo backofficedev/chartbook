@@ -597,6 +597,67 @@ MATHJAX2_PATTERN = re.compile(
 )
 
 
+#: What Jupyter before 2015 (nbformat 3) called an output's forms, and the types they are since
+_NBFORMAT_3_FORMS = {
+    "text": "text/plain", "html": "text/html", "svg": "image/svg+xml", "png": "image/png", "jpeg": "image/jpeg",
+    "latex": "text/latex", "json": "application/json", "javascript": "application/javascript",
+}
+
+
+def current_notebook(notebook):
+    """A notebook's JSON with its cells where they are kept now; one that has them there, or is no notebook, as it is.
+
+    Jupyter before 2015 wrote nbformat 3, and a notebook that nobody has saved
+    since still has it: its cells are under ``worksheets``, a heading is a cell
+    of its own kind, and an output's forms have short names. What reads
+    ``cells`` found none, and the notebook was shown as empty.
+
+    :param notebook: The JSON of an ``.ipynb`` file, which is not changed.
+    :returns: *notebook* itself, or a new one in nbformat 4.
+    """
+    sheets = notebook.get("worksheets") if isinstance(notebook, dict) and "cells" not in notebook else None
+    if not isinstance(sheets, list):
+        return notebook
+    cells = []
+
+    def listed(value):
+        return value if isinstance(value, list) else []
+
+    for cell in (c for sheet in sheets if isinstance(sheet, dict) for c in listed(sheet.get("cells"))):
+        if not isinstance(cell, dict):
+            continue
+        kind, metadata = cell.get("cell_type"), cell.get("metadata") if isinstance(cell.get("metadata"), dict) else {}
+        if kind == "code":
+            outputs = [_current_output(output) for output in listed(cell.get("outputs")) if isinstance(output, dict)]
+            cells.append({"cell_type": "code", "execution_count": cell.get("prompt_number"), "metadata": metadata,
+                          "source": cell.get("input", ""), "outputs": outputs})
+            continue
+        source = cell.get("source", "")
+        if kind == "heading":
+            text = "".join(map(str, source)) if isinstance(source, list) else str(source)
+            level = cell.get("level") if isinstance(cell.get("level"), int) else 1
+            source = "#" * min(max(level, 1), 6) + " " + " ".join(text.split())
+        cells.append({"cell_type": "raw" if kind == "raw" else "markdown", "metadata": metadata, "source": source})
+    metadata = notebook.get("metadata") if isinstance(notebook.get("metadata"), dict) else {}
+    return {"cells": cells, "metadata": metadata, "nbformat": 4, "nbformat_minor": 0}
+
+
+def _current_output(output: dict) -> dict:
+    """An output of an nbformat 3 notebook as nbformat 4 has it."""
+    kind = output.get("output_type")
+    if kind == "stream":
+        return {"output_type": "stream", "name": output.get("stream") or "stdout", "text": output.get("text", "")}
+    if kind == "pyerr":
+        return {"output_type": "error", **{key: output.get(key) or empty for key, empty in (("ename", ""), ("evalue", ""), ("traceback", []))}}
+    current = {
+        "output_type": "execute_result" if kind == "pyout" else "display_data", "metadata": {},
+        "data": {_NBFORMAT_3_FORMS[form]: value for form, value in output.items() if form in _NBFORMAT_3_FORMS},
+    }
+    if kind == "pyout":
+        current["execution_count"] = output.get("prompt_number")
+    return current
+
+
 def strip_mathjax2_from_notebook(notebook_path):
     """Strip MathJax 2 script tags injected by Plotly from notebook cell outputs.
 
@@ -656,6 +717,7 @@ def extract_notebook_title(notebook_path):
     with open(notebook_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
 
+    nb = current_notebook(nb)
     if not isinstance(nb, dict):
         return None  # JSON, and no notebook (a list, a number): no title, and what reads it next says so
     cells = nb.get("cells")

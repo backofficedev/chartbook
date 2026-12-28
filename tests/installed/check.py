@@ -9,11 +9,16 @@ git, and nothing but the standard library.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 RATES = """\
@@ -94,6 +99,33 @@ LAST_RELEASE = json.loads((Path(__file__).resolve().parents[2] / "template" / "c
 SMALL = {
     "chartbook", "click", "colorama", "packaging", "polars", "polars-runtime-32", "python-decouple", "tomli", "tomli-w", "tomlkit",
 }
+
+
+def pretend_a_later_one(dist: Path, to: Path, version: str) -> str:
+    """Write both wheels again as if they were the release after this one, and give its version.
+
+    The code is the same: what is tried with them is what happens where the
+    tool is upgraded and a project is not, or the other way round.
+    """
+    major, minor = re.match(r"(\d+)\.(\d+)", version).groups()
+    later = f"{major}.{int(minor) + 1}.0"
+    to.mkdir()
+    for name in ("chartbook", "chartbook_cli"):
+        (wheel,) = dist.glob(f"{name}-{version}-*.whl")
+        record = f"{name}-{later}.dist-info/RECORD"
+        lines = []
+        with zipfile.ZipFile(wheel) as was, zipfile.ZipFile(to / wheel.name.replace(version, later), "w", zipfile.ZIP_DEFLATED) as now:
+            for item in was.namelist():
+                content, written = was.read(item), item.replace(f"-{version}.", f"-{later}.")
+                if written == record:
+                    continue
+                if written.endswith((".dist-info/METADATA", "/__about__.py", "chartbook_cli/__init__.py")):
+                    content = content.replace(version.encode(), later.encode())
+                now.writestr(written, content)
+                digest = base64.urlsafe_b64encode(hashlib.sha256(content).digest()).rstrip(b"=").decode()
+                lines.append(f"{written},sha256={digest},{len(content)}")
+            now.writestr(record, "\n".join([*lines, f"{record},,", ""]))
+    return later
 
 
 class Failed(Exception):
@@ -243,6 +275,60 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     run("chartbook", "docs", "build", "-f", folder=report)
     if "acme/report" not in (report / "docs" / "index.json").read_text(encoding="utf-8"):
         raise Failed("The site has no index of the project")
+
+    later = pretend_a_later_one(dist, root / "later", version)
+    environment["UV_FIND_LINKS"] = f"{dist},{root / 'later'}"
+
+    def typed(line):
+        """The words of a line that was said, as this system's shell takes them: a backslash is part of a path on Windows."""
+        return [word.strip("\"'") for word in shlex.split(line, posix=False)] if os.name == "nt" else shlex.split(line)
+
+    def as_it_says(said, begins, folder):
+        """Type the line in backquotes that begins so, as it is."""
+        line = next((one for one in re.findall(r"`([^`]+)`", said) if one.startswith(begins)), None)
+        if line is None:
+            raise Failed(f"No line that begins with {begins!r} is in what was said:\n{said}")
+        run(*typed(line), folder=folder)
+
+    print(f"\n--- One project is brought to a later release, {later}, before the tool")
+    run("uv", "add", f"chartbook=={later}", folder=report)
+    (report / "src" / "analysis.py").write_text(REPORT.replace("12.75", "11.75"), encoding="utf-8")  # what it pins now
+    has(run("chartbook", "run", "--force", folder=report), "total 11.75")
+    run("chartbook", "lock", "outputs", "--update", folder=report)
+    lockfile = (report / "chartbook.lock").read_bytes()
+    has(run("uv", "run", "chartbook", "--version", folder=report), f"chartbook {later} (client", f"chartbook-cli {version} (tool")
+    run("uv", "run", "chartbook", "lock", "--check", folder=report)
+
+    print("\n--- It then asks for the later one, and the tool says how to have it")
+    manifest = report / "chartbook.toml"
+    manifest.write_text(REPORT_TOML.replace('name = "Report"\n', f'name = "Report"\nrequires_chartbook = ">={later}"\n'), encoding="utf-8")
+    as_it_says(run("chartbook", "run", folder=report, fails=True), "uv tool ", root)
+    has(run("chartbook", "--version"), f"version {later}")
+    has(run("chartbook", "run", "--force", folder=report), "total 11.75")
+    run("chartbook", "lock", "--check", folder=report)
+
+    print("\n--- The tool is now later than the other project, and says so")
+    note = f"has chartbook {version}, which this project's code reads with"
+    said = run("chartbook", "run", "--force", folder=rates)
+    has(said, note)
+    as_it_says(said, "uv add ", rates)
+    if note in run("chartbook", "run", "--force", folder=rates):
+        raise Failed("The line that was typed did not bring the project's chartbook up to date")
+    run("chartbook", "lock", "--check", folder=rates)
+    if (report / "chartbook.lock").read_bytes() != lockfile:
+        raise Failed(f"ChartBook {later} beside {version} changed chartbook.lock")
+
+    print("\n--- Both in one environment, and one of them upgraded alone")
+    run("uv", "venv", "-q", str(root / "one"))
+    one = {**environment, "VIRTUAL_ENV": str(root / "one")}
+    both = root / "one" / ("Scripts/chartbook.exe" if os.name == "nt" else "bin/chartbook")
+    run("uv", "pip", "install", "-q", f"chartbook=={version}", f"chartbook-cli=={version}", given=one)
+    run("uv", "pip", "install", "-q", "-U", "chartbook", given=one)
+    line = re.search(r"`(uv pip install [^`]+)`", run(both, "ls", given=one, fails=True))
+    if line is None:
+        raise Failed("Two versions in one environment, and no line that mends it")
+    run(*typed(line[1]), given=one)
+    has(run(both, "--version", given=one), f"version {later}")
 
 
 if __name__ == "__main__":

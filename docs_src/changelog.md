@@ -36,6 +36,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
 - **A snapshot keeps a notebook's picture that git ignores where git tracks the same picture elsewhere**, as when a build copies `assets/` beside the notebook. It was a broken picture in a catalog. Snapshot again to have it there.
 - **An empty folder where a store was is taken for a drive that is not mounted.** `store move` copied snapshots into the empty mount point and removed them from the other store, and `snapshot` and `store import` made a new store there. They stop now, as they did where the folder was missing. To start a store again from nothing at the same place: `chartbook store remove`, then `chartbook store add`.
+- **A build says so where it does not use the project's `.venv`,** as with a `chartbook-cli` that pip put in conda's base: it ran in that Python, with its packages, without a word. One installed with `uv tool install` or `pipx` uses the `.venv`, as before.
 - `chartbook store remove` says which store takes new snapshots, where the one removed did.
 - **While a store is away, no older version is given for the newest.** `chartbook restore` put back an older version than `chartbook.lock` has, and `store export --latest` sent an older snapshot. Both name the store that is away.
 - **`chartbook run` stops where a `keep = true` output is missing and its snapshot's files are not all in the store,** as while a sync is still bringing them. It made the output again without a word. `--remake` still does.
@@ -58,6 +59,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
 - `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
 - The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
+- **The way back to ChartBook 0.8 for one project no longer changes the tool.** Where `requires_chartbook` admits none from 0.9 on, the message said `pip install "chartbook<0.9"`. Typed as it is where the tool is in conda's base, that put 0.8 in the tool's place, for every project. It says to activate the project's environment first.
+- A parquet or Arrow file that your polars is too old for says so, and how to upgrade polars. It was said to be a table of another format.
 - **`chartbook publish` keeps the dates of the data.** A published site gave each dataset the time of publishing as "Updated". `publish` also names the links to files that are not staged, and leaves out a review of an unpublished asset that names it by its whole ID.
 - **`lock outputs` and `snapshot` say when a `keep = true` output did not change and what it is made from did.** Nothing said that such an output was still made from the earlier data.
 - `chartbook audit` calls a value review stale where the claim has changed since. It said that the claim was never reviewed.
@@ -118,6 +121,14 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - In a catalog, the columns of a Markdown table keep their alignment, and a dataframe in a notebook looks as it does on the pipeline's own site.
 - A list of snapshots no longer says "declared differently: tex" of a table whose data alone changed.
 - Sites are tidier: a pipeline with nothing to draw has no empty lineage box, and a lineage fits its page; a table's note begins at the table's edge; a note whose first heading is its name has one title; an embedded claim has its sentence; the quick search shows words and no Markdown; a column's type has one name on every page.
+- **A catalog built with Sphinx or MkDocs says why it does not draw a chart**, and shows its `preview_path`, as a React one does. A chart that loads its scripts from the web or from a file beside it was an empty white box there, and an SVG chart had nothing at all.
+- **A notebook of format 3, as Jupyter wrote before 2015, has its page.** One of them stopped a whole MkDocs build with `AttributeError: cells`, and a React site said that it has no cells.
+- **`chartbook publish` stages the scripts beside an `.html` chart or table.** One written with `include_plotlyjs="directory"` was an empty box in what was staged. A script outside the project stays out, as before. So does one that an entry with `publish = false` holds, and `publish` names it.
+- **A Sphinx site prints whole, and fits a phone.** Each printed page lost its right edge, more of it where a table has a hash, and a page with a long ID or word scrolled to the side.
+- On an MkDocs site, the columns of a claim's or table's values no longer run together, and a chart in a note is as wide as the text.
+- A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
+- On a React site, "through Jan 1" of data with times in a zone is the day that the data says, for every reader. East of that zone it was the next day, beside a preview that said the first.
+- The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 
 ### Fixed
 

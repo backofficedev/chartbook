@@ -1612,6 +1612,14 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
             f' It begins as {article} {NAMES[begins]} file does: if that is what it is, its entry '
             f'in [dataframes] says so with format = "{begins}".'
         )
+    elif begins and _ends_as(sources, begins):
+        from chartbook._installs import upgrade_said
+
+        return text + (
+            f" It does begin and end as {NAMES[begins]}, so either it is damaged, or a newer polars than this one "
+            f"({pl.__version__}) wrote it, with a kind of column that this one does not have, such as a 128-bit integer. "
+            f"For that, {upgrade_said('polars')}; or have the build write the column as another kind."
+        )
     else:
         text += (
             ' If it is a table stored another way, its entry in [dataframes] says which with '
@@ -1632,6 +1640,17 @@ def _begins_as(file: str) -> Optional[str]:
     if head.startswith(b"ARROW1"):
         return "ipc"
     return None
+
+
+def _ends_as(file: str, format: str) -> bool:
+    """Whether a file's last bytes are those its format ends with, as they are not in one cut short."""
+    mark = {"parquet": b"PAR1", "ipc": b"ARROW1"}[format]
+    try:
+        with open(file, "rb") as f:
+            f.seek(-len(mark), os.SEEK_END)
+            return f.read() == mark
+    except OSError:
+        return False
 
 
 # --- In SQL -----------------------------------------------------------------
