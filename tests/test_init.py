@@ -795,7 +795,15 @@ class TestRenderingSaysWhatWentWrong:
         with pytest.raises(scaffold.ProjectExistsError) as raised:
             scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study"})
         assert raised.value.folder == tmp_path / "rates_study"
+        assert "again with another --name, or move" in str(raised.value) and "question" not in str(raised.value)  # none was asked
         assert list((tmp_path / "rates_study").iterdir()) == []
+
+    @pytest.mark.parametrize("answers, instead", [({"project_name": "{{ x"}, "with another --name"), ({"author_name": "{{ x"}, "without --name")])
+    def test_with_no_question_asked_none_is_named(self, tmp_path, answers, instead):
+        """It said to answer "the first question", where `--name` asks none."""
+        with pytest.raises(scaffold.ScaffoldError) as raised:
+            scaffold._refuse_names_the_site_does_not_take({"project_name": "Rates", "author_name": "Ann", **answers}, asked=False)
+        assert instead in str(raised.value) and "question" not in str(raised.value)
 
     @pytest.mark.parametrize("folder", ["Rates Study", "a/b", "/abs/name", "2024_rates", "beta_𝛽", ""])
     def test_a_folder_name_it_does_not_take_leaves_nothing(self, tmp_path, folder):

@@ -430,7 +430,7 @@ def render(
                     context["cookiecutter"][key] = _of_one_line(value)
             with _answers_of_one_line():
                 context["cookiecutter"] = prompt_for_config(context, no_input)
-            _refuse_names_the_site_does_not_take(context["cookiecutter"])
+            _refuse_names_the_site_does_not_take(context["cookiecutter"], asked=not no_input)
             # The answers, as `cruft link` takes them again: its private variables are the template's
             given = {key: value for key, value in context["cookiecutter"].items() if not key.startswith("_")}
             # What cruft adds, so that the context is the one `cruft create` would record
@@ -445,7 +445,7 @@ def render(
                     )
                 )
             except OutputDirExistsException:
-                raise ProjectExistsError(folder) from None
+                raise ProjectExistsError(folder, asked=not no_input) from None
             except BaseException:  # Ctrl-C, or a full disk: half a project is not left, which the next `init` would refuse for
                 if not there and folder.is_dir():
                     _make_writable(folder)
@@ -496,7 +496,14 @@ def _answers_of_one_line() -> Iterator[None]:
         prompt.read_user_variable = asks
 
 
-def _refuse_names_the_site_does_not_take(answers: dict) -> None:
+def _instead(asked: bool, at_the_question: str, from_the_name: bool = True) -> str:
+    """How another answer is given: at its question, or, where ``--name`` left nothing to ask, by what the answer was made from."""
+    if asked:
+        return f"Run `chartbook init` again and {at_the_question}"
+    return "Run `chartbook init` again " + ("with another --name" if from_the_name else "without --name, which asks for each answer")
+
+
+def _refuse_names_the_site_does_not_take(answers: dict, asked: bool = True) -> None:
     """Stop, before anything is written, on a project name or an author's name the new project's own site would refuse.
 
     The template writes both into ``chartbook.toml`` (``[project] name``
@@ -505,20 +512,21 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
     was made, and its first build stopped on its name. The rule and the
     hint are the build's own (:func:`chartbook.check.site_text_refused`).
 
+    :param asked: Whether the questions were asked, and not answered by ``--name``.
     :raises ScaffoldError: Naming the answer, why it is refused, and the
         question to answer otherwise.
     """
     from chartbook.check import site_text_refused
 
-    asked = {key: (answer, called, question) for answer, key, called, question in SITE_TEXT_ANSWERS}
+    questions = {key: (answer, called, question) for answer, key, called, question in SITE_TEXT_ANSWERS}
     project = {key: answers.get(answer) for answer, key, _, _ in SITE_TEXT_ANSWERS}
     slug = answers.get("project_slug")
     if isinstance(slug, str) and not re.fullmatch(r"[a-z][a-z0-9_]*", slug):
         # The template's own hook asks this too, of a project made by cruft; but by then a folder may have been made
         raise ScaffoldError(
             f"{slug!r} cannot be the project's folder name. It must start with a lowercase letter, and have only lowercase "
-            f"letters, numbers and underscores. Nothing was created. Run `chartbook init` again, and at the second question "
-            f"press Enter to take the name offered, or type one like 'my_project'."
+            f"letters, numbers and underscores. Nothing was created. "
+            + _instead(asked, "at the second question press Enter to take the name offered, or type one like 'my_project'") + "."
         )
     if isinstance(slug, str) and slug:
         # The folder's name, and the pipeline's ID while it has no remote: one every system can name folders after
@@ -528,35 +536,34 @@ def _refuse_names_the_site_does_not_take(answers: dict) -> None:
             portable_pipeline_id(_sanitize_component(slug))
         except ValueError as error:
             raise ScaffoldError(
-                f"The project's folder name {slug!r} cannot be used: {error} Nothing was created. Run "
-                f"`chartbook init` again and type another folder name at the second question."
+                f"The project's folder name {slug!r} cannot be used: {error} Nothing was created. "
+                + _instead(asked, "type another folder name at the second question") + "."
             ) from None
     for key, value in project.items():
         # The template's own marks: cookiecutter would read what is between them as part of the template
         if isinstance(value, str) and re.search(r"\{\{|\{%|\{#", value):
-            _, called, question = asked[key]
+            _, called, question = questions[key]
             raise ScaffoldError(
                 f"The {called} {value!r} cannot be used: a brace followed by {{, % or # is read by the project's template. "
-                f"Nothing was created. Run `chartbook init` again and give another at the {question} question."
+                f"Nothing was created. {_instead(asked, f'give another at the {question} question', key == 'name')}."
             )
     for key, error in site_text_refused(project):
-        _, called, question = asked[key]
+        _, called, question = questions[key]
         hint = f" {error.hint}" if error.hint else ""
         raise ScaffoldError(
             f"The {called} {project[key]!r} cannot be used: {error}, and the new project's site could not be "
-            f"built with it.{hint} Nothing was created. Run `chartbook init` again and give another at the "
-            f"{question} question."
+            f"built with it.{hint} Nothing was created. {_instead(asked, f'give another at the {question} question', key == 'name')}."
         )
 
 
 class ProjectExistsError(ScaffoldError):
     """The folder the project would be rendered into is there already; nothing was changed."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, asked: bool = True):
         self.folder = Path(folder)
         super().__init__(
-            f"{self.folder} is there already, so nothing was changed. Run `chartbook init` again and give "
-            f"another folder name at the second question, or move that folder."
+            f"{self.folder} is there already, so nothing was changed. "
+            + _instead(asked, "give another folder name at the second question") + ", or move that folder."
         )
 
 

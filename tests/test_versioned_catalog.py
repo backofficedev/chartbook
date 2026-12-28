@@ -861,10 +861,14 @@ class TestAPipelineFromTheStoreAlone:
         found = answer(listed)
         by_id = {record["id"]: record for records in found.values() if isinstance(records, list) for record in records}
         assert by_id["pipeline_c"]["kind"] == "pipeline"
-        assert by_id["pipeline_c:chart/chart_0_0"] == {
+        chart, taken = by_id["pipeline_c:chart/chart_0_0"], by_id["pipeline_c"]
+        assert chart.items() >= {
             "kind": "chart", "id": "pipeline_c:chart/chart_0_0", "pipeline": "pipeline_c",
             "name": "Chart 0-0", "description": "Description for chart 0-0",
-        }
+        }.items()
+        # The snapshot it is known from, as its pipeline says it
+        assert chart["commit"] and chart["made_at"] and chart["store"]
+        assert all(chart[key] == taken[key] for key in ("commit", "made_at", "store"))
         assert by_id["pipeline_c:dataframe/dataframe_0"]["kind"] == "dataframe"
         # A listing takes the flag too, after its name
         def listing(name: str) -> dict:
@@ -885,10 +889,12 @@ class TestAPipelineFromTheStoreAlone:
         with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
             manifest.write('\n[models.forecaster]\nname = "Forecaster"\npath = "_models/forecaster.bin"\ndocs = "A model."\n')
         found = answer(CliRunner().invoke(main, ["ls", "--catalog", str(folder), "--json"]))
+        no_snapshot = dict.fromkeys(("commit", "made_at", "store", "content_hash"))
         assert found["pipelines"] == [{
             "id": "pipeline_a", "kind": "pipeline", "pipeline": "pipeline_a", "name": "Pipeline PIPELINE_A", "description": "Description for Pipeline PIPELINE_A",
+            **no_snapshot,
         }]
-        assert found["models"] == [{"id": "pipeline_a:model/forecaster", "kind": "model", "pipeline": "pipeline_a", "name": "Forecaster", "description": None}]
+        assert found["models"] == [{"id": "pipeline_a:model/forecaster", "kind": "model", "pipeline": "pipeline_a", "name": "Forecaster", "description": None, **no_snapshot}]
         assert "pipeline_a:dataframe/dataframe_0" in {record["id"] for record in found["dataframes"]}
 
 
