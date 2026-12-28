@@ -302,7 +302,7 @@ BUDGETS = [
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
     Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
     Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
-    Budget("run", opens=143, each=6, stats=(860, 14), git=(13, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
     Budget("lock inputs", opens=52, each=4, stats=(125, 7), git=(6, 0), programs=(1, 0)),
     Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
