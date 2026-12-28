@@ -2,7 +2,8 @@
 
 Run from the repository root: ``python docs_src/_screenshots/make_screenshots.py``. It builds the
 Quickstart's project (``docs_src/_examples/quickstart/``, the files the Quickstart page shows) in a
-temporary folder, renders its site, and photographs pages of it with a headless Chrome or Edge.
+temporary folder, runs and snapshots it as the page says, builds the catalog, and photographs pages
+of that catalog with a headless Chrome or Edge.
 The PNGs under ``docs_src/_static/screenshots/`` are what the pages show (``only-light`` /
 ``only-dark``); this script is how they are changed. Nothing imports it.
 
@@ -13,7 +14,7 @@ as the tutorial says; ``DOCS`` is that site's folder, ``~/.chartbook/docs`` for 
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
-is read or written: the store, the cache and trust are pointed at the temporary folder.
+is read or written: the home folder, the store, the cache and trust are pointed at the temporary folder.
 """
 import os
 import shutil
@@ -41,7 +42,7 @@ CATALOG_SHOTS = [
     ("tutorial-catalog-home", "#/", (1440, 860), 0),
     ("tutorial-pipeline", "#/p/backofficedev--treasury_rate_forecasts", (1440, 900), 0),
     ("tutorial-model", "#/p/backofficedev--treasury_rate_forecasts/model/rate_forecast", (1440, 860), 0),
-    ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=versions", (1440, 900), 0),
+    ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=snapshots", (1440, 900), 0),
     ("tutorial-lineage", "#/lineage", (1440, 860), 0),
     ("guide-notebook", "#/p/backofficedev--us_treasury_curve/notebook/02_term_premium_analysis", (1440, 900), 0),
     ("guide-note", "#/p/backofficedev--us_rates_outlook/note/yield_outlook", (1440, 900), 0),
@@ -128,23 +129,39 @@ def browser() -> str:
 
 
 def build(root: Path) -> Path:
-    """The Quickstart's project, built as the page says, in a folder of *root*: its site's folder."""
+    """The Quickstart's project, built and snapshotted as the page says, in *root*: its catalog's site."""
     project = root / "my-pipeline"
     shutil.copytree(EXAMPLE, project, ignore=shutil.ignore_patterns("__pycache__", "_data", "_output", "docs"))
+    home = root / "home"
+    home.mkdir()
+    settings = root / "settings.toml"
+    settings.write_text("", encoding="utf-8", newline="\n")
     env = {
         **os.environ,
-        "CHARTBOOK_STORE": str(root / "home" / "store"),
-        "CHARTBOOK_CACHE": str(root / "home" / "cache"),
-        "CHARTBOOK_GIT_CACHE": str(root / "home" / "git"),
-        "CHARTBOOK_SYSTEM_SETTINGS": str(root / "home" / "system-settings.toml"),
-        # The Quickstart answers y when asked; this answers it without recording anything
-        "CHARTBOOK_TRUST": "all",
+        # A home of its own: the default catalog and its site are made there
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "CHARTBOOK_STORE": str(home / ".chartbook" / "store"),
+        "CHARTBOOK_CACHE": str(home / ".chartbook" / "cache"),
+        "CHARTBOOK_GIT_CACHE": str(home / ".chartbook" / "git"),
+        "CHARTBOOK_SYSTEM_SETTINGS": str(settings),
     }
-    subprocess.run(["git", "init", "--quiet"], cwd=project, check=True)
-    subprocess.run([sys.executable, "src/build_chart.py"], cwd=project, env=env, check=True)
-    chartbook = Path(sys.executable).with_name("chartbook.exe" if os.name == "nt" else "chartbook")
-    subprocess.run([str(chartbook), "docs", "build"], cwd=project, env=env, check=True)
-    return project / "docs"
+    env.pop("CHARTBOOK_TRUST", None)
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    chartbook = str(Path(sys.executable).with_name("chartbook.exe" if os.name == "nt" else "chartbook"))
+    me = ["-c", "user.name=ChartBook", "-c", "user.email=docs@example.com"]
+    for command in (
+        ["git", "init", "--quiet", "--initial-branch", "main"],
+        # What the page answers y to
+        [chartbook, "trust", "."],
+        [chartbook, "run"],
+        ["git", "add", "-A"],
+        ["git", *me, "commit", "--quiet", "-m", "First pipeline"],
+        [chartbook, "snapshot"],
+        [chartbook, "catalog", "build"],
+    ):
+        subprocess.run(command, cwd=project, env=env, check=True)
+    return home / ".chartbook" / "docs"
 
 
 def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
@@ -154,7 +171,9 @@ def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
             raw = scratch / f"{name}-{mode}.png"
             url = (site / "index.html").as_uri() + page if page.startswith("#") else (site / page).as_uri()
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=6000",
+                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=20000",
+                # Wait for every picture to be drawn: without it a thumbnail is sometimes left blank
+                "--run-all-compositor-stages-before-draw",
                 f"--window-size={width},{height + cut}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
                 url,
