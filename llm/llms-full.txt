@@ -183,6 +183,8 @@ Beside the HTML, every render writes `index.json`: a flat list of records, one p
 
 A `path` or `docs_path` naming a missing file stops the render and names it, with a hint (in a catalog, `--no-strict` skips that pipeline instead; a lone pipeline's hint never offers it, since nothing would be left). The exception: a lone pipeline that has built none of the data, charts, notebooks and models it declares (a project `chartbook init` just made, a fresh clone) is rendered with a warning on stderr that lists them; each keeps a record without `content_hash` ("not built" in its provenance panel), and a notebook's page, a chart's frame and a dataframe's glimpse say "Not built yet". It takes every declared output missing: one built in part (a clone that commits some outputs), one missing a write-up, note or README, or one whose output is there and unreadable (named; "could not be read" in a panel) is still an error, and so is one that has built nothing when `--strict` is given on the command line. A version's site built from the store shows any output its snapshot did not build that way, built in part or not, as "Not built in this version", with no advice. With `enable_data_download`, only a dataframe that is one built file is linked for download.
 
+Broken `cb:` links in a pipeline's pages do not stop the render: one warning says how many there are and where the first three are, and `chartbook run --check` lists each.
+
 **Examples:**
 ```bash
 chartbook docs build                    # into ./docs

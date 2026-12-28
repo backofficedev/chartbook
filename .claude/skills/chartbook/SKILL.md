@@ -43,7 +43,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 chartbook init              # Scaffold new project from the cookiecutter template
 chartbook init --git        # ...and git init + initial commit
 chartbook init --github     # ...and create a private GitHub repo with gh, then push (--public to override)
-chartbook docs build     # Render the HTML documentation website
+chartbook docs build     # Render the HTML documentation website. Warns once of broken `cb:` links and still builds; `run --check` lists each
 chartbook docs build --watch  # ...again on every file change (Ctrl-C to stop). It replaces what it wrote before and keeps other files in docs/; where it asks before it replaces a site, ask the person before you add -f
 chartbook docs open         # Open project docs in default browser
 # every build also writes docs/index.json: one record per pipeline, dataframe, column,

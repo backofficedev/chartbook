@@ -642,6 +642,13 @@ def generate_docs(
                 )
                 raise SystemExit(1)
 
+    if pipeline_theme == "pipeline" and site_writer != "sphinx" and not untrusted_source():  # Sphinx warns of each itself
+        from chartbook.check import broken_links_said
+
+        broken = broken_links_said(manifest, project_dir)
+        if broken:
+            _say.warning(broken)
+
     writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
         import click

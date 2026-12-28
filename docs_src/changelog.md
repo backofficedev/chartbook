@@ -311,6 +311,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook run` says to commit only where something is not committed. After it, or a second run with nothing changed, it says `For other pipelines to read it:` and `chartbook snapshot`.
 - **`chartbook ls` lists everything a pipeline declares**: its models, notebooks, notes and files too, which only `--json` had.
 - **`chartbook get-docs` of a chart, table, model, files asset, note or claim begins as a dataframe's does,** with its name, description, ID and snapshot. It began with the write-up, and nothing said of which snapshot it was. A notebook's page says where its file is; it was refused. `chartbook.assets.get_docs()` gives the write-up alone, as before.
+- `chartbook docs build` says, in one warning, how many `cb:` links of the pages are broken and where the first ones are, and builds the site. Only `chartbook run --check` said so.
 
 ## [0.8.0] - 2026-12-24
 
