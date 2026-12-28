@@ -322,6 +322,34 @@ def test_no_value_in_a_strangers_record_ends_in_a_traceback_or_reaches_the_termi
     assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
 
 
+def test_an_id_that_two_repositories_claim_is_said_and_no_traceback(world, monkeypatch):
+    """A fork that kept its ID, snapshotted into the store everybody reads."""
+    monkeypatch.chdir(world.project)
+    for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_"))]:
+        monkeypatch.delenv(variable)
+    for variable, value in world.env.items():
+        monkeypatch.setenv(variable, value)
+    made = _record(world).parent.parent
+    of_the_fork = made.with_name(made.name.rpartition("_")[0] + "_" + "f" * 12)
+    shutil.copytree(made, of_the_fork)
+    record = of_the_fork / "_chartbook" / "snapshot.json"
+    record.chmod(0o644)
+    document = json.loads(record.read_text(encoding="utf-8").replace(made.name, of_the_fork.name))
+    document["code"]["commit"], document["first_commit"], document["repository"] = "f" * 40, "e" * 40, "https://host.invalid/fork/up"
+    record.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+    wrong, said = [], 0
+    try:
+        for line in READS:
+            result = CliRunner().invoke(main, line.split())
+            said += "Several repositories claim 'acme/up'" in result.output
+            if result.exception is not None and not isinstance(result.exception, SystemExit):
+                wrong.append(f"chartbook {line}: {result.exception!r:.160}")
+    finally:
+        shutil.rmtree(of_the_fork, onerror=_let_go)
+    assert said, "no command met the two repositories"
+    assert not wrong, "\n".join(wrong)
+
+
 # --- A folder that nobody trusted ------------------------------------------------
 
 @pytest.mark.skipif(sys.platform == "win32", reason="shell scripts as the programs")

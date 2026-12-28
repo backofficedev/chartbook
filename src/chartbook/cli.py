@@ -2738,7 +2738,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
             f"There is no type {unknown[0]!r}. The types are: chart, data (or dataframe), note, note_collection, table, claim, model, "
             f"notebook, file, pipeline."
         )
-    records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    try:
+        records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    except (ValueError, OSError) as e:  # two repositories with one ID, as `chartbook ls` says it
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
     from chartbook.identity import plain_line
 
     res = search_records(

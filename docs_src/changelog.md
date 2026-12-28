@@ -224,6 +224,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **One bad record in a shared store no longer stops everybody.** A snapshot's record nested thousands deep, or with a value of the wrong kind, ended `ls`, `search`, `store gc`, `lock inputs --update` and most other commands in a traceback for all who read the store. It is named, and the rest of the store is read.
 - `chartbook get-docs`, `store verify`, `store export` and every error print a control character of somebody else's README or file name as `?`: a terminal acts on some of them.
 - `chartbook store gc --undo` puts nothing back through a link that leads out of the store.
+- `chartbook search` says so where two repositories have snapshots under one ID. It printed a traceback.
 
 ## [0.8.0] - 2026-12-24
 
