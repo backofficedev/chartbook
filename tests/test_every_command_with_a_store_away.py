@@ -107,6 +107,8 @@ STATES = {
     "not to be read": _not_to_be_read,
 }
 AWAY = list(STATES)[:5]
+SLOW = ("catalog build", "docs build", "snapshot", "run", "init")
+EVERY = bool(os.environ.get("CHARTBOOK_EVERY_STATE"))
 MODES = ("read-only", "not to be read")
 #: Nothing tells a snapshot whose record is still to come from no snapshot, so none is said to be missing: only that nothing is lost is held to
 NOT_KNOWN = "files whose record is not there yet"
@@ -134,8 +136,9 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
             computer.put_back()
     pins, wrong = computer.pins(), []
     for number, line in enumerate(LINES):
-        if state in AWAY[1:] and not os.environ.get("CHARTBOOK_EVERY_STATE") and number % len(AWAY[1:]) != AWAY.index(state) - 1:
-            continue  # five states that every command is to take alike: the first with all of them, each other with a share
+        # The first state with every command. Of the others a command is to take the four like it alike, and the slow ones take seconds: a share each
+        if (state in AWAY[1:] or line.args.startswith(SLOW) and state != AWAY[0]) and number % 4 != (list(STATES).index(state) - 1) % 4 and not EVERY:
+            continue
         if not any(path.startswith(str(computer.team)) for path in with_it_there[line].opened):
             continue  # it has nothing to do with this store
         STATES[state](computer)

@@ -266,7 +266,7 @@ def test_a_value_of_a_wrong_type_is_said(computer, opened_by):
         if file.suffix not in (".toml", ".json", ".ipynb", ".lock"):
             continue
         faults = list(_faults(file))
-        few = 3 if kind.startswith(NOT_EDITED) else 8
+        few = 3 if kind.startswith(NOT_EDITED) else 40 if len(lines) == 1 and not lines[0].args.startswith(SLOW) else 8
         for number in range(len(faults)) if EVERY else _spread(len(faults), few):
             where, value, document = faults[number]
             for line in _some(lines, number, 1):

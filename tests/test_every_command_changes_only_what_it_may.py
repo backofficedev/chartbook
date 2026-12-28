@@ -107,13 +107,16 @@ def test_one_that_is_refused_changes_nothing(computer):
         for args in _mistyped(line):
             ended = computer.run(line._replace(args=args))
             asked += 1
-            changed = computer.changed()
+            changed = computer.changed() if ended.wrote else []
             if ended.crash:
                 wrong.append(f"chartbook {args}, in {line.where}: {ended.crash}")
             elif ended.code and changed and args not in WRITTEN_ALL_THE_SAME:
                 wrong.append(f"chartbook {args}, in {line.where}: exit {ended.code}, and changed {changed[:5]}: {ended.said[-200:]!r}")
             if changed or ended.wrote:
                 computer.put_back()
+        if changed := computer.changed():  # by a program that one of them started, whose writes are not seen
+            wrong.append(f"chartbook {line.args} with a slip, in {line.where}: changed {changed[:5]}")
+            computer.put_back()
     assert asked > 300
     assert not wrong, "\n".join([f"{len(wrong)} of {asked}:", *wrong])
 

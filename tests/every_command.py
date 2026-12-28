@@ -406,7 +406,20 @@ NOTEBOOK = {
     ],
     "metadata": {}, "nbformat": 4, "nbformat_minor": 5,
 }
-INDEX = {"schema": "chartbook/index/v1", "records": []}
+
+
+def _index(state: int) -> str:
+    """A site's index.json with a record of each kind that ``index diff`` compares by what is in it, in one of two states."""
+    of = {"content_hash": "sha256:" + f"{state}" * 64, "pinned_hash": "sha256:" + f"{state}" * 64}
+    return json.dumps({"schema": "chartbook/index/v1", "root": "acme/study", "records": [
+        {"kind": "Pipeline", "id": "acme/study", "dependencies": [{"id": "acme/up", "pinned_hash": of["pinned_hash"]}],
+         "snapshots": [{"commit": f"{state}" * 40, "made_at": f"2026-10-0{state}T00:00:00Z"}]},
+        {"kind": "Dataframe", "id": "acme/study:dataframe/copy", "content_hash": of["content_hash"], "row_count": state,
+         "date_range": {"first": "2026-01-01", "last": f"2026-01-0{state}"}, "columns": [{"name": "day"}, {"name": f"ret{state}"}]},
+        {"kind": "Model", "id": "acme/study:model/ar", "content_hash": of["content_hash"], "metrics": {"r2": 0.1 * state},
+         "versions": [{"version": f"v{state}", "content_hash": of["content_hash"]}]},
+        {"kind": "Claim", "id": "acme/study:claim/slope", "content_hash": of["content_hash"], "values": {"slope": 0.4 + state}, "body": f"It is {state}."},
+    ]}) + "\n"
 
 
 #: What is new in each run: a time, a hash, a number drawn at random
@@ -768,7 +781,7 @@ def new_computer(root: Path) -> Computer:
         "study/README.md": "# Study\n\nWhat it is about.\n", "study/claims/slope.toml": "slope = 0.42\n", "study/tables/fit.toml": "[ols]\nbeta = 0.42\n",
         "study/fit.json": '{"ols": {"beta": 0.43}}\n', "study/paper.tex": "\\cbcheck{0.42}{claim/slope#slope}\n", "study/report.md": "# Report\n\nWords.\n",
         "study/parameters.json": '{"n": 3}\n', "study/look.ipynb": json.dumps(NOTEBOOK, indent=1) + "\n",
-        "study/before.json": json.dumps(INDEX) + "\n", "study/after.json": json.dumps(INDEX) + "\n",
+        "study/before.json": _index(1), "study/after.json": _index(2),
         "lone/chartbook.toml": MANIFEST_LONE, "lone/few.csv": "a,b\n1,2\n", "lone/README.md": "# Alone\n", "lone/_data/big.bin": "it took days\n",
         "old/chartbook.toml": MANIFEST_OLD, "old/claims/one.toml": '[claims.one]\nderived_from = ["dataframe/few"]\nbody = "One."\n',
         "home/system-settings.toml": '[site]\nwriter = "react"\n', "more/.keep": "",
