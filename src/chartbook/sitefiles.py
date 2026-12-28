@@ -410,7 +410,7 @@ _PARTS_OF_A_PAGE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _NAMES_A_FILE = re.compile(r"""(?P<name>(?<![\w-])(?:src|srcset|href|poster|background))(?P<is>\s*=\s*)(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'>]+))""", re.IGNORECASE)
-_NAMED_IN_CSS = re.compile(r"""/\*.*?\*/|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|(@import\s+)(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE | re.DOTALL)
+_NAMED_IN_CSS = re.compile(r"""/\*.*?(?:\*/|\Z)|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|(@import\s+)(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE | re.DOTALL)
 
 
 class _FilesOfAPage:
@@ -523,9 +523,35 @@ def _names_files(html_file: Path) -> bool:
 
 @lru_cache(maxsize=4096)
 def _names_files_of(html_file: str, *_stamp) -> bool:
+    data = Path(html_file).read_bytes()
+    if not _may_name_a_file(data):
+        return False
     page = _FilesOfAPage(Path(html_file), None)
-    page.with_files(Path(html_file).read_bytes().decode("utf-8", "surrogateescape"))
+    page.with_files(data.decode("utf-8", "surrogateescape"))
     return bool(page.found or page.missing)
+
+
+def _may_name_a_file(data: bytes) -> bool:
+    """Whether an HTML file, its scripts and comments left out, has any word that a name of a file comes after.
+
+    Asked before the page is read tag by tag: a chart is megabytes of script,
+    and a table as many of cells, and sixty of them took ten seconds of each build.
+    """
+    text = data.lower()
+    outside, at, places = [], 0, {b"<script": -1, b"<!--": -1}
+    while True:
+        for sign, place in places.items():
+            if place is not None and place < at:  # looked for again only once it is passed: many comments and no script
+                places[sign] = found if (found := text.find(sign, at)) >= 0 else None
+        begins = min((place for place in places.values() if place is not None), default=None)
+        ends = -1 if begins is None else text.find(b"</script" if begins == places[b"<script"] else b"-->", begins)
+        if ends < 0:
+            outside.append(text[at:])
+            break
+        outside.append(text[at:begins])
+        at = ends + 3
+    rest = b" ".join(outside)
+    return any(word in rest for word in (b"src", b"poster", b"<link", b"<image", b"url(", b"@import")) or re.search(rb"background\s*=", rest) is not None
 
 
 def script_copy(script: Path) -> str:
@@ -668,9 +694,7 @@ def write_not_built(index: dict, docs_build_dir: Path, skip: Iterable[str] = ())
             }
             destination = root / "cb" / "notebooks" / slug / Path(location["path"]).name
             destination.parent.mkdir(parents=True, exist_ok=True)
-            with open(destination, "w", encoding="utf-8", newline="\n") as file:
-                json.dump(notebook, file, indent=1, ensure_ascii=False)
-                file.write("\n")
+            _write_notebook(notebook, destination)
 
 
 def _read_notebook(copied: Path, record: dict) -> dict:
@@ -703,10 +727,18 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     ):
         raise refused("JSON, with no list of cells")
     if notebook is not written:  # an old one, which the notebook plugin of MkDocs stopped the whole build at
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
+        _write_notebook(notebook, copied)
     return notebook
+
+
+def _write_notebook(notebook: dict, copied: Path) -> None:
+    """Write the copy of a notebook, each letter as itself; or as its escape, where the text holds half of a character, which no file takes."""
+    text = json.dumps(notebook, indent=1, ensure_ascii=False)
+    try:
+        content = text.encode("utf-8")
+    except UnicodeEncodeError:
+        content = json.dumps(notebook, indent=1).encode("utf-8")
+    copied.write_bytes(content + b"\n")
 
 
 def _whole_notebook(copied: Path) -> Optional[dict]:
@@ -747,9 +779,7 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
         notebook.setdefault("cells", []).insert(
             0, {"cell_type": "markdown", "metadata": {}, "source": [f"# {title}\n"]}
         )
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
+        _write_notebook(notebook, copied)
 
 
 #: The MIME type Plotly saves a figure under in a notebook's output, when the renderer writes no HTML
@@ -1394,9 +1424,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         if _as_the_site_shows_it(
             notebook, copied, record["id"], Path(source) if source else None, folders.get(record.get("pipeline")), record["pipeline"], nb_rel, cb_writer, size_threshold,
         ):
-            with open(copied, "w", encoding="utf-8", newline="\n") as file:
-                json.dump(notebook, file, indent=1, ensure_ascii=False)
-                file.write("\n")
+            _write_notebook(notebook, copied)
 
 
 def copy_theme_files(docs_src_dir: Path, docs_build_dir: Path, charts: bool = True, templates: bool = True) -> None:
@@ -1447,6 +1475,15 @@ def _a_site_page(relative: Path) -> bool:
     if len(parts) == 1 and (lower_name.startswith("conf.py") or lower_name in ("docutils.conf", "mkdocs.yml")):
         return False
     return True
+
+
+def site_notebook(site_folder: str, relative: str) -> Optional[str]:
+    """The page of a notebook of the site folder, by its path there: that path, or None where the site has no such page (:func:`copy_site_pages`)."""
+    try:
+        here = not relative.startswith("../") and _a_site_page(Path(relative)) and (Path(site_folder) / relative).is_file()
+    except (OSError, ValueError):
+        return None
+    return relative if here and not untrusted_source() else None
 
 
 #: The pages Sphinx writes at a site's root itself; a site page by one of these names would be replaced.
@@ -1546,9 +1583,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
                 _as_the_site_shows_it(
                     written, destination, relative.as_posix(), source, Path(pipeline_folder) if pipeline_folder else None, record["id"], relative.as_posix(), cb_writer, size_threshold,
                 )
-                with open(destination, "w", encoding="utf-8", newline="\n") as file:
-                    json.dump(written, file, indent=1, ensure_ascii=False)
-                    file.write("\n")
+                _write_notebook(written, destination)
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":

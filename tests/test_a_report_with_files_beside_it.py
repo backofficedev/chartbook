@@ -101,3 +101,20 @@ def test_nothing_from_outside_the_project_goes_in(project, tmp_path):
     sites.put(project, "out/report.html", f'<link rel="stylesheet" href="../../secret.css"><img src="../../secret.png"><img src="{tmp_path.as_posix()}/secret.png"><p>Résumé</p>')
     sites.chartbook(project, f"docs build -f {tmp_path / 'site'}", "mkdocs")
     assert not [path for path in (tmp_path / "site").rglob("*.html") if b"a secret" in sites.everything_in(path.read_bytes())]
+
+
+def test_a_large_chart_and_a_table_that_name_no_file_are_told_so_at_once():
+    """Each was read tag by tag in every build, a fifth of a second for four megabytes: a site of sixty of them took six times as long."""
+    import time
+
+    from chartbook.sitefiles import _FilesOfAPage, _may_name_a_file
+
+    chart = b"<html><body><div></div><script>" + b'var x = ["src=", "a<b"];' * 160_000 + b"</script></body></html>"
+    table = b"<style>td { background: #fff }</style><table>" + b'<tr><td class="x">1.23</td></tr><!-- src="x" -->\n' * 80_000 + b"</table>"
+    began = time.process_time()
+    assert not _may_name_a_file(chart) and not _may_name_a_file(table)
+    _FilesOfAPage(Path("a.html"), None).with_files("<style>" + "/* " * 40_000 + "</style>")  # a comment that is never closed
+    assert time.process_time() - began < 1
+    for named in ('<IMG SRC="a.png">', "<script src=a.js></script><link rel=stylesheet href=a.css>", "<style>p { background: url(a.png) }</style>",
+                  "<!-- x --><style>@import 'a.css';</style>", '<td background = "a.png">', "<!-- never closed <img src=a.png>", REPORT):
+        assert _may_name_a_file(named.encode("utf-8")), named

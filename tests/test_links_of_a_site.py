@@ -4,6 +4,7 @@
 """
 
 import re
+from urllib.parse import quote, unquote
 
 import pytest
 
@@ -13,13 +14,16 @@ from tests.links_of_a_site import broken, read
 pytestmark = pytest.mark.usefixtures("shell_in_other_processes")
 
 #: Every page links to these: the file a person writes, from the project's root, and the page's title there
-FILES = {"README.md": None, "notes/method.md": "A note", "src/model.ipynb": "A notebook", "site_pages/data.md": "A page of the site"}
+FILES = {
+    "README.md": None, "notes/method.md": "A note", "src/model.ipynb": "A notebook", "site_pages/data.md": "A page of the site",
+    "site_pages/two words.md": "A page of two words", "site_pages/not named.ipynb": "A notebook that chartbook.toml does not name",
+}
 CB = ["cb:chart/c", "cb:dataframe/d", "cb:dataframe/d#x", "cb:table/t", "cb:table/t#a", "cb:claim/peak", "cb:claim/peak#peak", "cb:model/m", "cb:file/f", "cb:note/method", "cb:notebook/model"]
 
 
 def _links(folder: str) -> str:
     up = "../" if folder else ""
-    return "\n\n".join([*(f"[to {file}]({up}{file})" for file in FILES), *(f"[to {link}]({link})" for link in CB), f"![]({'' if folder else 'pictures/'}a%20picture.png)"]) + "\n"
+    return "\n\n".join([*(f"[to {file}]({up}{quote(file)})" for file in FILES), *(f"[to {link}]({link})" for link in CB), f"![]({'' if folder else 'pictures/'}a%20picture.png)"]) + "\n"
 
 
 @pytest.fixture
@@ -62,7 +66,7 @@ def test_every_page_leads_to_every_other(writer, project, tmp_path):
     site = tmp_path / "site"
     sites.chartbook(project, f"docs build -f {site}", writer)
     pages = {
-        "index.html", "data.html", "cb/method.html", "cb/notebooks/acme--links/model.html", "cb/charts/acme--links.c.html",
+        "index.html", "data.html", "two words.html", "not named.html", "cb/method.html", "cb/notebooks/acme--links/model.html", "cb/charts/acme--links.c.html",
         *(f"cb/{kind}/acme--links/{name}.html" for kind, name in (("dataframes", "d"), ("tables", "t"), ("claims", "peak"), ("models", "m"), ("files", "f"))),
     }
     for page in pages:
@@ -70,13 +74,14 @@ def test_every_page_leads_to_every_other(writer, project, tmp_path):
         for file, title in FILES.items():
             link = re.search(rf'<a [^>]*href="([^"]*)"[^>]*>\s*(?:<[^>]*>)*to {re.escape(file)}<', text)
             assert link, f"{page} has no link to {file}"
-            target = (site / page).parent / link[1].partition("#")[0] if link[1].partition("#")[0] else site / page
+            target = (site / page).parent / unquote(link[1].partition("#")[0]) if link[1].partition("#")[0] else site / page
             shown = target.read_text(encoding="utf-8")
             assert re.search(rf"<h1[^>]*>\s*{title or 'Links'}<", shown), f"{page} leads to {link[1]} for {file}"
         for link in CB:
             assert re.search(rf"<a [^>]*>\s*(?:<[^>]*>)*to {re.escape(link)}<", text), f"{page} has no link to {link}"
 
 
+@pytest.mark.a_dead_link("not%20named.ipynb")  # of a store's files a site has pages and pictures alone, and no notebook that the manifest does not name
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
 def test_a_catalog_leads_on_to_a_versions_pages_and_places(writer, project):
     sites.chartbook(project, "run --snapshot", writer)
