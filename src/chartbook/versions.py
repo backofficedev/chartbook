@@ -419,8 +419,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool
             folder = Path(scratch) / slug(taken.pipeline).split("--")[-1]
             try:
                 # Its documents, charts, notebooks and notes; the data is shown from the snapshot's index
-                with store.reading():  # or the store's records are looked through again for every asset of it
-                    laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
+                laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
             except snapshots.StoreNotReadyError as error:
                 # Not all in the store yet, a sync not finished perhaps: tried again next time
                 why = f"it is not all in the store yet: {_one_line(error)}"
@@ -729,7 +728,8 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
-                rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
+                with store.reading():  # or the store's records are looked through again for every asset of the version
+                    rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
             except ValueError:
                 continue
             if rendered.built:
