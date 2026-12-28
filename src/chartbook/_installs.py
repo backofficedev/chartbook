@@ -187,6 +187,13 @@ def add_said(*packages: str) -> str:
     return f"`{'uv pip' if _made_by_uv() else 'pip'} install {named}`, or `uv add {named}` in a uv project"
 
 
+def upgrade_said(name: str) -> str:
+    """What brings a package that ChartBook uses up to date in this environment: the tool's, by what installed it, or a project's."""
+    if installer():
+        return f"`{install_line(upgrade=True)}`"
+    return f"`{'uv pip' if _made_by_uv() else 'pip'} install -U {name}`, or `uv sync --upgrade-package {name}` in a uv project"
+
+
 def lines_to_the_tool(environment: str = "") -> list:
     """For a client installed as a tool, which ``chartbook`` was until 0.9: what puts the tool in its place.
 
