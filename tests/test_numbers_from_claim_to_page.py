@@ -325,7 +325,7 @@ def test_the_scores_of_a_catalogs_sphinx_site_have_it_too():
 
     stored = kept_for_a_page({"metrics": {"rmse": float("nan"), "n": 12345678901234567890, "r2": -0.031, "note": "text"}})
     page = "\n".join(SphinxWriter({"records": [], "pipelines": []}, theme="catalog")._stored_model_sections({}, stored, "p.md"))
-    assert "| rmse | NaN |" in page and "| n | 12345678901234567890 |" in page and "| r2 | -0.031 |" in page and "note" not in page
+    assert "| rmse | NaN |" in page and "| n | 12,345,678,901,234,567,890 |" in page and "| r2 | -0.031 |" in page and "note" not in page
 
 
 def test_a_review_of_a_whole_pipeline_is_said_by_its_commit():

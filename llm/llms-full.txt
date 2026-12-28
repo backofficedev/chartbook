@@ -173,7 +173,7 @@ chartbook upgrade [--write] [--private-notebooks | --publish-notebooks] [--proje
 
 ### chartbook docs build
 
-Render the documentation site with `chartbook docs build`. `chartbook run` runs the build script and builds no site: make `chartbook docs build` the script's last step to have one after every run. Pipeline rendering uses the trust gate. Catalogs use `chartbook catalog build` and render stored snapshots without working-member trust.
+Render the documentation site with `chartbook docs build`. `chartbook run` runs the build script and builds no site: make `chartbook docs build` the script's last step to have one after every run. Pipeline rendering uses the trust gate. Catalogs use `chartbook catalog build` and render stored snapshots without working-member trust. Where a number cited in the text is not the stored one, it warns once with how many and in which files, and still builds: `chartbook run --check` lists them and fails.
 
 ```bash
 chartbook docs build [OPTIONS] [OUTPUT_DIR]
