@@ -801,7 +801,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             snapshot.make(other, made_at=LATER)
         said = " ".join(str(refused.value).split())
         assert f"The store 'first' ({there['first']}) is not there, though this machine has seen a store there before" in said
-        assert "Mount it and try again; if you mean to start the store again from nothing, make that folder and try again." in said
+        assert "Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove`), make that folder, and add it again (`chartbook store add`)." in said
         assert not there["first"].exists(), "a snapshot made the first store's folder anew where its drive is not mounted"
         result = _run("lock", "inputs", "--update", "--project-dir", str(there["consumer"]))
         assert result.exit_code == 1 and "not moved" in result.output, result.output
@@ -825,11 +825,17 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             FolderStore(there["first"]).note_origin("0" * 40, "chartbook", str(other))
         assert not there["first"].exists()
 
-    def test_its_folder_made_again_by_hand_is_written_to(self, the_first_store_seen_and_away, tmp_path):
-        """The way out the refusal names, to start the store again from nothing."""
+    def test_its_folder_made_again_and_added_again_is_written_to(self, the_first_store_seen_and_away, tmp_path):
+        """The way out the refusal names, to start the store again from nothing: the folder alone may be a mount point."""
         there = the_first_store_seen_and_away
         there["first"].mkdir()
         other = _pipeline(tmp_path / "other", "acme/other", rows=15)
+        with pytest.raises(StoreError):
+            snapshot.make(other, made_at=LATER)
+        assert _run("store", "remove", "first").exit_code == 0
+        assert _run("store", "add", "first", str(there["first"])).exit_code == 0
+        second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
+        assert [done.exit_code for done in second] == [0, 0]
         made = snapshot.make(other, made_at=LATER).snapshot
         assert made.path.is_relative_to(there["first"])
 

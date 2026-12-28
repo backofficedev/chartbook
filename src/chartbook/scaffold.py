@@ -436,6 +436,8 @@ def render(
             # What cruft adds, so that the context is the one `cruft create` would record
             context["cookiecutter"]["_template"] = TEMPLATE_REPOSITORY
             context["cookiecutter"]["_commit"] = commit
+            folder = Path(output_dir) / str(context["cookiecutter"].get("project_slug", ""))
+            there = os.path.lexists(folder)
             try:
                 project_dir = Path(
                     generate_files(
@@ -443,8 +445,12 @@ def render(
                     )
                 )
             except OutputDirExistsException:
-                folder = Path(output_dir) / str(context["cookiecutter"].get("project_slug", ""))
                 raise ProjectExistsError(folder) from None
+            except BaseException:  # Ctrl-C, or a full disk: half a project is not left, which the next `init` would refuse for
+                if not there and folder.is_dir():
+                    _make_writable(folder)
+                    shutil.rmtree(folder, ignore_errors=True)
+                raise
     finally:
         logger.removeHandler(quiet)
         logger.propagate = propagated

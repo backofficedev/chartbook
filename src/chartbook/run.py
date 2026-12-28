@@ -274,7 +274,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
 
     :raises ValueError: If the manifest cannot be read.
     :raises chartbook.snapshot.SnapshotError: If whether the store has one
-        cannot be told, as a snapshot's record cannot be read.
+        cannot be told, as a snapshot's record cannot be read; or if a
+        snapshot holds it and its bytes are not in the store, or not whole.
     """
     from chartbook import hashing
     from chartbook.resolve import declared_files
@@ -326,20 +327,27 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
             holder, why = snapshots.restorable_table(
                 directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline, line
             )
-            if isinstance(why, snapshots.CannotTell):
-                raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
+            if holder is None and why != snapshots.NO_SNAPSHOT_HOLDS_IT:
+                raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
             continue
-        # The one `chartbook restore` would use, by the same rule: a version
-        # whose bytes are not in the store is nothing to put back, so the
-        # build is not stopped for it
+        # The one `chartbook restore` would use, by the same rule. A version whose bytes are not in the store stops
+        # the build too: they may be on their way, in a sync
         holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline, line=line)
-        if isinstance(why, snapshots.CannotTell):
-            raise snapshots.SnapshotError(f"{name} is kept, and is not on disk, and {why}")
+        if holder is None and why != snapshots.NO_SNAPSHOT_HOLDS_IT:
+            raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
         if holder is not None:
             held.append((name, declared[name][0], holder))
     return held
+
+
+def _kept_and_not_to_be_had(name: str, why: str) -> str:
+    """What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it."""
+    from chartbook import snapshot as snapshots
+
+    waits = "" if isinstance(why, snapshots.CannotTell) else ". If a sync is still bringing its files, wait for it to finish"
+    return f"{name} is kept, and is not on disk, and {why.rstrip('.')}{waits}"
 
 
 def kept_cut_short(directory: Union[str, Path], declared: str) -> Optional[Path]:

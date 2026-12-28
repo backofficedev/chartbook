@@ -1718,7 +1718,8 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
     restore`` is still writing, or left when it was killed, is no change,
     whatever ``.gitignore`` says of it (:func:`chartbook.hashing.is_arriving`):
     a ``.gitignore`` that names files (``*.bin``) and not their folder
-    does not name it.
+    does not name it. Nor is what a killed write of the lockfile left
+    beside it (:func:`chartbook.lock.left_by_a_write`).
 
     :param ignoring: File names that do not count, wherever they are. The
         lockfile that ``chartbook run`` writes before a build is one.
@@ -1730,6 +1731,8 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
     :returns: One line for each, as ``git status --porcelain`` prints it,
         with paths from the top of the repository.
     """
+    from chartbook.lock import left_by_a_write
+
     # -z: one record per NUL, and paths as they are, not quoted and escaped
     # as they would be for a terminal. A rename or copy has the old path in
     # a record of its own, which follows.
@@ -1751,7 +1754,7 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
             index += 1
         if os.path.basename(path.split(" -> ")[-1]) in ignoring:
             continue
-        if status == "??" and hashing.under_arriving(path):
+        if status == "??" and (hashing.under_arriving(path) or left_by_a_write(path)):
             continue
         found.append(f"{status} {path}")
     return found
@@ -7057,6 +7060,11 @@ def version_to_restore(
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
             return found, said if passed_over else "", True
         passed_over = passed_over or why or f"the file of the snapshot at {taken.commit[:7]} could not be read in the store"
+    from chartbook.multi_store import stores_away_said
+
+    away = stores_away_said(store, pipeline)
+    if away:  # the version locked may be in it: an older one is never put back in its place
+        return None, CannotTell(away), False
     found, why = of_this_line()
     if found is None:
         return None, why, False

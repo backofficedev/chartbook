@@ -3460,6 +3460,9 @@ class FolderStore(Store):
         if dry_run:
             return done
         self._forget()
+        # A snapshot's record goes back last, as one is written last, and an increment's after the one it builds on:
+        # stopped half-way, the store has no record of files that are still in the trash
+        to_move.sort(key=lambda moved: (moved[1] in restored_records, "increments" in moved[1].relative_to(self.root).parts[:1]))
         for source, target in to_move:
             os.makedirs(_any_length(target.parent), exist_ok=True)
             if not replace_when_free(_any_length(source), _any_length(target)):
@@ -3529,13 +3532,15 @@ class FolderStore(Store):
             with contextlib.suppress(OSError):
                 if os.path.isfile(_any_length(source)) or os.path.islink(_any_length(source)):
                     _remove_file(Path(_any_length(source)))
+        for folder, _, _ in sorted(os.walk(_long_form(run.folder)), key=lambda walked: len(walked[0]), reverse=True):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # only where it is empty
+        # Its record last: a run without one is taken for a gc still under way, and the next --undo refuses for a while
         with contextlib.suppress(OSError):
             for name in os.listdir(_any_length(run.folder)):
                 if name == TRASH_RECORD or name.startswith(TRASH_RECORD + "."):
                     _remove_file(Path(_any_length(run.folder / name)))
-        for folder, _, _ in sorted(os.walk(_long_form(run.folder)), key=lambda walked: len(walked[0]), reverse=True):
-            with contextlib.suppress(OSError):
-                os.rmdir(folder)  # only where it is empty
+            os.rmdir(_any_length(run.folder))
 
     def _run_holding_a_base(self, moves: list, runs: list) -> Optional["TrashRunFound"]:
         """Of *runs*, one that holds the record of a complete snapshot an increment in *moves* builds on, which neither the store nor *moves* has; None if none does."""

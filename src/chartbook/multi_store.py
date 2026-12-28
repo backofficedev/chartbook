@@ -32,7 +32,9 @@ class NamedStore:
 
     @property
     def reachable(self):
-        return not self.unavailable and (not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only))
+        if self.unavailable or (isinstance(self.store, FolderStore) and self.store.root.is_dir() and seen_and_missing(self.store)):
+            return False
+        return not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only)
 
     @property
     def away(self) -> bool:
@@ -113,7 +115,22 @@ def why_unread(entry, alone: bool = False) -> str:
 
 def seen_and_missing(store) -> bool:
     """Whether a store's folder is missing where this machine has seen a store (:func:`_remember`): its drive is not mounted, or its sync has not started, and a write would make it anew at that path."""
-    return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
+    return isinstance(store, FolderStore) and _nothing_of_a_store_in(store.root) and _seen_here(store.root)
+
+
+def _nothing_of_a_store_in(root: Path) -> bool:
+    """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
+
+    if (root / MARKER_FILE).is_file():
+        return False
+    try:
+        held = {name.casefold() for name in os.listdir(root)}
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
 def stores_away_said(store, pipeline: str = "") -> str:
@@ -158,7 +175,8 @@ def seen_and_missing_said(name, store) -> str:
     return (
         f"{named} is not there, though this machine has seen a store there before: its drive may not be mounted, or "
         f"its sync not started. Nothing was written, since a write would make the store anew in that place. Mount it "
-        f"and try again; if you mean to start the store again from nothing, make that folder and try again."
+        f"and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove`), "
+        f"make that folder, and add it again (`chartbook store add`)."
     )
 
 
@@ -198,6 +216,12 @@ def _remember(root: Path) -> None:
         note.write_text(f"{root}\n", encoding="utf-8", newline="\n")
     except (OSError, ValueError):
         pass
+
+
+def forget_seen(root: Path) -> None:
+    """Forget that a store was seen in a folder (:func:`_remember`): one added to the catalog again may be started from nothing."""
+    with contextlib.suppress(OSError, ValueError):
+        _seen_file(root).unlink(missing_ok=True)
 
 
 def shows_a_pin(store, hashes, snapshots) -> bool:
