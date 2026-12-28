@@ -28,11 +28,13 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import warnings
 from pathlib import Path
@@ -94,7 +96,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "link": (Line("link acme/up ../up", "project"),),
     "lock": (Line("lock"), Line("lock --check")),
     "lock inputs": (Line("lock inputs", "project default team"), Line("lock inputs --update", "project default team"), Line("lock inputs --check")),
-    "lock outputs": (Line("lock outputs", "lone", where="lone"), Line("lock outputs --update", "project"), Line("lock outputs --check")),
+    "lock outputs": (Line("lock outputs", "lone", where="lone"), Line("lock outputs --update", "lone", where="lone"), Line("lock outputs --check")),
     "ls": (Line("ls"), Line("ls --json")),
     "ls charts": (Line("ls charts"),),
     "ls claims": (Line("ls claims"),),
@@ -128,7 +130,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "store ls": (Line("store ls"), Line("store ls acme/up")),
     "store migrate": (Line("store migrate --dry-run --store team"),),
     "store move": (Line("store move acme/lone --to team", "default team home"), Line("store move acme/lone --to team --dry-run")),
-    "store own": (Line("store own team", "team"),),
+    "store own": (Line("store own course", "course"),),
     "store remove": (Line("store remove team", "home"),),
     "store verify": (Line("store verify"),),
     "tables get": (Line("tables get table/fit#ols/beta"),),
@@ -407,6 +409,10 @@ NOTEBOOK = {
 INDEX = {"schema": "chartbook/index/v1", "records": []}
 
 
+#: What is new in each run: a time, a hash, a number drawn at random
+OF_THE_MOMENT = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:?\d\d:?\d\d(\.\d+)?Z?|\d{8}T\d{6}Z?|(?<![0-9a-zA-Z])[0-9a-f]{12,64}(?![0-9a-zA-Z])")
+
+
 class Ended(NamedTuple):
     """How a command ended."""
 
@@ -448,7 +454,7 @@ class Computer:
         self.up, self.study, self.lone, self.out = (self.here / name for name in ("up", "study", "lone", "out"))
         self.team, self.default = self.here / "team", self.user / ".chartbook" / "store"
         self.cache = self.home / "cache"
-        self.stores = {"default": self.default, "team": self.team}
+        self.stores = {"default": self.default, "team": self.team, "course": self.here / "course"}
         self._kept: dict = {}  # each path -> what it looked like when it was put there
         self._empty: list = []
 
@@ -480,13 +486,15 @@ class Computer:
                     if (module.__name__, name) in _memories():
                         value.clear()
 
+    def folder(self, line: Line) -> Path:
+        return self.here / line.where
+
     def run(self, line: Line, act=None) -> Ended:
         """Type *line*, with *act* before each of its writes (:func:`at_each_write`)."""
         self.forget_what_was_read()
         args = [word.replace("{here}", str(self.here)) for word in line.args.split()]
-        folder = {"up": self.up, "study": self.study, "lone": self.lone, "out": self.out, "old": self.here / "old"}[line.where]
         with pytest.MonkeyPatch.context() as patch:
-            patch.chdir(folder)
+            patch.chdir(self.folder(line))
             with _warnings_said(), at_each_write(self.here, act) as wrote:
                 ended = CliRunner().invoke(main, args, input=line.typed.replace("{here}", str(self.here)))
         crash = ""
@@ -586,6 +594,23 @@ class Computer:
             elif one and was and one[0] == was[0] == "folder":
                 continue
             found.append(name.as_posix())
+        return found
+
+    def changed_files(self) -> dict:
+        """Each file of :meth:`changed` by a name that is the same in two runs, which has no time, hash or number drawn at random: names on disk.
+
+        Without what says nothing of what a command did: what a store's writer keeps beside it while it works, a store's words for a
+        person who looks in it, which run of ``store gc`` moved what is in the trash, and the two notes that a stopped ``store gc`` or
+        ``store move`` may leave of a snapshot whose files it did take: where it was made, and that it was cleared.
+        """
+        found: dict = {}
+        for name in self.changed():
+            file = str(self.here / name)
+            if os.path.isdir(file) or self._kept.get(file, " ")[0] == "folder" or _AT_WORK in name or name.endswith(("/README.txt", "/gc.json", "/CLEARED.txt"))\
+                    or "/_chartbook/origins/" in name:
+                continue
+            plain = re.sub(r"/_chartbook/trash/[^/]+", "/_chartbook/trash/*", name)
+            found.setdefault(OF_THE_MOMENT.sub("*", plain), []).append(name)
         return found
 
     @staticmethod
@@ -758,10 +783,11 @@ def new_computer(root: Path) -> Computer:
                 shutil.rmtree(computer.up / file) if (computer.up / file).is_dir() else (computer.up / file).unlink(missing_ok=True)
             shutil.copytree(pool / str(state), computer.up / "_data" / "parts")
             shutil.copyfile(pool / str(state) / "part-0.parquet", computer.up / "_data" / "returns.parquet")
-            shutil.copyfile(pool / f"{state}.csv", computer.up / "_data" / "costly.csv")
+            # The same each time: a snapshot that holds another version of it is kept by every `store gc`
+            shutil.copyfile(pool / "3.csv", computer.up / "_data" / "costly.csv")
             _write(computer.up / "state.txt", f"{state}\n")
             computer.commit(computer.up)
-            typed("up", f"snapshot --as-is --store {store}")
+            typed("up", f"snapshot --as-is --store {store}{'' if state == 4 else ' --complete'}")  # which builds on none, so that one may go
 
         upstream(0, "team")
         upstream(1, "team")
@@ -780,6 +806,10 @@ def new_computer(root: Path) -> Computer:
             computer.commit(computer.study)
             typed("study", "run", "snapshot --store team", "docs build -f")
         typed("up", "run --remake", "catalog disable acme/off")
+        # A store with nothing in it yet that another person made
+        marker = json.loads((computer.team / "store.json").read_text(encoding="utf-8"))
+        _write(computer.here / "course" / "store.json", json.dumps({**marker, "owner": "someone@example.edu"}) + "\n")
+        typed("up", f"store add course {computer.here / 'course'}")
         # Another person's note of a lockfile, for `store forget`
         note = next(iter((computer.team / "_chartbook" / "roots").glob("*.json")))
         said = {**json.loads(note.read_text(encoding="utf-8")), "person": "someone@example.edu"}
@@ -797,3 +827,68 @@ def sampled(count: int, most: int) -> list[int]:
     if count <= most or os.environ.get("CHARTBOOK_EVERY_WRITE"):
         return list(range(1, count + 1))
     return sorted({1 + round(step * (count - 1) / (most - 1)) for step in range(most)})
+
+
+# --- Another command, in a process of its own ------------------------------------------
+
+#: Says when it is about to wait for a lock, and when it has it: what waits for the command that holds one is not slow
+_BESIDE = """
+import os, sys, webbrowser
+said = open(os.environ["SAID_TO"], "a", encoding="utf-8", buffering=1)
+if os.name == "nt":
+    import msvcrt as module
+    name = "locking"
+else:
+    import fcntl as module
+    name = "flock"
+real = getattr(module, name)
+def locked(*args):
+    print("waits", file=said)
+    try:
+        return real(*args)
+    finally:
+        print("goes on", file=said)
+setattr(module, name, locked)
+webbrowser.open = lambda url: True
+from pathlib import Path
+from chartbook.writers import react
+react.shell_path = lambda: Path(os.environ["SHELL_FILES"])
+from chartbook.cli import main
+main.main(args=sys.argv[1:], prog_name="chartbook")
+"""
+
+
+class Beside:
+    """A command that runs beside another, in a process of its own (:meth:`Computer.start`)."""
+
+    def __init__(self, computer: Computer, line: Line):
+        self.said_to = computer.root / "beside.txt"
+        self.said_to.write_text("", encoding="utf-8")
+        self.output = open(computer.root / "beside-output.txt", "w+", encoding="utf-8", errors="replace")
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", _BESIDE, *(word.replace("{here}", str(computer.here)) for word in line.args.split())],
+            cwd=computer.folder(line), env={**os.environ, "SAID_TO": str(self.said_to), "SHELL_FILES": str(computer.root / "shell"), "PYTHONIOENCODING": "utf-8"},
+            stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT,
+        )
+
+    def ended_or_waits(self, seconds: float = 60) -> None:
+        """Wait until it has ended, or waits for a lock that another holds."""
+        until, waited = time.monotonic() + seconds, 0
+        while self.process.poll() is None and time.monotonic() < until:
+            said = self.said_to.read_text(encoding="utf-8").split("\n")
+            waited = waited + 1 if said[-2:-1] == ["waits"] else 0
+            if waited > 10:
+                return
+            time.sleep(0.02)
+
+    def ended(self, line: Line) -> Ended:
+        try:
+            code = self.process.wait(120)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            code = -1
+        self.output.seek(0)
+        said = self.output.read()
+        self.output.close()
+        crash = "did not end" if code == -1 else said[-600:] if "Traceback (most recent call last)" in said else ""
+        return Ended(line, code, said, crash, [], set())

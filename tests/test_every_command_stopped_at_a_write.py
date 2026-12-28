@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from tests.every_command import WRITES, Computer, Line, a_process_that_is_gone, ctrl_c, full_disk, sampled
+from tests.every_command import OF_THE_MOMENT, WRITES, Computer, Line, a_process_that_is_gone, ctrl_c, full_disk, sampled
 
 #: Those that take seconds, at fewer of their writes
 SLOW = ("catalog build", "snapshot", "run", "init", "docs build")
@@ -28,12 +28,6 @@ AT_WORK = "/_chartbook/tmp/"
 #: Those that do not finish when they are typed again, and say what does
 FINISHED_BY = {"add acme/lone": ("`chartbook lock inputs`", Line("lock inputs")), "init": ("is there already", None)}
 LEFT_LYING = re.compile(r"\.tmp$|\.upgrade$|\.partial$|\.pending$|\.[0-9a-f]{12,32}$")
-
-
-def _plain(names) -> set:
-    """Names without what is new in each: a time, a hash or a number drawn at random. And without a store's words for a person who looks in it."""
-    names = [name for name in names if not name.endswith("/README.txt")]
-    return {re.sub(r"[0-9a-f]{12,64}|\d{8}T\d{6}Z?|\d{4}-\d\d-\d\d[T_][\d\-:.]+Z?", "*", name) for name in names}
 
 
 def _wrong_now(computer: Computer, killed: bool) -> list[str]:
@@ -58,12 +52,13 @@ def _again(computer: Computer, line: Line, whole: set, code: int, killed: bool) 
         if finish is None:
             return []
         ended = computer.run(finish)
-    now = _plain(name for name in computer.changed() if AT_WORK not in name and not (killed and LEFT_LYING.search(name)))
+    now = {plain for plain, names in computer.changed_files().items() if not (killed and all(LEFT_LYING.search(name) for name in names))}
     if line.args.startswith("store move"):
-        # What is still in the folder of a snapshot that was moved, which its CLEARED.txt says, goes with the next `store gc`; a note
-        # of where a snapshot was made, with no snapshot, is asked by nothing
-        cleared = {path.parent.parent.relative_to(computer.here).as_posix() for path in computer.default.glob("snapshots/*/*/_chartbook/CLEARED.txt")}
-        passed = (*_plain(cleared), "home/user/.chartbook/store/_chartbook/origins/")
+        # What is still in the folder of a snapshot that was moved, which its CLEARED.txt says, goes with the next `store gc`
+        passed = tuple(
+            OF_THE_MOMENT.sub("*", note.parent.parent.relative_to(computer.here).as_posix())
+            for note in computer.default.glob("snapshots/*/*/_chartbook/CLEARED.txt")
+        )
         whole, now = ({name for name in names if not name.startswith(passed)} for names in (whole, now))
     if ended.code != code and now != whole:
         return [f"typed again: exit {ended.code}: {ended.said[-300:]!r}"]
@@ -77,7 +72,7 @@ def _again(computer: Computer, line: Line, whole: set, code: int, killed: bool) 
 def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypatch, line):
     first = computer.run(line)
     assert not first.crash and first.code == line.code, first.crash or first.said
-    whole = _plain(computer.changed())
+    whole = set(computer.changed_files())
     computer.put_back()
     few = 2 if line.args.startswith("catalog build") else 3 if line.args.startswith(SLOW) else 6
     writes = sampled(len(first.wrote), few)
@@ -110,8 +105,8 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
             said = [ended.crash] if ended.crash else []
             if why == "full disk" and ended.code and "space" not in ended.said:
                 said.append(f"exit {ended.code}, and does not say that the disk is full: {ended.said[-300:]!r}")
-            if not ended.code and _plain(computer.changed()) != whole:
-                said.append(f"exit 0, and left out {sorted(whole - _plain(computer.changed()))[:4]}: {ended.said[-300:]!r}")
+            if not ended.code and whole - set(computer.changed_files()):
+                said.append(f"exit 0, and left out {sorted(whole - set(computer.changed_files()))[:4]}: {ended.said[-300:]!r}")
             said += _wrong_now(computer, killed=False) + _again(computer, line, whole, line.code, killed=False)
             wrong += [f"{why} at write {number} ({where}): {one}" for one in said]
             computer.put_back()

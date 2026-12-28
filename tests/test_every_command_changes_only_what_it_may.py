@@ -55,11 +55,11 @@ def test_each_changes_only_what_it_may(computer):
 
 def test_one_that_is_run_again_writes_nothing(computer):
     """And has something to write the first time, or this asks nothing."""
-    wrong, busy = [], set()
+    wrong, idle = [], []
     for line in WRITES:
         first = computer.run(line)
-        if first.wrote_outside_the_cache:
-            busy.add(_command(line))
+        if not first.wrote and line.args != "lock inputs":  # all is pinned; `--update` and `add` have something to write
+            idle.append(line.args)
         if _command(line) not in NEW_EACH_TIME:
             after = computer.look()
             again = computer.run(line).wrote_outside_the_cache or [
@@ -69,8 +69,7 @@ def test_one_that_is_run_again_writes_nothing(computer):
                 wrong.append(f"chartbook {line.args}, in {line.where}: wrote {len(again)} times the second time: {again[:5]}")
         computer.put_back()
     assert not wrong, "\n".join(wrong)
-    idle = {_command(line) for line in WRITES} - busy
-    assert not idle, f"has nothing to write on this computer, so it is not checked: {sorted(idle)}"
+    assert not idle, f"these have nothing to write on this computer, so they are not checked: {idle}"
 
 
 # --- Refused -----------------------------------------------------------------------

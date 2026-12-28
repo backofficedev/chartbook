@@ -7,6 +7,8 @@ drive, a synced folder or a slip of the hand leaves it in, and every command is 
   newest, or "none", is never given in silence;
 - nothing is made in the store's place, and nothing that was in it or in the other store goes;
 - no pin moves back.
+
+``CHARTBOOK_EVERY_STATE=1`` tries every state with every command.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ def _emptied(computer: Computer) -> None:
 
 
 def _records(computer: Computer) -> list:
-    found = sorted(computer.team.glob("snapshots/**/snapshot.json"))
+    found = [path for kind in ("snapshots", "increments") for path in computer.team.glob(f"{kind}/*/*/_chartbook/snapshot.json")]
     assert len(found) >= 3
     return found
 
@@ -35,7 +37,7 @@ def _records(computer: Computer) -> list:
 def _newest(computer: Computer) -> list:
     """The record of each pipeline's newest snapshot in the store."""
     newest = {}
-    for record in _records(computer):
+    for record in sorted(_records(computer), key=lambda path: path.relative_to(computer.team).parts[2]):  # each folder begins with its time
         newest[record.relative_to(computer.team).parts[1]] = record
     return list(newest.values())
 
@@ -61,9 +63,9 @@ def _another_folder(computer: Computer) -> None:
 
 def _records_alone(computer: Computer) -> None:
     for record in _newest(computer):
-        for path in sorted(record.parent.iterdir()):
-            if path != record:
-                remove_tree(path) if path.is_dir() else _removed(path)
+        for path in sorted(record.parent.parent.rglob("*")):
+            if path != record and path.is_file():
+                _removed(path)
 
 
 def _files_alone(computer: Computer) -> None:
@@ -100,6 +102,16 @@ STATES = {
     "read-only": _read_only,
 }
 AWAY = list(STATES)[:5]
+#: Nothing tells a snapshot whose record is still to come from no snapshot, so none is said to be missing: only that nothing is lost is held to
+NOT_KNOWN = "files whose record is not there yet"
+#: What names each store and then what is in it, or was given the store by name
+BY_STORE = ("store ls", "store info", "snapshot --store team", "store export")
+#: What goes by the pins it has, and does not say that a record which cannot be read may be of a newer snapshot; and a write-up, which its
+#: chartbook.toml holds, without the table of facts from the index that is not there yet
+LESS_IS_SAID = {
+    "records cut short": ("add", "lock inputs", "run"),
+    "records whose files are not there yet": ("get-docs", "data get-docs"),
+}
 
 
 def _words(said: str) -> str:
@@ -120,7 +132,9 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
             with_it_there[line] = computer.run(line)
             computer.put_back()
     pins, wrong = computer.pins(), []
-    for line in LINES:
+    for number, line in enumerate(LINES):
+        if state in AWAY[1:] and not os.environ.get("CHARTBOOK_EVERY_STATE") and number % len(AWAY[1:]) != AWAY.index(state) - 1:
+            continue  # five states that every command is to take alike: the first with all of them, each other with a share
         if not any(path.startswith(str(computer.team)) for path in with_it_there[line].opened):
             continue  # it has nothing to do with this store
         STATES[state](computer)
@@ -129,6 +143,10 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
         said = f"chartbook {line.args}, in {line.where}"
         if ended.crash:
             wrong.append(f"{said}: {ended.crash}")
+        elif state == NOT_KNOWN or line.args.startswith(LESS_IS_SAID.get(state, ())):
+            pass
+        elif line.args.startswith(BY_STORE) and "team" in ended.said:
+            pass
         elif _words(ended.said) != _words(with_it_there[line].said) and not any(
             "team" in one for one in set(_words(ended.said).splitlines()) - set(_words(with_it_there[line].said).splitlines())
         ):
