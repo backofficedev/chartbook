@@ -280,7 +280,7 @@ def test_reviews_left_in_claims_reviews_are_warned_of(tmp_path):
     _write(folder / "claims" / "reviews" / "peak.toml", '[[review]]\nasset = "claim/peak"\n')
     said = reviews.unread_old_reviews(load_manifest(folder), folder)
     assert said.startswith("claims/reviews/peak.toml: a review file in claims/reviews/, which this pipeline does not read")
-    assert "git mv claims/reviews/*.toml reviews/" in said
+    assert said.endswith("Make the folder reviews/ if there is none, and move it there.")
     with pytest.warns(UserWarning, match="does not read"):
         check.check_reviews_and_verifiers(load_manifest(folder), folder)
     # Read from there on purpose: nothing to say

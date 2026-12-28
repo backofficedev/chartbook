@@ -612,8 +612,8 @@ def git_init_and_commit(project_dir: Path) -> None:
         return ScaffoldError(
             f"'{' '.join(command[:2])}' failed in {project_dir}:\n"
             f"{_detail(result)}\n"
-            f"The project itself was created. Fix the problem above and "
-            f"finish by hand with: git init && git add --all && git commit"
+            f"The project itself was created. Fix the problem above, and "
+            f"finish by hand in that folder:\n  git init\n  git add --all\n  git commit"
         )
 
     command, *others = init_attempts

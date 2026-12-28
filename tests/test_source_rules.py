@@ -443,6 +443,19 @@ def test_no_block_to_paste_joins_its_commands():
     assert not wrong, "One command a line:\n" + "\n".join(wrong)
 
 
+#: Two commands to type, joined
+_JOINED = re.compile(r"&& (?:cd|chartbook|git|mkdir|npm|pip|python3?|uv)\b")
+
+
+def test_no_message_joins_the_commands_it_gives():
+    documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    not_said = {ast.get_docstring(node, clean=False) for path in SOURCE for node in ast.walk(_tree(path)) if isinstance(node, documented)}
+    said = [(path, line, text) for path, line, text in _said_in_the_source() if text not in not_said]
+    wrong = [f"{path.relative_to(ROOT).as_posix()}:{line}: {text.strip()[:100]}" for path, line, text in said if _JOINED.search(text)]
+    assert not wrong, "Windows PowerShell has no &&:\n" + "\n".join(wrong)
+    assert _JOINED.search("finish by hand with: git init && git add --all")
+
+
 def test_an_exception_of_any_kind_that_is_dropped_says_why():
     """ruff's BLE001 finds ``except Exception``. One that says nothing of the error has the reason beside it: a wrong date_col only left a page without its dates (3 bugs)."""
     wrong = []

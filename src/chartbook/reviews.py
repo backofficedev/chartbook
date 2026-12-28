@@ -340,7 +340,7 @@ def unread_old_reviews(raw_manifest: Mapping[str, Any], base_dir: Union[str, Pat
     return (
         f"{names}: {'a review file' if len(unread) == 1 else f'{len(unread)} review files'} in {OLD_REVIEWS_DIR}/, "
         f"which this pipeline does not read: reviews are read from ./{DEFAULT_REVIEWS_DIR}/*.toml (or [project] reviews). "
-        f"Move {'it' if len(unread) == 1 else 'them'}: `mkdir -p {DEFAULT_REVIEWS_DIR} && git mv {OLD_REVIEWS_DIR}/*.toml {DEFAULT_REVIEWS_DIR}/`."
+        f"Make the folder {DEFAULT_REVIEWS_DIR}/ if there is none, and move {'it' if len(unread) == 1 else 'them'} there."
     )
 
 

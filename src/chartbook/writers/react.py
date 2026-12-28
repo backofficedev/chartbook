@@ -166,7 +166,7 @@ def is_installed(shell: Optional[Path] = None) -> bool:
 NOT_INSTALLED = (
     "this site is built with the React shell ([site] writer = \"react\"), and this copy of ChartBook does not "
     "have it. A ChartBook installed from PyPI has it; in a development checkout, build it once: "
-    "`cd web && npm ci && npm run build` (Node 24 or later)."
+    "in its folder web/, `npm ci` and then `npm run build` (Node 24 or later)."
 )
 
 

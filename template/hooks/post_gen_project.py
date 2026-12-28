@@ -212,7 +212,9 @@ typed = "uv run chartbook" if environment_manager == "uv" else "chartbook"
 if environment_manager == "pip":
     # A Mac has `python3`, and `python` only in an environment; Windows has `python`
     print("  python -m venv .venv" if os.name == "nt" else "  python3 -m venv .venv")
-    print("  .venv\\Scripts\\activate" if os.name == "nt" else "  source .venv/bin/activate")
+    # Git Bash reads a backslash as an escape, and says of itself that it is there by MSYSTEM
+    in_windows = "source .venv/Scripts/activate" if os.environ.get("MSYSTEM") else ".venv\\Scripts\\activate"
+    print(f"  {in_windows}" if os.name == "nt" else "  source .venv/bin/activate")
     print("  pip install -r requirements.txt")
 elif environment_manager == "uv":
     pass  # `uv run` creates and syncs .venv automatically
@@ -236,4 +238,5 @@ elif environment_manager == "uv":
 else:
     print("  doit")
 if environment_manager == "pip":
-    print("\nOn Windows, .venv\\Scripts\\activate is what activates the environment.")
+    print("\nOn Windows, .venv\\Scripts\\activate is what activates the environment, and in Git Bash: source .venv/Scripts/activate")
+    print("If that fails, stop there: pip would install in another Python.")
