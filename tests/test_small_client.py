@@ -51,8 +51,8 @@ def _read(python: Path, folder: Path, reads: dict) -> dict:
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     assert done.returncode == 0, done.stderr
-    # A line to type names the pip of that very environment, which is not the first on a test's PATH
-    its_pip = re.compile(r'`[^`]*?-m pip install ')
+    # A line to type names that very environment, whose pip is not the first on a test's PATH
+    its_pip = re.compile(r'`(?:[^`]*?-m|uv) pip install (?:--python (?:\\".*?\\"|\S+) )?')
     found = json.loads(its_pip.sub("`pip install ", done.stdout.splitlines()[-1]))
     return {**found["told"], "brought": found["brought"], "stderr": done.stderr}
 

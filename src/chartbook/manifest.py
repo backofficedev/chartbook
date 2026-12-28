@@ -318,14 +318,14 @@ def _an_earlier_one(value: str, source: str) -> str:
     command is the one to type. From 0.9 on, that command is of the
     tool's package, and with the client alone it would start the later one.
     """
-    from chartbook._installs import _from_here, has_tool, line_in, uv_project
+    from chartbook._installs import _started_by_path, has_tool, line_in, uv_project
     from chartbook._launcher import TOOL_PACKAGE, command_in
     from chartbook._surroundings import client_version
 
     package = "chartbook" if _is_before_the_tool(value) else TOOL_PACKAGE
     environment = str(_folder_of(source) / ".venv") if has_tool() else sys.prefix
     command = command_in(environment)
-    its_own = "uv run chartbook" if uv_project(environment) else _from_here(command)
+    its_own = "uv run chartbook" if uv_project(environment) else _started_by_path(command, environment, "chartbook")
     there = client_version(environment, package)
     if there is not None and Path(command).is_file() and _admits(value, there):
         return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
