@@ -278,6 +278,14 @@ class TestWhichOneIsTaken:
         tool = self._on_the_path(tmp_path / "base", True)
         assert self._which(monkeypatch, False, PATH=str(tool.parent)) == str(places["uv"])
 
+    @on_mac_and_linux
+    @pytest.mark.parametrize("quote", ['"', "'"])
+    def test_the_python_of_a_command_in_a_folder_with_a_space(self, tmp_path, quote):
+        """pip and pipx write it in double quotes, uv in single ones."""
+        command = tmp_path / "chartbook"
+        command.write_text(f"#!/bin/sh\n'''exec' {quote}/a path/bin/python3{quote} \"$0\" \"$@\"\n' '''\n", encoding="utf-8", newline="\n")
+        assert _launcher._python_of(str(command)) == "/a path/bin/python3"
+
     def test_the_tests_own_environment_has_the_tool_by_its_files(self):
         from importlib.metadata import distribution
 
@@ -405,6 +413,13 @@ class TestAProjectWithOnlyTheClient:
         for arguments in (["run"], ["ls"], ["run", "--help"]):
             done = _run(client, *arguments)
             assert (done.returncode, done.stdout, done.stderr) == (1, "", NO_TOOL), arguments
+
+    def test_in_a_conda_environment_pip_is_named_too(self, tmp_path):
+        """Someone with conda alone was sent to two installers they do not have (0.9.0's review)."""
+        python = make_environment(tmp_path / "conda")
+        (tmp_path / "conda" / "conda-meta").mkdir()
+        said = _run(python, "run").stderr
+        assert said == NO_TOOL + "\nWith neither, in this conda environment:\n\n    pip install chartbook-cli\n"
 
     def test_with_no_tool_the_version_is_the_clients(self, client):
         done = _run(client, "--version")
