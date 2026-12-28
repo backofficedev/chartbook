@@ -758,19 +758,10 @@ def _render_site(
     untrusted = _require_trust_to_render(project_dir)
     _say_site_look()
 
-    # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
     if untrusted:
-        from chartbook.missing import _quoted
-        from chartbook.snapshot import leads_out, safe_relative
-
-        # A stranger's repository may hold a link of that name, and a build replaces the folder it leads to
         for given in (output_dir, docs_build_dir, temp_docs_src_dir):
-            inside = safe_relative(str(given))
-            if inside is not None and leads_out(Path(project_dir), inside, below=False):
-                raise click.ClickException(
-                    f"{given} is a link, or under one, that leads out of {project_dir}, and nobody said that this folder is trusted, so no site "
-                    f"was built. If the link is yours, `chartbook trust {_quoted(str(project_dir))}`, then build again."
-                )
+            _refuse_a_link_out(project_dir, given, "no site was built", "build")
+    # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
     temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()
@@ -1223,6 +1214,24 @@ def _ask_before_running(project_dir, script, may_render, upstream=False) -> str:
     return "go"
 
 
+def _refuse_a_link_out(project_dir, given, not_done: str, again: str) -> None:
+    """Stop where what is written at a path in a folder that nobody trusted would land outside it, by a link.
+
+    A stranger's repository may hold a link of the name that a command
+    writes at by itself, and what the link leads to is written over. A path
+    outside the folder is the one that the user typed, and is not asked about.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.snapshot import leads_out, safe_relative
+
+    inside = safe_relative(str(given))
+    if inside is not None and leads_out(Path(project_dir), inside, below=False):
+        raise click.ClickException(
+            f"{given} is a link, or under one, that leads out of {project_dir}, and nobody said that this folder is trusted, so {not_done}. "
+            f"If the link is yours, `chartbook trust {_quoted(str(project_dir))}`, then {again} again."
+        )
+
+
 def _require_trust_to_render(project_dir, running: bool = False) -> bool:
     """Whether a site is rendered as one from a store is, by how far the user trusts its folder (``docs_src/design/trust.md``).
 
@@ -1464,6 +1473,8 @@ def publish(
                 raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
             pipeline_id = manifest["project"]["id"]
 
+            if untrusted:
+                _refuse_a_link_out(project_dir, publish_dir or "_output/to_be_published", "nothing was staged", "publish")
             if publish_dir is None:
                 publish_dir = project_dir / Path("./_output/to_be_published")
             else:
@@ -2034,6 +2045,13 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     # The report reads the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
     untrusted = _require_trust_to_render(project_dir)
+    if untrusted:
+        import os
+
+        report = Path.cwd() / (output_dir or "")
+        if report.is_dir() or report.suffix.lower() != ".md":
+            report /= "data_glimpses.md"
+        _refuse_a_link_out(project_dir, Path(os.path.relpath(report, project_dir)).as_posix(), "no report was written", "write it")
     try:
         with _untrusted_mode(untrusted):
             create_data_glimpses_main(

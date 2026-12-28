@@ -474,3 +474,27 @@ class TestAFolderThatNobodyTrusted:
             result = CliRunner().invoke(main, ["docs", "build", "-f"])
             assert result.exit_code == 1 and "leads out of" in result.output, result.output
             assert not list(elsewhere.iterdir()), name
+
+    @pytest.mark.parametrize("line, at", [("publish", "_output/to_be_published"), ("create-data-glimpses", "data_glimpses.md")])
+    def test_nothing_else_a_command_names_itself_is_written_through_one(self, line, at, world, monkeypatch, tmp_path):
+        """`_output/to_be_published -> ~` in a stranger's repository: `publish` wrote its files, each of a name and with the text its maker chose."""
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        folder, elsewhere = tmp_path / "unpacked", tmp_path / "elsewhere"
+        shutil.copytree(world.project, folder, symlinks=True)
+        (folder / at).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if at.endswith(".md"):
+                elsewhere.write_text("mine\n", encoding="utf-8", newline="\n")
+                (folder / at).symlink_to(elsewhere)
+            else:
+                elsewhere.mkdir()
+                (folder / at).symlink_to(elsewhere, target_is_directory=True)
+        except OSError:
+            pytest.skip("no links for this user on Windows")
+        monkeypatch.chdir(folder)
+        result = CliRunner().invoke(main, line.split())
+        assert result.exit_code == 1 and "leads out of" in result.output, result.output
+        assert elsewhere.read_text(encoding="utf-8") == "mine\n" if elsewhere.is_file() else not list(elsewhere.iterdir())
