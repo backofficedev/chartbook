@@ -120,6 +120,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A catalog built with Sphinx or MkDocs says why it does not draw a chart**, and shows its `preview_path`, as a React one does. A chart that loads its scripts from the web or from a file beside it was an empty white box there, and an SVG chart had nothing at all.
 - **A notebook of format 3, as Jupyter wrote before 2015, has its page.** One of them stopped a whole MkDocs build with `AttributeError: cells`, and a React site said that it has no cells.
 - **`chartbook publish` stages the scripts beside an `.html` chart or table.** One written with `include_plotlyjs="directory"` was an empty box in what was staged. A script outside the project stays out, as before.
+- **A Sphinx site prints whole, and fits a phone.** Each printed page lost its right edge, more of it where a table has a hash, and a page with a long ID or word scrolled to the side.
+- On an MkDocs site, the columns of a claim's or table's values no longer run together, and a chart in a note is as wide as the text.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 

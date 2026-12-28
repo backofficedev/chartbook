@@ -307,9 +307,9 @@ jobs:
     # With the runner's own Google Chrome. `required` makes a missing browser, shell or Playwright a failure:
     # the test skips itself without one, and a job that skipped it would pass and look at no page
     - name: Every kind of page of a site, opened in a browser
-      timeout-minutes: 5
+      timeout-minutes: 8
       env:
         CHARTBOOK_BROWSER_TESTS: required
       run: |
         npm run build --prefix web
-        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py
+        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py tests/test_sphinx_and_mkdocs_in_a_browser.py
