@@ -112,10 +112,17 @@ def folded(text: str, wide: Optional[int], first: int = 0) -> str:
 # --- What is said on standard error --------------------------------------------
 
 
+#: The folders a path is written from, and how: this one, by the name it was come to and by its real one (on Windows a
+#: person stands in the link they came through), then the person's home
+_HERE_AND_HOME = (
+    (lambda: os.getcwd(), ""), (lambda: os.path.realpath(os.getcwd()), ""), (lambda: Path.home(), "~" + os.sep), (lambda: os.path.realpath(Path.home()), "~" + os.sep),
+)
+
+
 def paths_near(said: str) -> str:
     """A message with its paths as :func:`near` writes them; one inside backticks, or on a line to copy, is left as it is typed."""
     folders = []
-    for base, begins in ((os.getcwd, ""), (Path.home, "~" + os.sep)):
+    for base, begins in _HERE_AND_HOME:
         try:
             folder = os.fspath(base())
         except (OSError, RuntimeError):  # a folder that is gone, or no home
@@ -279,7 +286,7 @@ def near(path: Union[str, "os.PathLike[str]"]) -> str:
     text = os.fspath(path) if isinstance(path, os.PathLike) else str(path)
     if "://" in text or not os.path.isabs(text):
         return printable(text)
-    for base, begins in ((os.getcwd, ""), (Path.home, "~" + os.sep)):
+    for base, begins in _HERE_AND_HOME:
         try:
             inside = os.path.relpath(text, base())
         except (OSError, RuntimeError, ValueError):  # a folder that is gone, no home, or another drive

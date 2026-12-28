@@ -39,6 +39,7 @@ _ANSWERS_A_QUESTION = ("--yes", "--force", "--force-write", "--update", "--catal
 
 #: The ``code`` of an error, by the exceptions behind it. Every code, with what it says, is in chartbook._answer_shapes.CODES
 _CODES = {
+    "question": ("_AskedError",),
     "not_trusted": ("NotTrustedError", "RepositoryNotTrusted", "VerifierTrustError"),
     "store_unavailable": ("StoreNotAvailableError", "StoreUnreachableError"),
     "not_found": (

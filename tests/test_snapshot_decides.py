@@ -1695,7 +1695,7 @@ class TestWhatThePagesSay:
         laid_out_as_0_5(store.root)
         listed = CliRunner().invoke(main, ["store", "ls"])
         assert listed.exit_code == 0, listed.output
-        kinds = [line.split()[5] for line in listed.output.splitlines() if line.startswith("  2026-")]  # after its folder, its time and its commit
+        kinds = re.findall(r"^  [0-9a-f]{7} .* UTC +(\w+)", listed.output, re.M)  # after its commit and its time
         assert sorted(kinds) == ["complete", "increment"] and not re.search(r"standalone|shared", listed.output)
 
     def test_a_file_an_increment_keeps_in_the_complete_one_may_be_handed_out_under_the_name_it_has_there(self, steady, work, store):

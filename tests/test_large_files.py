@@ -21,8 +21,9 @@ from tests.test_every_command_is_fast import STAND_IN
 
 #: In memory the table is 640 MB, and in its file 36
 ROWS = 40_000_000
-#: The most a command may hold, in bytes: under twice the table, which one copy and one sorted copy of it pass
-LIMIT = 1100 * 1024**2
+#: The most a command may hold, in bytes. The most seen is 700 MB with polars 2, and 1,110 with polars 1.33 on Linux;
+#: a site that read the whole table and sorted it held more than 2,800
+LIMIT = 1600 * 1024**2
 
 CHILD = """
 import os, resource, sys, threading, time

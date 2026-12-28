@@ -9504,7 +9504,8 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     where = report.lockfile.name
     fine = [one for one in checks if one.status in ("EXACT", "MATCH", "APPENDED") and not one.drift_source]
     waiting = [one for one in checks if one.status == "UNBUILT"]
-    wrong = [f"  {format_output_check(one)}" for one in checks if one not in fine and one not in waiting]
+    said = {id(one) for one in (*fine, *waiting)}
+    wrong = [f"  {format_output_check(one)}" for one in checks if id(one) not in said]
     wrong += [
         f"  ✗ {name} ({kind}): locked, and no longer declared. {orphan_remedy(kind, name, report.lockfile.parent)}"
         for kind, name in report.orphans

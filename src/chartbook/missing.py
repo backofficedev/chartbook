@@ -1575,7 +1575,7 @@ def said(
         where = " in this pipeline's folder" if own else _in(listing.directory, windows)
         lines += [f"Or let ChartBook build and snapshot {these}:", f"     chartbook run --upstream{where}"]
     # The other way on, and the likelier one where people share a store: nothing to build at all
-    if os.environ.get("CHARTBOOK_STORE"):
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
         lines.append(f"If a store that you share has {'it' if one else 'them'}, point CHARTBOOK_STORE there, or wait for its sync.")
     else:
         lines += [f"If a store that you share has {'it' if one else 'them'}, wait for its sync, or add that store:", "     chartbook store add NAME FOLDER"]

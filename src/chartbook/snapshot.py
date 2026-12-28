@@ -3536,6 +3536,17 @@ def _write(snapshot: Snapshot, store: Store) -> Path:
     )
 
 
+def _in_one_line(lines: list) -> str:
+    """What is said on several lines, as sentences in one: a command that has a line of its own is in backticks after the words that lead to it."""
+    said = ""
+    for line in (one.strip() for one in lines):
+        if said.endswith(":"):
+            said += f" `{line}`."
+        else:
+            said += (" " if said else "") + (line if line.endswith((":", ".")) else f"{line}.")
+    return said
+
+
 def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None, displays: Optional[list] = None) -> list[str]:
     """What stands between a pipeline's pins and its full lineage, one line each with what to run; empty if nothing.
 
@@ -3599,7 +3610,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
             # Pins the store does not have, with no build of yours to stand in: one gap for the dependency
             if problem.dependency not in said:
                 said.add(problem.dependency)
-                gaps.append(f"{problem.dependency}: " + ". ".join(line.strip().rstrip(".") for line in once) + ".")
+                gaps.append(f"{problem.dependency}: {_in_one_line(once)}")
             continue
         if problem.kind == "differs":
             said.add(problem.dependency)  # a build of yours that does not match the pin: said here, whole

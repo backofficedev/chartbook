@@ -23,7 +23,7 @@ import tomli_w
 from click.testing import CliRunner
 
 from chartbook import store as store_module
-from chartbook import _say, config, data, index, lock, snapshot
+from chartbook import _say, config, data, index, lock, missing, snapshot
 from chartbook.cli import _format_bytes, main
 from chartbook.manifest import load_manifest
 from chartbook.snapshot import SnapshotError
@@ -976,7 +976,7 @@ class TestClearingOldSnapshots:
         store.delete(content_hash)
         (problem,) = lock.verify(user, store).problems
         # The store has the snapshot it was pinned from: that one is the pin, and no other build stands in for it
-        assert f"`chartbook lock inputs --update acme/maker --project-dir {user}` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
+        assert f"`chartbook lock inputs --update acme/maker --project-dir {missing._quoted(user)}` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
         assert "build it yourself" not in problem.message
 
     @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs a store this user cannot write")

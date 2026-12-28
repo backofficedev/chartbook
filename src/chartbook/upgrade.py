@@ -211,8 +211,14 @@ def write(plan: Plan) -> list:
 
 def shown(path: Path, cwd: Optional[Path] = None) -> str:
     """A file as the diff names it: from the current folder."""
+    from chartbook.check import display_path
+
+    here = cwd or Path.cwd()
+    beneath = display_path(path, here)
+    if not beneath.is_absolute():
+        return str(beneath)
     try:
-        return os.path.relpath(path, cwd or Path.cwd())
+        return os.path.relpath(path, here)
     except ValueError:  # another drive, on Windows
         return str(path)
 

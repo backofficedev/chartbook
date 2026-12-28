@@ -796,7 +796,7 @@ class TestCheck:
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["run", "--check"])
         assert result.output.strip().splitlines()[-2:] == [
-            "This pipeline is not trusted: `chartbook run` refuses its build script. If it is yours:",
+            "This pipeline is not trusted, so its build script is not run. If it is yours:",
             "  chartbook trust",
         ]
 
@@ -805,7 +805,7 @@ class TestCheck:
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["run", "--check"])
         *_, why, typed = result.output.strip().splitlines()
-        assert why.startswith("This pipeline is trusted to render, not to run: `chartbook run` refuses") and typed == "  chartbook trust"
+        assert why.startswith("This pipeline is trusted to render, not to run, so its build script is not run") and typed == "  chartbook trust"
 
     def test_a_trusted_folder_draws_no_line(self, pipeline_project, monkeypatch):
         config.record_trust(pipeline_project, "run")

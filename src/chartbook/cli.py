@@ -1913,7 +1913,7 @@ def _say_trust_level(manifest, project_dir):
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
     # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
     where = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
-    _say.to_type(f"{standing}: `chartbook run` refuses its build script. If it is yours:", f"chartbook trust{where}", err=True)
+    _say.to_type(f"{standing}, so its build script is not run. If it is yours:", f"chartbook trust{where}", err=True)
 
 
 def _kindless_ref_said(text, start_dir, command):

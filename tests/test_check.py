@@ -640,6 +640,19 @@ class TestProblemFormat:
         elsewhere = tmp_path / "elsewhere" / "chartbook.toml"
         assert display_path(elsewhere, relative_to=tmp_path / "here") == elsewhere
 
+    def test_display_path_from_a_link_to_the_folder(self, tmp_path):
+        """On Windows a person stands in the link they came through, and each path was said whole; `upgrade` named it with `..`."""
+        from chartbook.upgrade import shown
+
+        real, link = tmp_path.resolve() / "real", tmp_path / "link"
+        real.mkdir()
+        try:
+            link.symlink_to(real, target_is_directory=True)
+        except OSError:
+            pytest.skip("this user may make no link")
+        assert str(display_path(real / "study" / "a.toml", relative_to=link / "study")) == "a.toml" == shown(real / "study" / "a.toml", link / "study")
+        assert display_path(tmp_path / "c.toml", relative_to=link) == tmp_path / "c.toml"
+
 
 class TestRunChecks:
     def test_problems_are_grouped_by_manifest(self, catalog_project):
