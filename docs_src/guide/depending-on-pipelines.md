@@ -11,7 +11,8 @@ In `us-treasury-curve`, build the data, commit your code, and freeze a snapshot 
 ```bash
 cd us-treasury-curve
 chartbook run
-git add -A && git commit -m "Build yield curve"
+git add -A
+git commit -m "Build yield curve"
 chartbook snapshot
 ```
 

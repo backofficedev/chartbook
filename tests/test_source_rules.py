@@ -429,6 +429,20 @@ def test_an_extra_to_install_is_quoted(said):
     assert _BARE_EXTRA.search("pip install chartbook[mkdocs]") and not _BARE_EXTRA.search('pip install "chartbook[mkdocs]"')
 
 
+#: A block of a page that a shell is to read, by what its fence says
+_SHELL_BLOCK = re.compile(r"(?ms)^[ \t]*```(?:bash|sh|shell|console|powershell)\s*?\n(.*?)^[ \t]*```")
+
+
+def test_no_block_to_paste_joins_its_commands():
+    """Windows PowerShell has no ``&&``: the tutorial's first block made no folder, and cloned four repositories where the reader stood."""
+    pages = [path for path, _, _ in _said_in_the_pages()]
+    pages += [ROOT / "docs_src" / "upgrading-to-0.9.0.md", ROOT / "template" / "README.md", *(ROOT / "template").glob("{{*/README.md")]
+    blocks = [(path, block.group(1)) for path in pages for block in _SHELL_BLOCK.finditer(path.read_text(encoding="utf-8"))]
+    assert len(blocks) > 50
+    wrong = [f"{path.relative_to(ROOT).as_posix()}: {line.strip()}" for path, block in blocks for line in block.splitlines() if "&&" in line]
+    assert not wrong, "One command a line:\n" + "\n".join(wrong)
+
+
 def test_an_exception_of_any_kind_that_is_dropped_says_why():
     """ruff's BLE001 finds ``except Exception``. One that says nothing of the error has the reason beside it: a wrong date_col only left a page without its dates (3 bugs)."""
     wrong = []

@@ -36,7 +36,8 @@ You need `git` and [uv](https://docs.astral.sh/uv/). Install the `chartbook` com
 
 ```bash
 uv tool install --python 3.13 chartbook-cli
-mkdir chartbook-tutorial && cd chartbook-tutorial
+mkdir chartbook-tutorial
+cd chartbook-tutorial
 git clone https://github.com/backofficedev/us-treasury-curve.git
 git clone https://github.com/backofficedev/treasury-rate-forecasts.git
 git clone https://github.com/backofficedev/us-macro-indicators.git

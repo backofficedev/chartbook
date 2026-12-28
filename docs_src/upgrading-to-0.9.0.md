@@ -67,7 +67,7 @@ git commit -m "Move to ChartBook 0.9"
 
 :::{tab-item} pip
 :sync: pip
-Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartbook` there. Activate the project's environment first, so that `pip` is its own (in PowerShell, `.venv\Scripts\Activate.ps1`):
+Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartbook` there. Activate the project's environment first, so that `pip` is its own. On Windows the first line is another one: `.venv\Scripts\Activate.ps1` in PowerShell, `source .venv/Scripts/activate` in Git Bash, `.venv\Scripts\activate.bat` in cmd. If it fails, stop there, since `pip` would install into another Python. If PowerShell says that running scripts is disabled on this system, type `Set-ExecutionPolicy -Scope Process RemoteSigned` first, which holds for that window alone.
 
 ```bash
 source .venv/bin/activate

@@ -103,7 +103,8 @@ Add a `README.md`, and a `.gitignore` that lists `_data/` and `_output/`. If the
 
 ```bash
 chartbook run
-git add -A && git commit -m "First pipeline"
+git add -A
+git commit -m "First pipeline"
 chartbook snapshot
 chartbook catalog open
 ```
