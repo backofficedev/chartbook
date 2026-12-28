@@ -189,6 +189,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
 - `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
 - **A dataset with a column named `constructor` has its Columns tab.** Formula 1 data has one, and the whole site became "Something went wrong!", as it did for `toString` and `valueOf`. An error in one page now leaves the menu, the search and the other pages.
+- **A catalog's page of a table shows its picture, HTML page, Markdown or PDF**, where the table is such a file alone. It said "Nothing of this table was recorded to show", though the snapshot has the file. A Sphinx or MkDocs catalog shows the picture and the page too.
 
 ## [0.8.0] - 2026-12-24
 

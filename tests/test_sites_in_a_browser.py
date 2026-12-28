@@ -440,7 +440,7 @@ FOUND = {
 
 
 #: Those not mended yet
-OPEN = set(FOUND) - {"a column named constructor"} | {"plotly beside a chart"}
+OPEN = set(FOUND) - {"a column named constructor", "a table's picture in a catalog"} | {"plotly beside a chart"}
 
 
 def _until_mended(bug):

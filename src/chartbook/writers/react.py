@@ -2484,12 +2484,16 @@ class ReactWriter(SphinxWriter):
         with the frame policy first in it (:mod:`chartbook.framepolicy`), an
         ``.svg`` one is not copied at all (a picture's file can hold a script
         that would run in the site's origin when the file is opened by its
-        address), nor a preview outside the pipeline's folder.
+        address), nor a preview outside the pipeline's folder. A catalog's own
+        page of a table shows the copies in its newest version's site.
         """
         from chartbook.config import untrusted_source
         from chartbook.hashing import escapes
 
         location = record.get("location") or {}
+        if location.get("kind") == "store":
+            self._stored_table(record, view, html_dir)
+            return
         if location.get("kind") != "file":
             return
         untrusted = untrusted_source()
@@ -2521,6 +2525,8 @@ class ReactWriter(SphinxWriter):
                         )
                         if md_cb:
                             view["md_cb_links"] = md_cb
+                        if untrusted:  # a version's site: the catalog's own page of the table reads it there
+                            self._copy(path, html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}.md")
         base = self._base_dir(record)
         preview = record.get("preview_path")
         if base is None or not isinstance(preview, str) or not preview:
@@ -2536,6 +2542,33 @@ class ReactWriter(SphinxWriter):
         self._copy(path, copy)
         view["preview_file"] = copy.relative_to(html_dir).as_posix()
         view["preview_kind"] = kind
+
+    def _stored_table(self, record: dict, view: dict, html_dir: Path) -> None:
+        """A catalog's own page of a table: its display file, or its preview, as its newest version's site has it."""
+        from chartbook.writers.stored import inert_markdown
+
+        def of_the_version(declared, preview: str = "") -> Optional[Path]:
+            suffix = Path(declared).suffix.lower() if isinstance(declared, str) else ""
+            suffix = ".md" if self._TABLE_SOURCES.get(suffix) == "md" else suffix
+            if suffix != ".md" and suffix not in self._TABLE_FILES:
+                return None
+            found = self._stored_chart_file(record, html_dir, f"tables/{_local_name(record)}{preview}{suffix}")
+            return found if found is not None and found.stat().st_size <= MAX_DATA_BYTES else None
+
+        path = of_the_version((record.get("location") or {}).get("path"))
+        if path is not None and path.suffix == ".md":
+            view["file_kind"] = "md"
+            resolve = lambda href: self._stored_cb(href, record)  # noqa: E731
+            text = path.read_text(encoding="utf-8", errors="replace")
+            view["md_text"] = inert_markdown(text, resolve_cb=resolve, resolve_cb_embed=resolve, as_written=True)
+        elif path is not None:
+            view["file_kind"] = self._TABLE_FILES[path.suffix]
+            view["file"] = path.relative_to(html_dir).as_posix()
+        # A record from the store keeps what it declared under "stored"
+        preview = of_the_version(record.get("preview_path") or (record.get("stored") or {}).get("preview_path"), ".preview")
+        if preview is not None and preview.suffix != ".md":
+            view["preview_file"] = preview.relative_to(html_dir).as_posix()
+            view["preview_kind"] = self._TABLE_FILES[preview.suffix]
 
     @staticmethod
     def _read_chart(path: Path, data_file: Path, key: str) -> dict:
