@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -410,16 +411,9 @@ def export(
 
     if which == "latest":
         records = [max(records, key=lambda r: (r.made_at, r.folder.name))]
-        newer = [folder for folder in store.unrecorded(pipeline) if folder.name > records[0].folder.name]
-        if newer:
-            raise SharingError(
-                f"A newer snapshot of {pipeline} has files and no record yet, so nothing was exported: {newer[-1]}. If a sync is "
-                f"still bringing it, or it is being made now, export again once that has finished. If making it was stopped, "
-                f"remove that folder; or name the snapshot to export, with --snapshot."
-            )
         unread = unreadable_newer(store, pipeline, records[0])
         if unread:
-            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
+            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported. To export an older one, name it with --snapshot.")
     elif which:
         chosen = []
         for asked in which:
@@ -438,6 +432,9 @@ def export(
                 f"A snapshot of {pipeline} cannot be read, so nothing was exported: {str(unread[0][1]).rstrip('.')}. If a sync "
                 f"is still bringing it, export again once it has finished; or name the snapshots to export, with --snapshot."
             )
+        for one in store.waiting(pipeline):
+            if not one.made_now:
+                warnings.warn(f"a snapshot of {pipeline} is not exported: {one.folder} {one.why}. {store.until_it_is_read(one)}.", stacklevel=2)
     to = Path(to).expanduser().resolve()
     # Not into the store it comes from, as an import refuses the store it goes into: a second store written
     # under this one's folders is one that no command lists, checks or clears

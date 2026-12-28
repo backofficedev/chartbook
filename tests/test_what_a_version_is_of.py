@@ -174,7 +174,11 @@ def test_a_locked_output_is_not_put_back_past_a_newer_record_that_cannot_be_read
     assert snapshot.version_to_restore(history, default_store(), "x", locked, pipeline="acme/p")[0].made_at == TIMES[1]
     newest.path.chmod(0o644)
     newest.path.write_bytes(newest.path.read_bytes()[:200])
-    found, why, _ = snapshot.version_to_restore(older, default_store(), "x", locked, pipeline="acme/p")
+    # The very bytes locked are what chartbook.lock names: they are put back
+    assert snapshot.version_to_restore(older, default_store(), "x", locked, pipeline="acme/p")[0].made_at == TIMES[0]
+    # The same rows in another file pass too, and so may what the newer one has
+    others = snapshot.LockedOutput({**older[0].assets["x"], "content_hash": "sha256:" + "0" * 64}, locked.entry, True)
+    found, why, _ = snapshot.version_to_restore(older, default_store(), "x", others, pipeline="acme/p")
     assert found is None and isinstance(why, snapshot.CannotTell)
     # Locked by its bytes, nothing newer could pass: the locked one is put back
     locked = snapshot.LockedOutput(older[0].assets["x"], {"path": "./_data/x.parquet"}, False)
@@ -459,7 +463,7 @@ def test_the_latest_is_not_exported_past_one_whose_record_has_not_come(work):
         newest = snapshot.make(folder, store=store, made_at=TIMES[at], complete=True).snapshot
     newest.path.unlink()
     store = FolderStore(work / "mine")
-    with pytest.raises(sharing.SharingError, match="has files and no record yet, so nothing was exported"):
+    with pytest.raises(sharing.SharingError, match="has files and no record yet, .*Nothing was exported"):
         sharing.export(store, "acme/p", work / "out", which="latest")
     assert not (work / "out").exists()
 

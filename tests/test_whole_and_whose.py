@@ -552,7 +552,7 @@ class TestTheWayOutGcNames:
             "it names the address of a kept snapshot's first commit": "ties to their repository",
             "it is the newest that names its repository": "once a newer snapshot of its pipeline names its repository",
             lock.HELD_BACK: "is whole again, or has gone",
-            lock.ARRIVING: "that has no record yet is whole, or removed",
+            lock.ARRIVING: "has its record and its own name, or has been cleared",
             lock.BUILT_ON: "once the increments that build on it have gone",
         }
         assert set(ways) <= set(reasons) and len(reasons) >= 20, reasons

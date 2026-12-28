@@ -700,10 +700,10 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     if not chosen:
         raise KeyError(f"{pipeline_key} has no snapshot. Run `chartbook snapshot` in its pipeline.")
     newest = max(chosen, key=lambda t: t.made_at)
-    unread = snapshot.unreadable_newer(stores, pipeline_key, newest)
+    unread = snapshot.unreadable_newer(stores, pipeline_key, newest, passes=True, so="an older one is given")
     if unread:
         # A record still syncing may be of a newer one: what is given is older, and says so
-        warnings.warn(f"{unread}. This is of the snapshot at {newest.commit[:7]}, made {newest.made_at}.", stacklevel=4)
+        warnings.warn(f"{unread.rstrip('.')}. This is of the snapshot at {newest.commit[:7]}, made {newest.made_at}.", stacklevel=4)
     return stores, newest
 
 

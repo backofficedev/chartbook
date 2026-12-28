@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import functools
 import hashlib
 import errno
 import os
@@ -1816,7 +1817,7 @@ def choose_for_rev(
     for taken in mine:
         by_commit.setdefault(taken.commit, []).append(taken)
     # One whose record cannot be read, at that commit or nearer to what `rev` names, is not passed over
-    unread = snapshot.unreadable_newer(store, pipeline) if store is not None else ""
+    unread = snapshot.unreadable_newer(store, pipeline, passes=True) if store is not None else ""
     if by_commit or unread:
         passed: set = set()
         for commit in _history(git_cache, local_url(url, project_dir), checkout.commit):
@@ -1825,13 +1826,13 @@ def choose_for_rev(
             if newest is not None:
                 if unread:
                     nearer = (
-                        snapshot.unreadable_newer(store, pipeline, commits=passed - {commit[:12]})
-                        or snapshot.unreadable_newer(store, pipeline, newest, commits={commit[:12]})
+                        snapshot.unreadable_newer(store, pipeline, commits=passed - {commit[:12]}, passes=True)
+                        or snapshot.unreadable_newer(store, pipeline, newest, commits={commit[:12]}, passes=True)
                     )
                     if nearer:
                         return "none", snapshot.CannotTell(nearer)
                 return "snapshot", (newest, {"repository": newest.repository, "first_commit": first or newest.first_commit})
-        nearer = snapshot.unreadable_newer(store, pipeline, commits=passed) if unread else ""
+        nearer = snapshot.unreadable_newer(store, pipeline, commits=passed, passes=True) if unread else ""
         if nearer:
             return "none", snapshot.CannotTell(nearer)
     return "entry", converted
@@ -1910,7 +1911,7 @@ def clone_instead(
     )
     if (may_move or not pinned_from_repository) and store_has_for(entry, snapshots, own_first, from_repository):
         return entry
-    if not from_repository and store is not None and snapshot.unreadable_newer(store, pipeline, at=entry.get("commit") or ""):
+    if not from_repository and store is not None and snapshot.unreadable_newer(store, pipeline, at=entry.get("commit") or "", passes=True):
         return entry  # the store has one that cannot be read, which the pin then says
     named = entry.get("_repository")
     # The repository the entry names, as it was written (an ssh address,
@@ -3256,6 +3257,12 @@ def in_trash_said(store, pipeline: str, commit: str) -> str:
     return f"{said}." if not owner else f"{said}: the store is {_plain(owner)}'s, who alone can do that."
 
 
+def on_its_way(store: Store, pipeline: str, commit: str) -> str:
+    """That a snapshot of the commit pinned is in the store and cannot be read yet, where it is (:class:`chartbook.snapshot.CannotTell`): it is waited for, and not built again. Else empty."""
+    said = snapshot.unreadable_newer(store, pipeline, commits={commit[:12]}, holding=True, passes=True) if pipeline and commit else ""
+    return snapshot.CannotTell(said) if said else ""
+
+
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
     in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None, there: str = "",
@@ -3299,7 +3306,11 @@ def not_in_store_said(
         lines = [said, f"  No build is read in {'its' if one else 'their'} place while {waiting} is in the store in part."]
     else:
         lines = [said, f"  No build of yours at {commit[:7]} stands in."]
-    binned = in_trash_said(store, (entry.get("location") or {}).get("pipeline") or key, commit)
+    pipeline = (entry.get("location") or {}).get("pipeline") or key
+    waits = on_its_way(store, pipeline, commit)
+    if waits:
+        return [said, f"{waits[0].upper()}{waits[1:]}."]  # prose, so with no indent: a terminal folds it
+    binned = in_trash_said(store, pipeline, commit)
     if binned:
         lines.append(f"  {binned}")
     lines.append("  If the store is shared, its sync may not be done, here or on the machine that made the pin.")
@@ -5175,7 +5186,7 @@ def _newest_in_store(
         there = None
 
     taken = [t for t in mine if made_there(t)]
-    unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "")
+    unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "", passes=True)
     if unread:
         return None, snapshot.CannotTell(unread), {}
     accepted = sorted((t for t in every if made_there(t)), key=lambda t: t.made_at, reverse=True)
@@ -5750,6 +5761,10 @@ def _sync_from_snapshots(
         if stood is not None:
             report.stood_in[key] = stood
 
+        @functools.lru_cache(maxsize=None)
+        def waits() -> str:
+            return on_its_way(store, report.pipelines.get(key) or "", locked_commit or "")
+
         def ways_on() -> str:
             """What puts a lost pin back, by what this store has: a newer snapshot for `chartbook lock inputs --update` to move to, the pinned snapshot made again where the store has it, a build of your own where it has not."""
             ways = []
@@ -5793,7 +5808,7 @@ def _sync_from_snapshots(
                         key,
                         record["id"],
                         old=old,
-                        detail=f"it is not in the store at {store}. {NOT_SYNCED_YET}.{ways_on()}",
+                        detail=waits() or f"it is not in the store at {store}. {NOT_SYNCED_YET}.{ways_on()}",
                     )
                 )
             elif unsynced := _incomplete(store, record, report.pipelines.get(key)):
@@ -8278,9 +8293,10 @@ class GcPlan:
         not_intact: The pipelines of *held_back* whose snapshot that stays
             has a file with other bytes than its record says, found by
             reading it (*hashed*); *held_back* then gives what is wrong.
-        arriving: The pipelines none of whose snapshots is removed, as a
-            folder of one has files and no record yet: each with that
-            folder. Empty, as *held_back* is, with ``looks=False``.
+        arriving: The pipelines none of whose snapshots is removed, as one
+            has files and is not read yet
+            (:meth:`chartbook.store.FolderStore.held_for`): each with that
+            one. Empty, as *held_back* is, with ``looks=False``.
         others, leaves_out, recent_seconds, keep_days, keep_lineage, aggressive, hashed:
             What the plan was made with, so that it can be made again the
             same way when it is carried out.
@@ -8745,23 +8761,25 @@ HELD_BACK = "a snapshot of its pipeline that stays has lost a file"
 HELD_BACK_OTHER_BYTES = "a snapshot of its pipeline that stays has a file with other bytes than its record says"
 
 
-#: Why ``store gc`` removes no snapshot of a pipeline that has a folder with files and no record, which a sync may still be bringing
+#: Why ``store gc`` removes no snapshot of a pipeline that has one with files that is not read, which a sync may still be bringing
 ARRIVING = "a snapshot of its pipeline may still be on its way"
 
 
 def _hold_back_where_one_may_be_arriving(store: Store, plan: "GcPlan") -> None:
-    """Remove no snapshot of a pipeline while a folder of it with files and no record may still be arriving (:attr:`GcPlan.arriving`).
+    """Remove no snapshot of a pipeline while one of it that is not read may still be arriving, or has its files under a sync's second name (:attr:`GcPlan.arriving`).
 
     Only its record says which complete snapshot it builds on: one whose
     record came after that was cleared would lack most of its files.
     """
-    asked = getattr(type(store), "may_be_arriving", None)
+    from chartbook.store import pipeline_folder
+
+    asked = getattr(type(store), "held_for", None)
     if asked is None:
         return
     for pipeline in sorted({taken.pipeline for taken, _ in plan.snapshots_delete + plan.pinned_delete}):
-        folder = asked(store, pipeline)
-        if folder is not None:
-            plan.arriving[pipeline] = folder
+        waiting = asked(store, pipeline_folder(pipeline))
+        if waiting is not None:
+            plan.arriving[pipeline] = waiting
     for delete, keeping in ((plan.snapshots_delete, plan.snapshots_kept), (plan.pinned_delete, plan.pinned_kept)):
         for taken, why in list(delete):
             if taken.pipeline in plan.arriving:

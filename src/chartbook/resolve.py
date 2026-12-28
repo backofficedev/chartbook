@@ -512,11 +512,12 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
         try:
             return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
         except KeyError:
-            from chartbook.snapshot import newest_unreadable
+            from chartbook.snapshot import newest_unreadable, not_read_yet
 
             wanted = "+".join(pipeline.strip().split("/")[-2:]).casefold()  # as its folder in a store is named
+            found, unreadable = catalog_manifest.get("_snapshots") or ((), ())
             of_it = [
-                why for path, why in newest_unreadable(*(catalog_manifest.get("_snapshots") or ((), ())))
+                why for path, why in newest_unreadable(found, [*unreadable, *not_read_yet(catalog_manifest["stores"])])
                 if path.parts[-4:-3] and wanted in (path.parts[-4].casefold(), path.parts[-4].casefold().rsplit("+", 1)[-1])
             ]
             if not of_it:
@@ -2852,7 +2853,7 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
         if not ending:
             from chartbook.snapshot import unreadable_newer
 
-            unread = unreadable_newer(store, pipeline_id)
+            unread = unreadable_newer(store, pipeline_id, passes=True)
             if unread:
                 return None, unread, None, True
             other = close_to(ids, pipeline_id)

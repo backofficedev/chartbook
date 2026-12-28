@@ -2218,11 +2218,12 @@ def _load_catalog_for_cli(catalog_path=None):
         _say.error(_said(e))
         raise SystemExit(1)
     from chartbook.hubs import without_several
-    from chartbook.snapshot import newest_unreadable
+    from chartbook.snapshot import newest_unreadable, not_read_yet
 
     for error in without_several(manifest):
         _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved), at=resolved)))
-    unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
+    found, unread = manifest.get("_snapshots") or ((), ())
+    unreadable = newest_unreadable(found, [*unread, *(not_read_yet(manifest["stores"]) if manifest.get("stores") is not None else ())])
     if unreadable:
         # Else its pipeline is missing from the list, or shown as it was, with no word why
         from chartbook.utils import and_also
@@ -6565,9 +6566,12 @@ def store_ls(pipeline, store_name):
                 raise SystemExit(1)
 
         unlisted = []
+        waiting = the_store.awaiting() if hasattr(the_store, "awaiting") else []
         for record in every:
             if record.readable or (target_folder is not None and record.folder.parent.name != target_folder):
                 continue
+            if any(record.folder in one.folders for one in waiting):
+                continue  # said below, with its snapshot
             try:
                 snapshots.read(record.path)
                 why = f"the snapshot record {record.path} is not where a record of what it says is kept"
@@ -6577,7 +6581,7 @@ def store_ls(pipeline, store_name):
             if _answer:
                 _answer.add(not_listed={"store": name or "default", "path": record.path, "message": why})
         lines, advised = snapshots.unread_said(unlisted)
-        for one in the_store.awaiting(every) if hasattr(the_store, "awaiting") else ():
+        for one in waiting:
             if target_folder is None or one.own.parent.name == target_folder:
                 unlisted.append((one.folder, one.why))
                 lines.append(f"{_near(one.folder)} {one.why}.")
@@ -7753,7 +7757,7 @@ def _when_it_goes(why: str) -> str:
     if "repository's address" in why or "address of a kept" in why:
         return "once the kept snapshots it ties to their repository have gone"
     if "may still be on its way" in why:
-        return "once the folder of its pipeline that has no record yet is whole, or removed"
+        return "once the snapshot of its pipeline that is not read yet has its record and its own name, or has been cleared as a leftover"
     if "that stays has" in why:
         return "once the snapshot that holds its pipeline back is whole again, or has gone"
     if why.startswith("a project uses"):
@@ -7788,12 +7792,14 @@ def _not_made_yet(entry) -> bool:
 
     Asked of a store whose notes can be read (:func:`chartbook.multi_store.why_unread`).
     """
-    from chartbook.store import MARKER_FILE, FolderStore, holds_v1, holds_v2
+    import os
+
+    from chartbook.store import MARKER_FILE, FolderStore, _any_length, holds_v1, holds_v2
 
     if not isinstance(entry.store, FolderStore):
         return False
     root = entry.store.root
-    return not (root / MARKER_FILE).is_file() and not holds_v2(root) and not holds_v1(root)
+    return not os.path.isfile(_any_length(root / MARKER_FILE)) and not holds_v2(root) and not holds_v1(root)
 
 
 def _this_person() -> str:
@@ -8113,10 +8119,10 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
             click.echo("  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.")
             if verbose:
                 click.echo(f"  If it is lost for good, that snapshot goes {_when_it_goes(reasons.get(record, ''))}.")
-        for pipeline, folder in sorted(one.plan.arriving.items()):
+        for pipeline, waiting in sorted(one.plan.arriving.items()):
             click.echo("")
-            click.echo(click.style("Left alone:", bold=True) + f" {_printable(pipeline)} in {one.entry.name}. A folder of it has files and no record yet:")
-            click.echo(f"  {_near(folder)}")
+            click.echo(click.style("Left alone:", bold=True) + f" {_printable(pipeline)} in {one.entry.name}. A folder of it {waiting.why}:")
+            click.echo(f"  {_near(waiting.folder)}")
             click.echo("  If a sync is still running, wait for it. `chartbook store verify` says more.")
 
     going = [(one, taken, why) for one in plans for taken, why in one.going]
