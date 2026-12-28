@@ -208,6 +208,15 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
+- **A command that is stopped, or meets a full disk, leaves nothing of itself behind.** `chartbook store add` and `store remove` left half a file in `~/.chartbook`, `chartbook upgrade --write` a `.chartbook.toml.….upgrade` beside the manifest, and a new store a `store.json.….tmp`. A `store move` or `store gc` stopped at the wrong moment left a folder that the next `store move` refused.
+- **On a full disk, `chartbook restore`, `chartbook init` and `chartbook claims check-tex --appendix` say so.** `restore` did not say why a file was not put back, and the other two ended in a traceback. An appendix is written whole or not at all.
+- **A JSON file that is nested too deep, as a damaged record in a store can be, is said in words.** It ended every command that reads the store in a traceback. JSON that begins with a byte-order mark, as Windows PowerShell 5.1 writes it, is read.
+- **Where `~/.chartbook/catalog.toml` is a link to a file that is not there, the commands that need a store say so.** It was taken for no catalog, and `store move` said that the store you named is unknown.
+- **`chartbook get-docs` warns where the newest snapshot's record cannot be read.** It gave the page of an older one without a word.
+- `chartbook ls` and `chartbook search` name the store whose index has not come yet, and say that a sync may be bringing it.
+- A fault in a store's entry in `catalog.toml`, or in the file of `claims write --from-json` and `tables write --from-json`, names the file, and the value in it.
+- `chartbook add` of a pipeline that is in `[dependencies]` already says that `chartbook lock inputs` pins what `chartbook.lock` does not have of it.
+- `chartbook link`, `chartbook config`, and `chartbook catalog disable` or `enable`, typed again with nothing to change, leave their file as it is.
 
 ## [0.8.0] - 2026-12-24
 

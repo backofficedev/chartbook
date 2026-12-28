@@ -92,7 +92,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "init": (Line("init", "out home", where="out", typed="\n" * 20),),
     "install agents": (Line("install agents -f", "lone home", where="lone"),),
     "install claude-skill": (Line("install claude-skill -f", "home"), Line("install claude-skill -f --project", "out", where="out")),
-    "lineage": (Line("lineage"), Line("lineage --check"), Line("lineage --rehash"), Line("lineage --json")),
+    "lineage": (Line("lineage"), Line("lineage --check"), Line("lineage --rehash --check"), Line("lineage --json")),
     "link": (Line("link acme/up ../up", "project"),),
     "lock": (Line("lock"), Line("lock --check")),
     "lock inputs": (Line("lock inputs", "project default team"), Line("lock inputs --update", "project default team"), Line("lock inputs --check")),
@@ -512,12 +512,18 @@ class Computer:
 
     # --- How it is, and how it was ---
 
-    def look(self) -> dict:
-        """Every file, folder and link, by what tells that one was written: not its bytes."""
+    def look(self, opened: bool = False) -> dict:
+        """Every file, folder and link, by what tells that one was written: not its bytes. A folder that may not be read is opened first if *opened*, else has nothing in it."""
         found = {}
         waiting = [str(self.here)]
         while waiting:
-            with os.scandir(waiting.pop()) as entries:
+            folder = waiting.pop()
+            if sys.platform != "win32" and not os.access(folder, os.R_OK | os.X_OK):
+                if not opened:
+                    continue
+                os.chmod(folder, 0o700)
+                found[folder] = ("folder", 0o700)
+            with os.scandir(folder) as entries:
                 for entry in entries:
                     said = entry.stat(follow_symlinks=False)
                     if entry.is_symlink():
@@ -543,7 +549,7 @@ class Computer:
 
     def put_back(self) -> None:
         """Make everything what it was at :meth:`keep`, by writing only what is not."""
-        now = self.look()
+        now = self.look(opened=True)
         gone = sorted(path for path in self._kept if now.get(path) != self._kept[path])
         for path, what in now.items():
             if what[0] == "folder" and what != self._kept.get(path):  # one that was made read-only lets nothing in or out

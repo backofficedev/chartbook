@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
+import sys
 
 import pytest
 
-from tests.every_command import COMMANDS, LINES, Computer
+from tests.every_command import LINES, Computer, Line
 from tests.fixtures import remove_tree
 
 
@@ -84,6 +84,11 @@ def _read_only(computer: Computer) -> None:
         os.chmod(folder, 0o555)
 
 
+def _not_to_be_read(computer: Computer) -> None:
+    for folder in (computer.team / "snapshots", computer.team / "increments"):
+        os.chmod(folder, 0o000)
+
+
 def _removed(path) -> None:
     os.chmod(path, 0o644)
     path.unlink()
@@ -100,8 +105,10 @@ STATES = {
     "records cut short": _cut_short,
     "files whose record is not there yet": _files_alone,
     "read-only": _read_only,
+    "not to be read": _not_to_be_read,
 }
 AWAY = list(STATES)[:5]
+MODES = ("read-only", "not to be read")
 #: Nothing tells a snapshot whose record is still to come from no snapshot, so none is said to be missing: only that nothing is lost is held to
 NOT_KNOWN = "files whose record is not there yet"
 #: What names each store and then what is in it, or was given the store by name
@@ -109,8 +116,8 @@ BY_STORE = ("store ls", "store info", "snapshot --store team", "store export")
 #: What goes by the pins it has, and does not say that a record which cannot be read may be of a newer snapshot; and a write-up, which its
 #: chartbook.toml holds, without the table of facts from the index that is not there yet
 LESS_IS_SAID = {
-    "records cut short": ("add", "lock inputs", "run"),
-    "records whose files are not there yet": ("get-docs", "data get-docs"),
+    "records cut short": ("add acme/lone", "lock inputs", "run"),
+    "records whose files are not there yet": ("get-docs acme/up:dataframe/returns", "data get-docs --pipeline acme/up --dataframe returns"),
 }
 
 
@@ -127,6 +134,8 @@ def with_it_there():
 
 @pytest.mark.parametrize("state", STATES)
 def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
+    if state in MODES and (sys.platform == "win32" or os.geteuid() == 0):
+        pytest.skip("a folder's mode stops nobody here")
     if not with_it_there:
         for line in LINES:
             with_it_there[line] = computer.run(line)
@@ -143,7 +152,7 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
         said = f"chartbook {line.args}, in {line.where}"
         if ended.crash:
             wrong.append(f"{said}: {ended.crash}")
-        elif state == NOT_KNOWN or line.args.startswith(LESS_IS_SAID.get(state, ())):
+        elif state == NOT_KNOWN or line.args in LESS_IS_SAID.get(state, ()):
             pass
         elif line.args.startswith(BY_STORE) and "team" in ended.said:
             pass
@@ -166,3 +175,14 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
             wrong.append(f"{said}: moved the pin of {moved} back")
         computer.put_back()
     assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
+
+
+@pytest.mark.parametrize("state", AWAY)
+@pytest.mark.parametrize("args", ["restore", "run"])
+def test_what_is_kept_is_not_made_again_nor_given_older(computer, state, args):
+    """An output that took days, and is not on disk: what the store that is away has of it may be the newest, and is not to be made again in silence."""
+    (computer.up / "_data" / "costly.csv").unlink()
+    STATES[state](computer)
+    ended = computer.run(Line(args, where="up"))
+    assert not ended.crash and "team" in ended.said, f"exit {ended.code}: {ended.crash}{ended.said}"
+    assert args == "restore" or (ended.code and not (computer.up / "_data" / "costly.csv").exists()), ended.said
