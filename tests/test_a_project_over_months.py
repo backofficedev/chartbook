@@ -90,6 +90,47 @@ class TestADependencyByAnotherName:
         assert _chartbook(down, "lock", "inputs").exit_code == 0
         assert self._pins(down) == {"acme/up": had}
 
+    @pytest.mark.parametrize("slip, right", [
+        ({"acme/upp": {}}, {"acme/up": {}}), ({"rates": {"id": "acme/upp"}}, {"rates": {"id": "acme/up"}}),
+    ], ids=["in the key", "in the ID behind a key"])
+    def test_nor_does_one_that_is_run_twice(self, down, slip, right):
+        """The second run found the slip in the lockfile already, and let the pins go."""
+        had = self._pins(down)["acme/up"]
+        self._name(down, **slip)
+        for _ in range(2):
+            assert "its pins stay until" in _chartbook(down, "lock", "inputs").output
+        self._name(down, **right)
+        told = _chartbook(down, "lock", "inputs")
+        assert told.exit_code == 0 and "let go" not in told.output, told.output
+        assert self._pins(down) == {next(iter(right)): had}
+
+    def test_the_check_does_not_say_that_the_newest_will_be_pinned(self, down):
+        self._name(down, rates={"id": "acme/up"})
+        assert "not pinned yet" not in _chartbook(down, "run", "--check").output
+
+    def test_two_that_are_swapped_or_moved_along_keep_each_its_own(self, down, work):
+        """A key that named one pipeline and names another now kept the first one's data under the second one's name."""
+        other = _project(work / "other", {"project": {"id": "acme/other", "lock_outputs": False}, "dataframes": {"d": {"path": "./_o/d.csv", "date_col": "date"}}})
+        (other / "_o" / "d.csv").write_text(_csv(5), encoding="utf-8")
+        _commit(other)
+        assert _chartbook(other, "snapshot", "--as-is").exit_code == 0
+        names = {"a": {"id": "acme/up"}, "b": {"id": "acme/other"}}
+        self._name(down, **names)
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        had = self._pins(down)
+        self._name(down, a=names["b"], b=names["a"])
+        held = _chartbook(down, "lock", "--check").output
+        assert "a: names what b is in the lockfile" in held and "--update" not in held, "an update would move both to the newest"
+        told = _chartbook(down, "lock", "inputs")
+        assert told.exit_code == 0 and "It was b in chartbook.lock" in told.output and "It was a in chartbook.lock" in told.output, told.output
+        assert self._pins(down) == {"a": had["b"], "b": had["a"]}
+        self._name(down, b=names["b"], c=names["a"])
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        assert self._pins(down) == {"b": had["b"], "c": had["a"]}
+        self._name(down, b=names["a"])
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        assert self._pins(down) == {"b": had["a"]}
+
     def test_one_taken_out_is_let_go(self, down):
         self._name(down)
         told = _chartbook(down, "lock", "inputs")
@@ -188,13 +229,54 @@ class TestAKeptOutputOfAnotherBranch(_Builds):
         assert "is kept" not in _chartbook(model, "run").output
         assert _chartbook(model, "snapshot").exit_code == 0
 
-    def test_a_branch_squashed_into_this_one_and_deleted_stops_no_snapshot(self, model):
+    def test_a_branch_squashed_into_this_one_changed_on_the_way_and_deleted_stops_no_snapshot(self, model):
         _git(model, "merge", "-q", "--squash", "side")
-        _git(model, "commit", "-qm", "side")
+        (model / "m.bin.txt").write_text("two and a half", encoding="utf-8")
+        _git(model, "commit", "-qam", "side")
         _git(model, "branch", "-D", "side")
         assert "a commit no branch has now" in _chartbook(model, "run").output
         told = _chartbook(model, "snapshot")
         assert told.exit_code == 0, told.output
+
+    @pytest.mark.parametrize("how", ["squashed", "cherry-picked"])
+    @pytest.mark.parametrize("main_went_on", [False, True])
+    def test_what_came_with_its_branchs_work_is_this_branchs(self, model, how, main_went_on):
+        """A person who squashes and deletes no branch was refused after each merge, and told to put the old model back beside the new code."""
+        if main_went_on:
+            (model / "more.txt").write_text("more", encoding="utf-8")
+            _commit(model)
+        if how == "squashed":
+            _git(model, "merge", "-q", "--squash", "side")
+            _git(model, "commit", "-qm", "side")
+        else:
+            _git(model, "cherry-pick", "main..side", "--allow-empty")
+        assert "is kept" not in _chartbook(model, "run").output
+        told = _chartbook(model, "snapshot")
+        assert told.exit_code == 0, told.output
+
+    def test_a_switch_to_a_branch_that_is_ahead_is_told_too(self, model):
+        """The version on disk was of `main`, which `side` came from, and `side`'s next snapshot held it as its own."""
+        (model / "_o" / "m.bin").unlink()
+        assert _chartbook(model, "restore").exit_code == 0
+        _git(model, "checkout", "-q", "side")
+        told = _chartbook(model, "run")
+        assert f"the version of {_git(model, 'rev-parse', '--short=7', 'main')}, an older commit of this branch" in told.output, told.output
+        refused = _chartbook(model, "snapshot")
+        assert refused.exit_code == 1 and "back, delete ./_o/m.bin, then:\n  chartbook restore" in refused.output, refused.output
+        (model / "_o" / "m.bin").unlink()
+        for typed in ("restore", "run", "snapshot"):
+            told = _chartbook(model, typed)
+            assert told.exit_code == 0 and "is kept" not in told.output, told.output
+        assert (model / "_o" / "m.bin").read_text(encoding="utf-8") == "two"
+
+    def test_the_older_one_is_right_where_what_made_the_newer_was_taken_back(self, model):
+        (model / "_o" / "m.bin").unlink()
+        assert _chartbook(model, "restore").exit_code == 0
+        _git(model, "checkout", "-q", "side")
+        _git(model, "checkout", "main", "--", "m.bin.txt", "d.csv.txt")
+        _git(model, "commit", "-qm", "back")
+        assert "is kept" not in _chartbook(model, "run").output
+        assert _chartbook(model, "snapshot").exit_code == 0
 
     def test_nothing_is_hashed_where_no_version_is_of_its_size(self, model, monkeypatch):
         from chartbook import hashing, snapshot
@@ -202,6 +284,14 @@ class TestAKeptOutputOfAnotherBranch(_Builds):
         (model / "_o" / "m.bin").write_text("a third one", encoding="utf-8")
         monkeypatch.setattr(hashing, "hash_path", lambda *_, **__: pytest.fail("hashed"))
         assert snapshot.kept_otherwise(model) == []
+
+    def test_one_that_does_not_change_is_hashed_once(self, model, monkeypatch):
+        """Every version of a model may be of one size, and a run is not to read gigabytes each time."""
+        from chartbook import hashing, snapshot
+
+        assert len(snapshot.kept_otherwise(model)) == 1
+        monkeypatch.setattr(hashing, "_file_hex", lambda *_, **__: pytest.fail("read again"))
+        assert len(snapshot.kept_otherwise(model)) == 1
 
     @pytest.mark.parametrize("on_disk", ["the other branch's", "half written"])
     def test_a_locked_one_names_the_way_back(self, work, on_disk):
@@ -211,9 +301,10 @@ class TestAKeptOutputOfAnotherBranch(_Builds):
             file.write_text(_csv(1, "y"), encoding="utf-8")
         told = _chartbook(folder, "run")
         assert "d is kept, and what is on disk is not the version chartbook.lock has." in told.output, told.output
-        assert "delete ./_o/d.csv, then:\n  chartbook restore" in told.output
+        # Not to delete it: what does not pass the lock may be a costly output that was just made, and is in no snapshot
+        assert "move ./_o/d.csv to another folder, then:\n  chartbook restore" in told.output
         refused = _chartbook(folder, "snapshot")
-        assert refused.exit_code == 1 and "delete ./_o/d.csv, then:\n  chartbook restore" in refused.output, refused.output
+        assert refused.exit_code == 1 and "move ./_o/d.csv to another folder, then:\n  chartbook restore" in refused.output, refused.output
         file.unlink()
         assert _chartbook(folder, "restore").exit_code == 0
         assert "is kept" not in _chartbook(folder, "run").output
@@ -221,7 +312,7 @@ class TestAKeptOutputOfAnotherBranch(_Builds):
 
     def test_restore_of_one_that_is_on_disk_says_how(self, model):
         told = _chartbook(model, "restore", "model/m")
-        assert "delete the file, and type this again" in told.output, told.output
+        assert "move the file to another folder or delete it, and type this again" in told.output, told.output
 
 
 class TestAKeptOutputByAnotherName(_Builds):

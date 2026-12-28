@@ -744,7 +744,14 @@ def _pipeline_at(directory: Path) -> Optional[str]:
     return None
 
 
-def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]:
+def _lockfile_for(pipeline_dir: Path, dependencies: Optional[dict]):
+    """A pipeline's lockfile; with its *dependencies*, as `chartbook lock inputs` will take it, each pin under the key the manifest gives it now."""
+    from chartbook import lock
+
+    return lock.read_lock(pipeline_dir) if dependencies is None else lock.read_for(pipeline_dir, dependencies)
+
+
+def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict, dependencies: Optional[dict] = None) -> Optional[Path]:
     """Where a ``git`` dependency's files are on this disk, if it was fetched.
 
     That is the checkout of the commit ``chartbook.lock`` names, in the git
@@ -754,7 +761,7 @@ def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict) -> Optional[Pat
     from chartbook.gitcache import default_git_cache, local_url
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         return None
     for listed in locked.dependencies if locked is not None else []:
@@ -901,7 +908,7 @@ def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     return Path(link[1]) if link else None
 
 
-def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
+def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Optional[set[str]]:
     """The dependency keys a pipeline's lockfile pins; empty with no lockfile.
 
     None if there is a lockfile and it cannot be read: a warning says so,
@@ -911,7 +918,7 @@ def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
 
     lock_path = pipeline_dir / lock.LOCK_FILE
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError as error:
         detail = str(error).removeprefix(f"Cannot read {lock_path}: ")
         warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
@@ -955,7 +962,7 @@ def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Proble
     )
 
 
-def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: Path) -> tuple[str, bool]:
+def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: Path, dependencies: Optional[dict] = None) -> tuple[str, bool]:
     """What to say of a ``path`` dependency whose folder is not here, and whether the pipeline builds without it.
 
     It builds when the lockfile pins it from that path, and the store has
@@ -969,7 +976,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     from chartbook.store import StoreError, default_store
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         locked = None  # said already, by _pinned_keys
     from chartbook import standins
@@ -1077,11 +1084,12 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
         there = in_its_folder(pipeline_dir)
-        pinned = _pinned_keys(pipeline_dir)
+        dependencies = pipeline_manifest.get("dependencies") or {}
+        pinned = _pinned_keys(pipeline_dir, dependencies)
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
             problems.append(too_little)
-        for key, entry in (pipeline_manifest.get("dependencies") or {}).items():
+        for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
             if location.kind == "store":
@@ -1104,7 +1112,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 continue
             if location.kind == "git":
-                checkout = _fetched_checkout(pipeline_dir, key, entry)
+                checkout = _fetched_checkout(pipeline_dir, key, entry, dependencies)
                 if checkout is None and pinned is None:
                     continue  # the lockfile could not be read, and that was said
                 if checkout is None and entry.get("mode") == "results" and key in (pinned or ()) and _cloned_here(pipeline_dir, entry):
@@ -1126,7 +1134,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
             if not location.path.exists():
                 # Not on this machine: another machine's folder, perhaps, which
                 # is a problem only if nothing of it can be built from here
-                said, builds = _not_on_this_machine(pipeline_dir, key, entry, location.path)
+                said, builds = _not_on_this_machine(pipeline_dir, key, entry, location.path, dependencies)
                 if builds:
                     warnings.warn(f"{toml_file}: [{table}] path: {said}", UserWarning, stacklevel=2)
                 else:
@@ -1193,19 +1201,19 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
             elif pinned is not None and entry.get("mode") == "results":
                 # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
-                missing = _results_commit_not_here(pipeline_dir, key, location.path)
+                missing = _results_commit_not_here(pipeline_dir, key, location.path, dependencies)
                 if missing is not None:
                     warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
 
 
-def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path) -> Optional[str]:
+def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path, dependencies: Optional[dict] = None) -> Optional[str]:
     """What a check says of a ``path`` dependency in ``mode = "results"`` whose pinned commit git in its folder lacks; None if it has it."""
     from chartbook import lock
     from chartbook.missing import _quoted  # noqa: F811 - a word of a command, not a TOML key
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         return None
     entry = next((listed for listed in (locked.dependencies if locked else []) if listed.get("id") == key), None)

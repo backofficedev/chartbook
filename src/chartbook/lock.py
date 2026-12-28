@@ -1498,9 +1498,10 @@ class PinEvent:
             and your snapshot of the pinned commit does not hold its rows:
             ``detail`` says where).
             For a
-            whole dependency: ``removed`` (no longer in ``[dependencies]``),
+            whole dependency: ``removed`` (no longer in ``[dependencies]``;
+            ``detail`` says so where it had no pin),
             ``held`` (no longer there either, and its pins stay in the
-            lockfile until ``detail``, a new one of this pin, has a pin),
+            lockfile until ``detail``, one that has none, has a pin),
             ``renamed`` (the one of ``detail``, under another key now, with
             the pins it had),
             ``at_snapshot`` (it stays pinned to the snapshot its entry names,
@@ -2257,33 +2258,58 @@ def _under_new_names(before: Lock, dependencies: dict, only: Optional[Iterable[s
     A key is this pipeline's own name for the other one, and naming it
     anew moves no pin: without this, the pins of the old key were let go
     and the new key was pinned from the newest snapshot, so a rename took
-    new data with nothing asked. The two are one where the lockfile's
-    entry is gone from the manifest, the new key has none, and both lead
+    new data with nothing asked. The two are one where the old key is gone
+    from the manifest, or names another pipeline there now (two keys that
+    were swapped), the new one has no pin of what it names, and both lead
     to one pipeline, by its own ID, or to one repository. Where several
     would do, none is guessed.
 
-    :param only: The keys being looked at (:func:`_sync_now`): no other is renamed.
+    :param only: The keys being looked at (:func:`_sync_now`): no other is
+        renamed, and nothing is taken from a key the manifest still has.
     """
     locked = {entry["id"]: entry for entry in before.dependencies}
-    gone = [entry for key, entry in locked.items() if key not in dependencies and holds_a_pin(entry, {**before.assets_of(key), **before.earlier_of(key)})]
-    new = [key for key in dependencies if key not in locked and (only is None or key in set(only))] if gone else []
-    places = {key: _place_of(dependencies[key]) for key in new}
-    pairs = []
-    for entry in gone:
-        url = (entry.get("location") or {}).get("url")
-        was = pinned_pipeline(entry), repository_key(url) or (_one_spelling(url) if isinstance(url, str) else None)
-        pairs += [(key, entry["id"]) for key, now in places.items() if any(one is not None and one == other for one, other in zip(was, now))]
+    if set(locked) == set(dependencies) and (
+        only is not None or not any(_declared_elsewhere(entry, _dependency_entry(key, dependencies[key])) for key, entry in locked.items())
+    ):
+        return before, {}
+
+    def pinned(key: str) -> bool:
+        return key in locked and holds_a_pin(locked[key], {**before.assets_of(key), **before.earlier_of(key)})
+
+    def place_of_pins(key: str) -> tuple[Optional[str], Optional[str]]:
+        url = (locked[key].get("location") or {}).get("url")
+        return pinned_pipeline(locked[key]), repository_key(url) or (_one_spelling(url) if isinstance(url, str) else None)
+
+    places = {
+        key: _place_of(entry) for key, entry in dependencies.items()
+        if (only is None or key in set(only)) and (not pinned(key) or (only is None and _declared_elsewhere(locked[key], _dependency_entry(key, entry))))
+    }
+
+    def names_another(key: str) -> bool:
+        """Whether a key that has pins is known to name something else now: one that cannot be told keeps them."""
+        both = [(one, other) for one, other in zip(place_of_pins(key), places[key]) if one is not None and other is not None]
+        return bool(both) and all(one != other for one, other in both)
+
+    another = {key for key in places if pinned(key) and names_another(key)}
+    free = [key for key in locked if pinned(key) and (key not in dependencies or key in another)]
+    pairs = [
+        (key, old) for old in free for key, now in places.items() if (not pinned(key) or key in another)
+        and any(one is not None and one == other for one, other in zip(place_of_pins(old), now))
+    ]
     names = {
         old: key for key, old in pairs
         if sum(1 for one, _ in pairs if one == key) == 1 and sum(1 for _, one in pairs if one == old) == 1
     }
     if not names:
         return before, {}
+    taken = set(names.values())
 
     def moved(records: dict) -> dict:
         found = []
         for record in records.values():
             key = names.get(record.get("pipeline"))
+            if key is None and record.get("pipeline") in taken:
+                continue  # of what the key named before, which nothing names now
             if key is not None:
                 # With a model's label (`rev`), which is part of what was asked for
                 ref = AssetRef.from_dict({part: record["ref"][part] for part in ("kind", "name", "rev") if record["ref"].get(part)}).in_pipeline(key)
@@ -2294,6 +2320,8 @@ def _under_new_names(before: Lock, dependencies: dict, only: Optional[Iterable[s
     after = dataclasses.replace(before, dependencies=[], assets=moved(before.assets), earlier=moved(before.earlier))
     for entry in before.dependencies:
         old, key = entry["id"], names.get(entry["id"])
+        if key is None and old in taken:
+            continue
         if key is not None:
             entry = {**entry, "id": key}
             # The hash over its pins is of their IDs too. One that was not of these pins stays wrong, and is said (mixed_said)
@@ -2473,7 +2501,8 @@ def _sync_body(
             after.assets.update(had_gone)
             kept_earlier.update(stays)
             continue
-        report.events.append(PinEvent("removed", key))
+        gone = next(entry for entry in before.dependencies if entry["id"] == key)
+        report.events.append(PinEvent("removed", key, detail="" if holds_a_pin(gone, before.assets_of(key)) else "nothing of it was pinned"))
 
     locked = {entry["id"]: entry for entry in before.dependencies}
     for key in sorted(dependencies):
@@ -2808,10 +2837,14 @@ def _sync_body(
             listed["pinned_hash"] = overall
         after.dependencies.append(listed)
         after.assets.update(records)
-    waits = [entry["id"] for entry in after.dependencies if entry["id"] not in locked_before and not holds_a_pin(entry, after.assets_of(entry["id"]))]
+    waits = [
+        entry["id"] for entry in after.dependencies
+        if not holds_a_pin(entry, after.assets_of(entry["id"])) and not (entry["location"].get("kind") == "git" and entry["location"].get("commit"))
+    ]
     if waits and only is None:
-        # A new key with nothing to pin may be a slip in the name of one that was there: its pins stay until that is
-        # put right, or the key as it was before would be pinned anew, from the newest snapshot, with nothing asked
+        # A key with nothing to pin may be a slip in the name of one that was there: its pins stay until that is put
+        # right, however often this is run before, or the key as it was would be pinned anew, from the newest
+        # snapshot, with nothing asked. (A repository that was fetched is no slip, and may commit nothing to pin)
         for entry in before.dependencies:
             had = before.assets_of(entry["id"])
             if entry["id"] not in dependencies and holds_a_pin(entry, had):
@@ -3849,8 +3882,16 @@ def verify(
             read.append(snapshot.readable_snapshots(store)[0])
         return read[0]
 
+    under_new_names = _under_new_names(locked, dependencies)[1]
     for key in sorted(dependencies):
         entry = entries.get(key)
+        if entry is not None and key in under_new_names:
+            report.problems.append(
+                FrozenProblem(
+                    key, None, f"names what {under_new_names[key]} is in the lockfile, whose pins it takes. Run `chartbook lock inputs{there}`.",
+                )
+            )
+            continue
         if entry is None:
             report.problems.append(
                 FrozenProblem(key, None, f"is in [dependencies] and not in the lockfile. Run `chartbook lock inputs{there}`.")

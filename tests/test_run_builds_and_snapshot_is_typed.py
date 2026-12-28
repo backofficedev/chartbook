@@ -916,24 +916,22 @@ class TestWhatWasDeclared:
         ({"dataframes": DEMO["dataframes"], "models": "none"}, "[models] must be a table of tables, one per model, e.g. [models.<name>] with a path = \"...\" under it; it is a string."),
     ])
     def test_a_section_that_is_not_a_table_is_said_and_is_no_traceback(self, work, store, monkeypatch, sections, said):
-        """Found by review: `[[dataframes]]` was a traceback, before the build in a run and in `chartbook snapshot`. A run builds, as it did, and the snapshot says it."""
+        """Found by review: `[[dataframes]]` was a traceback, before the build in a run and in `chartbook snapshot`. A run says it before it builds, and the snapshot too."""
         directory = _folder(work / "arrays", {"project": {"id": "acme/arrays"}, "scripts": {"build": BUILD}, **sections})
         monkeypatch.chdir(_committed(directory))
         why = f"acme/arrays cannot have a snapshot: chartbook.toml: {said}\n`chartbook run --check` says more."
         result = _run()
-        # The checks after the build cannot run on it, and no snapshot can be made of it: the run fails (round 6, C12),
-        # so `chartbook run && chartbook snapshot` stops here
+        # The checks after the build cannot run on it, and no snapshot can be made of it: the run fails before the
+        # build, which may take an hour, so `chartbook run && chartbook snapshot` stops here
         assert result.exit_code == 1 and isinstance(result.exception, SystemExit), result.output
-        unchecked = "Error: acme/arrays: it was built, and its chartbook.toml does not load, so its series bounds, cb: links and claims were not checked"
-        lines = result.output.splitlines()
-        assert lines[0] == "acme/arrays: build"
-        assert lines[1].startswith(unchecked) and said in lines[1]
+        wrong = f"Error: acme/arrays: chartbook.toml: {said}"
+        assert result.output == f"{wrong}\nNothing was built.\n"
         by_hand = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert by_hand.exit_code == 1 and isinstance(by_hand.exception, SystemExit)
         assert by_hand.output == f"Error: {why}\n"
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
-        assert any(line.startswith(unchecked) and said in line for line in strict.output.splitlines()), strict.output
+        assert strict.output.startswith(wrong) and "acme/arrays: build" not in strict.output, strict.output
         assert _snapshots(store) == []
 
     @posix
@@ -972,7 +970,7 @@ class TestWhatWasDeclared:
                 "in_source": {"source": "local", "table": "t", "docs": "d"},
             },
             "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/table"], "docs": "d"}},
-            "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis", "docs": "d"}},
+            "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis"}},
             "models": {"ar1": {"path": "./_models/ar1.joblib", "metrics_path": "./_models/ar1.json"}},
             "files": {"raw": {"path": "./_data/raw.txt", "docs": "d"}},
             # A page of prose is kept in git, and no build writes it: not asked of one, there or not

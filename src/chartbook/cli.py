@@ -1828,6 +1828,14 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         else f"{len(not_built)} outputs are not built yet"
     )
     shown = display_path(manifest_path, relative_to=Path.cwd())
+    from chartbook.run import lfs_pointers
+
+    try:
+        away = lfs_pointers(project_dir)
+    except (ValueError, OSError):
+        away = []  # said by the checks
+    for name, path in away:
+        _say.warning(f"{shown}: {name}: {_near(path)} is a Git LFS pointer, and not the file itself. `git lfs pull` fetches it.")
     if not problems:
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
@@ -1838,7 +1846,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
-        _say.line(f"{shown}: {_say.good('OK')} ({has}{'; ' + outputs if outputs else ''})")
+        not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
+        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
@@ -1852,7 +1861,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     if problems:
         files = len({p.file for p in problems})
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {shown if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {display_path(problems[0].file, relative_to=Path.cwd()) if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
@@ -4014,7 +4023,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                     + (f"; {summary}" if summary else "")
                 )
             elif event.status == "removed":
-                summary = "no longer a dependency; its pins are let go"
+                summary = f"no longer a dependency; {event.detail or 'its pins are let go'}"
             elif event.status == "held":
                 summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
@@ -6262,7 +6271,8 @@ def restore_command(names, project_dir):
     asset that is missing and that no snapshot holds yet (a first build) is
     said, and the command exits 0, so that CI may run it before every
     build. The snapshots are found through the commits the clone has: a
-    shallow clone (CI's `fetch-depth: 1`) sees none of them.
+    shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
+    first, which the command says.
 
     \b
     Examples:
@@ -6301,7 +6311,9 @@ def restore_command(names, project_dir):
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
     if any(why.startswith("on disk at ") for _, why in report.left):
-        click.echo("To have the store's version in its place, delete the file, and type this again.", err=True)
+        click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
+    if any(why == snapshots.NO_SNAPSHOT_HOLDS_IT for _, why in report.left) and snapshots.is_shallow(directory):
+        _say.to_type("This clone is shallow, so a snapshot of an earlier commit is not found. To get the history:", snapshots.unshallow_command(directory), err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:
