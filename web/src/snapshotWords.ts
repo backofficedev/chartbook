@@ -1,5 +1,6 @@
 // What a line of a snapshot says changed in it: on a Snapshots tab and in the catalog's Activity.
 import { own } from "./own.ts";
+import { counted } from "./text.ts";
 
 type Said = { changes?: string | number; words?: string; present?: boolean; no_index?: string; details?: boolean };
 
@@ -17,6 +18,29 @@ export function changeWords(s: Said, oldest: boolean): string {
   if (typeof s.changes === "string") return s.changes.split("\n")[0];
   if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : s.details ? "Only the pipeline's own details changed." : "Nothing changed.";
   return oldest ? "First snapshot in this store" : "Not compared with the snapshot before.";
+}
+
+type Grew = { present?: boolean; row_count?: number; last?: string };
+
+/**
+ * How a dataframe grew since the snapshot before: "66 more rows, through Dec 31, 2025". Empty where it did not, or
+ * where either snapshot does not say how many rows it has. `chartbook snapshot` says "new rows" and that the earlier
+ * ones are unchanged, which a site does not know: only their number and their last date are in its data.
+ *
+ * @param day Writes the last date, which is said where it moved.
+ */
+export function grownWords(now: Grew, before: Grew | undefined, day: (iso: string) => string): string {
+  if (now.present === false || !before || before.present === false || now.row_count == null || before.row_count == null) return "";
+  const more = now.row_count - before.row_count;
+  if (more <= 0) return "";
+  return `${counted(more, "more row")}${now.last && now.last !== before.last ? `, through ${day(now.last)}` : ""}`;
+}
+
+/** An asset's line with how its data grew in it, in place of the words that say only that it did. */
+export function changeWordsGrown(s: Said, oldest: boolean, grown: string): string {
+  const said = changeWords(s, oldest);
+  if (!grown || !s.words) return said;
+  return [grown, ...s.words.split("; ").filter((w) => w !== "data changed" && w !== "data reaches further")].join("; ");
 }
 
 /**

@@ -312,6 +312,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`chartbook ls` lists everything a pipeline declares**: its models, notebooks, notes and files too, which only `--json` had.
 - **`chartbook get-docs` of a chart, table, model, files asset, note or claim begins as a dataframe's does,** with its name, description, ID and snapshot. It began with the write-up, and nothing said of which snapshot it was. A notebook's page says where its file is; it was refused. `chartbook.assets.get_docs()` gives the write-up alone, as before.
 - `chartbook docs build` says, in one warning, how many `cb:` links of the pages are broken and where the first ones are, and builds the site. Only `chartbook run --check` said so.
+- **On a phone, a row of tabs that does not fit says that there is more**, with an arrow at that end, and the open tab is in sight. A dataframe's Use it and Versions tabs were cut off.
+- A Snapshots or Versions tab says how a dataframe grew: `66 more rows, through Dec 31, 2025`, where it said "data changed; data reaches further", and a pipeline's said only how many assets changed.
+- The page of a site that is not there has a link to the first page.
 
 ## [0.8.0] - 2026-12-24
 
