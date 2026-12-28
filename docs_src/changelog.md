@@ -220,6 +220,17 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
+- **A path that begins with `~` is in your home folder in every command.** `chartbook publish --publish-dir=~/public-site`, or the same in quotes or in cmd.exe, made a folder named `~` in the project. If you have one, delete it with care: `rm -r ./~`, never `rm -r ~`.
+- **A slip in `chartbook.toml` is said in words, beside the parser's own:** a comma left out, text without quotes, curly quotes, a backslash in a path, `True` for `true`, a key written twice, `acme/rates` without quotes. `dependencies = [...]` under `[project]`, as `pyproject.toml` has it, is told that it is a table of its own.
+- **`run --check` and a read say so when a dataframe's file is a workbook, a Stata file, a pickle or another file that no read takes.** `chartbook run` locks its bytes, as before.
+- **A name that is not declared is answered better.** The message says when a dependency has it, or that the name of the file was given and not the asset's, and the table it says to add loads as it is written. `chartbook get-docs` names the asset that was meant.
+- `data.load("yields")` outside a pipeline says how to name a dataframe of the store. `chartbook path acme/rates:yields` keeps the pipeline's name in what it says to write.
+- `chartbook.<TAB>` in a notebook or a terminal offers `data`, `assets`, `claims`, `files`, `models` and `tables` before one of them was imported.
+- **Where two repositories claim one ID, both ways out that the note gives can be followed to the end.** The line it printed for the second was the first's.
+- **A project of `chartbook init` keeps ruff's settings in `ruff.toml`.** With pip, conda or pixi it had none, and the commands of its README found errors in a new project. ruff leaves the skill files alone.
+- In such a project, a dataframe that no task makes is said to need one. The message said to type `chartbook run`, which had just been typed.
+- A page that `index_toc.md` lists and the site folder does not have is named by `chartbook docs build`. It was left out without a word.
+- `chartbook store add` of a folder that is not there says to make it, or to look at the drive or the sync.
 
 ## [0.8.0] - 2026-12-24
 

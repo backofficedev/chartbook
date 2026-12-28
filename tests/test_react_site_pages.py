@@ -193,6 +193,12 @@ class TestNotebooksInTheList:
         assert react_nav.unshown_notebooks(index_toc, PAGES, self.NOTEBOOKS, files) == ["nb/loose.ipynb"]
         assert react_nav.unshown_notebooks(None, PAGES, self.NOTEBOOKS, files) == []
 
+    def test_a_name_that_is_no_page_is_said(self):
+        index_toc = "```{toctree}\n:glob:\nnb/inner\nnb/loose\nmissing\nThe other <mising2>\nself\nhttps://example.org\nzz/*\n```\n"
+        files = ["index_toc.md", "nb/inner.ipynb", "nb/loose.ipynb"]
+        assert react_nav.unfound_entries(index_toc, PAGES, self.NOTEBOOKS, files) == ["missing", "mising2"]
+        assert react_nav.unfound_entries(None, PAGES, self.NOTEBOOKS, files) == []
+
     def test_the_site_gets_them(self, pipeline_project, shell, monkeypatch):
         import json as _json
 

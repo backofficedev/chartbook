@@ -1796,6 +1796,12 @@ class ReactWriter(SphinxWriter):
                 "the React site cannot show it. Declare it as a notebook in chartbook.toml to show it.",
                 stacklevel=2,
             )
+        unfound = react_nav.unfound_entries(index_toc, pages, notebooks, self._site_notebook_files(site_folder)) if index_toc else []
+        if unfound:
+            warnings.warn(
+                f"index_toc.md lists {', '.join(unfound)}, and the site folder has no page of that name: it is left out of the list.",
+                stacklevel=2,
+            )
         front = react_nav.without_toctrees(index_toc) if index_toc is not None else ""
         if front:
             view["front_text"] = front

@@ -339,6 +339,14 @@ def test_a_table_of_a_toml_file_is_no_dataframe(tmp_path):
     assert "table_path" not in str(said.value)
 
 
+def test_path_of_a_name_with_no_kind_keeps_its_pipeline(tmp_path, monkeypatch):
+    """`chartbook path rates:yields` was told to write `<kind>/yields`: this pipeline's."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "chartbook.toml").write_text('[dependencies]\n"acme/rates" = {}\n', encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["path", "acme/rates:yields"]).output
+    assert "write it as acme/rates:<kind>/yields" in said, said
+
+
 def test_completion_names_the_modules():
     """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
     named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout
