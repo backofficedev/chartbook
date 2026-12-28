@@ -7752,6 +7752,8 @@ def _when_it_goes(why: str) -> str:
         return "once a newer snapshot of its pipeline names its repository (one made in a clone that has its remote)"
     if "repository's address" in why or "address of a kept" in why:
         return "once the kept snapshots it ties to their repository have gone"
+    if "may still be on its way" in why:
+        return "once the folder of its pipeline that has no record yet is whole, or removed"
     if "that stays has" in why:
         return "once the snapshot that holds its pipeline back is whole again, or has gone"
     if why.startswith("a project uses"):
