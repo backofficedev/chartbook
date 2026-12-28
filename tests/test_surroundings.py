@@ -438,7 +438,7 @@ class TestAnEnvironmentLeftUnused:
     def test_a_build_says_which_python_it_runs_with(self, shared):
         project, own, base = shared
         (note,) = self._notes(project, 'python -c "1"')
-        assert str(own) in note and str(base / BIN / PYTHON) in note and "activate it first" in note
+        assert own.name in note and str(base / BIN / PYTHON) in note and "Activate the project's first" in note
 
     @pytest.mark.parametrize("script", [
         ".venv/bin/python src/build.py", ". .venv/bin/activate && doit", "source .venv/bin/activate\npython src/build.py",

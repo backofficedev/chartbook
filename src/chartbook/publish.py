@@ -7,6 +7,7 @@ import re
 import os
 import shutil
 import time
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -276,8 +277,16 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         scripts = scripts_beside(base_dir / html_path, base_dir)[0].values()
         kept_back = _kept_back(base_dir, pipeline_manifest) if scripts else set()
         for script in scripts:
-            if hashing.escapes(script, base_dir) is None and os.path.realpath(script) not in kept_back:
+            if hashing.escapes(script, base_dir) is not None:
+                continue
+            if os.path.realpath(script) not in kept_back:
                 _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
+                continue
+            warnings.warn(
+                f"{html_path} loads {Path(os.path.relpath(script, base_dir)).as_posix()}, which publish = false keeps back: what is "
+                f"published may not draw.",
+                UserWarning, stacklevel=2,
+            )
 
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)

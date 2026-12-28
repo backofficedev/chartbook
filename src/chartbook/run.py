@@ -2276,17 +2276,16 @@ def run(
                 unused = _surroundings.left_unused(step.directory, os.environ)
             if unused is not None:
                 echo(
-                    f"note: this project has an environment of its own, {unused[0]}, and the first Python its script finds is another's, "
-                    f"{unused[1]}, since this chartbook was not installed by itself. To use the project's, activate it first; one installed with "
-                    f"`uv tool install chartbook-cli` or `pipx install chartbook-cli` uses it by itself."
+                    f"note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
+                    f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
                 )
             where = "" if step.directory == here else f"    in {step.directory}"
             if own is not None and chosen is None:
                 where += f"{',' if where else '   '} with the project's .venv"
-            elif own is not None:
+            elif own is not None and not _surroundings.names_its_python(command):
                 echo(
-                    f"note: this project has an environment of its own, {own}, and another is active: {chosen}. The script runs "
-                    f"in the active one. To run it in the project's, deactivate that one first."
+                    f"note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
+                    f"      To use the project's, deactivate that one first."
                 )
             echo(f"{step.id}: {script}{where}")
             refused: list = []

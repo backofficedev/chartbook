@@ -505,6 +505,7 @@ def test_publish_stages_the_script_beside_a_chart(tmp_path):
     assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
 
 
+@pytest.mark.filterwarnings("default")
 def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
     """``publish = false`` keeps a file out of the staged folder, also where a chart that is staged loads it."""
     folder = tmp_path / "pipe"
@@ -513,9 +514,11 @@ def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
     _project(folder, '[charts.c]\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
         "out/c.html": page, "out/draw.js": "draw()", "out/rows.js": "rows = 1", "inner/data.js": "data = 1",
     })
-    _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    said = _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
     staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
     assert {"c.html", "draw.js"} <= staged and not {"rows.js", "data.js"} & staged
+    # Said, and once each: what is staged may be an empty box
+    assert said.count("loads inner/data.js, which publish = false keeps back") == 1 == said.count("loads out/rows.js, which publish = false keeps back"), said
 
 
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
