@@ -26,7 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import tomlfile
+from chartbook import _say, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
 from chartbook.identity import get_git_remote_url, strip_url_credentials
@@ -2315,7 +2315,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                 if beside:
                     first = display_path(beside[0], base_dir)
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {len(beside)} file(s) beside it, as {first}. This project's own site and `chartbook publish` "
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {_say.count(len(beside), 'file')} beside it, as {first}. This project's own site and `chartbook publish` "
                         f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
                         f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
                         UserWarning,

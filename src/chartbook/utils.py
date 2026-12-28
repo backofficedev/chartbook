@@ -24,6 +24,10 @@ def and_also(error: object, more: str = "") -> str:
     its line, and works as it is typed.
     """
     lines = str(error).split("\n")
+    if any(line.startswith("  ") for line in lines[1:]):  # one with a list or a command below it: after its first sentence
+        first = lines[0].rstrip(".:")
+        end = ":" if lines[0].endswith(":") and not more else "."
+        return "\n".join([f"{first}. {more.rstrip('.')}." if more else f"{first}{end}", *lines[1:]])
     typed = next((n for n, line in enumerate(lines) if n and line.startswith(("Upgrade: ", "Install: "))), len(lines))
     said = "\n".join(lines[:typed]).rstrip(".")
     return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])

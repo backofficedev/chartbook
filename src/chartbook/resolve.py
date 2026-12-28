@@ -58,6 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
 
+from chartbook import _say
 from chartbook.config import get_default_catalog_path, make_default_catalog, said_catalog_made
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -242,7 +243,7 @@ def nothing_to_read(location: "Location") -> Optional[str]:
         return None
     shown = ", ".join(listed[:5]) + (", …" if len(listed) > 5 else "")
     return (
-        f"The folder {Path(location.path).name!r} holds the {len(listed)} file(s) its record lists ({shown}), "
+        f"The folder {Path(location.path).name!r} holds the {_say.count(len(listed), 'file')} its record lists ({shown}), "
         f"and none is a parquet table: a folder is read as parquet unless its entry's format says otherwise. "
         f"Where its files are a table in another format, its entry's format says which (format = \"csv\"); "
         f"data.files() lists them, for a reader of what they hold."
@@ -1136,12 +1137,10 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
         raise AssetNotPinnedError(
             asset_id,
             "not_in_lockfile",
-            f"The pipeline {dependency.id!r} had no {pinned.kind} named "
-            f"{pinned.name!r} when it was pinned."
-            f"{f' Did you mean {close[0]!r}?' if close else ''} Its "
-            f"{KIND_TABLES[pinned.kind]} in {manifest_dir / 'chartbook.lock'} "
-            f"are: {', '.join(same_kind) or '(none)'}. If it has declared "
-            f"one since, `chartbook lock inputs --update` pins it.",
+            f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
+            f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in "
+            f"{manifest_dir / 'chartbook.lock'}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
+            f"  chartbook lock inputs --update",
         )
     content_hash = record.get("content_hash")
     if not content_hash and record.get("label"):
@@ -1552,10 +1551,10 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         raise AssetNotPinnedError(
             asset_id,
             "not_in_lockfile",
-            f"The pipeline {dependency.id!r} had no {pinned.kind} named {pinned.name!r} when it was pinned."
-            f"{f' Did you mean {close[0]!r}?' if close else ''} Its {KIND_TABLES[pinned.kind]} in its "
-            f"snapshot at {commit[:7]} are: {', '.join(same_kind) or '(none)'}. If it has declared one "
-            f"since, `chartbook lock inputs --update` pins it.",
+            f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
+            f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in the "
+            f"snapshot at {commit[:7]}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
+            f"  chartbook lock inputs --update",
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make

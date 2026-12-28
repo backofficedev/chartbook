@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Union
 
-from chartbook import hashing, jsonfile
+from chartbook import _say, hashing, jsonfile
 from chartbook.__about__ import __version__
 from chartbook.identity import ID_COMPONENT_PATTERN, strip_url_credentials
 from chartbook.manifest import (
@@ -1530,7 +1530,7 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
         return
     if unreadable:
         warnings.warn(
-            f"{len(unreadable)} snapshot record(s) in the store cannot be read and are not shown, "
+            f"{_say.count(len(unreadable), 'snapshot record')} in the store cannot be read and are not shown, "
             f"{unreadable[0][0].name} first: {unreadable[0][1]}",
             stacklevel=3,
         )

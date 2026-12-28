@@ -114,8 +114,7 @@ def validate_pipeline_id(pipeline_id: str) -> str:
     parts = pipeline_id.split("/")
     if len(parts) > 2 or not all(ID_COMPONENT_PATTERN.match(p) and p not in (".", "..") for p in parts):
         raise ValueError(
-            f"Invalid pipeline id {pipeline_id!r}. Expected 'name' or 'scope/name' "
-            f"where each component matches [A-Za-z0-9._-]+ and is not '.' or '..'."
+            f"Invalid pipeline id {pipeline_id!r}. Expected 'name' or 'scope/name', each of letters, digits, '.', '_' and '-'."
         )
     return pipeline_id
 
@@ -1102,8 +1101,8 @@ def resolve_pipeline_ref(keys: Iterable[str], ref: str) -> str:
         other = close_to(keys, ref)
         if other:
             why = f" {CAPITALS_COUNT}" if other.casefold() == ref.strip().casefold() else ""
-            raise KeyError(f"Pipeline {ref!r} not found in catalog. Did you mean {other!r}?{why} `chartbook ls pipelines` lists them all.")
+            raise KeyError(f"Pipeline {ref!r} not found in catalog. Did you mean {other!r}?{why}")
         shown = sorted(keys)
         more = f" and {len(shown) - 10} more, which `chartbook ls pipelines` lists" if len(shown) > 10 else ""
-        raise KeyError(f"Pipeline {ref!r} not found in catalog. Available pipelines: {', '.join(shown[:10]) or '(none)'}{more}")
+        raise KeyError(f"Pipeline {ref!r} not found in catalog. It has: {', '.join(shown[:10]) or 'none yet'}{more}")
     return matched

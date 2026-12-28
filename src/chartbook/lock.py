@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import formats, hashing, jsonfile, snapshot, standins, tomlfile
+from chartbook import _say, formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -5051,7 +5051,7 @@ def _newest_in_store(
     newer = [t for t in mine if not made_there(t) and t.made_at > newest.made_at]
     if newer:
         identity["passed_over"] = (
-            f"{len(newer)} newer snapshot(s) of {pipeline_id}, from {', '.join(sorted({_made_in(t) for t in newer}))}, "
+            f"{_say.count(len(newer), 'newer snapshot')} of {pipeline_id}, from {', '.join(sorted({_made_in(t) for t in newer}))}, "
             f"not taken: another repository's. If it is the one now, say so with repository = \"...\" in its "
             f"[dependencies] entry, then `chartbook lock inputs --update`"
         )
@@ -8753,9 +8753,9 @@ class GcError(LockError):
         self.failures = failures
         said = "\n".join(f"  {what}: {why}" for what, why in failures)
         super().__init__(
-            f"{len(failures)} thing(s) could not be removed; {removed_snapshots} snapshot(s)"
-            f"{f', {pinned} snapshot(s) a pin made from a repository' if pinned else ''} and {removed} "
-            f"object(s) were:\n{said}"
+            f"{_say.count(len(failures), 'thing')} could not be removed; {_say.count(removed_snapshots, 'snapshot')}"
+            + (f", {_say.count(pinned, 'snapshot')} a pin made from a repository" if pinned else "")
+            + f" and {_say.count(removed, 'object')} were:\n{said}"
         )
 
 
@@ -9475,7 +9475,6 @@ def format_output_check(check: standins.OutputCheck) -> str:
 
 def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]:
     """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several."""
-    from chartbook import _say
 
     head = f"{word} {_say.count(len(events), 'output')} in {where}:"
     if len(events) == 1:
@@ -9493,7 +9492,6 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     :param checks: The checks to say: a run leaves out what it has just locked.
     :param unlocked: What has to be locked and is not, as ``(kind, name)``.
     """
-    from chartbook import _say
 
     where = report.lockfile.name
     fine = [one for one in checks if one.status in ("EXACT", "MATCH", "APPENDED") and not one.drift_source]
@@ -9685,32 +9683,29 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
     try:
         built.check(project_dir, root)
     except built.NotHeld as error:
+        first = "\nBuild it first:\n  chartbook run\nOr lock the files as they are now:\n  chartbook lock outputs --as-is"
         if error.why in ("links", "linked"):
             return (
-                f"Refusing to lock outputs: built files carry uncommitted local dependency link(s) "
-                f"({error.detail}). Remove chartbook.links.toml and rebuild cleanly with `chartbook run`."
+                f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
+                f"Delete chartbook.links.toml, and build again:\n  chartbook run"
             )
         if error.why == "began":
             return (
-                "The last `chartbook run` did not finish cleanly. Run `chartbook run` first, "
-                "or pass `--as-is` to lock the files currently on disk."
+                "The last `chartbook run` did not finish cleanly." + first
             )
         if error.why == "none":
             return (
-                "No completed `chartbook run` is recorded for this folder. Run `chartbook run` first, "
-                "or pass `--as-is` to lock the files currently on disk."
+                "No `chartbook run` of this folder is recorded." + first
             )
         if error.why == "differ":
             what = ", ".join((*error.source, *error.outputs)[:5])
             suffix = f" ({what})" if what else ""
             return (
-                f"Source or output files changed since the last `chartbook run`{suffix}. "
-                f"Run `chartbook run` first, or pass `--as-is` to lock the files currently on disk."
+                f"Files changed since the last `chartbook run`{suffix}." + first
             )
         if error.why == "another":
             return (
-                "The recorded build note is for another pipeline or machine. Run `chartbook run` first, "
-                "or pass `--as-is` to lock the files currently on disk."
+                "The last `chartbook run` here was of another pipeline, or on another machine." + first
             )
     return None
 

@@ -193,11 +193,9 @@ class ManifestNotFoundError(FileNotFoundError):
         self.start_dirs = list(start_dirs)
         searched = " or ".join(str(d) for d in self.start_dirs)
         super().__init__(
-            f"No chartbook.toml found in {searched}, or in any parent "
-            f"directory. A name alone means an asset of the pipeline you are "
-            f"in: run from inside a pipeline, or say which one with project_dir "
-            f"(--project-dir on the command line). From anywhere, a dataframe "
-            f"in your store is 'pipeline:name', as in data.load('rates:yields')."
+            f"No chartbook.toml found in {searched}, or in a folder above it.\n"
+            f"A name alone is an asset of the project you are in: go to its folder, or name it with project_dir "
+            f"(--project-dir on the command line).\nFrom anywhere, name the pipeline too, as in 'rates:yields'."
         )
 
 
@@ -266,21 +264,21 @@ class AssetNotDeclaredError(LookupError):
             if close:
                 lines.append(f"Did you mean {close[0]!r}?")
             if name not in names:
-                lines += ["", "To register it, add a table to that file, for example:", ""]
+                lines.append("To declare it, add for example:")
                 # A dot in a bare key would make a table inside a table
                 key = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else f'"{name}"'
-                lines.append(f"    [{table}.{key}]")
+                lines.append(f"  [{table}.{key}]")
                 if table == "claims":  # a claim without its statement does not load
-                    lines.append('    body = "..."')
+                    lines.append('  body = "..."')
                 path_key = "data_path" if table == "claims" else "path"
-                lines.append(f'    {path_key} = "{example_path or "..."}"')
+                lines.append(f'  {path_key} = "{example_path or "..."}"')
                 if table == "tables" and (example_path or "").endswith(".csv"):  # nor a CSV table without its key
-                    lines.append('    key_col = "..."')
+                    lines.append('  key_col = "..."')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names
         )
-        lines += ["", f"Declared assets: {listing or '(none)'}"]
+        lines.append(f"Declared now: {listing}" if listing else "Nothing is declared yet.")
         super().__init__("\n".join(lines))
 
 
@@ -334,9 +332,7 @@ class DependencyNotDeclaredError(LookupError):
             key = other or pipeline
             where = f"../{key.rsplit('/', 1)[-1]}"
         lines = [
-            f"Reference {reference!r} names an asset of the pipeline "
-            f"{pipeline!r}, which is not declared in [dependencies] of "
-            f"{manifest_path}.",
+            f"{pipeline!r} is not declared in [dependencies] of {manifest_path}, and {reference!r} is of it.",
         ]
         # A pipeline the catalog or the store has by this very name is meant: no other is suggested
         meant = found_at is not None or pipeline in known
@@ -354,25 +350,18 @@ class DependencyNotDeclaredError(LookupError):
         else:
             # What the lockfile pins or the store has a snapshot of is known with no declared key
             in_the_store = any(declared_key is None and (name == key or name.rsplit("/", 1)[-1] == key) for name, declared_key in known.items())
-            lines += [""]
             if in_the_store:
-                lines += [
-                    "To read from another pipeline, declare it. Your store has snapshots of this one:",
-                    "",
-                    f"    $ chartbook add {key}",
-                    "",
-                    "(`chartbook run`, typed at a terminal, offers to.) Or say by hand where it is, then pin it:",
-                ]
+                lines += ["To declare it, and pin its newest snapshot in your store:", f"  chartbook add {key}"]
             else:
-                lines += ["To read from another pipeline, say where it is, then pin it:"]
-            lines += [
-                "",
-                "    [dependencies]",
-                (f'    "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'    "{key}" = {{ path = "{where}" }}'),
-                "",
-                "    $ chartbook lock inputs",
-            ]
-        lines += ["", f"Declared dependencies: {', '.join(self.declared) or '(none)'}"]
+                lines += [
+                    "To declare it, say where it is:",
+                    "  [dependencies]",
+                    (f'  "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'  "{key}" = {{ path = "{where}" }}'),
+                    "Then pin it:",
+                    "  chartbook lock inputs",
+                ]
+        if self.declared:
+            lines.append(f"Declared now: {', '.join(self.declared)}")
         super().__init__("\n".join(lines))
 
 
@@ -575,7 +564,7 @@ class MissingSourceFilesError(Exception):
         for pipeline_id, files in by_pipeline.items():
             warnings.append(
                 f"Warning: Skipping pipeline '{pipeline_id}' due to "
-                f"{len(files)} missing file(s):"
+                f"{len(files)} missing file{'' if len(files) == 1 else 's'}:"
             )
             for mf in files:
                 warnings.append(f"  - {mf.file_type}: {mf.file_path}")

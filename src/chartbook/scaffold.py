@@ -166,8 +166,7 @@ def find_template(package_dir: Optional[Path] = None) -> Path:
     from chartbook._installs import install_line
 
     raise ScaffoldError(
-        f"This ChartBook has no project template (looked in {', '.join(map(str, candidates))}). "
-        f"Reinstall it: {install_line(again=True)}"
+        f"This ChartBook has no project template.\nIt is not in {' or '.join(map(str, candidates))}. Install ChartBook again:\n  {install_line(again=True)}"
     )
 
 

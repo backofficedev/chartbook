@@ -173,9 +173,8 @@ def add(folder, pipeline, target):
     # Where a dependency's own ID is not known here (a repository not pinned yet), it may be this one: not refused
     if pipeline not in dependencies and pipeline not in known.values() and all(known.get(key) for key in dependencies):
         raise ValueError(
-            f"{pipeline} is not a pipeline this one depends on, and a link is read in place of a dependency's pin. "
-            f"Declare it under [dependencies] in {manifest} first (`chartbook add {pipeline}`, or a line with its "
-            f"path), then link it."
+            f"{pipeline} is not declared in [dependencies] of {manifest}, and only a dependency can be linked.\n"
+            f"Declare it first:\n  chartbook add {pipeline}"
         )
     path = folder / NAME
     from chartbook.lock import _one_at_a_time, _write_in_its_place

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import jsonfile
+from chartbook import _say, jsonfile
 from chartbook.store import (
     snapshot_parts,
     OWN_DIR,
@@ -218,7 +218,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
             done.refused.append((what, why))
             continue
         done.copied.append(moment)
-        echo(f"{record.pipeline} at {record.commit[:7]}, made {record.made_at}")
+        echo(f"{record.pipeline} at {record.commit[:7]}, made {_say.when(record.made_at)}")
     return done
 
 

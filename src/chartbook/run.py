@@ -1833,11 +1833,10 @@ def run(
     # is asked for all of its pipelines, and those without it are passed over.
     for step in steps:
         if step.directory == here and script not in step.scripts:
-            declared = ", ".join(sorted(step.scripts)) or "(none)"
+            declared = ", ".join(sorted(step.scripts))
             raise RunError(
-                f"{step.id} has no script named {script!r}. Its scripts are: "
-                f"{declared}. To add it, put the command under [scripts] in "
-                f'{MANIFEST_NAME}: {script} = "…".'
+                f"{step.id} has no script named {script!r}." + (f" It has: {declared}." if declared else "")
+                + f'\nTo add it, in {MANIFEST_NAME}:\n  [scripts]\n  {script} = "python {script}.py"'
             )
     if not any(script in step.scripts for step in steps if step.source == "asked"):
         raise RunError(f"No pipeline here has a script named {script!r}.")
@@ -2113,8 +2112,7 @@ def run(
                 if checked.stops:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
-                        "its lockfile is not complete, or a pin is not in the store, "
-                        "and --frozen pins nothing"
+                        "it cannot be built from its lockfile alone (--frozen)"
                     )
                     break
                 if step.source != "git":
@@ -2383,9 +2381,9 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own  # a build that went on past a read it was refused, and wrote less
                     report.reason = (
-                        f"its build did not write {things} {MANIFEST_NAME} declares: "
-                        + ", ".join(f"{name} ({path})" for name, path in forgotten[:10])
-                        + (f", and {len(forgotten) - 10} more" if len(forgotten) > 10 else "")
+                        f"its build did not write {things} {MANIFEST_NAME} declares\n"
+                        + "\n".join(f"  {name} ({path})" for name, path in forgotten[:10])
+                        + (f"\n  and {len(forgotten) - 10} more" if len(forgotten) > 10 else "")
                     )
                     break
                 # Post-build semantic checks (series bounds & cb: cross-links; Slice 1)

@@ -888,8 +888,7 @@ def publish_pipeline(
     if missing:
         shown = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
         raise ValueError(
-            f"{base_dir} has not built what its chartbook.toml declares: {shown} names no file yet, so the "
-            f"staged folder would name files it does not hold. Run `chartbook run` first, then publish."
+            f"Not all that chartbook.toml declares is built.\nThere is no file yet of {shown}. Build it first:\n  chartbook run"
         )
     _check_publish_crossrefs(manifest, Path(base_dir), allow_unpublished_links=allow_unpublished_links)
     staged_before = refuse_a_publish_dir_in_the_way(publish_dir, base_dir)

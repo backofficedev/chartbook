@@ -110,7 +110,29 @@ def folded(text: str, wide: Optional[int], first: int = 0) -> str:
 # --- What is said on standard error --------------------------------------------
 
 
+def paths_near(said: str) -> str:
+    """A message with its paths as :func:`near` writes them; one inside backticks, or on a line to copy, is left as it is typed."""
+    folders = []
+    for base, begins in ((os.getcwd, ""), (Path.home, "~" + os.sep)):
+        try:
+            folder = os.fspath(base())
+        except (OSError, RuntimeError):  # a folder that is gone, or no home
+            continue
+        if len(Path(folder).parts) > 1:
+            folders.append((re.compile(r"(?<![\w.~/\\:-])" + re.escape(folder + os.sep) + r"(?=[\w.~])"), begins.replace("\\", r"\\")))
+    lines = []
+    for line in said.split("\n"):
+        if line[:2] != "  ":
+            parts = line.split("`")
+            for folder, begins in folders:
+                parts[::2] = [folder.sub(begins, part) for part in parts[::2]]
+            line = "`".join(parts)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _begun(word: str, colour: str, said: str) -> None:
+    said = paths_near(said)
     said = folded(said, columns(err=True), first=len(word) + 2)
     click.echo(click.style(f"{word}: ", fg=colour, bold=True) + said, err=True)
 

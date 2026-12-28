@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
-from chartbook import _surroundings
+from chartbook import _say, _surroundings
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
@@ -920,7 +920,7 @@ def _check_cone_licenses(
                     asset_id=asset_id,
                     expiration=exp_str,
                     expired=True,
-                    message=f"license expired on {exp_date.isoformat()} ({-delta} day(s) ago).",
+                    message=f"license expired on {exp_date.isoformat()} ({_say.count(-delta, 'day')} ago).",
                 )
             )
         elif delta <= within_days:
@@ -929,7 +929,7 @@ def _check_cone_licenses(
                     asset_id=asset_id,
                     expiration=exp_str,
                     expired=False,
-                    message=f"license expires on {exp_date.isoformat()} (in {delta} day(s)).",
+                    message=f"license expires on {exp_date.isoformat()} (in {_say.count(delta, 'day')}).",
                 )
             )
 
@@ -1065,10 +1065,10 @@ def evaluate_review_policies(
                         asset=aid,
                         severity=severity,
                         message=(
-                            f"{label}: requires >= {min_count} current {scope} review(s)"
+                            f"{label}: requires >= {min_count} current {scope} reviews"
                             + (f" matching {match_desc}" if match_desc else "")
                             + f", found {len(reviewers)}"
-                            + (f" ({len(matched)} reviews, by {len(reviewers)} reviewer(s); min_count counts "
+                            + (f" ({len(matched)} reviews, by {_say.count(len(reviewers), 'reviewer')}; min_count counts "
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
@@ -2218,7 +2218,6 @@ def _of_one_audited(c) -> list[str]:
 
 def format_audit_report(report: AuditReport) -> str:
     """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not."""
-    from chartbook import _say
 
     lines: list[str] = []
     if report.claims:
@@ -2256,7 +2255,6 @@ def format_audit_report(report: AuditReport) -> str:
 
 def _output_locks_said(locks: Mapping) -> list[str]:
     """How the outputs stand beside chartbook.lock: how many match, and a line for each that does not."""
-    from chartbook import _say
 
     checks = locks.get("checks") or []
     fine = [one for one in checks if one["status"] in ("EXACT", "MATCH", "APPENDED")]
@@ -2289,7 +2287,6 @@ _HOW_IT_IS_REACHED = {"depends_on": "", "cb_link": "by a link", "provenance": "a
 
 def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
-    from chartbook import _say
 
     if not report.impacted_assets and not report.impacted_tex:
         return f"Nothing depends on {_shown(report.source)}: no asset of this project, and no citation in its paper."

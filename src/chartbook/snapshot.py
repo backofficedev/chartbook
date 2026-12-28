@@ -103,7 +103,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import formats, hashing, jsonfile
+from chartbook import _say, formats, hashing, jsonfile
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -6719,7 +6719,7 @@ def materialize(
         several = len(getattr(store, "entries", ())) > 1
         raise (StoreNotReadyError if all(isinstance(h, str) for h in missing) else SnapshotError)(
             f"{'The stores' if several else 'The store'} {store} {'do' if several else 'does'} not have "
-            f"{len(missing)} object(s) the snapshot of {taken.pipeline} at "
+            f"{_say.count(len(missing), 'object')} the snapshot of {taken.pipeline} at "
             f"{taken.commit[:7]} names, {missing[0]} first; in a store a sync service keeps, the sync may "
             f"not have finished. `chartbook store verify` says more."
         )

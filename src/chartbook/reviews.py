@@ -946,8 +946,8 @@ def _resolve_target_hashes(
         return pipeline_id, canon_id, spec_h, content_h, dependencies
 
     raise ValueError(
-        f"Asset {asset_ref!r} (canonical ID {canon_id!r}) was not found in {project_dir} "
-        f"or its chartbook.lock. Check the reference or run `chartbook lock inputs` first."
+        f"{canon_id!r} is no asset of this project, nor of its chartbook.lock.\n"
+        f"If it is another pipeline's, pin it first:\n  chartbook lock inputs"
     )
 
 
