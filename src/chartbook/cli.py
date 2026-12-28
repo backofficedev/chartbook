@@ -2132,6 +2132,8 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     if not any((project_dir / name).is_file() for name in ("chartbook.toml", "catalog.toml")):
         from chartbook.errors import no_manifest_said
 
+        if _answer:
+            _answer.code = "not_found"
         _say.error(no_manifest_said(project_dir))
         raise SystemExit(1)
     # The report reads the files the manifest names: in a folder the user
@@ -4251,9 +4253,10 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         raise SystemExit(1)
     if listing is not None:
         _say_not_in_store(missing.said(listing, again=again, done="pinned"))
+    # Before the answer: with --json that says which could not be, and an error said after it would take its place
+    _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if _answer:
         _answer.pinned(report, listing)
-    _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if report.problems:
         if unpinned_refuses is not None and on_refused is not None and any(
             event.dependency == unpinned_refuses for event in report.problems
@@ -4633,10 +4636,10 @@ def lock_inputs(names, project_dir, moving, check_only):
         raise SystemExit(1)
     if listing is not None:
         _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
+    _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
     if _answer:
         _answer.pinned(report, listing)
     if report.problems:
-        _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
         raise SystemExit(1)
     if moved:
         if _can_ask() and _confirm("Move the pins to what is newest?", default=False):
