@@ -760,9 +760,9 @@ def manifest_of(project_dir: Union[str, Path]) -> Path:
     for name in ("catalog.toml", "chartbook.toml"):
         if (folder / name).is_file():
             return folder / name
-    raise FileNotFoundError(
-        f"No chartbook.toml found in directory: {folder}. Run the command in the project's folder, or name it with --project-dir."
-    )
+    from chartbook.errors import no_manifest_said
+
+    raise FileNotFoundError(no_manifest_said(folder))
 
 
 def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan:

@@ -277,8 +277,10 @@ class TestFrozen:
         # No build of another's stands in for a snapshot that is here (tests/test_standins.py)
         commit = lock.read_lock(downstream).dependencies[0]["location"]["commit"][:7]
         assert problem.kind == "not_in_store"
+        from chartbook.run import in_its_folder
+
         assert (
-            "`chartbook lock inputs --update acme/rates` moves to a snapshot the store has, or `chartbook snapshot` "
+            f"`chartbook lock inputs --update acme/rates{in_its_folder(downstream)}` moves to a snapshot the store has, or `chartbook snapshot` "
             "in its folder at that commit makes it again" in problem.message
         )
         assert "build it yourself" not in problem.message
@@ -813,8 +815,7 @@ class TestReadingAndWriting:
 
     @pytest.mark.parametrize(
         "content",
-        ["not json", "[]", '{"schema": "chartbook/lock/v9", "root": "x", "records": []}',
-         '{"schema": "chartbook/lock/v1"}'],
+        ["not json", "[]", '{"schema": "chartbook/lock/v1"}'],
     )
     def test_a_file_that_is_not_a_lockfile(self, work, content):
         (work / LOCK_FILE).write_text(content, encoding="utf-8", newline="\n")

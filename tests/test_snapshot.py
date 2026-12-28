@@ -412,9 +412,10 @@ class TestSeveral:
 
     def test_a_record_that_cannot_be_read_is_an_error(self, maker):
         taken = snapshot.make(maker).snapshot
-        taken.path.write_text('{"schema": "chartbook/snapshot/v9"}', encoding="utf-8", newline="\n")
-        with pytest.raises(SnapshotError, match=r"Snapshot .* was written by a later ChartBook than this one .*\nUpgrade: "):
-            snapshot.find(default_store(), taken.commit, "maker")
+        for text, said in (('{"schema": "chartbook/snapshot/v9"}', r"Snapshot .* was written by a later ChartBook than this one .*\nUpgrade: "), ("{", "Cannot read the snapshot")):
+            taken.path.write_text(text, encoding="utf-8", newline="\n")
+            with pytest.raises(SnapshotError, match=said):
+                snapshot.find(default_store(), taken.commit, "maker")
 
 
 class TestBuiltWith:
@@ -974,7 +975,7 @@ class TestClearingOldSnapshots:
         store.delete(content_hash)
         (problem,) = lock.verify(user, store).problems
         # The store has the snapshot it was pinned from: that one is the pin, and no other build stands in for it
-        assert "`chartbook lock inputs --update acme/maker` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
+        assert f"`chartbook lock inputs --update acme/maker --project-dir {user}` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
         assert "build it yourself" not in problem.message
 
     @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs a store this user cannot write")

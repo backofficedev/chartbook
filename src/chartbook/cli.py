@@ -729,6 +729,8 @@ def docs_open(output_dir, project_dir):
     index_path = (project_dir / Path(output_dir) / "index.html").resolve()
 
     if not index_path.is_file():
+        if not (project_dir / "catalog.toml").is_file():
+            _stop_without_a_manifest(project_dir)
         click.echo("Error: Documentation not found.", err=True)
         click.echo(f"  Expected: {index_path}", err=True)
         click.echo("", err=True)
@@ -4233,7 +4235,7 @@ def _echo_pin_report(report, listed=()):
     stale = report.count("stale")
     if stale:
         click.echo(
-            f"{stale} pinned asset(s) have changed upstream. `chartbook lock inputs --update` "
+            f"{stale} pinned asset(s) have changed upstream. `chartbook lock inputs --update{_in_its_folder(report.lockfile.parent)}` "
             f"moves the pins."
         )
 
@@ -4503,7 +4505,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     not_locked = sorted({*report.unlocked, *report.optional_unlocked} - set(req_unlocked)) if asked else []
     # Not a failure here, and one of `chartbook run --frozen`
     lacking = sorted({name for _, name in report.unlocked}) if not req_unlocked and not not_locked else []
-    unlocked_line = f"not locked: {', '.join(lacking)}. `chartbook run` locks what it builds; `run --frozen` stops at one." if lacking else ""
+    unlocked_line = f"not locked: {', '.join(lacking)}. `chartbook run{_in_its_folder(report.lockfile.parent)}` locks what it builds; `run --frozen` stops at one." if lacking else ""
     if not report.checks and not report.orphans and not report.date_col_drift and not req_unlocked and not not_locked:
         if unlocked_line:
             click.echo(f"outputs: {unlocked_line}")

@@ -188,11 +188,12 @@ def _newest_noted(folder: str) -> str:
 
     :raises Exception: Whatever is wrong with a note that is damaged, or somebody's joke: what it holds is printed.
     """
-    import json
     import re
 
+    from chartbook import jsonfile
+
     with open(os.path.join(folder, _of_this_python("newest") + ".json"), "rb") as file:
-        newest = json.loads(file.read(1000))["newest"]
+        newest = jsonfile.loads(file.read(1000))["newest"]
     if not re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){0,4}(\.post[0-9]{1,9})?", newest):
         raise ValueError(newest)
     return newest

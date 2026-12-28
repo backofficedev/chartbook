@@ -1116,6 +1116,7 @@ class TestDocsOpenWithNoSite:
         from chartbook.cli import main
 
         (tmp_path / "p").mkdir()
+        (tmp_path / "p" / "chartbook.toml").write_text('[project]\nid = "acme/p"\n', encoding="utf-8", newline="\n")
         monkeypatch.chdir(tmp_path if "--project-dir" in arguments else tmp_path / "p")
         result = CliRunner().invoke(main, ["docs", "open", *arguments])
         assert result.exit_code == 1

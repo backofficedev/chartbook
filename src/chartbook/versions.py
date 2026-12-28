@@ -733,7 +733,8 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
-                rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
+                with store.reading():  # or the store's records are looked through again for every asset of the version
+                    rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
             except ValueError:
                 continue
             if rendered.built:

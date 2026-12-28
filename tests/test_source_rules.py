@@ -15,6 +15,7 @@ from pathlib import Path
 import click
 import pytest
 
+from chartbook import config, resolve
 from chartbook.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -420,3 +421,173 @@ def test_an_exception_of_any_kind_that_is_dropped_says_why():
                 if not used and not re.search(r"# noqa: [A-Z0-9, ]+ - \S", lines[node.lineno - 1]):
                     wrong.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}: {lines[node.lineno - 1].strip()}")
     assert not wrong, "write the reason after it, `# noqa: BLE001 - why`:\n" + "\n".join(wrong)
+
+
+#: Set by ChartBook alone, for what it starts: a person sets none of them
+SET_FOR_ITS_OWN = {
+    "CHARTBOOK_RUN_DIR", "CHARTBOOK_RUN_SCRIPT", "CHARTBOOK_RUN_STACK", "CHARTBOOK_FROZEN", "CHARTBOOK_UNTRUSTED_SOURCE",
+    "CHARTBOOK_TESTS_UPDATE_INDEX",
+}
+#: Yes or no: read by ``config.says_yes``, which knows what says no, and asked by these alone
+YES_OR_NO = {"CI": config.in_ci, "CHARTBOOK_BATCH": resolve.batch}
+_A_PERSONS = re.compile(r"CI|CHARTBOOK_\w+|DATABRICKS_\w+|\*")
+
+
+@functools.lru_cache(maxsize=None)
+def _named_variables() -> dict:
+    """Each constant that names an environment variable, in any module: ``STORE_ENV_VAR`` -> ``CHARTBOOK_STORE``."""
+    return {
+        target.id: node.value.value
+        for path in SOURCE for node in _tree(path).body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        for target in node.targets if isinstance(target, ast.Name) and target.id.endswith("ENV_VAR")
+    }
+
+
+def _variables_read(tree):
+    """Each ``os.environ.get(…)`` with the variable's name, ``*`` for a source's own, and the method called on what it gives."""
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or ast.unparse(node.func) not in ("os.environ.get", "os.getenv") or not node.args:
+            continue
+        named = node.args[0]
+        if isinstance(named, ast.Call):
+            name = "*" if ast.unparse(named.func).endswith("env_var") else ""
+        elif isinstance(named, ast.Constant):
+            name = named.value
+        else:
+            name = _named_variables().get(ast.unparse(named).rpartition(".")[2].lstrip("_"), "")
+        above = parents.get(node)
+        yield node, name, above.attr if isinstance(above, ast.Attribute) else ""
+
+
+def test_a_variable_of_the_environment_is_read_the_same_way_everywhere():
+    """A variable that a person sets is stripped wherever it is read, and one that says yes or no is read by one function.
+
+    Set to spaces it is not set, and ``CI=false`` is no. One place that asked ``if os.environ.get("CI")`` took ``false`` for yes
+    and ran the code of a folder that nobody had trusted; another took a store named by spaces for one. Write
+    ``os.environ.get(NAME, "").strip()``, or call ``config.in_ci()``, ``resolve.batch()`` or ``config.says_yes(NAME)``.
+    """
+    wrong = []
+    for path in SOURCE:
+        for node, name, method in _variables_read(_tree(path)):
+            if not _A_PERSONS.fullmatch(name) or name in SET_FOR_ITS_OWN:
+                continue
+            if method != "strip" or name in YES_OR_NO:
+                wrong.append(f"{_at(path, node)} [{name}]")
+    assert not wrong, "read with `.strip()`, or by config.says_yes:\n" + "\n".join(wrong)
+
+
+@pytest.mark.parametrize("variable", YES_OR_NO)
+def test_yes_and_no_are_the_same_words_for_every_variable(variable, monkeypatch):
+    said = {}
+    for word in ("", " ", "0", "false", "False", "no", "off", "1", "true", "TRUE", "yes", "on"):
+        monkeypatch.setenv(variable, word)
+        said[word] = YES_OR_NO[variable]()
+    assert [word for word, yes in said.items() if yes] == ["1", "true", "TRUE", "yes", "on"]
+
+
+def test_the_rule_for_variables_finds_a_wrong_one():
+    def read(source):
+        return [(name, method) for _, name, method in _variables_read(ast.parse(source))]
+
+    assert read('os.environ.get("CI")') == [("CI", "")]
+    assert read('os.environ.get(config.STORE_ENV_VAR, "").strip()') == [("CHARTBOOK_STORE", "strip")]
+    assert read("os.environ.get(source_env_var(name))") == [("*", "")]
+
+
+#: Who a path of an example may be of
+NOBODY = {"you", "me", "x", "ana", "sam", "maya", "jdoe", "Jane", "data"}
+_HOME_OF = re.compile(r"(?<![\w.}])(?:/Users/|/home/|[A-Za-z]:[\\/]+Users[\\/]+)(\w[\w.-]*)")
+_NO_TEXT = {".png", ".svg", ".ico", ".pdf", ".parquet", ".pyc", ".woff", ".woff2", ".map", ".js", ".css", ".gz"}
+
+
+def _paths_of_a_person(text: str) -> list:
+    return [found[0] for found in _HOME_OF.finditer(text) if found[1] not in NOBODY]
+
+
+def test_nothing_that_is_shipped_names_a_folder_of_its_authors():
+    """The template once shipped with a path of the computer it was written on, and a page of the docs showed another.
+
+    An example's path is of nobody: ``/Users/you/…``, ``C:/Users/jdoe/…`` (:data:`NOBODY`).
+    """
+    wrong = [
+        f"{path.relative_to(ROOT).as_posix()}:{number}: {', '.join(found)}"
+        for folder in ("template", "src/chartbook", "docs_src", "llm") for path in sorted((ROOT / folder).rglob("*"))
+        if path.is_file() and path.suffix not in _NO_TEXT and not {"node_modules", "web", "apidocs", "_build"} & set(path.relative_to(ROOT).parts)
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
+        if (found := _paths_of_a_person(line))
+    ]
+    assert not wrong, "write a path of nobody's, as /Users/you/…:\n" + "\n".join(wrong)
+
+
+def test_the_rule_for_paths_finds_one():
+    assert _paths_of_a_person("--f=/Users/pat.lee/Library/k.json") == ["/Users/pat.lee"]
+    assert _paths_of_a_person(r'"C:\\Users\\pat\\x"') and not _paths_of_a_person("/home/you/x and {here}/home/user/x")
+
+
+def _written_beside(function):
+    """Each variable of a function that is given a name that ends in ``.tmp``: its line, its name, and what it is given."""
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Assign) or not isinstance(node.targets[0], ast.Name):
+            continue
+        for text in ast.walk(node.value):
+            last = text.values[-1] if isinstance(text, ast.JoinedStr) and text.values else text
+            if isinstance(last, ast.Constant) and isinstance(last.value, str) and last.value.endswith(".tmp"):
+                yield node, node.targets[0].id
+                break
+
+
+def _left_behind_or_shared(function) -> list:
+    """What is wrong with each file that a function writes beside another."""
+    wrong = []
+    for node, name in _written_beside(function):
+        if "uuid4" not in ast.unparse(node.value):
+            wrong.append((node, "another command may write the same one: put uuid.uuid4().hex in its name"))
+        put_away = [
+            said for tried in ast.walk(function) if isinstance(tried, ast.Try)
+            for said in [*(line for handler in tried.handlers for line in handler.body), *tried.finalbody]
+        ]
+        if not any(isinstance(one, ast.Name) and one.id == name for said in put_away for one in ast.walk(said)):
+            wrong.append((node, "a write that fails leaves it: remove it in an `except BaseException` or a `finally`"))
+    return wrong
+
+
+def test_a_file_written_beside_another_is_ones_own_and_does_not_stay():
+    """Two commands at once wrote one temporary file, and three writes that failed left theirs (5 past bugs).
+
+    ``chartbook.replacing.write_whole(path, content)`` does both.
+    """
+    wrong = [
+        f"{_at(path, node)}\n    {why}" for path in SOURCE for function in ast.walk(_tree(path))
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) for node, why in _left_behind_or_shared(function)
+    ]
+    assert not wrong, "write it with chartbook.replacing.write_whole, or:\n" + "\n".join(dict.fromkeys(wrong))
+
+
+def test_the_rule_for_a_file_beside_another_finds_a_wrong_one():
+    def wrong(source):
+        return len(_left_behind_or_shared(ast.parse(source).body[0]))
+
+    assert wrong('def w(path):\n    new = path.with_name(f"{path.name}.tmp")\n    new.write_text("x")\n    new.replace(path)') == 2
+    assert wrong('def w(path):\n    new = path.with_name(f"{uuid.uuid4().hex}.tmp")\n    try:\n        new.replace(path)\n    finally:\n        new.unlink()') == 0
+
+
+def _exact(text: str) -> list:
+    """Each requirement of *text* that names one version alone."""
+    return re.findall(r"(?m)^[^#\n]*?\b([\w.-]+(?:\[[\w,.-]+\])?\s*===?\s*\d[\w.]*)", text)
+
+
+@pytest.mark.parametrize("name", ["pyproject.toml", "requirements.txt"])
+def test_a_new_project_names_no_exact_version(name):
+    """One exact version had no wheel for a new Python, and one held NumPy at a version another package refused (2 past bugs).
+
+    uv and pip then stop, or build for minutes, in a project a person has just made. A lockfile is where one version is named.
+    (``pixi.toml`` and ``environment.yml`` name exact ones, for which the template refuses a Python that they do not have.)
+    """
+    wrong = _exact((ROOT / "template" / "{{cookiecutter.project_slug}}" / name).read_text(encoding="utf-8"))
+    assert not wrong, f"template/…/{name}: write the oldest version that will do, with >=: {', '.join(wrong)}"
+
+
+def test_the_rule_for_exact_versions_finds_one():
+    assert _exact('    "pandas==2.2.3",\nwrds == 3.1.6\n"polars>=1.33",\n# numpy==1\n{% if a == "b" %}\n') == ["pandas==2.2.3", "wrds == 3.1.6"]

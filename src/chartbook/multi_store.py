@@ -560,7 +560,7 @@ class Stores:
                 said = seen_and_missing_said(entry.name, entry.store).rstrip(".") if emptied(entry.store) else away_said(entry)
                 raise StoreUnreachableError(
                     said
-                    + (f". Until it is back, `chartbook snapshot --store {other}` puts a snapshot in store {other!r}" if other else "")
+                    + (f". Until it is back, `chartbook snapshot --store {other}` in the pipeline's folder puts a snapshot in store {other!r}" if other else "")
                 )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))

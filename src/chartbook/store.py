@@ -6691,7 +6691,7 @@ STORE_PLUGIN_GROUP = "chartbook.stores"
 def other_store_said(one: bool = True) -> str:
     """How a store that has what this computer's stores lack comes to be read: ``CHARTBOOK_STORE`` takes the place of every store of the catalog, so it is named only where it is set."""
     those = "it" if one else "them"
-    if os.environ.get("CHARTBOOK_STORE"):
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
         return f"point CHARTBOOK_STORE at the one that has {those}"
     return f"add the one that has {those} to your catalog with `chartbook store add NAME FOLDER`"
 

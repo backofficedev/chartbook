@@ -3093,7 +3093,7 @@ def in_trash_said(store, pipeline: str, commit: str) -> str:
 
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
-    in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None,
+    in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None, there: str = "",
 ) -> list:
     """What ``chartbook lock inputs --check`` says of a dependency whose pinned bytes the store does not have, with no build of yours to stand in: once for the dependency, and each way on in a line.
 
@@ -3106,6 +3106,8 @@ def not_in_store_said(
     :param in_part: The pins of it whose file the store has in part. While
         there are any, no build is read in the place of the others: the
         store is taken to be on its way to having them.
+    :param there: What a command named here says the pipeline's own folder with
+        (:func:`chartbook.run.in_its_folder`).
     """
     one = len(absent) == 1
     commit = (entry.get("location") or {}).get("commit") or ""
@@ -3119,7 +3121,7 @@ def not_in_store_said(
             f"{commit[:7]} puts back a file that builds to the same bytes.",
         ]
         if movable:
-            lines.append(f"  To move the pin to another snapshot the store has: chartbook lock inputs --update {key}")
+            lines.append(f"  To move the pin to another snapshot the store has: chartbook lock inputs --update {key}{there}")
         return lines
     waiting = ", ".join(asset.split(":", 1)[-1] for asset in in_part)
     if waiting:
@@ -3134,13 +3136,13 @@ def not_in_store_said(
     if build:
         lines.append(f"  To build it yourself: {build}.")
         # This check fetches nothing, so it names what this pipeline lacks and no more
-        lines.append("  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.")
+        lines.append("  What it reads in turn may not be in the store either: `chartbook run" + there + "` lists all there is to build, in order.")
     lines.append(
         f"  Where a store is shared: {other_store_said(one)}; in a "
         f"synced folder, wait for the sync to finish, here and on the machine that made the pin."
     )
     if movable:
-        lines.append(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update {key}")
+        lines.append(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update {key}{there}")
         away = _while_a_store_is_away(store)
         if away:
             lines.append(f"    ({away[0].upper()}{away[1:]}.)")
@@ -3686,6 +3688,9 @@ def verify(
             report.noted, report.unrooted = note_other_branches(project_dir, root, store)
         return report
     from chartbook.multi_store import with_dependencies
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
     store = with_dependencies(project_dir, store)
     if locked is None:
         if dependencies:
@@ -3695,7 +3700,7 @@ def verify(
                     None,
                     f"{lock_path} does not exist, and {MANIFEST_NAME} declares "
                     f"{len(dependencies)} dependenc{'y' if len(dependencies) == 1 else 'ies'}. "
-                    f"Run `chartbook lock inputs` and commit the lockfile.",
+                    f"Run `chartbook lock inputs{there}` and commit the lockfile.",
                 )
             )
         return report
@@ -3720,7 +3725,7 @@ def verify(
         entry = entries.get(key)
         if entry is None:
             report.problems.append(
-                FrozenProblem(key, None, "is in [dependencies] and not in the lockfile. Run `chartbook lock inputs`.")
+                FrozenProblem(key, None, f"is in [dependencies] and not in the lockfile. Run `chartbook lock inputs{there}`.")
             )
             continue
         listed = _dependency_entry(key, dependencies[key])
@@ -3759,7 +3764,7 @@ def verify(
         # lockfile: its entry names the snapshot they are read from
         if not assets and not names_a_snapshot(entry):
             report.problems.append(
-                FrozenProblem(key, None, "has nothing pinned. Run `chartbook lock inputs`, and see what it says.", "nothing_pinned")
+                FrozenProblem(key, None, f"has nothing pinned. Run `chartbook lock inputs{there}`, and see what it says.", "nothing_pinned")
             )
         elif not assets and names_a_snapshot(entry):
             # Its entry is the whole of its pin: what is read of it is read
@@ -3794,7 +3799,7 @@ def verify(
                         f"is pinned to its snapshot at {commit[:7]}, with none of its assets in the lockfile, "
                         f"and the store at {store} has no snapshot of it at that commit to read them from. "
                         f"{NOT_SYNCED_YET}. Otherwise build that commit yourself (`{make}` "
-                        f"there), or `chartbook lock inputs --update {key}` moves to a snapshot the store has.",
+                        f"there), or `chartbook lock inputs --update {key}{there}` moves to a snapshot the store has.",
                     )
                 )
         # A results pin from git needs no store of its own: what the store lacks of it is read from git at its commit
@@ -3933,7 +3938,7 @@ def verify(
                     named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
                     build = "" if named_here else build_it_said(entry, dependencies[key].get("_resolved_path"))
                     away = "" if named_here else _while_a_store_is_away(store)
-                    remedy = f"`chartbook lock inputs --update {key}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
+                    remedy = f"`chartbook lock inputs --update {key}{there}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
                         ", or `chartbook snapshot` in its folder at that commit makes it again" if named_here
                         else f"; or build it yourself, {build}" if build else ""
                     )
@@ -3986,10 +3991,10 @@ def verify(
             folder = dependencies[key].get("_resolved_path")
             named_here = has_named(entry, snapshots_in_store(), folder)
             movable = one_to_move_to(entry, folder, store, snapshots_in_store)
-            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder)
+            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder, there)
     for key in sorted(set(entries) - set(dependencies)):
         report.problems.append(
-            FrozenProblem(key, None, "is in the lockfile and no longer in [dependencies]. Run `chartbook lock inputs`.")
+            FrozenProblem(key, None, f"is in the lockfile and no longer in [dependencies]. Run `chartbook lock inputs{there}`.")
         )
     if locked.read_as == EVERY_ASSET_SCHEMA:
         report.left_out, report.kept_earlier = _left_out(locked, set(kept_earlier)), len(kept_earlier)

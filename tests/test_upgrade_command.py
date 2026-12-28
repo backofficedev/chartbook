@@ -274,7 +274,7 @@ class TestDiffAndWrite:
 
     def test_a_folder_with_no_manifest_is_said(self, here):
         result = _run("--project-dir", str(here))
-        assert result.exit_code == 1 and "No chartbook.toml found" in result.output
+        assert result.exit_code == 1 and "No chartbook.toml" in result.output
 
     def test_both_notebook_flags_is_a_usage_error(self, here):
         _folder(here, SIXTH)

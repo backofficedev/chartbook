@@ -296,7 +296,7 @@ def test_c10_commands_find_the_project_from_a_subfolder(work, store, monkeypatch
     ):
         result = _cli(*args)
         assert result.exit_code == 0, (args, result.output)
-        assert "No chartbook.toml found" not in result.output
+        assert "No chartbook.toml" not in result.output
     assert (folder / "reviews" / "fitc.toml").is_file()
 
 
@@ -510,10 +510,10 @@ def test_f3_project_dir_is_the_folder_given_and_the_walk_up_says_where(work, sto
     empty.mkdir()
     monkeypatch.chdir(work)
     result = CliRunner().invoke(main, ["audit", "--project-dir", str(empty)])
-    assert result.exit_code == 1 and "No chartbook.toml found" in result.output, result.output
+    assert result.exit_code == 1 and "No chartbook.toml" in result.output, result.output
     for args in (["claims", "check-tex"], ["ls", "claims"], ["review", "add", "claim/fitc"]):
         refused = CliRunner().invoke(main, [*args, "--project-dir", str(empty)])
-        assert refused.exit_code != 0 and "No chartbook.toml found" in refused.output, (args, refused.output)
+        assert refused.exit_code != 0 and "No chartbook.toml" in refused.output, (args, refused.output)
     monkeypatch.chdir(empty)
     walked = CliRunner().invoke(main, ["ls", "claims"])
     assert walked.exit_code == 0, walked.output

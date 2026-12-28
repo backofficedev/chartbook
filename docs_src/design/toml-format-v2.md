@@ -238,7 +238,7 @@ path = "../fed_yield_curve"
 disabled = true                    # temporarily excluded from builds
 
 [pipelines."finm33200/news_headlines"]
-path = { unix = "/Users/jbejarano/GitRepositories/finm33200/news_headlines", windows = "T:/finm33200/news_headlines" }
+path = { unix = "/Users/you/repos/news_headlines", windows = "T:/repos/news_headlines" }
 ```
 
 Entry keys: `path` (string, or a `{ unix = ..., windows = ... }` table for

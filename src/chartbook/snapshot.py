@@ -4230,8 +4230,9 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
     except (AttributeError, ValueError, OSError):
         is_tty = False
     from chartbook.config import in_ci
+    from chartbook.resolve import batch
 
-    if len(writable) > 1 and is_tty and not in_ci() and not os.environ.get("CHARTBOOK_BATCH"):
+    if len(writable) > 1 and is_tty and not in_ci() and not batch():
         return writable
     return []
 

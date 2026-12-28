@@ -886,10 +886,12 @@ def publish_pipeline(
         raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
     missing = unbuilt_outputs(manifest)
     if missing:
+        from chartbook.run import in_its_folder
+
         shown = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
         raise ValueError(
             f"{base_dir} has not built what its chartbook.toml declares: {shown} names no file yet, so the "
-            f"staged folder would name files it does not hold. Run `chartbook run` first, then publish."
+            f"staged folder would name files it does not hold. Run `chartbook run{in_its_folder(base_dir)}` first, then publish."
         )
     _check_publish_crossrefs(manifest, Path(base_dir), allow_unpublished_links=allow_unpublished_links)
     staged_before = refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
