@@ -697,7 +697,7 @@ def _joined_to_keys(scan, pairs: list):
     )
     # Pair by pair, and each one's rows as its file has them: the order the files are read in where none is shared
     joined = frame.with_columns(_file_compared().alias(_FILE)).join(table, on=_FILE, how="inner", maintain_order="right_left")
-    return joined.with_columns(pl.col(name).alias(key) for name, (key, _, _) in held.items()).drop([_FILE, *held])
+    return joined.with_columns(_this_column(name).alias(key) for name, (key, _, _) in held.items()).drop([_FILE, *held])
 
 
 def _below(file, folder: Path, by_file: Optional[dict] = None) -> Path:

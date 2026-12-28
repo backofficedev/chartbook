@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import hashing, tomlfile
+from chartbook import hashing
 from chartbook.claims import (
     ClaimData,
     ClaimTable,
@@ -47,6 +47,7 @@ from chartbook.claims import (
     val,
     validate_part,
     vec,
+    read_data_file,
 )
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.resolve import FileLocation, TableBundleLocation, caller_start_dirs, resolve
@@ -129,10 +130,10 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
             Path(data_file), key_cols, units_map=entry.get("units"), bounds_map=entry.get("bounds"), where=str(data_file),
         )
     elif data_format == "toml":
-        items = parse_toml_payload(tomlfile.read(Path(data_file)), where=str(data_file))
+        items = parse_toml_payload(read_data_file(data_file), where=str(data_file))
     elif data_format == "inline":
         if data_file is not None and Path(data_file).is_file():
-            raw = json.loads(Path(data_file).read_text(encoding="utf-8"))
+            raw = read_data_file(data_file)
         else:
             raw = entry.get("data") or {}
         items = parse_toml_payload(raw, where=f"[tables.{ref_text}.data]")

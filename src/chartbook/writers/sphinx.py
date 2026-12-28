@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import importlib.resources
 import json
-import os
 import posixpath
 import re
 import string
@@ -27,7 +26,7 @@ import polars as pl
 
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
-from chartbook.utils import get_dataframe_glimpse, is_glob_pattern
+from chartbook.utils import get_dataframe_glimpse
 from chartbook.writers import ASSISTANT_FILE
 
 #: The tool's extra that brings Sphinx, its themes and extensions.
@@ -885,7 +884,6 @@ class SphinxWriter:
         asset with nothing to draw here, a link; an asset this site does not
         have, the caption as words.
         """
-        import html as html_mod
 
         from chartbook import crosslinks
 
@@ -2224,7 +2222,7 @@ class SphinxWriter:
         `docs` is the write-up, a chart's `inputs` is its `dataframe`, a
         model's `inputs` are its `trained_on`.
         """
-        from chartbook.diagnostics import _collect_missing_fields, _value_is_missing
+        from chartbook.diagnostics import _collect_missing_fields
 
         required = self._required_fields(catalog)
         rows = []

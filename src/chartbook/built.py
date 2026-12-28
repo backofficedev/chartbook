@@ -466,8 +466,13 @@ def _submodule_commit(path: Path) -> str:
     """The commit a submodule's folder has checked out. :raises OSError: Where git cannot say."""
     import subprocess
 
+    from chartbook.identity import _git_environment
+
     try:
-        done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", check=False)
+        # Not the caller's GIT_DIR, which a git hook exports: the commit would be the outer repository's
+        done = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", check=False, env=_git_environment(),
+        )
     except FileNotFoundError as error:
         raise OSError(str(error)) from None
     if done.returncode != 0 or not done.stdout.strip():

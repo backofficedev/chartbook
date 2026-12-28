@@ -41,7 +41,7 @@ from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
 from chartbook.hashing import escapes
-from chartbook.manifest import expand_project_globs, load_manifest
+from chartbook.manifest import load_manifest
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.snapshot import safe_relative
 

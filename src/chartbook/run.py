@@ -72,9 +72,6 @@ from chartbook.identity import derive_pipeline_id, strip_url_credentials
 from chartbook.manifest import (
     BUILD_SCRIPT,
     RequiresChartbookError,
-    _read_manifest_file,
-    get_pipeline_dirs,
-    load_manifest,
     read_scripts,
     resolve_project_type,
     validate_dependencies,
@@ -1493,7 +1490,7 @@ def _stop_all(script: subprocess.Popen) -> None:
         started.setdefault(parent, []).append(pid)
     found = [script.pid]
     for pid in found:  # which grows as it is read: a child's own children too
-        found += started.get(pid, [])
+        found += started.get(pid, [])  # noqa: B909 - it grows as it is read, and is meant to
     script.kill()  # first, so that it starts nothing more
     for pid in found[1:]:
         try:

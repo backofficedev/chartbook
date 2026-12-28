@@ -126,6 +126,22 @@ uv run pytest -q -n 8
 
 The matrix is hatch's: `[tool.hatch.envs.hatch-test]` in `pyproject.toml` defines the six environments, which hatch builds in its own environment folder (its data directory, or wherever `[dirs.env] virtual` in hatch's config says; `.hatch/` is git-ignored for that), resolving their dependencies itself. uv owns `.venv` and `uv.lock`, and the `dev` group carries hatch, so `uv run doit` reaches both. The matrix needs the Python versions; hatch downloads any it does not find on the path. A test keeps the `dev` group a superset of what the matrix environments get, so `uv run pytest` and `hatch test` see the same packages.
 
+### What stops a bug from coming back
+
+CI runs these on every pull request, besides the suite on each Python and on Windows. Each stands for bugs that ChartBook has had.
+
+| Check | What it holds |
+|---|---|
+| `uv run ruff check` | undefined names, a file opened with no encoding, a loop variable read too late: the short list in `[tool.ruff.lint]` |
+| `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR`, and every `chartbook …` in a message or a page is a command that exists, with options it has |
+| `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store, the heavy packages it imports, and a time limit well above what it takes |
+| `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing |
+| `tests/conftest.py` | every React site that a test builds in its own process has every file its pages name |
+
+A new command fails the suite until it has a line in `BUDGETS`. It is then in the other checks too, but for the last, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
+
+When you fix a bug, ask which of these would have found it. A rule that covers every command is worth more than a test of the one that broke.
+
 ## Documentation
 
 - Update docs for new features

@@ -65,7 +65,7 @@ BUILT_FROM = "built_from.txt"
 
 
 class ScaffoldError(Exception):
-    """A step of ``chartbook init --git/--github`` could not be done.
+    """A step of ``chartbook init --git``, or ``--github``, could not be done.
 
     The message says what to do about it. Nothing here is a bug to report
     with a traceback: it is a missing tool, a missing login, or a command
@@ -75,7 +75,9 @@ class ScaffoldError(Exception):
 
 def _run(command: list[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
     """Run a git or gh command, capturing its output."""
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    from chartbook.identity import _git_environment
+
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment())
 
 
 def _detail(result: subprocess.CompletedProcess) -> str:

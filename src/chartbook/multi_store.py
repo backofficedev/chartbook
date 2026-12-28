@@ -342,8 +342,7 @@ class Stores:
             itself is validated (used when editing ``catalog.toml``).
         """
         from chartbook.config import (get_default_catalog_path, get_store_setting,
-                                      folder_of_store_url, store_kind)
-        from chartbook.manifest import resolve_platform_path
+                                      store_kind)
         override = "" if ignore_env else os.environ.get("CHARTBOOK_STORE", "").strip()
         if override:
             return cls([NamedStore("default", override, store_for_url(override), create=True)])

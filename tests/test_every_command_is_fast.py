@@ -1,0 +1,434 @@
+"""Every command has a budget: what it opens, how often it asks git, and what it imports.
+
+``test_cli_speed.py`` holds the commands that read a catalog to theirs. This holds every command to one,
+those that work in a project too, and :class:`TestEveryCommandHasABudget` fails for a new command
+until it has one here, or a reason to have none.
+
+A budget is a count, made by Python's own audit hooks in the command's own process: a count is the same
+on a slow runner. Each command has a ceiling in seconds too, a loose one, for a cost that is none of these. Each command is run beside a small store and beside one of three
+times as many pipelines. What works in one project may open no more files in the second, since nothing
+there is the project's; what lists the store may open more in proportion, and no more than that.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple, Optional
+
+import click
+import pytest
+
+from chartbook.cli import main
+from chartbook.writers import react
+from tests.test_cli_speed import HEAVY_MODULES, _build_catalog, _cli_env
+
+SMALL, LARGE = 4, 12  # pipelines in the store besides the two projects' own
+
+#: Runs one command and writes what it cost: files opened by where they are, folders listed, files looked at, programs started, imports
+#: Run by each Python as it starts, those that build the snapshots' own sites too: a checkout may have no built React
+#: shell, and the counts must not depend on it. tests/test_writer_react.py has a stand-in of the same files
+STAND_IN = '''
+import importlib.resources, sys
+from pathlib import Path
+packaged = importlib.resources.files
+def files(package):
+    return Path({shell!r}) if sys._getframe(1).f_code.co_name == "shell_path" else packaged(package)
+importlib.resources.files = files
+'''
+
+PROBE = """
+import json, os, re, sys
+where = json.loads(os.environ["PROBE_WHERE"])
+counts = {name: 0 for name in where}
+counts.update(programs=0, git=0, stats=0)
+started = []
+def place(path):
+    try:
+        path = os.path.normcase(os.path.abspath(os.fsdecode(path)))
+    except (TypeError, ValueError):
+        return None
+    return next((name for name, folder in where.items() if path.startswith(folder)), None)
+def hook(event, args):
+    if event in ("open", "os.listdir", "os.scandir") and args and not isinstance(args[0], int):
+        name = place(args[0] if args[0] is not None else ".")
+        if name:
+            counts[name] += 1
+    elif event == "subprocess.Popen":
+        words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line
+        first = os.path.basename(str(words[0]).strip('"')).lower()
+        counts["git" if first in ("git", "git.exe") else "programs"] += 1
+        started.append(" ".join(map(str, words))[:120])
+def looked(ask):
+    # No audit event tells of a stat, which is what a folder on a network or on Windows is slowest at
+    def counted(path, *args, **kwargs):
+        if not isinstance(path, int) and place(path):
+            counts["stats"] += 1
+        return ask(path, *args, **kwargs)
+    return counted
+os.stat, os.lstat = looked(os.stat), looked(os.lstat)
+from chartbook.cli import main
+sys.addaudithook(hook)
+code = 0
+try:
+    main.main(args=sys.argv[1:], prog_name="chartbook", standalone_mode=True)
+except SystemExit as stop:
+    code = stop.code or 0
+with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
+    json.dump({"code": code, **counts, "started": started, "modules": [m for m in json.loads(os.environ["PROBE_HEAVY"]) if m in sys.modules]}, f)
+sys.exit(code)
+"""
+
+
+class World(NamedTuple):
+    """A scratch computer: a store with other people's pipelines in it, and two projects, one of which reads the other."""
+
+    root: Path
+    project: Path
+    upstream: Path
+    catalog: Path
+    env: dict
+
+
+def _write(file: Path, text: str) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8", newline="\n")
+
+
+BUILD_UPSTREAM = """
+from pathlib import Path
+import polars as pl
+Path("_data").mkdir(exist_ok=True)
+pl.DataFrame({"day": ["2026-01-01", "2026-01-02"], "ret": [0.01, 0.02]}).with_columns(pl.col("day").str.to_date()).write_parquet("_data/returns.parquet")
+"""
+BUILD_PROJECT = """
+from pathlib import Path
+from chartbook import data
+Path("_output").mkdir(exist_ok=True)
+rows = data.load("acme/up:returns").collect().height
+data.load("acme/up:returns").collect().write_parquet("_output/copy.parquet")
+Path("_output/plot.html").write_text(f"<html><body>{rows}</body></html>", encoding="utf-8")
+"""
+MANIFEST_UPSTREAM = """
+[project]
+id = "acme/up"
+name = "Upstream"
+readme = "README.md"
+[scripts]
+build = "python build.py"
+[dataframes.returns]
+name = "Returns"
+path = "_data/returns.parquet"
+date_col = "day"
+docs = "Daily returns."
+"""
+MANIFEST_PROJECT = """
+[project]
+id = "acme/study"
+name = "Study"
+readme = "README.md"
+[scripts]
+build = "python build.py"
+[dataframes.copy]
+name = "Copy"
+path = "_output/copy.parquet"
+date_col = "day"
+docs = "A copy of the returns."
+[charts.plot]
+name = "Plot"
+path = "_output/plot.html"
+docs = "How many rows there are."
+[claims.slope]
+name = "Slope"
+body = "The slope is [0.42](#slope)."
+data_path = "claims/slope.toml"
+[tables.fit]
+name = "Fit"
+path = "tables/fit.toml"
+"""
+
+
+def _world(root: Path, n_pipelines: int) -> World:
+    catalog, store = _build_catalog(root / "others", n_pipelines=n_pipelines, n_snaps=2)
+    env = _cli_env(root)
+    # As a person has it: the suite asks for another site writer by a variable, and for more
+    kept = ("CHARTBOOK_CACHE", "CHARTBOOK_SYSTEM_SETTINGS")
+    env = {name: value for name, value in env.items() if name in kept or not name.startswith(("CHARTBOOK_", "GIT_"))}
+    # The store's owner is who git says: without a name, `store gc` and what counts for it look at nothing
+    _write(Path(env["HOME"]) / ".gitconfig", "[user]\n\tname = t\n\temail = t@example.invalid\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
+    env["CHARTBOOK_STORE"] = str(store)
+    env["CHARTBOOK_GIT_CACHE"] = str(root / "clones")
+    env["GIT_CONFIG_GLOBAL"], env["GIT_CONFIG_NOSYSTEM"] = str(Path(env["HOME"]) / ".gitconfig"), "1"  # nothing of this computer's own
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    _write(root / "stand-in" / "sitecustomize.py", STAND_IN.format(shell=str(root / "shell")))
+    for name in (*react.SHELL_FILES, "assets/app.js"):
+        _write(root / "shell" / react.SHELL_DIR / name, f"/* {name} */\n")
+    up, study = root / "up", root / "study"
+    _write(up / "chartbook.toml", MANIFEST_UPSTREAM)
+    _write(up / "build.py", BUILD_UPSTREAM)
+    _write(up / "README.md", "# Upstream\n\nDaily returns.\n")
+    _write(study / "chartbook.toml", MANIFEST_PROJECT)
+    _write(study / "build.py", BUILD_PROJECT)
+    _write(study / "README.md", "# Study\n\nWhat it is about.\n")
+    _write(study / "claims" / "slope.toml", "slope = 0.42\n")
+    _write(study / "tables" / "fit.toml", "[ols]\nbeta = 0.42\n")
+    _write(study / "fit.json", '{"ols": {"beta": 0.42}}\n')
+    _write(study / "paper.tex", "\\cbcheck{0.42}{claim/slope#slope}\n")
+    world = World(root, study, up, catalog, env)
+    _done(world, root, "store", "own", "default")  # made by this process, as another person: `store gc` would skip it
+    for folder in (up, study):
+        _write(folder / ".gitignore", "_data/\n_output/\ndocs/\n_docs/\n")
+        _git(world, folder, "init", "-q", "-b", "main")
+        _done(world, folder, "trust")
+        if folder is study:
+            _done(world, folder, "add", "acme/up")
+        _done(world, folder, "run")
+        _commit(world, folder)
+        _done(world, folder, "run")
+        _done(world, folder, "snapshot")
+    return world
+
+
+def _git(world: World, folder: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=folder, env=world.env, check=True, capture_output=True)
+
+
+def _commit(world: World, folder: Path) -> None:
+    _git(world, folder, "add", "-A")
+    _git(world, folder, "commit", "-q", "--allow-empty", "-m", "Work")
+
+
+def _done(world: World, folder: Path, *args: str) -> None:
+    measured = _measure(world, args, folder)
+    assert measured["code"] == 0, f"chartbook {' '.join(args)}: {measured['said']}"
+
+
+def _measure(world: World, args, folder: Optional[Path] = None) -> dict:
+    """What one command cost, in a process of its own."""
+    folder = folder or world.project
+    out = world.root / "probe.json"
+    out.unlink(missing_ok=True)
+    where = {
+        "store": world.env["CHARTBOOK_STORE"], "cache": world.env["CHARTBOOK_CACHE"], "home": world.env["HOME"], "project": str(folder),
+        "elsewhere": str(world.root),  # the project beside it, the clones: last, since the first that holds a file counts it
+    }
+    env = {
+        **world.env, "PROBE_OUT": str(out), "PYTHONPATH": str(world.root / "stand-in"), "PROBE_HEAVY": json.dumps(HEAVY_MODULES),
+        "PROBE_WHERE": json.dumps({name: os.path.normcase(os.path.abspath(path)) + os.sep for name, path in where.items()}),
+    }
+    start = time.perf_counter()
+    ran = subprocess.run(
+        [sys.executable, "-c", PROBE, *args], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
+    )
+    assert out.is_file(), f"chartbook {' '.join(args)}: {ran.stdout}{ran.stderr}"
+    took = time.perf_counter() - start
+    cost = json.loads(out.read_text(encoding="utf-8"))
+    return {**cost, "opens": sum(cost[name] for name in where), "seconds": took, "said": ran.stdout + ran.stderr}
+
+
+class Budget(NamedTuple):
+    """What a command may cost. Raise one only for a reason, given in the pull request that needs it."""
+
+    args: str
+    #: Files opened and folders listed, anywhere on the scratch computer, beside the small store
+    opens: int
+    #: How many more for each pipeline in the store that this project has nothing to do with; each has two snapshots
+    each: int = 0
+    #: Files looked at and not opened (``os.stat``), and how many more for each such pipeline: a round trip each on a network's folder
+    stats: tuple = (0, 0)
+    #: How often git is asked, and how many more for each: 5 to 10 ms each time, and several times that on Windows
+    git: tuple = (0, 0)
+    #: How many other programs are started, and how many more for each
+    programs: tuple = (0, 0)
+    #: The heavy packages it may import: polars takes a tenth of a second
+    imports: tuple = ()
+    #: A ceiling, ten times what a laptop takes or more, for a cost that is none of these; three times that on Windows
+    seconds: float = 2.5
+
+
+READS = ("polars",)
+READS_AND_TEMPLATES = ("polars", "jinja2")
+READS_AND_TEMPLATES_AND_DUCKDB = ("polars", "jinja2", "duckdb")
+
+#: In the order they are run, those that change nothing first. Measured on 2026-12-27 on Python 3.10 to 3.14: `opens` and `stats` have some
+#: room beside the small store, and what each other pipeline adds has none
+BUDGETS = [
+    Budget("--help", opens=3),
+    Budget("--version", opens=3),
+    Budget("ls", opens=53, each=7, stats=(380, 50)),
+    Budget("ls --json", opens=53, each=7, stats=(380, 50)),
+    Budget("ls pipelines", opens=33, each=4, stats=(95, 7)),
+    Budget("ls dataframes", opens=53, each=7, stats=(380, 50)),
+    Budget("ls charts", opens=53, each=7, stats=(380, 50)),
+    Budget("ls claims", opens=5, stats=(45, 0), git=(1, 0)),
+    Budget("ls tables", opens=5, stats=(45, 0), git=(1, 0)),
+    Budget("ls versions", opens=31, each=4, stats=(90, 12)),
+    Budget("ls stores", opens=3, stats=(10, 0)),
+    Budget("search returns", opens=61, each=7, stats=(620, 50)),
+    Budget("get-docs acme/up", opens=15, stats=(125, 0)),
+    Budget("get-docs acme/up:dataframe/returns", opens=15, stats=(170, 0)),
+    Budget("data get-docs --pipeline acme/up --dataframe returns", opens=15, stats=(170, 0)),
+    Budget("data get-docs-path --pipeline acme/up --dataframe returns", opens=14, stats=(125, 0)),
+    Budget("data get-path --pipeline acme/up --dataframe returns", opens=53, each=4, stats=(215, 7), git=(6, 0), programs=(1, 0)),
+    Budget("path dataframe/copy", opens=4, stats=(20, 0)),
+    Budget("path acme/up:dataframe/returns", opens=24, stats=(125, 0), git=(6, 0), programs=(1, 0)),
+    Budget("lineage", opens=43, each=4, stats=(210, 10)),
+    Budget("lineage --json", opens=43, each=4, stats=(210, 10)),
+    Budget("audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("audit claim/slope", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("claims audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("claims show claim/slope", opens=6, stats=(20, 0)),
+    Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
+    Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),
+    Budget("tables show table/fit", opens=6, stats=(20, 0)),
+    Budget("tables get table/fit#ols/beta", opens=6, stats=(20, 0)),
+    Budget("lock", opens=3, stats=(10, 0)),
+    Budget("lock --check", opens=60, each=4, stats=(195, 7), git=(1, 0)),
+    Budget("upgrade", opens=6, stats=(20, 0)),
+    Budget("store info", opens=81, each=10, stats=(160, 10), git=(6, 0)),
+    Budget("store ls", opens=31, each=4, stats=(110, 14)),
+    Budget("store verify", opens=113, each=14, stats=(205, 28)),
+    Budget("store gc --dry-run", opens=256, each=63, stats=(590, 143), git=(5, 0)),
+    Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("run", opens=143, each=6, stats=(860, 14), git=(13, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
+    Budget("lock inputs", opens=52, each=4, stats=(125, 7), git=(6, 0), programs=(1, 0)),
+    Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
+    Budget("export tex out.tex", opens=11, stats=(80, 0), git=(1, 0)),
+    Budget("publish", opens=36, stats=(305, 0), git=(1, 0), imports=READS_AND_TEMPLATES),
+    Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
+    Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
+    Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
+    Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
+    Budget("restore", opens=7, stats=(35, 0)),
+    Budget("review add claim/slope", opens=28, stats=(200, 0), git=(1, 0), imports=READS),
+    Budget("claims write claim/slope --set slope=0.42", opens=10, stats=(60, 0)),
+    Budget("tables write fit --from-json fit.json", opens=8, stats=(50, 0)),
+    Budget("link acme/up ../up", opens=8, stats=(40, 0)),
+]
+
+#: The commands with no budget, each with why
+WITHOUT = {
+    "add": "asks what to add, and is measured by the `lock inputs` it ends with",
+    "catalog disable": "writes one setting",
+    "catalog enable": "writes one setting",
+    "catalog init": "asks questions, once",
+    "catalog migrate": "is run once, on a catalog of an earlier form",
+    "catalog open": "opens a browser",
+    "config": "asks questions",
+    "docs open": "opens a browser",
+    "index diff": "reads the two files it is given",
+    "init": "makes a new project, with the network",
+    "install agents": "copies one file, once",
+    "install claude-skill": "copies a few files, once",
+    "push": "was removed: it says what to type",
+    "store add": "writes one setting",
+    "store export": "copies every byte of what it is asked for",
+    "store forget": "writes one setting",
+    "store import": "copies every byte of what it is given",
+    "store migrate": "is run once, on a store of an earlier form",
+    "store move": "copies and checks every byte of what it moves",
+    "store own": "writes one note",
+    "store remove": "deletes what it is asked to",
+}
+
+
+def _commands(command=main, path=()):
+    if isinstance(command, click.Group):
+        for name, one in sorted(command.commands.items()):
+            yield from _commands(one, (*path, name))
+        if command.invoke_without_command:
+            yield " ".join(path)
+    else:
+        yield " ".join(path)
+
+
+def _command_of(args: str) -> str:
+    """The command that a line runs: ``ls versions`` of ``ls versions --json``, and ``path`` of ``path chart/x``."""
+    command, path = main, []
+    for word in args.split():
+        if not isinstance(command, click.Group) or word not in command.commands:
+            break
+        command = command.commands[word]
+        path.append(word)
+    return " ".join(path)
+
+
+#: What each count is of, as a message says it
+COUNTED = {"opens": "opened files and folders", "stats": "looked at files", "git": "asked git", "programs": "started other programs"}
+
+
+def _asked(what: str, cost: dict) -> str:
+    """The commands behind a count of programs, a line each."""
+    lines = [line for line in cost["started"] if (what == "git") == line.lower().lstrip('"').startswith("git")] if what in ("git", "programs") else []
+    return ":" + "".join(f"\n    {line}" for line in lines) if lines else ""
+
+
+class TestEveryCommandHasABudget:
+    def test_none_is_left_out(self):
+        budgeted = {_command_of(budget.args) for budget in BUDGETS}
+        every = set(_commands())
+        assert not every - budgeted - set(WITHOUT), (
+            "These commands have no speed budget. Give each a line in BUDGETS, or in WITHOUT with why it needs none"
+        )
+        assert not set(WITHOUT) - every, "WITHOUT names a command that is no longer there"
+        assert not budgeted & set(WITHOUT)
+
+    def test_each_keeps_to_its_budget(self, tmp_path):
+        """All of them in one test, since they share two scratch computers that take seconds to make; every excess is said at once."""
+        with ThreadPoolExecutor(2) as pool:
+            small, large = pool.map(lambda n: _all_measured(_world(tmp_path.resolve() / str(n), n)), (SMALL, LARGE))
+        wrong = []
+        for budget, here, there in zip(BUDGETS, small, large):
+            said = f"chartbook {budget.args}"
+            if here["code"] or there["code"]:
+                wrong.append(f"{said}: exit {here['code']} and {there['code']}: {here['said']}{there['said']}")
+                continue
+            looked = 1.5 if sys.platform == "win32" else 1  # Windows' own path functions ask more often
+            for what, (least, each) in {
+                "opens": (budget.opens, budget.each), "stats": (budget.stats[0] * looked, budget.stats[1] * looked),
+                "git": budget.git, "programs": budget.programs,
+            }.items():
+                more = (there[what] - here[what]) / (LARGE - SMALL)
+                if here[what] > least:
+                    wrong.append(f"{said}: {COUNTED[what]} {here[what]} times, and may {least:g}{_asked(what, here)}")
+                if more > each + 0.5:  # one more for each is one too many; a file or two at random is not
+                    wrong.append(f"{said}: {COUNTED[what]} {more:g} times more for each other pipeline in the store, and may {each:g}{_asked(what, there)}")
+            allowed = budget.seconds * (3 if sys.platform == "win32" else 1)
+            if min(here["seconds"], there["seconds"]) > allowed:
+                wrong.append(f"{said}: took {here['seconds']:.1f} s and {there['seconds']:.1f} s, and may take {allowed:g} s")
+            more = set(here["modules"]) - set(budget.imports)
+            if more:
+                wrong.append(f"{said}: imported {', '.join(sorted(more))}, for which it has no use")
+        # `store gc` skips a store that is another person's, and then costs nothing
+        assert "yours" in small[[budget.args for budget in BUDGETS].index("store gc --dry-run")]["said"]
+        assert not wrong, "\n".join(["Slower than its budget:", *wrong])
+
+    @pytest.mark.parametrize(
+        ("args", "seconds"), [("run", 2.5), ("run --check", 1.5), ("lock --check", 0.8), ("lineage", 0.6), ("path dataframe/copy", 0.6)]
+    )
+    def test_what_is_typed_most_in_a_project_answers_soon(self, project, args, seconds):
+        """A ceiling in seconds too, three times what a laptop takes, for a cost that opens no file. Best of three."""
+        best = float("inf")
+        for _ in range(3):
+            start = time.perf_counter()
+            measured = _measure(project, args.split())
+            best = min(best, time.perf_counter() - start)
+            assert measured["code"] == 0, measured["said"]
+        allowed = seconds * (3 if sys.platform == "win32" else 1)
+        assert best < allowed, f"chartbook {args} took {best:.2f} s, and may take {allowed:.1f} s"
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory) -> World:
+    return _world(tmp_path_factory.mktemp("typed").resolve(), SMALL)
+
+
+def _all_measured(world: World) -> list[dict]:
+    return [_measure(world, budget.args.split()) for budget in BUDGETS]

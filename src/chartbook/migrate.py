@@ -686,7 +686,7 @@ def _prepare(root: Path, journal: _Journal, records: list) -> dict:
 
                 def makes(chosen: list) -> str:
                     return hashing.hash_listing(
-                        hashing.FileEntry(name, os.stat(sources[name]).st_size, hashes[name]) for name in chosen
+                        hashing.FileEntry(name, os.stat(sources[name]).st_size, hashes[name]) for name in chosen  # noqa: B023 - called in this turn of the loop
                     ).content_hash
 
                 if makes(names) != content_hash:

@@ -460,13 +460,10 @@ class DatabricksBackend(Backend):
                         if predicate is not None:
                             frame = frame.filter(predicate)
                         if with_columns is not None:
+                            from chartbook.formats import _this_column
+
                             frame = frame.select(
-                                [
-                                    pl.col("^" + re.escape(c) + "$")
-                                    if c == "*" or (len(c) >= 2 and c.startswith("^") and c.endswith("$"))
-                                    else pl.col(c)
-                                    for c in with_columns
-                                ]
+                                [_this_column(c) for c in with_columns]
                             )
                         if left is not None:
                             frame = frame.head(left)

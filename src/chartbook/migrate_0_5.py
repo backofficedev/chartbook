@@ -130,7 +130,6 @@ from chartbook.store import (
     V2_LAYOUT,
     V3_LAYOUT,
     StoreError,
-    _not_followed,
     _remove_file,
     is_snapshot_folder,
     on_disk,

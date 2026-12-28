@@ -21,14 +21,14 @@ import os
 import posixpath
 import re
 import warnings
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
 from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
-from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
+from chartbook.diagnostics import build_diagnostics
 from chartbook.identity import get_git_remote_url, strip_url_credentials
 from chartbook.manifest import (
     _parse_toml_file,
@@ -221,7 +221,6 @@ def check_required_fields(
     A missing build script is said to belong in ``[scripts] build``
     (:data:`PROJECT_FIELDS_WRITTEN_IN`), where a manifest writes it now.
     """
-    write_up = " or ".join(DOCS_FIELDS)  # as the diagnostics row names it
 
     def missing(lists):
         for row in build_diagnostics(manifest, lists=lists):
@@ -953,7 +952,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     """
     from chartbook import lock, snapshot
     from chartbook.config import without_credentials
-    from chartbook.store import FolderStore, StoreError, default_store
+    from chartbook.store import StoreError, default_store
 
     try:
         locked = lock.read_lock(pipeline_dir)
@@ -1223,7 +1222,7 @@ def check_dependency_cycles(manifest: dict, base_dir: Path) -> list[Problem]:
     """
     from chartbook import lineage
     from chartbook.snapshot import SnapshotError
-    from chartbook.store import FolderStore, StoreError, default_store
+    from chartbook.store import StoreError, default_store
 
     store: list = []  # the user's store, read once some pipeline here has dependencies
 
@@ -1595,7 +1594,7 @@ def _snapshot_folders():
     """
     from chartbook import snapshot
     from chartbook.identity import checkout_of, get_git_remote_url, repository_key
-    from chartbook.store import FolderStore, StoreError, default_store
+    from chartbook.store import StoreError, default_store
 
     read: list = []
 
@@ -2148,12 +2147,12 @@ def check_series_bounds(
                     problems.append(Problem(toml_file, f"dataframes.{df_name}.series.{key}", "unit", str(error)))
                     continue
                 exprs = [
-                    pl.col(col).drop_nulls().min().alias("_min"),
-                    pl.col(col).drop_nulls().max().alias("_max"),
+                    formats._this_column(col).drop_nulls().min().alias("_min"),
+                    formats._this_column(col).drop_nulls().max().alias("_max"),
                 ]
                 if dtype.is_float():
-                    exprs.append(pl.col(col).is_nan().any().alias("_has_nan"))
-                    exprs.append(pl.col(col).is_infinite().any().alias("_has_inf"))
+                    exprs.append(formats._this_column(col).is_nan().any().alias("_has_nan"))
+                    exprs.append(formats._this_column(col).is_infinite().any().alias("_has_inf"))
                 try:
                     stats = lf.select(exprs).collect().row(0, named=True)
                 except Exception as error:  # noqa: BLE001 - a column that cannot be read vouches for no bound
@@ -2656,7 +2655,6 @@ def check_claims(
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
-    from chartbook.manifest import expand_project_globs
     from chartbook.refs import AssetRef
     from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve

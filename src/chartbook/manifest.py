@@ -726,7 +726,7 @@ def catalog_entry_dir(base_dir: Union[str, Path], path: Path, where: str = "") -
     """The folder a catalog's entry names, by its path relative to the catalog's folder.
 
     The path is joined to the catalog's folder with every link in that
-    folder's own path followed, as ``chartbook catalog add`` works it out.
+    folder's own path followed, as the ``catalog add`` of before 0.6 worked it out.
     One written from the folder as it is named instead (by hand, or by an
     older ``catalog add``, with a home folder reached through a link), or
     read where ``..`` is taken before a link is followed (``realpath`` on

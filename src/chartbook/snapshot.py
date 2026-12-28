@@ -101,7 +101,6 @@ import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from collections.abc import Mapping
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import formats, hashing
@@ -128,8 +127,7 @@ from chartbook.manifest import (
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
-    OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts,
-    pipeline_folder, record_companions,
+    OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
 
@@ -1222,7 +1220,6 @@ def materialize_in_source(
     :returns: For each such dataframe, in name order: its local reference,
         its record, and why it was not written out, or None.
     """
-    import duckdb
     import polars as pl
 
     from chartbook.backends import MEMORY_URL, DuckDBBackend, duckdb_connection, duckdb_path, subselect
@@ -2441,6 +2438,19 @@ def readable_snapshots(store: Store) -> tuple[list[Snapshot], list[tuple[Path, s
             unreadable.append((Path(file), str(error)))
     found.sort(key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
     return found, unreadable
+
+
+def newest_unreadable(found: Iterable[Snapshot], unreadable: Iterable[tuple[Path, str]]) -> list[tuple[Path, str]]:
+    """Of the records that cannot be read, those newer than every one of the pipeline's that can: what a list of the newest leaves out.
+
+    Told by their folders, ``<pipeline>/<time>_<commit>/_chartbook/snapshot.json``, whose names sort by time. A pipeline
+    may have snapshots in several stores.
+    """
+    newest: dict = {}
+    for taken in found:
+        made, pipeline = Path(taken.path).parts[-3:-2], Path(taken.path).parts[-4:-3]
+        newest[pipeline] = max(newest.get(pipeline, ()), made)
+    return [(path, why) for path, why in unreadable if path.parts[-3:-2] >= newest.get(path.parts[-4:-3], ())]
 
 
 def all_hashes(store: Store) -> set[str]:

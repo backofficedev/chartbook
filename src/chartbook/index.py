@@ -2111,6 +2111,14 @@ def write_index(
     return path
 
 
+def time_kept(index: dict, path: Path) -> Optional[str]:
+    """The time in the published index at *path*, where that is this one in all else; None where it is not."""
+    if not _same_but_for_time(published(index), path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get("generated_at")
+
+
 def _same_but_for_time(index: dict, path: Path) -> bool:
     """Whether a file already holds an index, ignoring when it was generated."""
     try:

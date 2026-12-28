@@ -77,6 +77,8 @@ dev = [
     "pytest-xdist",
     "ipython",
     "jsonschema>=4.18",
+    # `uv run ruff check`, which CI runs: one version, so that a new rule comes when we take it
+    "ruff==0.11.2",
     "jupytext>=1.16.0",
     "nbconvert>=7.0.0",
     "numpy",
@@ -212,6 +214,8 @@ extra-dependencies = [
     "ipython",
     # Validates generated index records against the published JSON Schemas
     "jsonschema>=4.18",
+    # `uv run ruff check`, which CI runs: one version, so that a new rule comes when we take it
+    "ruff==0.11.2",
     "jupytext",
     "nbconvert",
     # data.load(format="pandas"), and the template's and the examples' scripts
@@ -253,6 +257,32 @@ matrix.sphinx.extra-dependencies = [
     { value = "pydata-sphinx-theme<0.18", if = ["sphinx7"] },
     { value = "sphinx~=8.2", if = ["sphinx8"] },
 ]
+
+# Rules that find bugs, and none about style. CI holds the count at none (`uv run ruff check`):
+# a rule joins the list once the code keeps to it. ruff.toml is not used, so that all of it is here
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["template", "docs_src", "*.ipynb"]
+
+[tool.ruff.lint]
+preview = true  # for PLW1514, which is only there
+explicit-preview-rules = true
+select = [
+    "E9",       # does not parse
+    "F",        # a name that is not defined, an import or a value that is not used
+    "PLE",      # an error by itself: a bad format string, a return outside a function
+    "PLW1514",  # a text file opened with the encoding of whoever runs it: Windows reads it otherwise
+    "B006",     # a list or a dict as a default, shared by every call
+    "B018",     # an expression that does nothing
+    "B023",     # a function made in a loop that reads the loop's value later
+    "B909",     # a list changed while it is looped over
+    "W605",     # a backslash that is not an escape
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/chartbook/__init__.py" = ["F822"]  # its names are given by __getattr__, so that `import chartbook` is quick
+# A test names its fixtures as arguments, imports them for that alone, and may catch anything
+"tests/*" = ["F401", "F811", "F841", "B018", "B023"]
 
 [tool.pytest.ini_options]
 filterwarnings = ["ignore::Warning"]

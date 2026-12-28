@@ -104,7 +104,7 @@ class TestTheStoreFound:
         dry, said = typed("store", "migrate", "--dry-run")
         print(dry.output)
         assert dry.exit_code == 0 and tree_of(root) == before and dry.output.splitlines()[-1] == "Nothing was moved."
-        assert f"has the layout of ChartBook 0.5: 1 pipeline(s), 2 snapshot(s)." in said
+        assert "has the layout of ChartBook 0.5: 1 pipeline(s), 2 snapshot(s)." in said
         # A is named for B's snapshot (B's record says the time of A's name, in a folder named a second later): no
         # record of its own is to be waited for, and none that arrives means a snapshot to be made again
         of_a = (
@@ -127,7 +127,7 @@ class TestTheStoreFound:
         result, said = typed("store", "migrate", "--yes")
         print(result.output)
         assert result.exit_code == 0, result.output
-        assert f"has this version's layout: 1 pipeline(s), 2 snapshot(s)." in said
+        assert "has this version's layout: 1 pipeline(s), 2 snapshot(s)." in said
         assert "1 snapshot(s) became complete (0 of them made by a pin), 1 became increments on the newest of their pipeline." in said
         assert "  6 " + TAKEN.format(are="were") + first in said
         assert f"  {len(IN_A) + 1} file(s) that a record names went aside with the old folder too: each is a second copy, or part of one, of bytes that were moved in from another place a record names." in said

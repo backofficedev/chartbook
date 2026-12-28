@@ -1147,6 +1147,8 @@ def _generate_docs_react(
         writer.manifest = manifest  # its [project] sets the logo, favicon and accent colour
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
+        # A build that finds nothing new leaves the site's files as they are, `docs/` in a repository among them
+        writer.before, writer.time_before = output_dir, index.time_kept(built, output_dir / index.INDEX_FILE)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         if incremental:
             _sweep(html_dir, writer.produced)
@@ -1268,7 +1270,6 @@ def run_mkdocs_build(_docs_dir: Path) -> str:
     :raises RuntimeError: If MkDocs fails; its output is in the message.
     """
     import subprocess
-    import sys
 
     result = subprocess.run(
         [*python_module("mkdocs"), "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],

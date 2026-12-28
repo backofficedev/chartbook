@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from platform import system
 
 import click
@@ -257,7 +257,7 @@ def validate_cli_paths(
         )
 
         if best_suggestion and not auto_confirm:
-            if click.confirm(f"  Use suggested path instead?", default=True):
+            if click.confirm("  Use suggested path instead?", default=True):
                 result_paths.append(best_suggestion)
                 continue
 

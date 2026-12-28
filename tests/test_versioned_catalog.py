@@ -1172,7 +1172,7 @@ class TestTheTextAndLinkChecks:
         assert _as_text("R² CO₂ x⁻¹ ½ ™ №") == "R² CO₂ x⁻¹ ½ ™ №"
         assert _as_text("Zürich ±") == "Zürich ±"
         assert _as_text(None) == "" and _as_text(5) == ""
-        assert _as_text("a\x00b‮c") == "a b c"
+        assert _as_text("a\x00b\u202ec") == "a b c"
         # Decoded again, and normalized (NFKC) besides, nothing of HTML's own is there
         import html
         import unicodedata

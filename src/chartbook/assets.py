@@ -448,7 +448,6 @@ def _rows(asset: AssetRef, location: FileLocation, start_dirs=()) -> list[tuple[
     from chartbook import hashing
     from chartbook.files import listing_root
     from chartbook.store import default_store, on_disk, plain_parts
-    from chartbook.utils import is_glob_pattern
 
     declared = Path(location.path)
     inside = getattr(location, "inside", None)

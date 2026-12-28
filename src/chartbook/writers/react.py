@@ -214,6 +214,11 @@ def _fetch_nothing_from_elsewhere(index: Path) -> None:
     _put_text(index, text[:at] + meta + text[at:])
 
 
+def _site_text(site: dict) -> str:
+    """What ``site.js`` says."""
+    return "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
+
+
 def _put_text(path: Path, text: str) -> None:
     """Write *text* to *path*, unless it holds that text already: a file left as it was keeps its time, and a site built
     again copies none of what did not change (:func:`chartbook.incremental.same_as_copied`)."""
@@ -432,9 +437,11 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     """What a dataframe's page shows of its data: the newest rows, and where each column has values in time."""
     import polars as pl
 
+    from chartbook.formats import _this_column
+
     frame = pl.read_parquet(path)
     if date_col and date_col in frame.columns:
-        frame = frame.sort(date_col)
+        frame = frame.sort(_this_column(date_col))
     columns = frame.columns[:PREVIEW_COLUMNS]
     if date_col and date_col in frame.columns and date_col not in columns:
         columns = [date_col, *columns[:-1]]  # rows with no date beside them say little
@@ -442,19 +449,19 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         "preview": {
             "columns": [{"name": c, "dtype": _short_dtype(frame.schema[c])} for c in columns],
             "truncated": len(frame.columns) > len(columns),
-            "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select(columns).iter_rows()],
+            "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select([_this_column(c) for c in columns]).iter_rows()],
         }
     }
     if not (date_col and date_col in frame.columns and frame.schema[date_col].is_temporal() and len(frame)):
         return out
-    dates = frame[date_col]
+    dates = frame[date_col].alias("dates")  # a method of a series named `^a$` reads the name as a pattern too
     first, last = dates.min(), dates.max()
     if first is None:
         return out  # a date column with no date in it
     span = (last - first).total_seconds() or 1
     coverage = []
     for column in [c for c in frame.columns if c != date_col][:COVERAGE_COLUMNS]:
-        present = frame.filter(pl.col(column).is_not_null())[date_col]
+        present = frame.filter(_this_column(column).is_not_null())[date_col].alias("dates")
         if not len(present):
             coverage.append({"name": column, "start": None, "end": None, "fill": 0})
             continue
@@ -468,12 +475,12 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     out["coverage"] = {"from": first.isoformat(), "to": last.isoformat(), "columns": coverage}
     sparks = {}
     drawn = [c for c in frame.columns[:SPARK_COLUMNS] if c != date_col and frame.schema[c].is_numeric()]
-    frame = frame.filter(pl.col(date_col).is_not_null())  # a row with no date has no place on the line
-    if drawn and frame[date_col].n_unique() < len(frame):
+    frame = frame.filter(_this_column(date_col).is_not_null())  # a row with no date has no place on the line
+    if drawn and frame[date_col].alias("dates").n_unique() < len(frame):
         # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
-        frame = frame.group_by(date_col).agg(pl.col(drawn).cast(pl.Float64).fill_nan(None).mean()).sort(date_col)
+        frame = frame.group_by(_this_column(date_col)).agg([_this_column(name).cast(pl.Float64).fill_nan(None).mean() for name in drawn]).sort(_this_column(date_col))
     for column in drawn:
-        values = frame[column].drop_nulls()
+        values = frame[column].alias("values").drop_nulls()
         if len(values) < 4:
             continue
         values = values.gather_every(max(1, len(values) // 48)).cast(pl.Float64).to_list()
@@ -1191,6 +1198,9 @@ class ReactWriter(SphinxWriter):
     recent = None
     #: Where what the writer read from files is kept between builds (an incremental build's), or None
     memory_file = None
+    #: The site that this one takes the place of, and the time it says where its index is this one's in all else: kept where nothing is new
+    before: Optional[Path] = None
+    time_before: Optional[str] = None
     #: The files of the site the last :meth:`write` laid out, relative to its folder, as POSIX paths
     produced = None
     #: The manifest the site is built from, whose ``[project]`` sets its logo, favicon and accent colour
@@ -2020,16 +2030,33 @@ class ReactWriter(SphinxWriter):
             "look": self._look()["theme"],
             "records": views,
         }
-        text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
-        _put_text(html_dir / DATA_FILE, text)
-        sizes[DATA_FILE] = len(text)
-        produced.add(DATA_FILE)
         produced.update(self._files_of(views, html_dir))
         produced.update(file for file in self._not_framed if not file.startswith("versions/"))
         produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
+        text = _site_text(site)
+        if self.time_before and self.time_before != site["generated_at"]:
+            as_before = _site_text({**site, "generated_at": self.time_before})
+            if self._is_the_site_before(as_before, produced, html_dir):
+                text, self.index["generated_at"] = as_before, self.time_before
+        _put_text(html_dir / DATA_FILE, text)
+        sizes[DATA_FILE] = len(text)
+        produced.add(DATA_FILE)
         self.produced = produced
         self._keep_memory()
         return sizes
+
+    def _is_the_site_before(self, text: str, produced: set, html_dir: Path) -> bool:
+        """Whether the site that is there now says *text*, and has the very files of this one: its pictures and data among them."""
+        import filecmp
+
+        try:
+            if (self.before / DATA_FILE).read_text(encoding="utf-8") != text:
+                return False
+            # The snapshots' own sites are named in the text by their commit and time. `page:` and `asset:` are pages, not files
+            files = [file for file in produced if not file.startswith(("versions/", "asset:", "page:"))]
+            return all(filecmp.cmp(html_dir / file, self.before / file, shallow=False) for file in files)
+        except (OSError, ValueError):
+            return False
 
     # --- what is kept between builds ---------------------------------------------------
 
@@ -2274,7 +2301,7 @@ class ReactWriter(SphinxWriter):
             if path.is_file() and path.stat().st_size <= self.size_threshold * 1024 * 1024:
                 date_col = record.get("date_col")
                 view.update(self._memo("frame", [_stamp(path), date_col], lambda: describe_frame(path, date_col)))
-        except Exception as error:  # an unreadable file: the page shows the glimpse the index has
+        except Exception as error:  # noqa: BLE001 - an unreadable file: the page shows the glimpse the index has
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
 
     def _download(self, record: dict, view: dict, html_dir: Path) -> None:

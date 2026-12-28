@@ -518,7 +518,7 @@ def _holds(path: Path, key: tuple) -> bool:
 def facts_by_folder(root: Path) -> dict:
     """Of a store of 0.5, by the folders: ``(pipeline's folder, snapshot's folder, path) -> (hash, size, whether it is at its stated place with its bytes, whether some stated place of the pipeline holds them, the stated place)``, of the records 0.5 read."""
     entries, places = [], {}
-    for pipeline, snapshot, document in records_0_5_read(root):
+    for pipeline, snapshot, document in records_0_5_read(root):  # noqa: F402 - the module is not used below
         for part in _parts(document):
             for entry in part["stored"].get("files") or []:
                 key = (entry["content_hash"], entry["size_bytes"])

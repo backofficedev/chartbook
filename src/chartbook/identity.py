@@ -853,7 +853,13 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """
     explicit = project.get("id", "")
     if explicit:
-        return validate_pipeline_id(explicit)
+        try:
+            return validate_pipeline_id(explicit)
+        except ValueError as error:
+            manifest = Path(base_dir) / "chartbook.toml"
+            if not manifest.is_file():
+                raise
+            raise type(error)(f"{manifest}: {error}") from None
     recorded = read_version_file(base_dir).get("pipeline")
     if isinstance(recorded, str) and recorded:
         try:
