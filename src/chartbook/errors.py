@@ -12,6 +12,7 @@ from typing import Mapping, NoReturn, Optional, Sequence
 
 import click
 
+from chartbook import _say
 from chartbook.identity import in_another_case
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES
 
@@ -285,7 +286,7 @@ class AssetNotDeclaredError(LookupError):
                     lines.append('  key_col = "..."')
 
         listing = "; ".join(
-            f"{t}: {', '.join(names)}" for t, names in declared.items() if names
+            f"{t}: {_say.a_few(names, 10)}" for t, names in declared.items() if names
         )
         lines.append(f"Declared now: {listing}" if listing else "Nothing is declared yet.")
         super().__init__("\n".join(lines))
@@ -373,7 +374,7 @@ class DependencyNotDeclaredError(LookupError):
                     f"  chartbook lock inputs{there}",
                 ]
         if self.declared:
-            lines.append(f"Declared now: {', '.join(self.declared)}")
+            lines.append(f"Declared now: {_say.a_few(self.declared, 10)}")
         super().__init__("\n".join(lines))
 
 

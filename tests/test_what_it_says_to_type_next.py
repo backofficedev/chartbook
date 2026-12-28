@@ -154,6 +154,22 @@ class TestHundredsOfThem:
         listed = next(line for line in _typed(many, "path acme/up:dataframe/none", code=1).splitlines() if line.startswith("Its dataframes"))
         assert listed.count(",") == 9 and re.search(r" and 19\d more\.$", listed)
 
+    def test_the_names_this_project_has(self, many):
+        listed = _typed(many, "path dataframe/none", where="up", code=1).splitlines()[-1]
+        assert listed.count(",") == 9 and re.fullmatch(r"Declared now: dataframes: .* and 19\d more", listed)
+
+    def test_what_is_not_built(self, many):
+        """The one that took days first, wherever its name comes: `chartbook restore` puts it back."""
+        manifest = many.up / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("[dataframes.costly]", "[dataframes.very_costly]"), encoding="utf-8", newline="\n")
+        for file in ("returns.parquet", "costly.csv"):
+            (many.up / "_data" / file).unlink()
+        said = _typed(many, "run --check", where="up").splitlines()
+        listed = [line for line in said if " path: not built yet: " in line]
+        assert len(listed) == 10 and "[dataframes.very_costly]" in listed[0] and listed[0].endswith("puts it back where the store has a version of it")
+        assert said[said.index(listed[-1]) + 1] == "  and 192 more" and "; 202 outputs are not built yet)" in said[0]
+        assert re.search(r"(Left out, not built yet: acme/up:\S+ \(\S+\)\n){10}  and 192 more\n", _typed(many, "create-data-glimpses", where="up"))
+
     def test_the_files_a_site_lacks(self, many):
         (many.up / "_data" / "returns.parquet").unlink()
         said = _typed(many, "docs build -f", where="up", code=1)

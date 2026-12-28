@@ -1832,7 +1832,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
         sections = {
-            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "files asset",
+            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "file",
             "tables": "table", "claims": "claim", "dependencies": "dependency",
         }
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
@@ -1845,9 +1845,13 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         # A project just made, a fresh clone: one line on what builds it
         click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     else:
-        for output in sorted(not_built, key=lambda found: (str(found.file), found.table, found.field)):
+        # One that `chartbook restore` puts back first: it says so
+        in_order = sorted(not_built, key=lambda found: ("`chartbook restore`" not in found.message, str(found.file), found.table, found.field))
+        for output in in_order[:10]:
             said, _, path = output.format(relative_to=Path.cwd()).rpartition(": ")
             click.echo(f"{said}: {_near(path)}", err=True)
+        if len(in_order) > 10:
+            click.echo(f"  and {len(in_order) - 10:,} more", err=True)
     _echo_recommended(recommended)
     if problems:
         files = len({p.file for p in problems})

@@ -546,9 +546,11 @@ def main(
         if in_a_source:
             print(f"Left out, in a database and not a file: {', '.join(in_a_source)}")
     with_data = {id(dataframe) for dataframe in dataframes}
-    for dataframe in declared:
-        if id(dataframe) not in with_data:
-            print(f"Left out, not built yet: {dataframe.pipeline_id}:{dataframe.dataframe_id} ({_say.near(dataframe.path)})")
+    not_built = [dataframe for dataframe in declared if id(dataframe) not in with_data]
+    for dataframe in not_built[:10]:
+        print(f"Left out, not built yet: {dataframe.pipeline_id}:{dataframe.dataframe_id} ({_say.near(dataframe.path)})")
+    if len(not_built) > 10:
+        print(f"  and {len(not_built) - 10:,} more")
 
     # Determine output directory: a directory, made below if it does not
     # exist yet, unless it names the report itself
