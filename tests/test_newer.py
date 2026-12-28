@@ -86,7 +86,7 @@ def _until(true, seconds=20):
 @pytest.fixture
 def person(monkeypatch, tmp_path, index):
     """Somebody at a terminal, with a release of the tool, who said nothing about notices; no process is started."""
-    for name in (*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, "CI", "NO_COLOR", "TERM", _newer.FOR_A_CLIENT_ENV_VAR):
+    for name in (*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, _newer._IN_A_NOTEBOOK, "CI", "NO_COLOR", "TERM", _newer.FOR_A_CLIENT_ENV_VAR):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(_newer.INDEX_ENV_VAR, index.address)
     monkeypatch.setenv("CHARTBOOK_CACHE", str(tmp_path / "cache"))
@@ -184,7 +184,7 @@ class TestWhereItIsSilent:
         """What each of the others is told from."""
         assert not self._is_silent(person, capsys)
 
-    @pytest.mark.parametrize("name", [*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, "CI", "_CHARTBOOK_COMPLETE"])
+    @pytest.mark.parametrize("name", [*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, _newer._IN_A_NOTEBOOK, "CI", "_CHARTBOOK_COMPLETE"])
     def test_by_a_variable(self, person, capsys, monkeypatch, name):
         """Set to anything: `CHARTBOOK_NO_UPDATE_CHECK=0` is somebody who does not want it, and wrote what they could."""
         monkeypatch.setenv(name, "0" if name in _newer.OFF_ENV_VARS else "1")
@@ -417,7 +417,7 @@ def tool(tmp_path_factory):
 
 
 def _environment(index, tmp_path):
-    left = {name: value for name, value in os.environ.items() if name not in (*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, "CI", "NO_COLOR")}
+    left = {name: value for name, value in os.environ.items() if name not in (*_newer.OFF_ENV_VARS, *_newer._IN_A_BUILD, _newer._IN_A_NOTEBOOK, "CI", "NO_COLOR")}
     return {**left, "TERM": "xterm", _newer.INDEX_ENV_VAR: index.address, "CHARTBOOK_CACHE": str(tmp_path / "cache"), "COLUMNS": "100"}
 
 
@@ -514,6 +514,8 @@ class TestNobodyElseAsks:
             ("_launcher.py", "_say_versions", "FOR_A_CLIENT_ENV_VAR"),
             ("_launcher.py", "_say_versions", "at_a_terminal"),
             ("cli.py", "_remind_of_gc", "not_now"),
+            ("cli.py", "chartbook_itself", "not_now"),
+            ("cli.py", "upgrade_command", "not_now"),
         ]
 
     def test_it_loads_with_the_standard_library_alone(self):
