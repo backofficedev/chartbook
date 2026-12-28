@@ -229,3 +229,35 @@ def test_an_array_is_written_as_a_list_of_values(tmp_path):
         assert (tmp_path / "a.toml").read_text(encoding="utf-8").strip() == written
     with pytest.raises(ValueError, match="finite"):
         claims.write("a", {"x": np.array([1.0, np.nan])}, project_dir=tmp_path)
+
+
+# The workbook of a paper's citations ------------------------------------------------------------
+
+
+def test_the_workbook_of_a_paper_says_which_value_the_paper_prints_is_old(tmp_path):
+    """Its row for a `\\cbval` said VALUE with no number, also where the check beside it said FAIL."""
+    openpyxl = pytest.importorskip("openpyxl")
+    from chartbook.export_tex import export_tex
+
+    root = tmp_path / "paper"
+    root.mkdir()
+    (root / "chartbook.toml").write_text('[project]\nid = "acme/w"\nname = "W"\ntex_files = ["main.tex"]\n' + (
+        '[claims.n]\nname = "N"\nbody = "[4.98%](#peak)"\n[claims.n.data]\npeak = { value = 4.98, unit = "pct" }\nbig = 12345678901234567890\n'
+    ), encoding="utf-8")
+    (root / "main.tex").write_text(
+        "\\input{values}\n\\cbval{claim/n}{peak}\n\\cbval{claim/n}{big}\n\\verb|\\cbval{claim/n}{no}|\n\\newcommand{\\v}[1]{\\cbval{claim/n}{#1}}\n",
+        encoding="utf-8",
+    )
+    export_tex(root, root / "values.tex")
+
+    def rows():
+        runner = CliRunner().invoke(main, ["claims", "check-tex", "--appendix", str(root / "a.xlsx"), "--project-dir", str(root)])
+        sheet = openpyxl.load_workbook(root / "a.xlsx")["Document Citations"]
+        return runner.exit_code, [[sheet.cell(row=r, column=c).value for c in (4, 6, 7, 8, 16)] for r in range(2, sheet.max_row + 1)]
+
+    big = [r"\cbval{claim/n}{big}", "12345678901234567890", None, "VALUE", None]
+    assert rows() == (0, [[r"\cbval{claim/n}{peak}", 4.98, "pct", "VALUE", None], big])
+    toml = root / "chartbook.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("value = 4.98", "value = 5.02"), encoding="utf-8")
+    code, (peak, same) = rows()
+    assert code == 1 and same == big and peak[1] == 5.02 and peak[3] == "FAIL" and "gives 4.98" in peak[4]

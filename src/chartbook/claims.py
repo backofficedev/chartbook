@@ -2473,7 +2473,8 @@ class TexMacroProblem:
     ref: Optional[str] = None
 
 
-_CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+#: A ``\cbval{claim/fit}{r2}`` or a ``\cbvallink``: the asset, and the part
+CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
 _TEX_PARAMETER = re.compile(r"#+\d")
@@ -2589,8 +2590,8 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
             continue
         text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
         for number, line in enumerate(text.split("\n"), start=1):
-            for value in _CBVAL_AT.finditer(line):
-                if not _TEX_PARAMETER.search(value.group(1)):
+            for value in CBVAL_AT.finditer(line):
+                if not _TEX_PARAMETER.search(value.group(1)) and not _TEX_PARAMETER.search(value.group(2)):
                     found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
             for exhibit in _EXHIBIT_AT.finditer(line):
                 if not _TEX_PARAMETER.search(exhibit.group(2)):
@@ -2637,7 +2638,7 @@ def check_tex_macros(
             continue
         text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
         for number, line in enumerate(text.split("\n"), start=1):
-            for found in _CBVAL_AT.finditer(line):
+            for found in CBVAL_AT.finditer(line):
                 if _TEX_PARAMETER.search(found.group(1)) or _TEX_PARAMETER.search(found.group(2)):
                     continue  # in a macro's definition: what it names is given where the macro is used
                 ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()

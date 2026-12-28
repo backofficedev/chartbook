@@ -10126,7 +10126,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             if suffix == ".xlsx":
                 from chartbook.factcheck_xlsx import write_factcheck_xlsx
 
-                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
+                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url, macro_problems=macro_problems)
             else:
                 # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
                 render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
