@@ -1140,7 +1140,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
             f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in "
             f"{manifest_dir / 'chartbook.lock'}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
-            f"  chartbook lock inputs --update",
+            f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
         )
     content_hash = record.get("content_hash")
     if not content_hash and record.get("label"):
@@ -1402,6 +1402,13 @@ def _why_not_pinned(asset: AssetRef, lock_path: Path) -> str:
     return f"{str(asset)!r} is not in {lock_path}: {why}"
 
 
+def _in_its_folder(folder: Path) -> str:
+    """:func:`chartbook.run.in_its_folder`, which is read only where a read is refused."""
+    from chartbook.run import in_its_folder
+
+    return in_its_folder(folder)
+
+
 def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, locked, manifest_dir: Path) -> Location:
     """An asset that is not in the lockfile, read from the snapshot the lockfile names.
 
@@ -1554,7 +1561,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
             f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in the "
             f"snapshot at {commit[:7]}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
-            f"  chartbook lock inputs --update",
+            f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make

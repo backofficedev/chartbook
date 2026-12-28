@@ -2163,7 +2163,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
 
         sys.exit(1)
     except Exception as e:  # noqa: BLE001 - said on one line, with exit 1
-        click.echo(f"Error generating data glimpses: {e}", err=True)
+        _say.error(_said(e))
         import sys
 
         sys.exit(1)
@@ -4057,7 +4057,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
-                click.echo(f"    chartbook lock inputs --update {dependency}")
+                click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
 
@@ -4130,7 +4130,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             )
         if dependency in report.git and counts.get("let_go"):
             click.echo("  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:")
-            click.echo("    chartbook run")
+            click.echo(f"    chartbook run{_in_its_folder(report.lockfile.parent)}")
         elif counts.get("let_go"):
             click.echo("  What was let go is not built in the snapshot this moved to.")
         if dependency in report.git and counts.get("not_built"):
@@ -4358,20 +4358,20 @@ def _echo_frozen_report(step, report):
                 click.echo(f"{who}{problem.dependency}: " + "\n".join(once), err=True)
             continue
         where = problem.asset or problem.dependency
-        message, remedy = _parted_from_its_command(problem.message)
+        message, remedy, commit = _parted_from_its_command(problem.message)
         if remedy:
-            remedies[remedy] = True
+            remedies[remedy] = remedies.get(remedy) or commit
         click.echo(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}", err=True)
     if remedies:
-        _say.to_type("To put it right:", *remedies, err=True)
+        _say.to_type("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies, err=True)
 
 
 def _parted_from_its_command(message: str) -> tuple:
-    """A message without the ``Run `chartbook …`.`` it ends in, and that command: one that several problems share is then said once."""
+    """A message without the ``Run `chartbook …`.`` it ends in, that command, and whether the lockfile is to be committed after it: one that several problems share is then said once."""
     import re
 
     found = re.search(r"\s*Run `(chartbook [^`]+)`( and commit the lockfile)?\.$", message)
-    return (message[: found.start()], found[1]) if found else (message, "")
+    return (message[: found.start()], found[1], bool(found[2])) if found else (message, "", False)
 
 
 def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
@@ -5357,7 +5357,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             )
         raise SystemExit(1)
 
-    _echo_snapshot(report)
+    _echo_snapshot(report, folder=project_dir)
     if _answer:
         _answer.snapshotted(report)
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
@@ -5621,7 +5621,7 @@ def lineage_command(project_dir, check, rehash):
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
         if gaps:
             click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))} in {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
-        elif found.snapshots:
+        elif found.root.children:  # one pinned from git is upstream too, and is no snapshot
             click.echo(f"{_say.good('No gaps')}: {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
@@ -5871,8 +5871,11 @@ _LEFT_THE_NEWEST = {
 }
 
 
-def _echo_snapshot(report, upstream=False):
-    """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it."""
+def _echo_snapshot(report, upstream=False, folder=None):
+    """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it.
+
+    :param folder: The pipeline's folder, for a command that is to be typed for it.
+    """
     taken = report.snapshot
     built = sum(1 for record in taken.assets.values() if record.get("content_hash"))
     kept = getattr(report, "kept", None)
@@ -5964,8 +5967,9 @@ def _echo_snapshot(report, upstream=False):
         )
         if report.newer_why != "ahead":
             click.echo("  To have them get these files instead, make a new commit and a snapshot of it:")
-            click.echo("    git commit --allow-empty")
-            click.echo("    chartbook run --snapshot")
+            there = _in_its_folder(folder) if folder is not None else ""
+            click.echo(f"    git{there.replace(' --project-dir', ' -C', 1)} commit --allow-empty")
+            click.echo(f"    chartbook run --snapshot{there}")
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
@@ -6124,7 +6128,7 @@ def _run_script(
             force=force,
             snapshot=snapshot,
             on_snapshot=lambda step, made: (
-                _echo_snapshot(made, upstream=step.snapshot_first),
+                _echo_snapshot(made, upstream=step.snapshot_first, folder=step.directory),
                 None if step.snapshot_first else _remind_of_gc(no_gc_reminder, pipeline=step.id),
             ),
             frozen=frozen,
@@ -10474,7 +10478,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         )
     elif entry.scope == reviews_mod.PIPELINE_SCOPE:
         click.echo(
-            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
         click.echo(

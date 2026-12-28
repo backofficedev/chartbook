@@ -9692,11 +9692,14 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
     try:
         built.check(project_dir, root)
     except built.NotHeld as error:
-        first = "\nBuild it first:\n  chartbook run\nOr lock the files as they are now:\n  chartbook lock outputs --as-is"
+        from chartbook.run import in_its_folder
+
+        there = in_its_folder(project_dir)
+        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  chartbook lock outputs --as-is{there}"
         if error.why in ("links", "linked"):
             return (
                 f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
-                f"Delete chartbook.links.toml, and build again:\n  chartbook run"
+                f"Delete chartbook.links.toml, and build again:\n  chartbook run{there}"
             )
         if error.why == "began":
             return (

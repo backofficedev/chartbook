@@ -1300,7 +1300,7 @@ def said(
             else f" not in your stores.\nThey are: {', '.join(_plain(_near_home(shown)) for shown in listing.stores)}"
         ),
         *([
-            f"The store {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
+            f"The store{'s' if len(listing.away) > 1 else ''} {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
             f"once it can be, run this again. What follows is for where it has not."
         ] if listing.away else []),
         # "With the commands below": a build by itself ends with no snapshot, and these do. "One at a time": a

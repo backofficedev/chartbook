@@ -363,7 +363,8 @@ def export(
 
     :param which: None for every snapshot its owner made; ``"latest"`` for
         the newest; or a list of the ones to write, each a commit (or the
-        start of one) or ``commit@made_at``.
+        start of one) or ``commit@made_at``, the time whole or as
+        `chartbook ls versions` prints it.
     :raises SharingError: If the store has no snapshot of the pipeline, or
         none of those asked for; if one that would be exported, or may be
         the newest, cannot be read; or if the folder is the store or inside
@@ -393,7 +394,9 @@ def export(
         chosen = []
         for asked in which:
             commit, _, made_at = str(asked).partition("@")
-            matched = [r for r in records if r.commit.startswith(commit) and (not made_at or r.made_at == made_at)]
+            # The time as a record holds it, or as it is printed (`2026-10-13 18:22 UTC`), which is the start of that one
+            made_at = made_at.strip().removesuffix("UTC").strip().replace(" ", "T")
+            matched = [r for r in records if r.commit.startswith(commit) and r.made_at.startswith(made_at)]
             if not matched:
                 raise SharingError(f"The store at {store} has no snapshot of {pipeline} at {asked}.")
             chosen += [r for r in matched if r not in chosen]

@@ -945,9 +945,11 @@ def _resolve_target_hashes(
         content_h = lrec.get("content_hash")
         return pipeline_id, canon_id, spec_h, content_h, dependencies
 
+    from chartbook.run import in_its_folder
+
     raise ValueError(
         f"{canon_id!r} is no asset of this project, nor of its chartbook.lock.\n"
-        f"If it is another pipeline's, pin it first:\n  chartbook lock inputs"
+        f"If it is another pipeline's, pin it first:\n  chartbook lock inputs{in_its_folder(project_dir)}"
     )
 
 
