@@ -215,11 +215,12 @@ def _routed(pipeline, names, catalog):
         ``[stores]`` table; the message names the file.
     """
     import tomlkit
-    from tomlkit.exceptions import TOMLKitError
+
     path = Path(catalog)
+    text = tomlfile.read_text(path)
     try:
-        doc = tomlkit.parse(tomlfile.read_text(path))
-    except TOMLKitError as error:
+        doc = tomlfile.editable(text)
+    except ValueError as error:
         raise ValueError(f"{path} is not TOML that can be edited: {error}.") from None
     stores = doc.get("stores")
     if not isinstance(stores, dict):

@@ -368,6 +368,12 @@ def test_a_file_with_conflict_marks_says_so():
         tomlfile.loads('a = 1\n<<<<<<< HEAD\nb = 1\n=======\nb = 2\n>>>>>>> side\n')
 
 
+def test_an_upgrade_of_a_file_with_conflict_marks_says_so(tmp_path):
+    (tmp_path / "chartbook.toml").write_text('<<<<<<< HEAD\n[project]\n=======\n[project]\n>>>>>>> side\n', encoding="utf-8")
+    told = _chartbook(tmp_path, "upgrade")
+    assert told.exit_code == 1 and "Git's conflict marks are in it, at line 1" in told.output, told.output
+
+
 def test_a_model_trained_on_these_very_files_is_not_said_to_be_old(work):
     folder = _project(work / "m", {
         "project": {"id": "acme/m", "lock_outputs": False}, "dataframes": {"d": {"path": "./_o/d.csv"}},

@@ -122,10 +122,10 @@ def _read(path: Path):
     with open(path, "rb") as handle:
         bom = handle.read(3) == tomlfile.BOM.encode("utf-8")
     try:
-        doc = tomlkit.parse(tomlfile.read_text(path))
+        doc = tomlfile.editable(tomlfile.read_text(path))
     except tomlfile.NotUtf8Error:
         raise
-    except Exception as error:  # noqa: BLE001 - tomlkit's own errors: said with the file
+    except ValueError as error:  # said with the file
         raise ValueError(f"{path} is not valid TOML: {error}") from None
     return tomlfile.read_text(path), bom, doc
 
