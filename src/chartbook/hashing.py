@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Iterable, Optional, Union
 
+from chartbook import jsonfile
 from chartbook.replacing import replace_when_let
 from chartbook.utils import is_glob_pattern
 
@@ -201,7 +202,7 @@ def format_hash(hex_digest: str) -> str:
 def _file_hex(path: Path) -> str:
     """SHA-256 of a file's bytes, as hex, read in chunks."""
     digest = hashlib.sha256()
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.regular) as f:
         while chunk := f.read(_CHUNK_SIZE):
             digest.update(chunk)
     return digest.hexdigest()
@@ -229,7 +230,7 @@ class HashCache:
     def _read(path: Path) -> dict[str, list]:
         try:
             with open(path, encoding="utf-8") as f:
-                stored = json.load(f)
+                stored = jsonfile.load(f)
         except (OSError, ValueError):
             return {}
         if not isinstance(stored, dict) or stored.get("version") != CACHE_VERSION:

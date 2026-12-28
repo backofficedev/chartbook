@@ -33,7 +33,7 @@ import tomlkit
 from chartbook import tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import rewrite_when_let
 from chartbook.snapshot import safe_relative
 
 #: Default directory scanned for ``*.toml`` review files when ``[project] reviews`` is omitted.
@@ -1009,7 +1009,7 @@ def add_review(
         else:
             if not content_h:
                 raise ValueError(
-                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, or it is a table or query in a "
+                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, its file cannot be read, or it is a table or query in a "
                     f"database, which has none. Build the pipeline first, or use --scope definition to review its specification."
                 )
             target_hash = content_h
@@ -1091,7 +1091,7 @@ def add_review(
         try:
             with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(rendered)
-            replace_when_let(tmp, target_file)
+            rewrite_when_let(tmp, target_file)
         except BaseException:
             try:
                 tmp.unlink()

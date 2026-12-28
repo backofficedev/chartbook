@@ -10,6 +10,8 @@ from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from chartbook import jsonfile
+
 if TYPE_CHECKING:
     import polars as pl
 
@@ -71,6 +73,11 @@ def glob_files(base, pattern: str) -> list:
             if _matches([*names, name], parts) and os.path.isfile(path):
                 found.append(path)
     return sorted(found)
+
+
+def path_matches(path: str, pattern: str) -> bool:
+    """Whether a relative path, with ``/`` between its parts, is one that :func:`glob_files` finds by a pattern."""
+    return _matches(path.split("/"), [part for part in pattern.split("/") if part not in ("", ".")])
 
 
 def _part_matches(name: str, wanted: str) -> bool:
@@ -506,8 +513,8 @@ def most_recent_valid_datapoints(
         if dates_of is None:
             return "N/A", "N/A"
         frame = frame.with_columns(dates_of.alias(date_col))
-    elif not frame[date_col].dtype.is_temporal():
-        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds
+    elif frame[date_col].dtype.base_type() not in (pl.Date, pl.Datetime):
+        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds; nor is a time of day or a length of time a date
     elif frame[date_col].dtype != pl.Datetime:
         frame = frame.with_columns(date_expr.cast(pl.Datetime, strict=False).alias(date_col))
     other_cols = [col for col in frame.columns if col != date_col]
@@ -672,7 +679,7 @@ def strip_mathjax2_from_notebook(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     modified = False
     for cell in nb.get("cells", []):
@@ -715,7 +722,7 @@ def extract_notebook_title(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     nb = current_notebook(nb)
     if not isinstance(nb, dict):

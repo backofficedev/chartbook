@@ -924,6 +924,31 @@ def _read_lock(manifest_dir: Path):
     return locked
 
 
+def _of_a_dependency(asset: AssetRef, manifest_dir: Path) -> list[str]:
+    """What a name this pipeline does not declare may be of the pipelines it reads, by its lockfile.
+
+    ``data.load("yields")`` for ``data.load("rates:yields")``, or
+    ``data.load("rates")``, which names the pipeline and no dataframe of it.
+    Used only to make an error more useful.
+
+    :returns: The references to type, those of the first kind if there is one.
+    """
+    try:
+        locked = _read_lock(manifest_dir)
+    except (OSError, ValueError):
+        return []
+    pinned = []
+    for key in locked.assets if locked is not None else ():
+        pipeline, _, own = key.rpartition(":")
+        kind, _, name = own.rpartition("/")
+        if (kind or DEFAULT_KIND) == asset.kind and "@" not in name:
+            pinned.append((pipeline, name, key))
+    return (
+        [key for _, name, key in pinned if name == asset.name]
+        or [key for pipeline, _, key in pinned if asset.name == pipeline.rpartition("/")[2]]
+    )
+
+
 def _catalog_hint(pipeline: str, manifest_dir: Path) -> Optional[tuple[str, Optional[str]]]:
     """Where the user's catalog says an undeclared pipeline is, if it says.
 
@@ -967,11 +992,11 @@ def _known_ids(manifest_dir: Path, dependencies: dict) -> dict:
             for named in (entry.get("id"), (entry.get("location") or {}).get("pipeline")):
                 if isinstance(named, str):
                     known.setdefault(named, None)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - names to suggest, in a message about something else
         pass
     try:
         known.update((own, key) for key, own in _dependency_ids(manifest_dir, dependencies).items() if own)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - names to suggest, in a message about something else
         pass
     return known
 
@@ -2051,6 +2076,7 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
             declared,
             kind=asset.kind,
             example_path=_EXAMPLE_PATHS[table].format(name=name),
+            elsewhere=_of_a_dependency(asset, manifest_dir),
         )
 
     entry = raw[table][name]

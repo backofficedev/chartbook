@@ -1080,6 +1080,7 @@ class TestSphinxWarningsAreHeard:
             "warning: cb/red.md:1: coloured as on Windows",
         ]
 
+    @pytest.mark.a_dead_link("nowhere.png")
     def test_a_note_naming_a_missing_picture_is_warned_of(self, pipeline_project, monkeypatch):
         from click.testing import CliRunner
 

@@ -10,7 +10,7 @@ that installs it:
 ======== ======================= ===========================
 Scheme   Module                  Installs with
 ======== ======================= ===========================
-``s3``   :mod:`chartbook.stores.s3`  ``pip install chartbook[s3]``
+``s3``   :mod:`chartbook.stores.s3`  ``pip install "chartbook[s3]"``
 ======== ======================= ===========================
 
 Importing this package imports none of those libraries.

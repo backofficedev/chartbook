@@ -79,6 +79,13 @@ ENDINGS = {
     "ipc": (".arrow", ".feather", ".ipc"),
 }
 
+#: Endings of tables that no reader here takes, and what each is in words.
+UNREAD_ENDINGS = {
+    ".xlsx": "an Excel workbook", ".xls": "an Excel workbook", ".xlsm": "an Excel workbook", ".xlsb": "an Excel workbook",
+    ".dta": "a Stata file", ".sas7bdat": "a SAS file", ".rds": "an R file", ".rdata": "an R file", ".rda": "an R file",
+    ".pkl": "a pickle", ".pickle": "a pickle", ".json": "a JSON file",
+}
+
 #: A CSV file with one of these endings is split on tabs, unless its
 #: ``read_options`` give a separator.
 _TAB_ENDINGS = (".tsv", ".tsv.gz")
@@ -195,6 +202,19 @@ def format_of_name(name: Union[str, Path]) -> Optional[str]:
     """The format a file's name says by its ending, or None."""
     ending = ending_of(name)
     return next((fmt for fmt, endings in ENDINGS.items() if ending in endings), None)
+
+
+def unread(path: Union[str, Path], format: Optional[str] = None) -> Optional[str]:
+    """What to say of a dataframe's path whose ending is another program's; None for any other, or where *format* is given."""
+    name = Path(str(path)).name
+    what = UNREAD_ENDINGS.get(Path(name).suffix.lower())
+    if what is None or format is not None:
+        return None
+    lines = ' (one record a line is read too, as .jsonl)' if what == "a JSON file" else ""
+    return (
+        f"{name} is {what}, which ChartBook does not read as a dataframe. Have the build write the table as "
+        f"parquet or CSV{lines}, or declare the file under [files]."
+    )
 
 
 def format_of(path: Union[str, Path], declared=None) -> str:
@@ -548,6 +568,9 @@ def files_of(path: Union[str, Path], read: Reading, files=(), listed=(), inside=
 
 #: The column a read of a folder's files names each row's file in, for a moment.
 _FILE = "__chartbook_file__"
+#: How a file's rows find its keys: by its path. On Windows, DuckDB before 2.0 gives the path of a file it was
+#: named with an escape (:func:`_listed`) with ``\``, and its rows, matched to no keys, would be left out
+_BY_FILE = f"on replace(chartbook_files.{_FILE}, '\\', '/') = chartbook_keys.{_FILE}" if os.name == "nt" else f"using ({_FILE})"
 
 
 def _as_compared(path: str) -> str:
@@ -958,12 +981,13 @@ def _by_file(scan, files: list[str], folder: Path, by_file: Optional[dict] = Non
     import inspect
 
     takes = inspect.signature(scan).parameters
-    first = _scan_files(scan, files[:1], hive_partitioning=False).collect_schema() if "schema" in takes and files else None
+    # Asked of every format: a key that is a file's column too is of the column's type, `007` of a text column that
+    first = _scan_files(scan, files[:1], hive_partitioning=False).collect_schema() if files else None
     keys = _partitions(files, folder, by_file, own=first)
     if not keys:
         return _scan_files(scan, files, hive_partitioning=False)
     given = {}
-    if first is not None:
+    if first is not None and "schema" in takes:
         # A file's own column of a key's name is the key's, so one file may
         # have it and another not, as in polars' own Hive read: each is in
         # the schema, and is never read
@@ -1071,10 +1095,43 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
     length = read.options.get("infer_schema_length", SAMPLE_ROWS)
     files = [_escaped(file) for file in _files(sources)] if isinstance(sources, list) or is_glob_pattern(sources) else [sources]
     if len(files) == 1:
-        return pl.scan_ndjson(files[0], infer_schema_length=length)
+        return _in_the_files_order(pl.scan_ndjson(files[0], infer_schema_length=length), files, length)
     schemas = [pl.scan_ndjson(file, infer_schema_length=length).collect_schema() for file in files]
     merged = pl.concat([pl.DataFrame(schema=schema) for schema in schemas], how="diagonal_relaxed").schema
-    return pl.scan_ndjson(files, schema=merged)
+    return _in_the_files_order(pl.scan_ndjson(files, schema=merged), files, length)
+
+
+#: How many fields of a JSON object polars keeps in the order they are written in
+_KEPT_IN_ORDER = 32
+
+
+def _in_the_files_order(frame, files: list, length: int):
+    """A scan of JSON lines files with its columns in the order the files first name them.
+
+    With more than :data:`_KEPT_IN_ORDER` of them polars gives them in an order of its own, another in each process:
+    the index then said at every run that the columns had changed.
+    """
+    import gzip
+
+    from chartbook import jsonfile
+
+    names = frame.collect_schema().names()
+    if len(names) <= _KEPT_IN_ORDER:
+        return frame
+    left, order = set(names), []
+    for file in files:
+        file = file if os.path.exists(file) else glob.glob(file)[0]  # one written as a pattern of itself (_escaped)
+        with open(file, "rb") as begun:
+            zipped = begun.read(2) == b"\x1f\x8b"
+        with (gzip.open if zipped else open)(file, "rb") as lines:
+            for _, line in zip(range(length), lines):
+                if not left:
+                    break
+                for name in jsonfile.loads(line) if line.strip() else ():
+                    if name in left:
+                        left.remove(name)
+                        order.append(name)
+    return frame.select([_this_column(name) for name in [*order, *sorted(left)]])
 
 
 def _has_semicolons(sources, options: dict) -> bool:
@@ -1490,11 +1547,16 @@ def _pandas_of(frame, where: Optional[str] = None):
     except pl.exceptions.PanicException as error:
         # A BaseException: past every `except Exception`, as a crash
         raise UnreadableTableError(None, None, f"{where or 'The file'} could not be read: polars said {error}") from error
-    wide_kinds = tuple(kind for kind in (getattr(pl, "Int128", None), getattr(pl, "UInt128", None)) if kind is not None)
-    wide = [name for name, kind in collected.schema.items() if kind in wide_kinds]
+    wide = _wide(collected.schema)
     if wide:
         collected = collected.with_columns(_this_column(name).cast(pl.String) for name in wide)
     return collected.to_pandas()
+
+
+def _wide(schema) -> list:
+    """The columns of 128-bit whole numbers, which neither pandas nor pyarrow has."""
+    kinds = tuple(kind for kind in (getattr(pl, "Int128", None), getattr(pl, "UInt128", None)) if kind is not None)
+    return [name for name, kind in schema.items() if kind in kinds]
 
 
 def to_pandas(location, where: Optional[str] = None):
@@ -1551,7 +1613,11 @@ def to_pandas(location, where: Optional[str] = None):
             return collected
     import pandas as pd
 
-    return pd.read_parquet(location.path)
+    try:
+        return pd.read_parquet(location.path)
+    except (ValueError, NotImplementedError):
+        # What pyarrow does not take, as each of its releases has it: a 128-bit number, a list of a fixed length that is empty
+        return _pandas_of(frame, where)
 
 
 def _parts_as_pandas(files: list):
@@ -1599,6 +1665,7 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
             f"Write it in UTC, or in a time zone with a name, such as America/New_York."
         )
     text = f"{shown} could not be read as {NAMES[read.format]}, {_said(read, path)}. The reader said: {reason}."
+    other = unread(path, "said" if read.said_by == "format" else None)
     begins = _begins_as(sources) if isinstance(sources, str) and not is_glob_pattern(sources) else None
     if "schema" in reason and ("differ" in reason or "mismatch" in reason):
         # Files of one glob or folder with other columns: no format would read them as one
@@ -1620,6 +1687,8 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
             f"({pl.__version__}) wrote it, with a kind of column that this one does not have, such as a 128-bit integer. "
             f"For that, {upgrade_said('polars')}; or have the build write the column as another kind."
         )
+    elif other:
+        return f"{shown} was not read. {other}"
     else:
         text += (
             ' If it is a table stored another way, its entry in [dataframes] says which with '
@@ -1759,7 +1828,7 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
     selected = ", ".join([selected] + [f"chartbook_keys.{_identifier(key)}" for key in keys if key not in own])
     return (
         f"(select {selected} from {read_parquet}, filename = '{_FILE}') as chartbook_files "
-        f"join (values {rows}) as chartbook_keys({columns}) using ({_FILE}))"
+        f"join (values {rows}) as chartbook_keys({columns}) {_BY_FILE})"
     )
 
 
@@ -1784,7 +1853,7 @@ def _joined_sql(pairs: list) -> str:
     selected = ", ".join([selected] + [f"chartbook_keys.{_identifier(key)}" for key in keys if key not in own])
     return (
         f"(select {selected} from {read_parquet} as chartbook_files "
-        f"join (values {rows}) as chartbook_keys({columns}) using ({_FILE}))"
+        f"join (values {rows}) as chartbook_keys({columns}) {_BY_FILE})"
     )
 
 
@@ -1858,12 +1927,24 @@ def sql(location) -> str:
     sample = options.get("infer_schema_length", SAMPLE_ROWS)
     if read.format == "jsonl":
         given = ["format = 'newline_delimited'", f"sample_size = {sample}", "hive_partitioning = false"]
+        # A line whose fields are many, or are not most lines' fields, is the columns it has, and not one column of a map
+        given.append("map_inference_threshold = -1")
         if many:
             given.append("union_by_name = true")
-        return f"read_json({text}, {', '.join(given)})"
+        read_json = f"read_json({text}, {', '.join(given)})"
+        try:
+            schema = scan(path, getattr(location, "format", None), options, files=location.files, listed=location.listed, inside=inside).collect_schema()
+        except UnreadableTableError:
+            return read_json  # a field that is a list in one line and a number in another, say, which DuckDB gives as JSON
+        whole = [_identifier(name) for name, kind in schema.items() if kind == pl.Int64]
+        # DuckDB tells no names apart by their capitals: it renames one of them. And with a field named "", it gives each line as one column
+        if not whole or "" in schema or len({name.lower() for name in schema}) < len(schema):
+            return read_json
+        # DuckDB 2.0 makes whole numbers of both signs 128 bits, which come back as decimals
+        return f"(select * replace ({', '.join(f'{name}::BIGINT as {name}' for name in whole)}) from {read_json})"
     # As polars reads it, which says now what it cannot read: a glob whose
     # files have other columns, say, which DuckDB would read as the first's
-    scan(path, getattr(location, "format", None), read.options, files=location.files, listed=location.listed, inside=inside)
+    schema = scan(path, getattr(location, "format", None), read.options, files=location.files, listed=location.listed, inside=inside).collect_schema()
     named = _named(sources, _by_location(inside))
     _, (polars_names, names) = _csv(read, sources, named)
     quote = options.get("quote_char", '"')
@@ -1878,7 +1959,7 @@ def sql(location) -> str:
         "allow_quoted_nulls = false",
         f"sample_size = {sample}",
     ]
-    if names != polars_names or not options.get("has_header", True) or any("_duplicated_" in name for name in names):
+    if names != polars_names or not options.get("has_header", True) or any("_duplicated_" in name or '"' in name or name != name.strip() for name in names):
         # The names as polars gives them, which DuckDB gives otherwise
         given.append("names = [" + ", ".join(quote_literal(name) for name in names) + "]")
     written = list((options.get("schema_overrides") or {}).items())
@@ -1886,6 +1967,10 @@ def sql(location) -> str:
     # Boolean is read as text and cast with the same words polars uses. DuckDB's
     # own BOOLEAN refuses a space around a word and refuses a word it does not know.
     booleans = [column for column, name in written if _type(name) == "Boolean"]
+    # A number is one to both: with an `inf` in it, DuckDB finds a column to be text
+    # DuckDB tells no names apart by their capitals: it takes `a` for the column `A`, and refuses types for both
+    folded = [name.lower() for name in schema]
+    overrides.update((column, "DOUBLE") for column, kind in schema.items() if kind == pl.Float64 and column not in overrides and folded.count(column.lower()) == 1)
     if overrides:
         typed = {column: "VARCHAR" if column in booleans else kind for column, kind in overrides.items()}
         given.append("types = {" + ", ".join(f"{quote_literal(c)}: {quote_literal(t)}" for c, t in typed.items()) + "}")
@@ -2017,23 +2102,9 @@ def arrow_dataset(location):
         schema = ds.dataset(found, format="ipc").schema
         plain = pa.schema([column.with_type(_plain(column.type)) for column in schema], metadata=schema.metadata)
         return ds.dataset(found, format="ipc", schema=plain)
-    if by_file and root is not None and _keys_above(found, Path(root), by_file):
-        return _arrow_kept_apart(location, [(file, by_file[file]) for file in found])
-    # The keys of polars' types, as Arrow names them, text plain. A dataset
-    # gives a key's value where a file has a column of its name too
-    loaded = scan_location(location).collect_schema()
-    arrow = {key: _arrow_key_type(loaded[key]) for key in keys}
-    # Each path with `/`, as pyarrow writes a file's and not the folder it is told keys start below
-    found = [Path(file).as_posix() for file in found]
-    given = {"partitioning": ds.partitioning(pa.schema(list(arrow.items())), flavor="hive")}
-    if not by_file:
-        # Files the store keeps in several folders have no one base; pyarrow then reads the keys from each path
-        given["partition_base_dir"] = Path(root).as_posix()
-    first = ds.dataset(found[:1], format="ipc").schema
-    fields = {column.name: column.with_type(_plain(column.type)) for column in first}
-    fields.update((key, pa.field(key, kind)) for key, kind in arrow.items())
-    plain = pa.schema([fields[name] for name in loaded.names()], metadata=first.metadata)
-    return ds.dataset(found, format="ipc", schema=plain, **given)
+    # Each file's keys as the scan has them, and not as pyarrow would read them from its path: it takes a key above
+    # the folder too, and stops at a word its type has no such word for (`said=yes` of a true or false)
+    return _arrow_kept_apart(location, [(file, by_file[file] if by_file else Path(file).relative_to(root).as_posix()) for file in found])
 
 
 def _arrow_kept_apart(location, pairs: list):

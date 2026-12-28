@@ -1,3 +1,4 @@
+import filecmp
 import importlib.resources
 import os
 import re
@@ -10,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import hashing, index, sitefiles
+from chartbook import hashing, index, jsonfile, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -414,10 +415,16 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
                 "`chartbook init`, `doit` runs the tasks defined above the `default_tasks` block "
                 "at the end of dodo.py."
             )
+        elif os.environ.get("CHARTBOOK_RUN_SCRIPT"):
+            # The build script ends with `chartbook docs build`, as a project of `chartbook init` has it
+            hint.append(
+                "The build script has come to its site, and nothing it ran before made the data, charts, notebooks or "
+                "models listed. Give it a step that does: in a project made by `chartbook init`, a task in dodo.py."
+            )
         elif manifest["project"].get("build"):
             hint.append(
                 "`chartbook run` runs the build script, which makes data, charts, notebooks "
-                "and models. The script owns the documentation step."
+                "and models. Then type `chartbook docs build` again, where the script does not."
             )
     return hint
 
@@ -1116,7 +1123,7 @@ def _generate_docs_react(
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
         try:
-            before = json.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
+            before = jsonfile.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             before = None
         fresh = before != built_by
@@ -1358,7 +1365,7 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     # Sphinx colours its lines on Windows (with colorama) even when they are captured
     stderr = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
     for line in stderr.splitlines():
-        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
+        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)\Z", line)
         if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
             continue
         # a site page index_toc.md does not list is built by design; Sphinx before 7.3
@@ -1489,6 +1496,19 @@ def _pages_sphinx_read(sphinx_output: str) -> int | None:
     return int(match.group(1)) + int(match.group(2))
 
 
+def _said_on_other_pages(source: Path) -> list:
+    """What the other pages of a Sphinx site say of a page, from its source: its title, its tags, and the names its toctrees give (its date is on pages that ABlog writes each time)."""
+    if source.suffix not in (".md", ".ipynb"):
+        return []
+    text = source.read_text(encoding="utf-8", errors="replace")
+    title = re.search(r'^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$|"\s*#+ [^"]*"', text, re.MULTILINE)
+    front_matter = re.match(r"---\n.*?\n---\n", text, re.DOTALL)
+    # Past the front matter, whose last line would make a title of the one before it
+    if front_matter and title and title.start() < front_matter.end():
+        title = re.compile(r"^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$", re.MULTILINE).search(text, front_matter.end())
+    return [title and title[0], front_matter and re.sub(r"^date:.*", "", front_matter[0], flags=re.MULTILINE), *re.findall(r"^```+\{toctree\}.*?^```+", text, re.DOTALL | re.MULTILINE)]
+
+
 def _generate_docs_incremental(
     manifest: dict,
     output_dir: Path,
@@ -1591,9 +1611,19 @@ def _generate_docs_incremental(
                 hash_cache=cache,
                 built_index=built,
             )
+            named_anew: list = []
+
+            def same_source(new: Path, old: Path) -> bool:
+                if filecmp.cmp(new, old, shallow=False):
+                    return True
+                if _said_on_other_pages(new) != _said_on_other_pages(old):
+                    named_anew.append(new)
+                return False
+
             sources = incremental.sync_tree(
                 staging_dir,
                 _docs_dir,
+                same=same_source,
                 preserve=[
                     Path(incremental.SPHINX_BUILD_DIR),
                     Path(incremental.STATE_FILE),
@@ -1617,10 +1647,11 @@ def _generate_docs_incremental(
             # succeeds, so a failed render is retried without regenerating
             incremental.write_state(_docs_dir, plan, rendered=False)
 
-            if sources.pages_added_or_removed and not plan.fresh:
-                # Sphinx neither deletes the HTML of a page that is gone nor
-                # redraws the navigation of pages that did not themselves
-                # change. Dropping the rendered site makes it write every
+            if (sources.pages_added_or_removed or named_anew) and not plan.fresh:
+                # Sphinx neither deletes the HTML of a page that is gone, or of
+                # a tag that nothing has, nor redraws the navigation of pages
+                # that did not themselves change: they said the old name of a
+                # chart that was renamed. Dropping the rendered site makes it write every
                 # page again from its cache, which stays, so nothing is
                 # re-read to do it.
                 shutil.rmtree(html_build_dir, ignore_errors=True)

@@ -6,9 +6,11 @@ import math
 import sys
 import warnings
 from pathlib import Path
+from typing import NoReturn
 
 import click
 
+from chartbook import jsonfile
 from chartbook.__about__ import __version__
 
 
@@ -41,6 +43,22 @@ def _check_sphinx_if_needed() -> None:
         return  # generate_docs reports the faulty [site] setting cleanly
     if writer == "sphinx":
         _check_sphinx_installed()
+
+
+class _Path(click.Path):
+    """The path of a file or folder, with ``~`` read as the home folder.
+
+    The shell reads it on macOS and Linux, but not in quotes or in ``--to=~/x``, and cmd.exe never does: a folder
+    named ``~`` was made in the project, which nobody should have to delete by hand. Every option and argument
+    that takes a path is of this type (``./~`` is still a folder of that name).
+    """
+
+    def convert(self, value, param, ctx):
+        if isinstance(value, str) and value.startswith("~"):
+            import os
+
+            value = os.path.expanduser(value)
+        return super().convert(value, param, ctx)
 
 
 class _Group(click.Group):
@@ -122,6 +140,10 @@ class _Main(_Group):
             raise SystemExit(1)
         except BrokenPipeError:
             _reader_gone()
+        except RuntimeError as error:  # what Path.resolve raises before Python 3.13, where later ones leave it to whoever opens the file
+            if not str(error).startswith("Symlink loop from "):
+                raise
+            raise click.ClickException(f"{str(error)[len('Symlink loop from '):].strip(chr(39))} is a link that leads back to itself. Delete it.") from None
 
     def format_commands(self, ctx, formatter):
         """The commands everyone learns, as they are typed, and then the rest by name.
@@ -498,23 +520,23 @@ def _site_options(command):
     build script, so both take the same ones.
     """
     options = [
-        click.argument("output_dir", type=click.Path(), default="./docs", required=False),
-        click.option("--project-dir", type=click.Path(), help="Path to project directory"),
+        click.argument("output_dir", type=_Path(), default="./docs", required=False),
+        click.option("--project-dir", type=_Path(), help="Path to project directory"),
         click.option(
             "--publish-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_output/to_be_published/",
             help="Directory where files will be published",
         ),
         click.option(
             "--docs-build-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_docs",
             help="Directory where documentation will be built",
         ),
         click.option(
             "--temp-docs-src-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_docs_src",
             help="Directory where documentation source files are temporarily stored in two stage procedure",
         ),
@@ -621,8 +643,8 @@ def docs_generate(all_versions, **site):
 
 
 @docs.command("open")
-@click.argument("output_dir", type=click.Path(), default="./docs", required=False)
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.argument("output_dir", type=_Path(), default="./docs", required=False)
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 def docs_open(output_dir, project_dir):
     """Open the generated site in your default browser.
 
@@ -740,6 +762,9 @@ def _render_site(
     untrusted = _require_trust_to_render(project_dir)
     _say_site_look()
 
+    if untrusted:
+        for given in (output_dir, docs_build_dir, temp_docs_src_dir):
+            _refuse_a_link_out(project_dir, given, "no site was built", "build")
     # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
@@ -1163,7 +1188,7 @@ def _ask_before_running(project_dir, script, may_render, upstream=False) -> str:
     try:
         steps = runner.plan(project_dir, git=False, upstream=upstream)
     except (runner.RunError, ValueError, OSError, StoreError):
-        return "go"  # the run says what is wrong
+        return "go"  # the run says what is wrong, a store that is away too
     try:
         waiting = [
             step for step in steps
@@ -1191,6 +1216,24 @@ def _ask_before_running(project_dir, script, may_render, upstream=False) -> str:
         click.echo("Nothing was run.", err=True)
         raise SystemExit(1)
     return "go"
+
+
+def _refuse_a_link_out(project_dir, given, not_done: str, again: str) -> None:
+    """Stop where what is written at a path in a folder that nobody trusted would land outside it, by a link.
+
+    A stranger's repository may hold a link of the name that a command
+    writes at by itself, and what the link leads to is written over. A path
+    outside the folder is the one that the user typed, and is not asked about.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.snapshot import leads_out, safe_relative
+
+    inside = safe_relative(str(given))
+    if inside is not None and leads_out(Path(project_dir), inside, below=False):
+        raise click.ClickException(
+            f"{given} is a link, or under one, that leads out of {project_dir}, and nobody said that this folder is trusted, so {not_done}. "
+            f"If the link is yours, `chartbook trust {_quoted(str(project_dir))}`, then {again} again."
+        )
 
 
 def _require_trust_to_render(project_dir, running: bool = False) -> bool:
@@ -1372,11 +1415,11 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 @main.command()
 @click.option(
     "--publish-dir",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Stage into this directory's <pipeline id> folder (default: _output/to_be_published in the project)",
 )
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 @click.option(
     "--allow-unpublished-links",
     is_flag=True,
@@ -1434,6 +1477,8 @@ def publish(
                 raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
             pipeline_id = manifest["project"]["id"]
 
+            if untrusted:
+                _refuse_a_link_out(project_dir, publish_dir or "_output/to_be_published", "nothing was staged", "publish")
             if publish_dir is None:
                 publish_dir = project_dir / Path("./_output/to_be_published")
             else:
@@ -1655,10 +1700,12 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         pass
     from chartbook.store import StoreError
 
+    caught: list = []  # the manifest's warnings
     try:
         # Manifest warnings (e.g. unknown [project] keys) belong in the
         # report, not in Python's warning format
-        with warnings.catch_warnings(record=True) as caught:
+        with warnings.catch_warnings(record=True) as heard:
+            caught = heard
             warnings.simplefilter("always")
             manifest = load_manifest(base_dir=named_dir)
             if manifest["project"]["type"] == "catalog":
@@ -1825,8 +1872,9 @@ def _kindless_ref_said(text, start_dir, command):
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
         return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
     if not kinds:
+        prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
-            f"{said} Nothing here declares {bare.name!r}: write it as <kind>/{bare.name}, with the kind its "
+            f"{said} Nothing here declares {bare.name!r}: write it as {prefix}<kind>/{bare.name}, with the kind its "
             f"chartbook.toml gives it ({', '.join(KIND_TABLES)})."
         )
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
@@ -1844,7 +1892,7 @@ def _kindless_ref_said(text, start_dir, command):
 )
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     help="Where to look for the pipeline: its chartbook.toml is found by "
     "walking up from here (default: the current directory)",
 )
@@ -1963,7 +2011,7 @@ def path_command(ref, kind, project_dir, list_files):
 @click.option(
     "--output-dir",
     "-o",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Directory to write data_glimpses.md in, made if it does not exist "
     "(default: current directory)",
@@ -1974,7 +2022,7 @@ def path_command(ref, kind, project_dir, list_files):
     default=50,
     help="File size threshold in MB above which to use memory-efficient loading (default: 50)",
 )
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, project_dir):
     """Create a data glimpses report for the project's declared dataframes.
 
@@ -2001,6 +2049,13 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     # The report reads the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
     untrusted = _require_trust_to_render(project_dir)
+    if untrusted:
+        import os
+
+        report = Path.cwd() / (output_dir or "")
+        if report.is_dir() or report.suffix.lower() != ".md":
+            report /= "data_glimpses.md"
+        _refuse_a_link_out(project_dir, Path(os.path.relpath(report, project_dir)).as_posix(), "no report was written", "write it")
     try:
         with _untrusted_mode(untrusted):
             create_data_glimpses_main(
@@ -2015,7 +2070,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
         import sys
 
         sys.exit(1)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - said on one line, with exit 1
         click.echo(f"Error generating data glimpses: {e}", err=True)
         import sys
 
@@ -2087,8 +2142,8 @@ def index_group():
 
 
 @index_group.command("diff")
-@click.argument("before", type=click.Path(exists=True))
-@click.argument("after", type=click.Path(exists=True))
+@click.argument("before", type=_Path(exists=True))
+@click.argument("after", type=_Path(exists=True))
 @click.option("--json", "as_json", is_flag=True, help="Print the diff as JSON, for a script")
 @click.option(
     "--exit-code", is_flag=True, help="Exit 1 when the two differ, as `git diff --exit-code` does"
@@ -2189,10 +2244,14 @@ def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
         why = snapshot.stored_index(taken, store)[1]
     if why:
         made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+        advice = "`chartbook run --check` in the pipeline's folder says what keeps an index from being recorded."
+        if why == snapshot.INDEX_NOT_READ:
+            name = store.name_of(taken.path) if hasattr(store, "name_of") else None
+            why += f" in store {name or _said(store)}"
+            advice = "Where the store is a synced folder, the file may still be on its way."
         click.echo(
             f"Note: the index of the newest snapshot of {pipeline_id} ({taken.commit[:7]}, made {made}) {why}, so its "
-            f"assets are listed by ID, with no names or descriptions. `chartbook run --check` in the pipeline's folder "
-            f"says what keeps an index from being recorded.",
+            f"assets are listed by ID, with no names or descriptions. {advice}",
             err=True,
         )
 
@@ -2310,7 +2369,7 @@ def _json_option(command):
 
 
 @main.group(cls=_Ls, invoke_without_command=True)
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 @_json_option
 @click.pass_context
 def ls(ctx, catalog, as_json):
@@ -2559,12 +2618,11 @@ def _write_up_in(folder, named: str) -> str:
 
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
-    import json
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
-        site = json.loads(text[text.index("{"):].rstrip().removesuffix(";"))
+        site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
         words = ("docs_text", "body", "search_text", "pages")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
@@ -2584,7 +2642,6 @@ def _of_plain_types(record: dict) -> dict:
 
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
-    import json
     from pathlib import Path
     from chartbook.refs import KIND_TABLES
 
@@ -2628,7 +2685,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
         index_file = Path(base_dir) / "docs" / "index.json"
         site_records = []
         with contextlib.suppress(OSError, ValueError, AttributeError):
-            index = json.loads(index_file.read_text(encoding="utf-8"))
+            index = jsonfile.loads(index_file.read_text(encoding="utf-8"))
             found = _with_the_sites_words(index, index_file.with_name("site.js"))
             if found is not None:
                 site_records = found
@@ -2694,10 +2751,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
     show_default=True,
     help="Maximum number of results to show (0 for all).",
 )
-@click.option("--catalog", type=click.Path(), default=None, help="Path to catalog.toml.")
+@click.option("--catalog", type=_Path(), default=None, help="Path to catalog.toml.")
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Search a single local pipeline directory instead of the catalog.",
 )
@@ -2739,7 +2796,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
             f"There is no type {unknown[0]!r}. The types are: chart, data (or dataframe), note, note_collection, table, claim, model, "
             f"notebook, file, pipeline."
         )
-    records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    try:
+        records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    except (ValueError, OSError) as e:  # two repositories with one ID, as `chartbook ls` says it
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
     from chartbook.identity import plain_line
 
     res = search_records(
@@ -2868,8 +2929,15 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
         would show.
     :returns: The catalog's path; None when it was declined and not required.
     """
+    import os
+
     path = _default_catalog_path()
     if path is not None:
+        if required and path.is_symlink() and not os.path.exists(path):
+            from chartbook.multi_store import a_link_to_no_catalog
+
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(a_link_to_no_catalog(path)), err=True)
+            raise SystemExit(1)
         return path
     from chartbook.config import get_store_url, make_default_catalog, shown_store_url
 
@@ -3005,7 +3073,10 @@ def _say_another_repository_claims(report) -> None:
         f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
         f'    [pipelines."{taken.pipeline}"]\n'
         f"    {mine['line']}\n\n"
-        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        f"  If it is another pipeline, give it an ID of its own, [project] id in its chartbook.toml, for its next "
+        f"snapshot. This one keeps the ID it was made under, so write the other's line in the catalog all the same:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {others[0]['line']}",
         err=True,
     )
 
@@ -3163,6 +3234,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
             from chartbook import tomlfile
 
             document = tomlfile.parse_for_edit(catalog_toml)
+            unheld = False
             if disabled:
                 unheld = _held_by_no_store(pipeline_id, catalog_toml)
                 notes = document.setdefault("pipelines", tomlkit.table())
@@ -3203,7 +3275,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
 @click.option(
     "--catalog",
     "catalog_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Path to catalog.toml (uses default from settings if omitted)",
 )
@@ -3221,7 +3293,7 @@ def catalog_disable(pipeline_id, catalog_path):
 @click.option(
     "--catalog",
     "catalog_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Path to catalog.toml (uses default from settings if omitted)",
 )
@@ -3232,7 +3304,6 @@ def catalog_enable(pipeline_id, catalog_path):
 
 def _refuse_an_empty_site(catalog_path, site):
     """Stop where the stores with snapshots are away and the site there shows pipelines: an empty one would take its place."""
-    import json
 
     from chartbook.multi_store import Stores, away_said
     from chartbook.store import StoreError
@@ -3255,7 +3326,7 @@ def _refuse_an_empty_site(catalog_path, site):
     if not away or any(not entry.away and holds_any(entry) for entry in entries):
         return
     try:
-        records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
+        records = jsonfile.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
         if not any(isinstance(record, dict) and record.get("kind") == "Pipeline" for record in records):
             return  # nothing in it to lose
     except (OSError, ValueError, AttributeError):
@@ -3552,7 +3623,7 @@ def data():
 @data.command("get-path")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's file.
 
@@ -3578,7 +3649,7 @@ def data_get_path(pipeline, dataframe, catalog):
 @data.command("get-docs")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_docs(pipeline, dataframe, catalog):
     """Print a dataframe's page: its facts, its write-up and its columns.
 
@@ -3596,7 +3667,7 @@ def data_get_docs(pipeline, dataframe, catalog):
         _catalog_or_make_one()
     try:
         docs = get_docs_page(pipeline, parse_asset_ref(dataframe, kind="dataframe"), catalog_path=catalog)
-        click.echo(docs.rstrip("\n"))
+        click.echo(_plain(docs).rstrip("\n"))
     except (KeyError, ValueError, StoreError) as e:
         click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
@@ -3611,7 +3682,7 @@ def data_get_docs(pipeline, dataframe, catalog):
 @data.command("get-docs-path")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_docs_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's documentation source.
 
@@ -3698,7 +3769,7 @@ def _split_docs_id(text):
 @click.option("--pipeline", help="The pipeline: a bare name, a scoped ID or a repository URL")
 @_kind_options
 @click.option("--path", "as_path", is_flag=True, help="Print where the write-up's file is, not its text")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, note, claim, as_path, catalog):
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
@@ -3753,7 +3824,7 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
                 page = _claim_page(pipeline, asset, catalog) if "has no write-up" in str(e) else None
                 if page is None:
                     raise
-            click.echo(page.rstrip("\n"))
+            click.echo(_plain(page).rstrip("\n"))
     except StoreError as e:
         # The store's own words, as a synced folder still downloading the snapshot
         click.echo(f"Error: {_said(e)}", err=True)
@@ -4127,12 +4198,12 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         if on_refused is not None:
             on_refused()
         raise SystemExit(1)
+    from chartbook import missing
+
     listing, no_order = None, None
     if dependencies is None and report.problems:
         # What it reads that is not in the store, in the order to build it. Not for --update, which
         # wants the newest of each, and not the commit its pin names
-        from chartbook import missing
-
         try:
             listing = missing.after_pin(project_dir, report, echo=click.echo)
         except missing.NoOrder as e:
@@ -4373,7 +4444,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
 
 
 @main.group("lock", invoke_without_command=True)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--check",
     "check_only",
@@ -4436,7 +4507,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
             try:
                 loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
             except (SnapshotError, ValueError, OSError):
-                loop = None
+                loop = pipeline_id = None
             if loop is not None:
                 click.echo(
                     click.style("Error: ", fg="red", bold=True)
@@ -4460,7 +4531,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
 
 @lock_cmd.command("inputs")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--update",
     "-y",
@@ -4525,10 +4596,10 @@ def lock_inputs(names, project_dir, moving, check_only):
     if report.refused:
         click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
         raise SystemExit(1)
+    from chartbook import missing
+
     listing, no_order = None, None
     if report.problems:
-        from chartbook import missing
-
         try:
             listing = missing.after_pin(folder, report, echo=click.echo)
         except missing.NoOrder as e:
@@ -4570,7 +4641,7 @@ def lock_inputs(names, project_dir, moving, check_only):
 
 @lock_cmd.command("outputs")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--update",
     "-y",
@@ -4693,8 +4764,20 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         raise SystemExit(1)
 
 
+def _plain(text) -> str:
+    """Text of several lines that a person wrote (a README, a message with a name in it), as a terminal may be given it:
+    a control character but a tab or a line's end is a ``?``. An escape could write the clipboard, or over what was said."""
+    lines = str(text).replace("\r\n", "\n").split("\n")
+    return "\n".join("\t".join(_printable(part) for part in line.split("\t")) for line in lines)
+
+
+def _echo_plain(text="", err: bool = False) -> None:
+    """``click.echo`` for a module that says what it does, of files and names that are anyone's."""
+    click.echo(_plain(text), err=err)
+
+
 def _said(error) -> str:
-    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``).
+    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``), and nothing a terminal acts on.
 
     A ``KeyError`` is said in its own words: as a string it is the repr of
     what it was raised with, the whole message in quotes.
@@ -4702,8 +4785,8 @@ def _said(error) -> str:
     from chartbook.config import without_credentials
 
     if isinstance(error, KeyError) and len(error.args) == 1 and isinstance(error.args[0], str):
-        return without_credentials(error.args[0])
-    return without_credentials(str(error))
+        return _plain(without_credentials(error.args[0]))
+    return _plain(without_credentials(str(error)))
 
 
 def _explain_os_error(error, snapshot: bool = False):
@@ -4729,7 +4812,7 @@ def _explain_os_error(error, snapshot: bool = False):
         try:
             the_store = default_store()
             root = str(getattr(the_store, "root", ""))
-        except Exception:  # pragma: no cover - the store path is unreadable
+        except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
         if root and str(getattr(error, "filename", "") or "").startswith(root):
             return _said(
@@ -4757,7 +4840,7 @@ def _run_check(project_dir):
 
     from chartbook.snapshot import pipeline_in
 
-    loop = None
+    loop = pipeline_id = None
     if not report.stops:
         try:
             folder = resolve_project_dir(project_dir)
@@ -4877,7 +4960,7 @@ def _unpinnable_bare_name(declared, name, stored):
 @click.argument("pipeline")
 @click.option("--as", "key", metavar="NAME", help="The name to know it by in code, PIPELINE by default (`NAME:dataframe`)")
 @click.option("--commit", metavar="COMMIT", help="Take its snapshots at this commit (the start of one), not the newest")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 def add_command(pipeline, key, commit, project_dir):
     """Declare a dependency on another pipeline by its ID, and pin its newest snapshot from the store.
 
@@ -4988,12 +5071,12 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 f"Nothing was written."
             )
         # What the ID was likely meant for, where every store was read and none has it: nothing is written for a slip
+        from chartbook.identity import CAPITALS_COUNT, close_to
+
         meant = near = None
         if not repository:
             with contextlib.suppress(StoreError, OSError):  # a store that cannot be read is said by the pin
                 if pipeline not in stored.ids and not _beside(project_dir, pipeline):
-                    from chartbook.identity import CAPITALS_COUNT, close_to
-
                     near = close_to([one for one in stored.ids if one != itself], pipeline)
                     meant = near if not stored.unread and not stored.unreachable else None
         if meant and meant.casefold() == pipeline.casefold():
@@ -5083,7 +5166,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 from chartbook.multi_store import with_dependencies
 
                 _lock.write_note(lock_file, _lock.read_lock(lock_file), with_dependencies(lock_file.parent))
-            except Exception:
+            except Exception:  # noqa: BLE001 - the refusal below is what is said; the note is written again by the next pin
                 pass
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
         if relocked:
@@ -5107,7 +5190,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             try:
                 nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
             except (StoreError, OSError, ValueError):
-                nowhere = False  # a store that cannot be read: said by the pin
+                nowhere = False  # a store that is away or cannot be read: said by the pin
             if nowhere and not pinned:
                 # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
                 held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
@@ -5128,7 +5211,7 @@ def _beside(project_dir, pipeline: str) -> bool:
 
 
 @main.command()
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--deep",
     is_flag=True,
@@ -5475,7 +5558,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
 
 
 @main.command("lineage")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option("--check", is_flag=True, help="Exit 1 if there is any gap: for CI")
 @click.option(
     "--rehash",
@@ -5528,7 +5611,7 @@ def lineage_command(project_dir, check, rehash, as_json):
 @click.argument("script", required=False, default="build")
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     help="Path to the pipeline, or to a catalog (default: the current directory)",
 )
 @click.option(
@@ -5585,7 +5668,7 @@ def lineage_command(project_dir, check, rehash, as_json):
 @click.option(
     "--policy",
     "policy_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="With --check: check required fields against the [policy] of this catalog (its catalog.toml, or its folder) instead of the pipeline's own",
 )
@@ -5948,7 +6031,7 @@ def _offer_to_add(project_dir, report, strict, frozen, added):
             return None
         newest = max(taken, key=lambda one: one.made_at)
     except (ValueError, StoreError, OSError):
-        return None  # none of that name, or several, or a store that cannot be read: the build's error says the rest
+        return None  # none of that name, or several, or a store that is away or cannot be read: the build's error says the rest
     count = "1 snapshot" if len(taken) == 1 else f"{len(taken)} snapshots"
     click.echo(f"{report.failed.id}: its code reads from a pipeline that chartbook.toml does not declare:", err=True)
     click.echo(f"  {found}   (in your store: {count}, the newest of {newest.commit[:7]})", err=True)
@@ -6111,7 +6194,7 @@ def _run_script(
 
 @main.command("restore")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
@@ -6194,7 +6277,7 @@ def restore_command(names, project_dir):
 
 
 @main.command("upgrade")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 @click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
 @click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable")
 @click.option("--publish-notebooks", is_flag=True, help="Write publish = true on each notebook with neither publish nor publishable")
@@ -6418,7 +6501,7 @@ def store_ls(pipeline, store_name):
             if lacking:
                 note += f", lacks {lacking[0]:,} of its {lacking[1]:,} file(s)"
                 said_lacking = True
-            made = f"{record.made_at[:10]} {record.made_at[11:16]} UTC"
+            made = _printable(f"{record.made_at[:10]} {record.made_at[11:16]} UTC")
             click.echo(f"  {record.folder.name}  {made}  {record.commit[:7]}  {kind:<10} {_format_bytes(here)} here{note}")
             shown += 1
     if not shown:
@@ -6689,6 +6772,7 @@ def store_info(store_name):
     if folder is None or folder.exists():
         from chartbook.store import StoreError
 
+        the_store = None
         try:
             the_store = store_for_url(url)
             if folder is not None:
@@ -7242,14 +7326,14 @@ def _say_copied(done, verb: str) -> None:
     if done.there:
         click.echo(f"{len(done.there)} snapshot(s) were there already, and were left as they are.")
     for what, why in done.refused:
-        click.echo(click.style("Refused: ", fg="red", bold=True) + f"{what}: {why}", err=True)
+        click.echo(click.style("Refused: ", fg="red", bold=True) + _plain(f"{what}: {why}"), err=True)
     if done.refused:
         raise SystemExit(1)
 
 
 @store.command("export")
 @click.argument("pipeline")
-@click.option("--to", "to", required=True, type=click.Path(file_okay=False), help="The folder to write the export into")
+@click.option("--to", "to", required=True, type=_Path(file_okay=False), help="The folder to write the export into")
 @click.option("--latest", is_flag=True, help="Only the newest snapshot, every file it needs in its own folder")
 @click.option("--snapshot", "snapshots", multiple=True, metavar="COMMIT[@MADE_AT]", help="Only this snapshot (more than one may be given)")
 def store_export(pipeline, to, latest, snapshots):
@@ -7286,7 +7370,7 @@ def store_export(pipeline, to, latest, snapshots):
         click.echo(click.style("Error: ", fg="red", bold=True) + "Give --latest or --snapshot, not both.", err=True)
         raise SystemExit(1)
     try:
-        done = sharing.export(the_store, pipeline, to, "latest" if latest else list(snapshots) or None, echo=click.echo)
+        done = sharing.export(the_store, pipeline, to, "latest" if latest else list(snapshots) or None, echo=_echo_plain)
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -7299,7 +7383,7 @@ def store_export(pipeline, to, latest, snapshots):
 
 
 @store.command("import")
-@click.argument("folder", type=click.Path(exists=True, file_okay=False))
+@click.argument("folder", type=_Path(exists=True, file_okay=False))
 def store_import(folder):
     """Copy the snapshots a folder holds into this machine's store.
 
@@ -7324,7 +7408,7 @@ def store_import(folder):
 
     the_store = _folder_store_or_exit()
     try:
-        done = sharing.import_snapshots(the_store, folder, echo=click.echo)
+        done = sharing.import_snapshots(the_store, folder, echo=_echo_plain)
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -7378,7 +7462,7 @@ def store_verify():
     for line in _wrong_by_snapshot(the_store, problems):
         click.echo(line)
     for problem in problems:
-        click.echo(problem.format())
+        click.echo(_plain(problem.format()))
     if problems:
         # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
         unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
@@ -7760,7 +7844,7 @@ def _unused_projects(mine: list) -> dict:
             if not root.old:
                 key = (root.person.casefold(), root.project)
                 last[key] = max(last.get(key, ("", "")), (root.last_used, root.person))
-    long_ago = (date.today() - timedelta(days=UNUSED_DAYS)).isoformat()
+    long_ago = (date.today() - timedelta(days=UNUSED_DAYS)).isoformat()  # noqa: DTZ011 - the day it is here, as a note says it (store.today)
     return {(person, project): day for (_, project), (day, person) in last.items() if day < long_ago}
 
 
@@ -8334,7 +8418,7 @@ def _convert_old_notes(entry, person: str) -> None:
         pins = lock.pins_for_note(path, locked)
         snapshots = set(root.snapshots or ()) | pins.snapshots
         keep_newest = root.keeps_newest()
-        used = date.fromtimestamp((the_store.roots_path() / root.note).stat().st_mtime)
+        used = date.fromtimestamp((the_store.roots_path() / root.note).stat().st_mtime)  # noqa: DTZ012 - the day it was here, as a note says it
         new = dataclasses.replace(
             root, person=person, project=locked.root, last_used=used.isoformat(), note=root_name(root.lockfile, here),
             hashes=tuple(set(root.hashes) | pins.hashes), snapshots=None if keep_newest and not snapshots else tuple(snapshots),
@@ -8530,7 +8614,7 @@ def init(use_git, use_github, public):
     use_git = use_git or use_github
     cwd = Path.cwd()
 
-    def fail(error):
+    def fail(error) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
         raise SystemExit(1)
 
@@ -8559,6 +8643,9 @@ def init(use_git, use_github, public):
     except scaffold.ScaffoldError as e:
         # A source checkout git cannot read, or a project folder there already
         fail(e)
+    except OSError as e:  # a disk with no room, a folder that takes nothing: cookiecutter's own words leave out why
+        why = getattr(e.__cause__, "strerror", None)
+        fail(f"{_said(e)}{f': {why}' if why else ''}")
     except CookiecutterException as e:
         from cookiecutter.exceptions import FailedHookException
 
@@ -8691,7 +8778,7 @@ def _trust_to_render_if_untrusted(folder, pipeline_id) -> bool:
 
 
 @main.command()
-@click.argument("path", type=click.Path(), required=False)
+@click.argument("path", type=_Path(), required=False)
 @click.option(
     "--render",
     "render_only",
@@ -8757,7 +8844,7 @@ def trust(path, render_only, repository, list_, forget):
     if forget and render_only:
         raise click.UsageError("--forget takes a PATH, and --repository; a level means nothing to it.")
 
-    def fail(message):
+    def fail(message) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(message), err=True)
         raise SystemExit(1)
 
@@ -8997,7 +9084,6 @@ def install_claude_skill(force, project):
         chartbook install claude-skill
         chartbook install claude-skill --project
     """
-    import shutil
 
     from chartbook import claude_skill
 
@@ -9052,6 +9138,8 @@ def install_claude_skill(force, project):
             raise SystemExit(0)
 
     try:
+        from chartbook.replacing import write_whole
+
         target_dir.mkdir(parents=True, exist_ok=True)
 
         # Drop files from older skill layouts (e.g. REFERENCE.md) so the
@@ -9063,7 +9151,7 @@ def install_claude_skill(force, project):
         old_stamp.unlink(missing_ok=True)
 
         for src_file in skill_files:
-            shutil.copyfile(src_file, target_dir / src_file.name)
+            write_whole(target_dir / src_file.name, src_file.read_bytes())
             click.echo(f"  {src_file.name}")
     except OSError as e:
         click.echo(
@@ -9118,7 +9206,7 @@ def install_agents(ctx, force):
     from chartbook import agents, tomlfile
     from chartbook.check import display_path
 
-    def stop(said: str) -> None:
+    def stop(said: str) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
         raise SystemExit(1)
 
@@ -9245,7 +9333,7 @@ def install_agents(ctx, force):
 
 
 @catalog.command("migrate")
-@click.option("--catalog", "catalog_path", type=click.Path())
+@click.option("--catalog", "catalog_path", type=_Path())
 def catalog_migrate(catalog_path):
     """Replace a folder catalog with catalog.toml, keeping an exact backup."""
     from chartbook.catalog_config import migrate
@@ -9337,7 +9425,7 @@ def ls_versions(ctx, as_json):
 
 @ls.command("claims")
 @_json_option
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_claims(ctx, as_json, project_dir):
     """List declared claims in this pipeline with ID, name, format, and hashes."""
@@ -9390,7 +9478,7 @@ def claims_group():
 @claims_group.command("show")
 @click.argument("ref")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_show(ref, as_json, project_dir):
     """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
@@ -9440,7 +9528,7 @@ def claims_show(ref, as_json, project_dir):
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_get(ref, as_unit, as_json, project_dir):
     """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
     from chartbook import claims as claims_mod
@@ -9468,13 +9556,23 @@ def claims_get(ref, as_unit, as_json, project_dir):
 
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
-    import json as _json
 
     text = raw.strip()
     try:
-        return _json.loads(text)
+        return jsonfile.loads(text)
     except ValueError:
         return text
+
+
+def _payload_in(file):
+    """What the JSON file of ``--from-json`` holds. :raises ValueError: That names the file, where it is no JSON."""
+    try:
+        payload = jsonfile.loads(Path(file).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{file} is not JSON: {error}") from None
+    if payload is None:  # taken for no file given, it was a write of nothing that ended well
+        raise ValueError(f"{file} holds null, and no values")
+    return payload
 
 
 def _items_before(load, name: str, base: Path) -> dict:
@@ -9537,11 +9635,10 @@ def _set_into(payload: dict, sets) -> dict:
 @claims_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
     """Atomically write canonical TOML data to a claim's declared data_path."""
-    import json as _json
 
     from chartbook import claims as claims_mod
     from chartbook.lock import _one_at_a_time
@@ -9554,7 +9651,7 @@ def claims_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
@@ -9576,7 +9673,7 @@ _TABLE_FILES = {1: "display file", 2: "data file", 3: "display and data file"}
 
 @ls.command("tables")
 @_json_option
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_tables(ctx, as_json, project_dir):
     """List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes."""
@@ -9633,10 +9730,10 @@ def export_group():
 
 
 @export_group.command("tex")
-@click.argument("output", type=click.Path(dir_okay=False))
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.argument("output", type=_Path(dir_okay=False))
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 @click.option(
-    "--relative-to", type=click.Path(file_okay=False), default=None,
+    "--relative-to", type=_Path(file_okay=False), default=None,
     help="The folder the paper is compiled from (default: the first tex_files file's, else OUTPUT's)",
 )
 @click.option(
@@ -9691,7 +9788,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
 @tables_group.command("show")
 @click.argument("ref")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_show(ref, as_json, project_dir):
     """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
@@ -9743,7 +9840,7 @@ def tables_show(ref, as_json, project_dir):
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_get(ref, as_unit, as_json, project_dir):
     """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
     from chartbook import claims as claims_mod
@@ -9773,11 +9870,10 @@ def tables_get(ref, as_unit, as_json, project_dir):
 @tables_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry of a .toml table (repeatable)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_write(name, sets, from_json, project_dir):
     """Atomically write a table's structured data to its declared .toml or .csv."""
-    import json as _json
 
     from chartbook import tables as tables_mod
     from chartbook.lock import _one_at_a_time
@@ -9789,7 +9885,7 @@ def tables_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
             payload = None
@@ -9805,12 +9901,12 @@ def tables_write(name, sets, from_json, project_dir):
 
 
 @claims_group.command("check-tex")
-@click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
-@click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
+@click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
+@click.option("--appendix", "appendices", multiple=True, type=_Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
 @click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import, \\subimport, \\InputIfFileExists)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims and tables.
 
@@ -9864,21 +9960,25 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
         except ValueError:
             where = str(note.file)
         click.echo(f"note: {where}:{note.line}: {note.message}", err=True)
+    from chartbook.replacing import write_whole
+
     for appendix_path in appendices:
         out = Path(appendix_path)
-        out.parent.mkdir(parents=True, exist_ok=True)
         suffix = out.suffix.lower()
-        if suffix == ".xlsx":
-            from chartbook.factcheck_xlsx import write_factcheck_xlsx
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if suffix == ".xlsx":
+                from chartbook.factcheck_xlsx import write_factcheck_xlsx
 
-            try:
                 write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
-            except ValueError as error:
-                raise click.ClickException(_said(error)) from None
-        else:
-            # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
-            render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
-            out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
+            else:
+                # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
+                render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
+                write_whole(out, render(results, base_dir=base).encode("utf-8"))
+        except ValueError as error:
+            raise click.ClickException(_said(error)) from None
+        except OSError as error:
+            raise click.ClickException(f"{appendix_path} cannot be written: {_said(error)}") from None
 
     failures = [r for r in results if not r.ok]
     if as_json:
@@ -10101,11 +10201,11 @@ def _audit_command_body(
     metavar="AUDITOR.KEY=VALUE",
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def claims_audit(
     ref,
     impact_ref,
@@ -10151,11 +10251,11 @@ def claims_audit(
     metavar="AUDITOR.KEY=VALUE",
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def audit_cmd(
     ref,
     impact_ref,
@@ -10192,7 +10292,7 @@ def review_group():
 @click.option(
     "--file",
     "file_path",
-    type=click.Path(dir_okay=False),
+    type=_Path(dir_okay=False),
     default=None,
     help="Review TOML file to append to (default: ./reviews/<asset>.toml)",
 )
@@ -10210,7 +10310,7 @@ def review_group():
     metavar="KEY=TOML_LITERAL",
     help="Add a free-form TOML-typed field, e.g. score=95 or tags=[\"ivv\"] (repeatable)",
 )
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     """Append one hash-bound [[review]] entry for ASSET_REF.
 
@@ -10273,8 +10373,8 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
 
 @main.command("link")
 @click.argument("pipeline")
-@click.argument("folder", type=click.Path(exists=True, file_okay=False))
-@click.option("--project-dir", type=click.Path())
+@click.argument("folder", type=_Path(exists=True, file_okay=False))
+@click.option("--project-dir", type=_Path())
 def link_command(pipeline, folder, project_dir):
     """Read a dependency's working files until chartbook.links.toml is removed."""
     from chartbook.links import add
@@ -10290,7 +10390,7 @@ def link_command(pipeline, folder, project_dir):
 @click.argument("url")
 @click.option("--pipelines", multiple=True, help="A pipeline, by its ID, whose snapshots go to this store; may be repeated")
 @click.option("--read-only", is_flag=True, help="Only read from it: no snapshot of yours goes into it")
-@click.option("--catalog", "catalog_path", type=click.Path(), help="Another catalog.toml than this machine's own")
+@click.option("--catalog", "catalog_path", type=_Path(), help="Another catalog.toml than this machine's own")
 def store_add(name, url, pipelines, read_only, catalog_path):
     """Add a store to the catalog; keep comments and list what it holds.
 
@@ -10319,7 +10419,10 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
-            raise ValueError(f"Store folder does not exist: {candidate}")
+            raise ValueError(
+                f"Store folder does not exist: {candidate}. Make the folder first; where it is a shared one, look whether its "
+                "drive is mounted, or its sync has ended."
+            )
         if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(
             not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
         ):
@@ -10369,7 +10472,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 
 @store.command("remove")
 @click.argument("name")
-@click.option("--catalog", "catalog_path", type=click.Path())
+@click.option("--catalog", "catalog_path", type=_Path())
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile
@@ -10440,7 +10543,7 @@ def _say_which_stores_to_move(entries) -> bool:
         try:
             wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
         except (StoreError, OSError):
-            wanted = True  # neither layout, whole: its own command says which, and what to do
+            wanted = True  # neither layout, whole, or away since: its own command says which, and what to do
         if wanted and entry.read_only:
             # Its own command would only say that it is read-only here
             to_move.append(f"  {entry.name}  {the_store}\n      read-only in this catalog: it is moved from a machine whose catalog may write it")
@@ -10525,7 +10628,7 @@ def _store_selection(command, all_stores=False):
                     away.append(entry.name)
                     continue
                 except StoreError:
-                    pass  # the command reports a layout or integrity error below
+                    pass  # a store that is away was said above: the command reports a layout or integrity error below
             if command.name not in ("verify", "info", "export") and entry.read_only:
                 if all_stores and not scoped:
                     click.echo(f"Skipping store {entry.name}: read-only")

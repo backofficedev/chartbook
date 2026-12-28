@@ -103,11 +103,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import formats, hashing
+from chartbook import formats, hashing, jsonfile
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
     get_git_remote_url,
+    git_environment_for,
     previous_derived_pipeline_id,
     remote_to_web_url,
     repository_key,
@@ -127,7 +128,8 @@ from chartbook.manifest import (
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
-    OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, pipeline_folder, record_companions,
+    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store,
+    pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
 
@@ -982,12 +984,11 @@ def _has_order_by(connection, sql: str) -> Optional[bool]:
     is then run as the author wrote it, so that the engine's error names
     the author's text and not a wrapper around it.
     """
-    import json
 
     try:
         # Fetched whole: from DuckDB 2.0 a result read in part keeps the connection busy
         ((serialized,),) = connection.execute("select json_serialize_sql(?)", [sql]).fetchall()
-        statements = json.loads(serialized).get("statements") or []
+        statements = jsonfile.loads(serialized).get("statements") or []
     except Exception:  # noqa: BLE001 - not SQL the engine can parse; the scan says so
         return None
     if not statements:
@@ -1032,6 +1033,82 @@ def files_read(record: dict) -> Optional[dict]:
         return None
     name = declared_name(declared)
     return {name: size} if name else None
+
+
+def misshapen(record: dict, *, is_output: bool = False, strict_v4: bool = False) -> Optional[str]:
+    """What in an asset's record is not of the kind ChartBook writes there, as a sentence without its subject; None where nothing is.
+
+    One check for a snapshot's record and for a lockfile's, which is
+    written from it: a pin of a snapshot this passes can be read again.
+    """
+    def text(value) -> bool:
+        return isinstance(value, str)
+
+    name = record.get("id")
+    if not text(name) or not name:
+        return f"it has a {record.get('kind') or 'record'} without an id that is a name"
+    for field_name in ("kind", "version", "content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
+        if field_name in record and record[field_name] is not None and not text(record[field_name]):
+            return f"its record of {name!r} has a {field_name} that is not text"
+    size = record.get("size_bytes")
+    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+        return f"its record of {name!r} has a size_bytes that is not a whole number"
+    count = record.get("file_count")
+    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
+        return f"its record of {name!r} has a file_count that is not a whole number above zero"
+    if "rows" in record:
+        rows_val = record["rows"]
+        if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
+            return f"its record of {name!r} has a rows field that is not a table of text hashes"
+        if "all" in rows_val and len(rows_val) > 1:
+            return f"its record of {name!r} cannot mix 'all' with period keys in rows"
+    for which in COMPANIONS:
+        if which not in record:
+            continue
+        part = record[which]
+        if not isinstance(part, dict) or not all(text(part.get(field_name)) and part[field_name] for field_name in ("path", "content_hash")):
+            return f"its record of {name!r} has a {which} that is not an object with a path and a content_hash"
+        size = part.get("size_bytes")
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+            return f"its record of {name!r} has a {which} whose size_bytes is not a whole number"
+    if "row_count" in record:
+        rc = record["row_count"]
+        if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
+            return f"its record of {name!r} has a row_count that is not a non-negative whole number"
+    if "not_hashed" in record:
+        nh = record["not_hashed"]
+        if not text(nh) or not nh:
+            return f"its record of {name!r} has a not_hashed that is not text"
+    if "rows" in record and "not_hashed" in record:
+        return f"its record of {name!r} cannot have both rows and not_hashed"
+    if strict_v4 and ("rows" in record) != ("row_count" in record):
+        return f"its record of {name!r} must have both rows and row_count together"
+    if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
+        return f"its record of {name!r} has as_of without rows and date_col"
+    ref = record.get("ref")
+    if isinstance(ref, dict) and not (text(ref.get("kind")) and text(ref.get("name"))):
+        return f"its record of {name!r} has a ref without a kind and a name"
+    location = record.get("location")
+    if isinstance(location, dict):
+        for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
+            if field_name in location and location[field_name] is not None and not text(location[field_name]):
+                return f"its record of {name!r} has a location.{field_name} that is not text"
+    if is_output:
+        for req_field in ("kind", "version"):
+            if not text(record.get(req_field)) or not record.get(req_field):
+                return f"its output record of {name!r} has no {req_field} that is text"
+        if "files" in record:
+            return f"its output record of {name!r} must not include a files array"
+        if "file_count" in record:
+            return f"its output record of {name!r} must not include a file_count"
+        ref = record.get("ref")
+        if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
+            return f"its output record of {name!r} has no ref.kind and ref.name"
+        col_kinds = record.get("column_kinds")
+        if col_kinds is not None:
+            if not isinstance(col_kinds, dict) or not all(text(k) and text(v) for k, v in col_kinds.items()):
+                return f"its output record of {name!r} has a column_kinds that is not a table of text kinds"
+    return None
 
 
 def improper_path(record: dict) -> Optional[str]:
@@ -1382,9 +1459,7 @@ def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
     It takes no lock it does not need, so that looking at a repository
     never gets in the way of whoever is working in it.
     """
-    from chartbook.identity import no_filters_unless_trusted
-
-    environment = no_filters_unless_trusted(directory, {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"})
+    environment = git_environment_for(directory)
     try:
         result = subprocess.run(
             ["git", "-C", str(directory), *arguments],
@@ -1408,9 +1483,7 @@ def _git_objects(directory: Path, names: list[str]) -> list[Optional[bytes]]:
 
     :raises SnapshotError: If git cannot be run there, or answers otherwise than it should.
     """
-    from chartbook.identity import no_filters_unless_trusted
-
-    environment = no_filters_unless_trusted(directory, {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"})
+    environment = git_environment_for(directory)
     try:
         result = subprocess.run(
             ["git", "-C", str(directory), "cat-file", "--batch"], capture_output=True, env=environment,
@@ -1785,13 +1858,13 @@ def record_name(subdirectory: str) -> str:
     """The name a pipeline's records are kept under in a store, from its folder in its repository.
 
     The folder names it, with ``--`` for ``/``. A folder whose own name
-    holds ``--``, or is ``_top``, would then be mistaken for another; such
-    a one gets a short hash of itself as well, so that two pipelines never
-    share a name here.
+    holds ``--``, has a ``-`` beside a ``/`` (``a-/b`` and ``a/-b``), or is
+    ``_top``, would then be mistaken for another; such a one gets a short
+    hash of itself as well, so that two pipelines never share a name here.
     """
     clean = subdirectory.strip("/")
     name = clean.replace("/", "--") or TOP
-    if clean and ("--" in clean or name == TOP):
+    if clean and ("--" in clean or "---" in name or name == TOP):
         name += "~" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:8]
     return name
 
@@ -1891,14 +1964,14 @@ def forget(path: Union[str, Path]) -> None:
 
 def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     """Open one snapshot record and read it (:func:`read`)."""
-    from chartbook.store import _PARSED_RECORD_MAX_BYTES, _any_length, _take_parsed_record, summarize_record, unreadable_detail
+    from chartbook.store import _PARSED_RECORD_MAX_BYTES, RECORD_KEYS, _any_length, _take_parsed_record, summarize_record, unreadable_detail
 
     document = _take_parsed_record(path, stamp)
     if document is None:
         try:
             # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
-            with open(_any_length(path), encoding="utf-8") as f:
-                document = json.load(f)
+            with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
+                document = jsonfile.record(f.read(), RECORD_KEYS)
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
             # there before its bytes, most likely
@@ -1949,6 +2022,15 @@ def _from_document(path: Path, document: object) -> Snapshot:
             why = improper_path(record)
             if why:
                 raise ValueError(f"its record for {record.get('id')!r} {why}")
+            why = misshapen(record) or next(
+                (f"its record of {record['id']!r} has a {name} that is not an object"
+                 for name in ("ref", "location") if not isinstance(record.get(name), (dict, type(None)))), None
+            )
+            if why:
+                raise ValueError(why)
+        for name in ("index", "documents"):
+            if document.get(name) and not isinstance(document[name].get("content_hash"), (str, type(None))):
+                raise ValueError(f"its {name} has a content_hash that is not text")
         # Where the files are is the store's to read; the records are kept as a lockfile has them
         assets, held, by_companion = {}, {}, {}
         for record in document["records"]:
@@ -3420,7 +3502,7 @@ def _count(path: Path, made_at: Optional[str] = None) -> int:
 
         folder = path.parent.parent.name
         try:
-            made = made_at if made_at is not None else json.loads(path.read_text(encoding="utf-8")).get("made_at", "")
+            made = made_at if made_at is not None else jsonfile.loads(jsonfile.read_text(path)).get("made_at", "")
             later = datetime.strptime(folder[:18], "%Y-%m-%dT%H%M%SZ") - datetime.strptime(made[:19], "%Y-%m-%dT%H:%M:%S")
         except (OSError, ValueError, AttributeError, TypeError):
             return 1
@@ -3986,8 +4068,8 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
         from chartbook import tomlfile
 
         # Read raw JSON so legacy v1 lockfiles preserve their original pinned_hash verbatim
-        with open(lockfile, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), lockfile))
+        with open(lockfile, "rb", opener=jsonfile.regular) as f:
+            document = jsonfile.loads(tomlfile.text_of(f.read(), lockfile))
         if isinstance(document.get("inputs"), dict):
             deps = document["inputs"].get("dependencies") or []
             return [
@@ -5118,6 +5200,9 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     unchanged()
+    # What a reader would refuse is not written: the one snapshot that cannot be read stops `store gc` for the whole store
+    if wrong := next(filter(None, (misshapen(record) for record in snapshot.assets.values())), None):
+        raise SnapshotError(f"No snapshot was made, since none could be read again: {wrong}. Correct its entry in chartbook.toml")
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)
@@ -5877,7 +5962,7 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
             return
         try:
             if (directory / plain).is_file() and (directory / plain).stat().st_size <= _NOTEBOOK_READ_LIMIT:
-                texts.append(((directory / plain).read_text(encoding="utf-8", errors="replace"), directory / plain))
+                texts.append((jsonfile.read_text(directory / plain, errors="replace"), directory / plain))
         except OSError:
             pass
 
@@ -6029,7 +6114,7 @@ def _process_is_there(number: int) -> bool:
                 return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
             finally:
                 kernel.CloseHandle(handle)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - taken to run still, which removes nothing of it
             return True
     try:
         os.kill(number, 0)
@@ -6148,7 +6233,7 @@ def _write_all(reader, writer) -> None:
             writer.write(chunk)
 
 
-def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
+def _copy_to_arriving(source: Path, target: Path, why: Optional[list] = None) -> Optional[Path]:
     """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
 
     Only a regular file is copied, not a link, and the very file that was
@@ -6156,6 +6241,8 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     already. A name that is taken (another process's, or one drawn twice)
     is not written to, and another is drawn. Where the copy does not
     finish, for an error or because it is interrupted, what it wrote goes.
+
+    :param why: Where the reason is added, if the file could not be written.
     """
     reader = _opened_to_copy(source)
     if reader is None:
@@ -6167,12 +6254,14 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
                 writer = open(temporary, "xb")
             except FileExistsError:
                 continue  # someone else's, and left as it is: another name
-            except OSError:
+            except OSError as error:
+                _add_why(why, error)
                 return None
             try:
                 _write_all(reader, writer)
-            except OSError:
+            except OSError as error:
                 _clear_arriving(temporary)
+                _add_why(why, error)
                 return None
             except BaseException:  # interrupted (Ctrl-C): nothing of it is left
                 _clear_arriving(temporary)
@@ -6181,7 +6270,18 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     return None
 
 
-def _copy_staged(source: Path, path: Path) -> bool:
+def _add_why(why: Optional[list], error: OSError) -> None:
+    """Add what the system said (``No space left on device``) to *why*, where a caller wants it."""
+    if why is not None:
+        why.append(error.strerror or str(error))
+
+
+def _so(why: list) -> str:
+    """The reason of :func:`_add_why` as the end of a sentence, or nothing."""
+    return f": {why[-1]}" if why else ""
+
+
+def _copy_staged(source: Path, path: Path, why: Optional[list] = None) -> bool:
     """Copy a file into a staging folder of this process's own (:func:`_copy_kept`), straight to its name there; whether it was copied.
 
     Nothing but this process writes in that folder, and nothing takes
@@ -6199,7 +6299,8 @@ def _copy_staged(source: Path, path: Path) -> bool:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             writer = open(path, "xb")
-        except OSError:
+        except OSError as error:
+            _add_why(why, error)
             return False
         try:
             _write_all(reader, writer)
@@ -6207,6 +6308,7 @@ def _copy_staged(source: Path, path: Path) -> bool:
             with contextlib.suppress(OSError):
                 os.unlink(path)
             if isinstance(error, OSError):
+                _add_why(why, error)
                 return False
             raise
     return True
@@ -6293,7 +6395,7 @@ def _pass_on(arrived: list) -> None:
         os.kill(os.getpid(), arrived[0])
 
 
-def _copy_regular_file(source: Path, target: Path) -> bool:
+def _copy_regular_file(source: Path, target: Path, why: Optional[list] = None) -> bool:
     """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
 
     It is written beside *target* under a name of this process's own
@@ -6309,11 +6411,11 @@ def _copy_regular_file(source: Path, target: Path) -> bool:
     temporary = None
     try:
         made = _make_folder(target.parent)
-        temporary = _copy_to_arriving(source, target)
+        temporary = _copy_to_arriving(source, target, why)
         if temporary is not None and _put_in_place(temporary, target):
             return True
-    except OSError:
-        pass
+    except OSError as error:
+        _add_why(why, error)
     except BaseException:
         _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
         raise
@@ -6374,6 +6476,11 @@ class Materialized:
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
 
 
+def _not_told_private(name: str, error: Exception) -> str:
+    """Why a snapshot is not laid out for a published site: a file that says what is private cannot be read."""
+    return f"The snapshot's {name} cannot be read, so what it does not publish is not known: {error}"
+
+
 def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
 
@@ -6383,19 +6490,22 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     - ``private_doc_paths`` holds plain relative document paths referenced exclusively by
       ``publish = false`` assets (never manifest/include files or paths shared with a
       ``publish = true`` asset).
+
+    :raises SnapshotError: If one of those files cannot be read. Taken to
+        declare nothing, a site would show what its owner keeps private.
     """
-    import fnmatch
     from chartbook import tomlfile
     from chartbook.manifest import ENTITY_SECTIONS
     from chartbook.refs import KIND_TABLES
+    from chartbook.utils import path_matches
 
     manifest_file = kept.get(MANIFEST_NAME)
     if manifest_file is None:
         return set(), set()
     try:
         raw = tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT)))
-    except Exception:  # noqa: BLE001 - corrupt/unreadable manifest falls back to normal materialize
-        return set(), set()
+    except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
+        raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
     if not isinstance(raw, dict):
         return set(), set()
 
@@ -6422,15 +6532,15 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
             for rel_doc in sorted(kept):
                 if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
                     continue
-                if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                     seen_inc.add(rel_doc)
                     public_docs.add(rel_doc)
                     try:
                         inc_data = tomlfile.loads(
                             tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
                         )
-                    except Exception:  # noqa: BLE001
-                        continue
+                    except Exception as error:  # noqa: BLE001 - as of the manifest itself
+                        raise SnapshotError(_not_told_private(rel_doc, error)) from error
                     if not isinstance(inc_data, dict):
                         continue
                     for section_name in ENTITY_SECTIONS:
@@ -6543,12 +6653,20 @@ def materialize(
     unpublished_names: set[str] = set()
     private_doc_paths: set[str] = set()
     kept_docs_preview: Optional[dict] = None
+
+    def refuse_half_synced(record: dict) -> None:
+        unsynced = not_whole(store, record, taken.pipeline)
+        if unsynced:
+            raise StoreNotReadyError(
+                f"The snapshot of {taken.pipeline} at {taken.commit[:7]} names {record['content_hash']}, "
+                f"and {unsynced}."
+            )
+
     if published_only and docs_present:
-        try:
-            kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
-        except StoreError:
-            kept_docs_preview = None
+        refuse_half_synced(taken.documents)
+        # Not read, it stops here: laid out without this, a site would show what its owner does not publish
+        kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
 
     def _is_unpublished_asset(asset_key: str, rec: dict) -> bool:
         if not published_only:
@@ -6616,13 +6734,10 @@ def materialize(
         )
         if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
+        if record is taken.documents and kept_docs_preview is not None:
+            continue  # asked above
         if record.get("content_hash") in named:
-            unsynced = not_whole(store, record, taken.pipeline)
-            if unsynced:
-                raise StoreNotReadyError(
-                    f"The snapshot of {taken.pipeline} at {taken.commit[:7]} names {record['content_hash']}, "
-                    f"and {unsynced}."
-                )
+            refuse_half_synced(record)
     folder.mkdir(parents=True, exist_ok=True)
     report = Materialized(folder.resolve())
 
@@ -6802,6 +6917,7 @@ def _place_asset(
             f"snapshot holds a folder: put it back by hand"
         )
     single = not is_glob_pattern(plain) and not record.get("files")
+    why: list = []  # what the system says where a file is not written
     try:
         kept = files_where_whole(store, record, of.pipeline, Path(plain).name if single else None, (of.commit, of.made_at))
     except StoreError as error:
@@ -6823,9 +6939,9 @@ def _place_asset(
                 found_bad.add(str(file.location))
                 return f"{NOT_ITS_BYTES} ({file.location})"
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
-        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
+        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain), why)
         if copied is False:
-            return "its files could not be written where its path says"
+            return f"its files could not be written where its path says{_so(why)}"
         if copied is None:
             return NOTHING_PLACED
     else:
@@ -6835,8 +6951,8 @@ def _place_asset(
         target = folder / plain
         # One chart's file may be another's preview: laid out already, as the same bytes
         shared = at is None and os.path.lexists(target) and _holds(target, kept.files[0].content_hash)
-        if not shared and (os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target)):
-            return "its file could not be written where its path says"
+        if not shared and (os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target, why)):
+            return f"its file could not be written where its path says{_so(why)}"
     if at is None:
         for which, part in record_companions(record):
             companion = companion_record(record, which, part)
@@ -7251,6 +7367,7 @@ def restore(
                     f"assets back; another pipeline's are read where they are pinned."
                 )
             wanted.append(str(ref))
+    _refuse_to_restore_outside(directory, raw, wanted)
     from chartbook import built
 
     snapshots = locked = None  # read once, when an asset needs one
@@ -7489,6 +7606,47 @@ def _place_preview(
     return None, failed
 
 
+def _refuse_to_restore_outside(directory: Path, raw: dict, wanted: Iterable[str]) -> None:
+    """In a folder that nobody trusted, refuse to put a file back through a link that leads out of it, or into its ``.git``.
+
+    Git keeps links, so a stranger's repository could have one from the
+    folder of a kept output to one of this person's, and the store that
+    they share the bytes: a new file wherever its maker chose. In a
+    folder of one's own such a link is how outputs are kept on a larger
+    disk, and it is followed once the folder is trusted.
+
+    :raises SnapshotError: If it would, naming the path.
+    """
+    from chartbook.config import trust_of
+    from chartbook.missing import _quoted
+
+    if trust_of(directory) is not None:
+        return
+    for name in wanted:
+        kind, _, own = name.rpartition("/")
+        entry = (raw.get(KIND_TABLES.get(kind or "dataframe")) or {}).get(own)
+        for key, path in entry.items() if isinstance(entry, dict) else ():
+            plain = safe_relative(path) if key.endswith("path") else None
+            if plain is not None and leads_out(directory, hashing.glob_root(plain) if is_glob_pattern(plain) else plain):
+                raise SnapshotError(
+                    f"{path} is under a link that leads out of {directory}, and nobody said that this folder is trusted, so nothing was "
+                    f"put back. If the link is yours, `chartbook trust {_quoted(str(directory))}`, then `chartbook restore` again"
+                )
+
+
+def leads_out(directory: Path, relative: str, below: bool = True) -> bool:
+    """Whether what is written at a path, or *below* it, lands outside *directory* or in its ``.git``, by a link."""
+    root, goes = os.path.realpath(directory), directory / relative
+    asked = [goes]
+    for folder, folders, files in os.walk(goes) if below else ():
+        asked += [Path(folder) / name for name in folders + files if os.path.islink(os.path.join(folder, name))]
+    for path in asked:
+        inside = hashing.parts_below(Path(os.path.realpath(path)), Path(root))
+        if inside is None or any(_is_dot_git(part) for part in inside):
+            return True
+    return False
+
+
 def _restore_preview(
     name: str, path: str, absolute: Path, declared: str, directory: Path, store: Store, snapshots: list, report: Restored
 ) -> None:
@@ -7665,8 +7823,9 @@ def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at
     target = folder / plain
     if os.path.lexists(target):
         return NOTHING_PLACED
-    if not _copy_regular_file(Path(file.location), target):
-        return "its file could not be written where its path says"
+    why: list = []
+    if not _copy_regular_file(Path(file.location), target, why):
+        return f"its file could not be written where its path says{_so(why)}"
     return None
 
 
@@ -7825,7 +7984,7 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
         return [], INDEX_NOT_RECORDED
     try:
         held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
-        recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
+        recorded = jsonfile.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
         return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
@@ -7858,7 +8017,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
     file = _kept_tags_file(taken)
     if file is not None:
         with contextlib.suppress(OSError, ValueError, TypeError, RecursionError):
-            kept = json.loads(file.read_text(encoding="utf-8"))
+            kept = jsonfile.loads(jsonfile.read_text(file))
             if isinstance(kept, list) and all(
                 isinstance(kind, str) and isinstance(name, str) and all(isinstance(tag, str) for tag in tags) for kind, name, tags in kept
             ):
@@ -8137,7 +8296,7 @@ def _identity(path: Path) -> Optional[tuple]:
     return (found.st_dev, found.st_ino) if found.st_ino else None
 
 
-def _copy_kept(kept, target: Path) -> Optional[bool]:
+def _copy_kept(kept, target: Path, why: Optional[list] = None) -> Optional[bool]:
     """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
 
     :returns: True where it put them there; False where it could not;
@@ -8206,7 +8365,7 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
             arriving.append(staging)
             staged = []
             for location, parts in wanted:
-                if not _copy_staged(location, staging.joinpath(*parts)):
+                if not _copy_staged(location, staging.joinpath(*parts), why):
                     _take_back(folders=made, arriving=arriving)
                     return False
                 staged.append((staging.joinpath(*parts), target.joinpath(*parts)))
@@ -8231,7 +8390,7 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
             for location, parts in wanted:
                 destination = target.joinpath(*parts)
                 made += _make_folder(destination.parent)
-                temporary = _copy_to_arriving(location, destination)
+                temporary = _copy_to_arriving(location, destination, why)
                 if temporary is None:
                     _take_back(folders=made, arriving=arriving)
                     return False
@@ -8257,7 +8416,8 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
                             raise
                         held = stop
         _take_back(arriving=arriving)  # the folder they were staged in, where there was one
-    except OSError:
+    except OSError as error:
+        _add_why(why, error)
         _take_back(placed, made, arriving)
         return False
     except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it

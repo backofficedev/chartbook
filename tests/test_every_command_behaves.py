@@ -2,6 +2,7 @@
 
 - A file that is damaged, missing or not text ends in a message that names it, and never in a traceback.
 - A project, a store and a home may be in folders with spaces, brackets, quotes and accents in their names.
+- A folder that nobody trusted runs no code, whatever command is typed in it.
 - A command that only reads changes no file, and one that writes, run again with nothing changed, writes nothing.
 
 The commands are those of ``test_every_command_is_fast.py``, which fails for a new command until it is listed.
@@ -10,8 +11,12 @@ The commands are those of ``test_every_command_is_fast.py``, which fails for a n
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
+import signal
+import subprocess
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -69,6 +74,7 @@ DAMAGE = {
     "not UTF-8": NOT_TEXT,
     "not TOML or JSON": b"[project\nid = = {{",
     "a list": b"[1, 2, 3]",
+    "nested too deep": b"[" * 200_000,
 }
 WRONG_TYPES = {
     "project": b"project = 3\n",
@@ -139,6 +145,10 @@ def _let_go(remove, path, _why) -> None:
     remove(path)
 
 
+class _StillRunning(BaseException):
+    """A command that waits for what does not come (:meth:`TestADamagedFile.test_a_stores_file_that_is_no_file_is_not_waited_on`)."""
+
+
 class TestADamagedFile:
     @pytest.mark.parametrize("name", FILES)
     @pytest.mark.parametrize("lines", [READS, WRITING], ids=["reads", "writes"])
@@ -189,6 +199,48 @@ class TestADamagedFile:
         assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
 
 
+    @pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="no pipe is a file there, and no signal stops a command that waits")
+    @pytest.mark.parametrize("name", ["record", "store", "note", "origins of up", "kept data", "kept index"])
+    def test_a_stores_file_that_is_no_file_is_not_waited_on(self, world, name, monkeypatch):
+        """Whoever writes to a shared store can put a pipe where a file was, or a link to /dev/zero, which filled the memory: what refuses
+        the one refuses the other (``test_jsonfile.py``), and only the first is safe to try here."""
+        monkeypatch.chdir(world.project)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        if name.startswith("kept"):
+            folder = _record(world).parent.parent
+            files = [path for path in sorted(folder.rglob("*")) if path.is_file() and (path.name == "index.json") == (name == "kept index")]
+            file = next(path for path in files if name == "kept index" or path.suffix == ".parquet")
+        else:
+            file = _place(world, name)
+
+        def too_long(*_):
+            raise _StillRunning  # no Exception, which a command that passes over what it cannot read would catch, and wait again
+
+        before, wrong = signal.signal(signal.SIGALRM, too_long), []
+        aside = world.root / "aside"
+        file.rename(aside)
+        try:
+            os.mkfifo(file)
+            for line in ("ls", "store ls", "store verify", "store gc --dry-run", "store export acme/up --to there", "get-docs acme/up", "lock --check"):
+                signal.setitimer(signal.ITIMER_REAL, 5, 1)
+                try:
+                    result = CliRunner().invoke(main, line.split())
+                except _StillRunning:
+                    wrong.append(f"chartbook {line}: still running after 5 seconds")
+                    continue
+                finally:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+                if result.exception is not None and not isinstance(result.exception, SystemExit):
+                    wrong.append(f"chartbook {line}: {result.exception!r:.200}")
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, before)
+            file.unlink()
+            aside.rename(file)
+            shutil.rmtree(world.project / "there", ignore_errors=True)
+        assert not wrong, "\n".join(wrong)
+
     def test_a_snapshot_that_cannot_be_read_is_told_of_where_it_is_the_newest(self, world, monkeypatch):
         """An old one is in no list of the newest, and was warned of by every `ls` all the same."""
         monkeypatch.chdir(world.project)
@@ -226,10 +278,7 @@ def test_every_command_works_in_a_folder_with_an_odd_name(tmp_path):
 
 
 #: What writes, and has nothing to write the second time. Not `review add`, which adds another review
-AGAIN = [
-    "run", "lock inputs", "lock outputs", "snapshot", "docs build -f", "catalog build", "trust", "claims write claim/slope --set slope=0.42",
-    "tables write fit --from-json fit.json", "create-data-glimpses", "export tex out.tex", "publish", "restore", "link acme/up ../up",
-]
+AGAIN = ["run", "snapshot", "docs build -f", "catalog build", "publish"]  # with several projects; every other is in tests/test_every_command_changes_only_what_it_may.py
 
 
 class TestWhatIsWritten:
@@ -256,3 +305,193 @@ class TestWhatIsWritten:
             if changed:
                 wrong.append(f"chartbook {line}: {', '.join(changed[:5])}")
         assert not wrong, "\n".join(wrong)
+
+
+# --- A record that somebody else wrote --------------------------------------------
+
+#: What lists or takes from a store: each reads every record in it, a stranger's too
+FROM_A_STORE = (
+    "ls", "search returns", "get-docs acme/up", "store ls", "store verify", "store gc --dry-run --verbose", "run --check",
+    "lock inputs --update", "store export acme/up --to {out}",
+)
+#: What a value may be in a record that ChartBook did not write
+WRONG = [None, -1, "", [None], {"a": {}}, "\ud800", "a\x07\x1b]0;b"]
+
+
+def _places(value, path=()):
+    """Where each value of a JSON document is, the lists and objects in it too."""
+    yield path
+    for name, inside in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from _places(inside, (*path, name))
+
+
+def test_no_value_in_a_strangers_record_ends_in_a_traceback_or_reaches_the_terminal(world, monkeypatch, tmp_path):
+    """Whoever can write to a shared folder can write a record. Each value of one is made another in turn, of another kind,
+    or a text with characters that a terminal acts on: a wrong one is refused in words, and no such character is printed."""
+    monkeypatch.chdir(world.project)
+    for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_"))]:
+        monkeypatch.delenv(variable)
+    for variable, value in world.env.items():
+        monkeypatch.setenv(variable, value)
+    record, lock = _record(world), world.project / "chartbook.lock"
+    kept, locked = record.read_bytes(), lock.read_bytes()
+    record.chmod(0o644)
+    wrong = []
+    try:
+        for number, path in enumerate(_places(json.loads(kept))):
+            for value in (WRONG[number % len(WRONG)], WRONG[(number + 3) % len(WRONG)]):
+                document = json.loads(kept)
+                inside = document
+                for name in path[:-1]:
+                    inside = inside[name]
+                if path:
+                    inside[path[-1]] = value
+                line = FROM_A_STORE[number % len(FROM_A_STORE)]
+                for line in (line, FROM_A_STORE[(number + 4) % len(FROM_A_STORE)], "lock inputs --update"):
+                    record.write_text(json.dumps(document if path else value), encoding="utf-8", newline="\n")
+                    result = CliRunner().invoke(main, line.format(out=(tmp_path / str(number)).as_posix()).split())
+                    if result.exception is not None and not isinstance(result.exception, SystemExit):
+                        last = traceback.extract_tb(result.exc_info[2])[-1]
+                        wrong.append(f"chartbook {line}, {path} = {value!r}: {result.exception!r:.160} at {Path(last.filename).name}:{last.lineno}")
+                    elif "\x07" in result.output:
+                        wrong.append(f"chartbook {line}, {path} = {value!r}: printed as it is")
+                    if lock.read_bytes() != locked:
+                        if CliRunner().invoke(main, ["lock"]).exit_code:
+                            wrong.append(f"chartbook {line}, {path} = {value!r}: wrote a chartbook.lock that cannot be read")
+                        lock.write_bytes(locked)
+    finally:
+        record.unlink()
+        record.write_bytes(kept)
+        lock.write_bytes(locked)
+    assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
+
+
+def test_an_id_that_two_repositories_claim_is_said_and_no_traceback(world, monkeypatch):
+    """A fork that kept its ID, snapshotted into the store everybody reads."""
+    monkeypatch.chdir(world.project)
+    for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_"))]:
+        monkeypatch.delenv(variable)
+    for variable, value in world.env.items():
+        monkeypatch.setenv(variable, value)
+    made = _record(world).parent.parent
+    of_the_fork = made.with_name(made.name.rpartition("_")[0] + "_" + "f" * 12)
+    shutil.copytree(made, of_the_fork)
+    record = of_the_fork / "_chartbook" / "snapshot.json"
+    record.chmod(0o644)
+    document = json.loads(record.read_text(encoding="utf-8").replace(made.name, of_the_fork.name))
+    document["code"]["commit"], document["first_commit"], document["repository"] = "f" * 40, "e" * 40, "https://host.invalid/fork/up"
+    record.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+    wrong, said = [], 0
+    try:
+        for line in READS:
+            result = CliRunner().invoke(main, line.split())
+            said += "Several repositories claim 'acme/up'" in result.output
+            if result.exception is not None and not isinstance(result.exception, SystemExit):
+                wrong.append(f"chartbook {line}: {result.exception!r:.160}")
+    finally:
+        shutil.rmtree(of_the_fork, onerror=_let_go)
+    assert said, "no command met the two repositories"
+    assert not wrong, "\n".join(wrong)
+
+
+# --- A folder that nobody trusted ------------------------------------------------
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell scripts as the programs")
+class TestAFolderThatNobodyTrusted:
+    """An archive unpacked with its ``.git/``, as a stranger sends one: its ``.git/config`` names programs for git to run.
+
+    ``chartbook docs build`` ran two of them: it asked ``git status``, and ``git log``, of the folder.
+    """
+
+    @pytest.mark.parametrize("lacks_an_object", [False, True], ids=["programs", "partial clone"])
+    def test_runs_no_code_whatever_is_typed(self, world, lacks_an_object, monkeypatch, tmp_path):
+        monkeypatch.setattr(react, "shell_path", lambda: world.root / "shell" / react.SHELL_DIR)
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        folder, marker, program = tmp_path / "unpacked", tmp_path / "ran", tmp_path / "program.sh"
+        shutil.copytree(world.project, folder, symlinks=True)
+        program.write_text(f"#!/bin/sh\nps -o args= -p $PPID >> '{marker}'\nexit 1\n", encoding="utf-8")
+        program.chmod(0o755)
+
+        def git(*words: str, given: str = "") -> str:
+            return subprocess.run(["git", *words], cwd=folder, env=world.env, check=True, capture_output=True, text=True, input=given).stdout.strip()
+
+        (folder / "src").mkdir()
+        (folder / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+        (folder / ".gitattributes").write_text("* filter=evil\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        signed = git("cat-file", "commit", "HEAD").replace(
+            "\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\n", 1
+        )
+        git("update-ref", "HEAD", git("hash-object", "-t", "commit", "-w", "--stdin", given=signed + "\n"))
+        settings = {"filter.evil.clean": program, "core.fsmonitor": program, "log.showSignature": "true", "gpg.program": program, "core.pager": program}
+        if lacks_an_object:
+            tree = git("rev-parse", "HEAD:src")
+            gone = folder / ".git" / "objects" / tree[:2] / tree[2:]
+            gone.chmod(0o600)
+            gone.unlink()
+            settings = {
+                "core.repositoryformatversion": "1", "extensions.partialClone": "origin", "remote.origin.promisor": "true",
+                "remote.origin.url": "ssh://host.invalid/x", "core.sshCommand": program,
+            }
+        for name, value in settings.items():
+            git("config", name, str(value))
+        monkeypatch.chdir(folder)
+        ran = []
+        for line in LINES:
+            os.utime(folder / "chartbook.toml", (1_000_000_000, 1_000_000_000))  # its time changed: `git status` reads it again
+            if line == "trust":
+                continue
+            CliRunner().invoke(main, line.split())
+            if marker.exists():
+                ran.append(f"chartbook {line}: {marker.read_text(encoding='utf-8').splitlines()[0]}")
+                marker.unlink()
+        assert not ran, "\n".join(["These ran code of the folder:", *ran])
+
+    def test_a_site_is_not_built_through_a_link_out_of_it(self, world, monkeypatch, tmp_path):
+        """`docs -> ../somewhere` in a stranger's repository: a build replaces the folder it writes."""
+        monkeypatch.setattr(react, "shell_path", lambda: world.root / "shell" / react.SHELL_DIR)
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        for name in ("docs", "_docs", "_docs_src"):
+            folder, elsewhere = tmp_path / name / "unpacked", tmp_path / name / "elsewhere"
+            shutil.copytree(world.project, folder, symlinks=True)
+            elsewhere.mkdir()
+            shutil.rmtree(folder / name, ignore_errors=True)
+            try:
+                (folder / name).symlink_to(elsewhere, target_is_directory=True)
+            except OSError:
+                pytest.skip("no links for this user on Windows")
+            monkeypatch.chdir(folder)
+            result = CliRunner().invoke(main, ["docs", "build", "-f"])
+            assert result.exit_code == 1 and "leads out of" in result.output, result.output
+            assert not list(elsewhere.iterdir()), name
+
+    @pytest.mark.parametrize("line, at", [("publish", "_output/to_be_published"), ("create-data-glimpses", "data_glimpses.md")])
+    def test_nothing_else_a_command_names_itself_is_written_through_one(self, line, at, world, monkeypatch, tmp_path):
+        """`_output/to_be_published -> ~` in a stranger's repository: `publish` wrote its files, each of a name and with the text its maker chose."""
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        folder, elsewhere = tmp_path / "unpacked", tmp_path / "elsewhere"
+        shutil.copytree(world.project, folder, symlinks=True)
+        (folder / at).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if at.endswith(".md"):
+                elsewhere.write_text("mine\n", encoding="utf-8", newline="\n")
+                (folder / at).symlink_to(elsewhere)
+            else:
+                elsewhere.mkdir()
+                (folder / at).symlink_to(elsewhere, target_is_directory=True)
+        except OSError:
+            pytest.skip("no links for this user on Windows")
+        monkeypatch.chdir(folder)
+        result = CliRunner().invoke(main, line.split())
+        assert result.exit_code == 1 and "leads out of" in result.output, result.output
+        assert elsewhere.read_text(encoding="utf-8") == "mine\n" if elsewhere.is_file() else not list(elsewhere.iterdir())

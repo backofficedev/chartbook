@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import _surroundings, built, lock
+from chartbook import _surroundings, built, jsonfile, lock
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -100,7 +100,7 @@ def _stack() -> list[tuple[str, str]]:
     entries: object = []
     if text:
         try:
-            entries = json.loads(text)
+            entries = jsonfile.loads(text)
         except ValueError:
             entries = []
     if not isinstance(entries, list):
@@ -944,7 +944,9 @@ def plan(
             raise
         except FileNotFoundError:
             done.add(directory)
-            order.append(Step(name, None, source, missing=f"no pipeline at {directory}"))
+            # A git dependency's folder is ChartBook's own copy, which says nothing to the user
+            missing = lock.no_pipeline_at_its_top(directory) if source == "git" else f"no pipeline at {directory}"
+            order.append(Step(name, None, source, missing=missing))
             return
         if not is_pipeline:
             done.add(directory)
@@ -1384,7 +1386,7 @@ def _undeclared_reads(notes: str) -> list[dict]:
         return found
     for line in lines:
         try:
-            note = json.loads(line)
+            note = jsonfile.loads(line)
         except ValueError:
             continue
         if isinstance(note, dict) and all(isinstance(note.get(key), str) and note[key] for key in ("pipeline", "reference", "from")):

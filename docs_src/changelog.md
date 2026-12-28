@@ -127,6 +127,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A Sphinx site prints whole, and fits a phone.** Each printed page lost its right edge, more of it where a table has a hash, and a page with a long ID or word scrolled to the side.
 - On an MkDocs site, the columns of a claim's or table's values no longer run together, and a chart in a note is as wide as the text.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
+- A notebook in the site folder that `chartbook.toml` does not name is shown on a Sphinx or MkDocs site as one that it names is: its links to charts, its pasted pictures and its Plotly figures were left out.
 - On a React site, "through Jan 1" of data with times in a zone is the day that the data says, for every reader. East of that zone it was the next day, beside a preview that said the first.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 
@@ -220,6 +221,66 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
+- **A path that begins with `~` is in your home folder in every command.** `chartbook publish --publish-dir=~/public-site`, or the same in quotes or in cmd.exe, made a folder named `~` in the project. If you have one, delete it with care: `rm -r ./~`, never `rm -r ~`.
+- **A slip in `chartbook.toml` is said in words, beside the parser's own:** a comma left out, text without quotes, curly quotes, a backslash in a path, `True` for `true`, a key written twice, `acme/rates` without quotes. `dependencies = [...]` under `[project]`, as `pyproject.toml` has it, is told that it is a table of its own.
+- **`run --check` and a read say so when a dataframe's file is a workbook, a Stata file, a pickle or another file that no read takes.** `chartbook run` locks its bytes, as before.
+- **A name that is not declared is answered better.** The message says when a dependency has it, or that the name of the file was given and not the asset's, and the table it says to add loads as it is written. `chartbook get-docs` names the asset that was meant.
+- `data.load("yields")` outside a pipeline says how to name a dataframe of the store. `data.load("yields", "pandas")` says to write `format="pandas"`. `chartbook path acme/rates:yields` keeps the pipeline's name in what it says to write.
+- `chartbook.<TAB>` in a notebook or a terminal offers `data`, `assets`, `claims`, `files`, `models` and `tables` before one of them was imported.
+- **Where two repositories claim one ID, both ways out that the note gives can be followed to the end.** The line it printed for the second was the first's.
+- **A project of `chartbook init` keeps ruff's settings in `ruff.toml`.** With pip, conda or pixi it had none, and the commands of its README found errors in a new project. ruff leaves the skill files alone.
+- In such a project, a dataframe that no task makes is said to need one. The message said to type `chartbook run`, which had just been typed.
+- A page that `index_toc.md` lists and the site folder does not have is named by `chartbook docs build` on a React site too, as on a Sphinx one. It was left out without a word.
+- **`5%` in a text for a stored `0.05` with no unit is told how to store a share,** `{ value = 0.05, unit = "decimal" }`. It said only that 0 pct was expected.
+- A `git` dependency on a repository whose pipelines are in folders of it says so, and how to read one of them. The message gave a folder of ChartBook's own cache.
+- `chartbook store add` of a folder that is not there says to make it, or to look at the drive or the sync.
+- **Every way of reading a dataframe gives the same names, types and values**, for these, where one differed:
+  - JSON lines: a file with more than 32 fields came with its columns in another order on each read, one of many or sparse fields was a single column in `data.sql()`, and whole numbers of both signs were decimals there.
+  - CSV: a column with an `inf` was text in `data.sql()`, and a header with a space or a quote at its edge had another name.
+  - `format="pandas"` stopped at a parquet file with a 128-bit number, or with a list of fixed length that has a gap.
+  - A folder of Arrow IPC files that hold its key as a column too: a key `007` was 7.
+  - `data.sql()` stopped at a query that ends in `; /* a note */`. An `INTERVAL` from DuckDB names its column and what to do, where polars crashed.
+  - On Windows, with DuckDB before 2.0, `data.sql()` left out the rows of a partition whose folder has a `[` in its name (`pattern=[ab]`), and said nothing.
+  - A dataframe whose `date_col` is a time of day or a length of time has its preview.
+- **Two names no longer share a file.** Pipelines `a-/b` and `a/-b` had one folder in a store. `chartbook publish` staged `../data/a.csv` and `../../data/a.csv` as one file. On a React site a long ID with a long name made a file name too long for the disk.
+- A snapshot whose documents could not be read from the store is not laid out for a published site. It was, with the documents of assets that are not to be published among them. The same holds where its `chartbook.toml`, or a file that it includes, cannot be read.
+- An ID, a name, a commit or a hash that ends in a line break is refused wherever one is read.
+- The links in the data glimpses' report, and from the diagnostics to a note, lead to what they name.
+- **On a Sphinx or an MkDocs site, a link to the file of another page leads to that page** from a note, a write-up, a notebook and a site page too, and so does a `cb:` link to a column of a dataframe or a value of a claim or a table. They were dead links, and in an MkDocs site so was every `cb:` link in a notebook.
+- **A line break, `<!--` or a tag in the name of a chart, dataframe, model or files asset no longer breaks a Sphinx or an MkDocs site.** It ended the heading, hid the rest of the page, or left every page after it out of the list. A notebook with such a name was left out of Sphinx's menu.
+- `<b>` or `<!--` in a tag or a source was read as HTML on every page of a Sphinx site.
+- `~~words~~` in a heading put "System Message: WARNING" and a path of your computer in the menu of every page of a Sphinx site.
+- In a Sphinx or an MkDocs catalog, `&` in a pipeline's name was `and #58;` on the pages of its assets.
+- **An HTML report that keeps its files beside it, as Quarto and R Markdown write one (`report_files/`), has its pictures, styles and fonts** on every site a project builds, and `chartbook publish` stages them. They were left out, and nothing said so. A catalog has only the file that is declared, so `chartbook run --check` says so, and which files a report names that are not there.
+- `chartbook docs build --incremental`, `--watch` and `chartbook catalog build` with Sphinx show the new name of a chart or a dataframe in the menu of every page. Pages that did not change kept the old one, and the page of a tag that nothing has any more stayed.
+- A chart or a dataframe whose ID has `--` in it was shown with a dash on a Sphinx site.
+- In a Sphinx or an MkDocs catalog, the page of a chart made from another pipeline's dataframe listed that dataframe's charts as this pipeline's own, with links to pages that are not there.
+- `chartbook docs build --watch` builds again when a picture of the README changes, or a column's `docs_path` file or a picture in it. It did not look at them.
+- The index page of a Sphinx site lost its list of tags at an incremental build in which no page had changed.
+- **A folder that nobody trusted runs no program that its `.git/config` names.** `chartbook docs build` in an unpacked archive ran a git filter or a `gpg.program` of it, and several commands ran its `core.sshCommand` where the repository lacked an object.
+- **One bad record in a shared store no longer stops everybody.** A snapshot's record nested thousands deep, or with a value of the wrong kind, ended `ls`, `search`, `store gc`, `lock inputs --update` and most other commands in a traceback for all who read the store. It is named, and the rest of the store is read.
+- `chartbook get-docs`, `store verify`, `store export` and every error print a control character of somebody else's README or file name as `?`: a terminal acts on some of them.
+- `chartbook store gc --undo` puts nothing back through a link that leads out of the store.
+- `chartbook search` says so where two repositories have snapshots under one ID. It printed a traceback.
+- **`chartbook store gc` no longer gets slow with the square of the store.** For each pipeline, and for each snapshot it cleared, it read every record of the store again. With 300 pipelines `--dry-run` took 10 s and takes 1 s, and clearing 1,000 snapshots took 32 s and takes 10 s; in a synced or network folder each of those reads is slow.
+- A pipe in place of a file in a shared store no longer makes a command wait for ever, nor does a link to a device (`/dev/zero`) in place of a snapshot's record, a note or `store.json` fill the memory: such a file is said to be no regular file, as one that cannot be read is. `chartbook store import` refuses a snapshot with such a record and names it, where it passed over it.
+- `chartbook snapshot` names both paths where two of them differ only in the case of their letters (`data/a.csv` and `Data/a.csv`) and the store is on a disk that takes them for one file, as those of macOS and Windows do. It said that the store had the file "with other bytes" than a temporary one.
+- `chartbook store own` of a store that you may read and not write to names the `store.json` it could not write, not a temporary file beside it.
+- `chartbook restore` in a folder that nobody trusted puts nothing back through a link that leads out of the folder, or into its `.git`: a cloned repository could hold such a link, and so choose where on your disk a file from a shared store was made. `chartbook docs build`, `chartbook publish` and `chartbook create-data-glimpses` there write nothing through one. In a folder you trust, a link to a larger disk is followed as before.
+- **A command that is stopped, or meets a full disk, leaves nothing of itself behind.** `chartbook store add` and `store remove` left half a file in `~/.chartbook`, `chartbook upgrade --write` a `.chartbook.toml.….upgrade` beside the manifest, and a new store a `store.json.….tmp`. A `store move` or `store gc` stopped at the wrong moment left a folder that the next `store move` refused.
+- `chartbook install agents` and `install claude-skill`, and `chartbook create-data-glimpses`, write each file whole or leave it as it was. One that was stopped left half a page of the skill, or of the report.
+- **On a full disk, `chartbook restore`, `chartbook init` and `chartbook claims check-tex --appendix` say so.** `restore` did not say why a file was not put back, and the other two ended in a traceback. An appendix is written whole or not at all. One that is a link is written where it leads.
+- **A file that you keep to yourself stays so.** `chartbook.lock`, `trust.toml`, and the files of claims, tables and reviews lost their mode (`chmod 600`) each time ChartBook wrote them again, and others on the computer could read them.
+- **A JSON file that is nested too deep, as a damaged record in a store can be, is said in words.** It ended every command that reads the store in a traceback. JSON that begins with a byte-order mark, as Windows PowerShell 5.1 writes it, is read.
+- **Where `~/.chartbook/catalog.toml` is a link to a file that is not there, the commands that need a store say so.** It was taken for no catalog, and `store move` said that the store you named is unknown.
+- **`chartbook get-docs` warns where the newest snapshot's record cannot be read.** It gave the page of an older one without a word.
+- **`chartbook publish` refuses a claim, a table or a model whose data or scores file is not there**, as it does a chart. It staged the claim and said so, and the folder had no numbers for it.
+- A `chartbook.lock` that is a folder, or a link to a file that is not there, is said. It was taken for no lockfile.
+- `chartbook get-docs` of a dataframe says when the rows, dates and columns are left out because the snapshot's index cannot be read.
+- `chartbook ls` and `chartbook search` name the store whose index has not come yet, and say that a sync may be bringing it.
+- A fault in a store's entry in `catalog.toml`, or in the file of `claims write --from-json` and `tables write --from-json`, names the file, and the value in it.
+- `chartbook add` of a pipeline that is in `[dependencies]` already says that `chartbook lock inputs` pins what `chartbook.lock` does not have of it.
+- `chartbook link`, `chartbook config`, and `chartbook catalog disable` or `enable`, typed again with nothing to change, leave their file as it is.
 
 ## [0.8.0] - 2026-12-24
 

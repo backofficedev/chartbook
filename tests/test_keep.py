@@ -258,6 +258,27 @@ class TestRestore:
         assert (costly / "_data" / "embeddings.parquet").read_bytes() == b"emb-1"
         assert (costly / "_data" / "summary.parquet").read_bytes() == b"sum-1"
 
+    @pytest.mark.parametrize("leads_to", ["elsewhere", ".git/hooks"])
+    def test_nothing_goes_through_a_link_out_of_a_folder_that_nobody_trusted(self, costly, tmp_path, monkeypatch, leads_to):
+        """Git keeps links, and the store may be the same stranger's: `restore` made a new file wherever the link led."""
+        from chartbook import config
+
+        snapshot.make(costly)
+        goes = tmp_path / "elsewhere" if leads_to == "elsewhere" else costly / leads_to
+        goes.mkdir(parents=True, exist_ok=True)
+        (costly / "_data").rename(tmp_path / "aside")
+        try:
+            (costly / "_data").symlink_to(goes, target_is_directory=True)
+        except OSError:
+            pytest.skip("no links for this user on Windows")
+        before = sorted(goes.iterdir())
+        monkeypatch.setattr(config, "trust_of", lambda folder: None)
+        with pytest.raises(snapshot.SnapshotError, match="leads out of"):
+            snapshot.restore(costly)
+        assert sorted(goes.iterdir()) == before
+        monkeypatch.setattr(config, "trust_of", lambda folder: "render")  # one's own folder, whose outputs are on a larger disk
+        assert [name for name, *_ in snapshot.restore(costly).put_back] == ["embeddings"]
+
     def test_from_the_newest_snapshot_holding_it(self, costly):
         snapshot.make(costly, made_at=OLDER)
         _write(costly, "embeddings", b"emb-2")

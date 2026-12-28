@@ -51,6 +51,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
+from chartbook import jsonfile
+
 #: The folder of a catalog's site that holds the versions' sites.
 VERSIONS_DIR = "versions"
 #: The file a kept site is finished with; its text is why it could not be built, or nothing.
@@ -245,7 +247,6 @@ def behind(catalog: Path) -> Behind:
     :raises OSError: If the catalog or a store cannot be read.
     :raises chartbook.store.StoreError: If a store cannot be read.
     """
-    import json
 
     from chartbook import index, snapshot, tomlfile
     from chartbook.hubs import said_which, selected_snapshots
@@ -283,7 +284,7 @@ def behind(catalog: Path) -> Behind:
     index_read = True
     if built:
         try:
-            document = json.loads((site / index.INDEX_FILE).read_text(encoding="utf-8"))
+            document = jsonfile.loads((site / index.INDEX_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             document = {}  # a site with no index beside it shows no snapshot that can be told
             index_read = False

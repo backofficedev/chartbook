@@ -510,12 +510,12 @@ class TestAudit23TwoRestoresAtOnce:
         real = snapshot._copy_staged
         calls, between = [0], []
 
-        def with_a_second_restore_part_way(source, target):
+        def with_a_second_restore_part_way(source, target, *why):
             calls[0] += 1
             if calls[0] == 3 and not between:
                 between.append(None)  # the second one's own copies pass through here, and start no third
                 between.append(snapshot.restore(clone, ["file/shards"], store=store))
-            return real(source, target)
+            return real(source, target, *why)
 
         monkeypatch.setattr(snapshot, "_copy_staged", with_a_second_restore_part_way)
         first = snapshot.restore(clone, ["file/shards"], store=store)
@@ -568,8 +568,8 @@ class TestAudit23TwoRestoresAtOnce:
         target = clone / "_data" / "embeddings.bin"
         real = snapshot._copy_to_arriving
 
-        def then_a_build_writes_it(source, destination):
-            temporary = real(source, destination)
+        def then_a_build_writes_it(source, destination, *why):
+            temporary = real(source, destination, *why)
             target.write_bytes(b"what the build wrote just now")
             return temporary
 
@@ -644,12 +644,12 @@ class TestAudit23TwoRestoresAtOnce:
 
         real, calls = snapshot._copy_staged, [0]
 
-        def with_the_folder_removed_part_way(source, target):
+        def with_the_folder_removed_part_way(source, target, *why):
             calls[0] += 1
             if calls[0] == 3:
                 for left in _arriving_left(clone):
                     shutil.rmtree(clone / left, ignore_errors=True)
-            return real(source, target)
+            return real(source, target, *why)
 
         monkeypatch.setattr(snapshot, "_copy_staged", with_the_folder_removed_part_way)
         said = snapshot.restore(clone, ["file/shards"], store=store)
@@ -721,8 +721,8 @@ class TestAudit23AnEmptyFolderWhereItsParentTakesNoNewName:
         written = []
         real = snapshot._copy_to_arriving
 
-        def noting(source, target):
-            temporary = real(source, target)
+        def noting(source, target, *why):
+            temporary = real(source, target, *why)
             written.append(temporary)
             return temporary
 
@@ -993,12 +993,12 @@ class TestAudit23TheRestoreThatLosesIsToldItIsOnDisk:
         real = getattr(snapshot, copying)
         calls, between = [0], []
 
-        def with_a_second_restore_part_way(source, target):
+        def with_a_second_restore_part_way(source, target, *why):
             calls[0] += 1
             if calls[0] == 2 and not between:
                 between.append(None)  # the second one's own copies pass through here, and start no third
                 between.append(snapshot.restore(clone, [name], store=store))
-            return real(source, target)
+            return real(source, target, *why)
 
         monkeypatch.setattr(snapshot, copying, with_a_second_restore_part_way)
         first = snapshot.restore(clone, [name], store=store)

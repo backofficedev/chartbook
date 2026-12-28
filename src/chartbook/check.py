@@ -1790,7 +1790,7 @@ def check_licenses(
         expiring today.
     :param today: The date to measure from. Defaults to the current date.
     """
-    today = today or date.today()
+    today = today or date.today()  # noqa: DTZ011 - the day it is here
     problems = []
     for pipeline_id in _working_pipeline_ids(manifest):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
@@ -2283,8 +2283,8 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
 
 
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
-    """Say which HTML charts and tables load a script from a file that is not there: a browser shows an empty box for one."""
-    from chartbook.sitefiles import scripts_beside
+    """Say which HTML charts and tables load a script, a style or a picture from a file that is not there, and which show files that a catalog does not have."""
+    from chartbook.sitefiles import files_beside, scripts_beside
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
@@ -2299,6 +2299,23 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                     warnings.warn(
                         f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
                         f"the pipeline's folder, so it may show an empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                beside, lacking = files_beside(file, Path(pipeline_dir))
+                if lacking:
+                    warnings.warn(
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {', '.join(lacking[:3])}{f' and {len(lacking) - 3} more' if len(lacking) > 3 else ''}, "
+                        f"which is not there, or is outside the pipeline's folder, so a site shows it without its styles or pictures.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                if beside:
+                    first = display_path(beside[0], base_dir)
+                    warnings.warn(
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {len(beside)} file(s) beside it, as {first}. This project's own site and `chartbook publish` "
+                        f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
+                        f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -2325,6 +2342,22 @@ def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
                     UserWarning,
                     stacklevel=2,
                 )
+
+
+def warn_of_unread_endings(manifest: dict, base_dir: Path) -> None:
+    """Say which dataframes are files no read takes, by their endings: a workbook, a Stata file.
+
+    ``chartbook run`` locks the bytes of such a file and says it is built,
+    and the first to learn otherwise was whoever loaded it.
+    """
+    from chartbook import formats
+
+    for pipeline_id in get_pipeline_dirs(manifest):
+        for name, entry in (get_pipeline_manifest(manifest, pipeline_id).get("dataframes") or {}).items():
+            path = entry.get("path") if isinstance(entry, dict) else None
+            said = formats.unread(path, entry.get("format")) if isinstance(path, str) else None
+            if said:
+                warnings.warn(f"{_manifest_file(manifest, pipeline_id, base_dir)}: [dataframes.{name}] path: {said}", UserWarning, stacklevel=2)
 
 
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -2475,7 +2508,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                                     read_options=reading.get("read_options"),
                                 )
                                 known_cols |= set(lf.collect_schema().names())
-                            except Exception:  # noqa: BLE001
+                            except Exception:  # noqa: BLE001 - a table that is not built: nothing is said of the link
                                 pass
                     if qref.part not in known_cols and (declared_cols or known_cols):
                         problems.append(
@@ -2532,7 +2565,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                                             f"series '{qref.part}' not found on dataframe '{qref.name}' of dependency '{target_pipe}'.",
                                         )
                                     )
-                        except Exception:  # noqa: BLE001
+                        except Exception:  # noqa: BLE001 - what cannot be read of a dependency says nothing of the link
                             pass
 
         for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True):
@@ -3233,6 +3266,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_picture_files(manifest, base_dir)
     warn_of_tags_alike(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
+    warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),
@@ -3321,6 +3355,7 @@ def check_output_locks(
                 f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.orphan_remedy(kind, name, base_dir)}",
             )
         )
+    missing: list = []
     if report.date_col_drift:
         from chartbook.run import date_cols_missing
 

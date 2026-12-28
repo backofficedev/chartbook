@@ -14,9 +14,14 @@ write at the target while the rename waits.
 
 from __future__ import annotations
 
+import contextlib
+import errno
 import os
+import shutil
+import stat
 import sys
 import time
+import uuid
 from os.path import lexists as _lexists  # by its own name: a test stands in for `os` here, with `replace` alone
 from pathlib import Path
 from typing import Union
@@ -35,6 +40,43 @@ def replace_when_let(source: Union[str, Path], target: Union[str, Path]) -> None
             if sys.platform != "win32" or attempt == _TRIES - 1:
                 raise
             time.sleep(_WAIT_SECONDS)
+
+
+def rewrite_when_let(source: Union[str, Path], target: Union[str, Path]) -> None:
+    """:func:`replace_when_let` for the new text of a file a person keeps: with the mode of the one that is there, if one is, so that a file kept to oneself stays so."""
+    with contextlib.suppress(OSError):
+        shutil.copymode(target, source)
+    try:
+        replace_when_let(source, target)
+    except OSError:
+        # Windows neither replaces a read-only file nor removes one: what was to take its place is let go of by whoever made it
+        with contextlib.suppress(OSError):
+            os.chmod(source, stat.S_IMODE(os.stat(source).st_mode) | stat.S_IWUSR)
+        raise
+
+
+def write_whole(path: Union[str, Path], content: bytes) -> None:
+    """Write a file so that it is whole or as it was, whatever stops it: to one beside it, moved over it. A link's own file is the one written.
+
+    One in a folder that takes no new file is written over where it is.
+
+    :raises PermissionError: If the file is read-only.
+    """
+    target = Path(os.path.realpath(path))
+    if target.is_file():
+        if not os.access(target, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+        if not os.access(target.parent, os.W_OK):
+            target.write_bytes(content)
+            return
+    beside = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        beside.write_bytes(content)
+        rewrite_when_let(beside, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            beside.unlink(missing_ok=True)
+        raise
 
 
 def unlink_when_let(target: Union[str, Path], *, missing_ok: bool = True) -> None:

@@ -13,6 +13,7 @@ from typing import Optional
 
 import tomli_w
 
+from chartbook import jsonfile
 from chartbook.manifest import (
     find_latest_source_modification,
     _working_pipeline_ids,
@@ -243,6 +244,13 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                         inner = Path(full_path.name)
                     root_parts = _clean_parts(found.root.parts)
                     rel = Path("_external", *root_parts, inner) if root_parts else Path("_external", inner)
+                taken = {str(place).casefold() for source, place in publishing_plan.items() if source != Path(os.path.abspath(candidate))}
+                if str(publish_dir / rel).casefold() in taken:
+                    # `../data/a.csv` and `../../data/a.csv` are both data/a.csv without their dots: the second has a mark of its own folder
+                    import hashlib
+
+                    where = hashlib.sha256(str(Path(os.path.abspath(candidate)).parent).encode("utf-8", "surrogateescape")).hexdigest()[:8]
+                    rel = rel.with_name(f"{rel.stem}-{where}{rel.suffix}")
             dest = publish_dir / rel
             if dest.resolve() != full_path:
                 # By the path as declared: a link and its target, both declared, are both staged
@@ -265,26 +273,30 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         return kept
 
     def _add_scripts_of(base_dir, html_path, pipeline_manifest):
-        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box.
+        """The scripts, styles and pictures an ``.html`` exhibit loads from files in the project beside it.
+
+        Staged without them, it was an empty box, or a report with no pictures.
 
         Not one that an entry with ``publish = false`` holds: a chart that loads its data from it does not publish it.
         """
         from chartbook import hashing
-        from chartbook.sitefiles import scripts_beside
+        from chartbook.sitefiles import files_beside, scripts_beside
 
         if not isinstance(html_path, str) or not html_path.lower().endswith((".html", ".htm")) or hashing.is_pattern(html_path):
             return
-        scripts = scripts_beside(base_dir / html_path, base_dir)[0].values()
-        kept_back = _kept_back(base_dir, pipeline_manifest) if scripts else set()
-        for script in scripts:
-            if hashing.escapes(script, base_dir) is not None:
+        page = base_dir / html_path
+        # By where each is, once: a script is asked for by both
+        beside = dict.fromkeys(map(Path, (*scripts_beside(page, base_dir)[0].values(), *files_beside(page, base_dir)[0])))
+        kept_back = _kept_back(base_dir, pipeline_manifest) if beside else set()
+        for file in beside:
+            if hashing.escapes(file, base_dir) is not None:
                 continue
-            if os.path.realpath(script) not in kept_back:
-                _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
+            if os.path.realpath(file) not in kept_back:
+                _add_file_to_plan(base_dir, os.path.relpath(file, base_dir))
                 continue
             warnings.warn(
-                f"{html_path} loads {Path(os.path.relpath(script, base_dir)).as_posix()}, which publish = false keeps back: what is "
-                f"published may not draw.",
+                f"{html_path} loads {Path(os.path.relpath(file, base_dir)).as_posix()}, which publish = false keeps back: what is "
+                f"published may not show whole.",
                 UserWarning, stacklevel=2,
             )
 
@@ -406,17 +418,19 @@ def unbuilt_outputs(manifest) -> list:
     for pipeline_id in _working_pipeline_ids(manifest):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         base_dir = Path(pipeline_manifest["pipeline_base_dir"])
-        for table in ("dataframes", "charts", "tables", "models", "notebooks", "notes", "files"):
+        for table in ("dataframes", "charts", "tables", "models", "notebooks", "notes", "files", "claims"):
             for name, entry in (pipeline_manifest.get(table) or {}).items():
                 if not isinstance(entry, dict) or entry.get("publish") is False:
                     continue
                 # A table or query in a source has no path, and nothing to stage
-                for declared in (entry.get("path"), entry.get("preview_path") if table in ("charts", "tables") else None):
+                also = {"charts": ("preview_path",), "tables": ("preview_path", "data_path"), "models": ("metrics_path",), "claims": ("data_path", "body_path")}
+                for key in ("path", *also.get(table, ())):
+                    declared = entry.get(key)
                     if not isinstance(declared, str) or not declared:
                         continue
                     found = hashing.find_files(base_dir / declared)
                     if found is None or not found.files:
-                        missing.append(f"[{table}.{name}]")
+                        missing.append(f"[{table}.{name}]" + (f" ({key} = {declared!r})" if key in ("data_path", "body_path", "metrics_path") else ""))
                         break
     return missing
 
@@ -718,7 +732,7 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
                 if after != text:
                     staged.write_text(after, encoding="utf-8", newline="")
             elif suffix == ".ipynb":
-                notebook = current_notebook(json.loads(staged.read_text(encoding="utf-8")))
+                notebook = current_notebook(jsonfile.loads(staged.read_text(encoding="utf-8")))
                 changed = False
                 for cell in notebook.get("cells") or []:
                     if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":

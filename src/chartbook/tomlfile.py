@@ -24,6 +24,8 @@ from typing import Any, BinaryIO, Optional, Union
 
 import tomli
 
+from chartbook import jsonfile
+
 #: The byte-order mark, as text: what a UTF-8 file that begins with ``EF BB BF`` decodes to first.
 BOM = "﻿"
 
@@ -73,8 +75,44 @@ def read_text(path: Union[str, Path]) -> str:
     :raises OSError: If it cannot be opened.
     :raises NotUtf8Error: If it is not UTF-8 text.
     """
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.small) as f:
         return text_of(f.read(), path)
+
+
+def _meant(said: str, rest: str, *, after_line: bool) -> Optional[str]:
+    """What the parser's message most often means, for somebody who has not met TOML before; None where it says enough.
+
+    :param said: The parser's message.
+    :param rest: The line from the place it names on.
+    :param after_line: Whether that place is the end of a line.
+    """
+    if said == "Unclosed array":
+        return "a comma between two items, or the closing ], is missing before this place"
+    if said == "Unclosed inline table":
+        return "a comma between two entries, or the closing }, is missing before this place"
+    if said.startswith("Expected ']' at the end of a table") and not after_line:
+        return "a name in [ ] is made of the letters a to z, digits, _ and -, with no space"
+    if said.startswith("Illegal character '\\n'"):
+        return "the closing quote of this line is missing"
+    if said.startswith(("Unescaped '\\'", "Invalid hex value")):
+        return "in a path, write / and not \\, on Windows too; in a formula, write each \\ twice, or put the text in single quotes"
+    if said.startswith("Expected '=' after a key"):
+        if rest.startswith("/"):
+            return "a name with a / in it goes in quotes, as in \"acme/rates\" = {}"
+        return "write `key = value`, with = and not :" if rest.startswith(":") else "write `key = value`, and no space inside the key"
+    if said.startswith("Expected newline or end of document"):
+        return "one line holds one `key = value`, and a quote inside a text is written \\\""
+    if said == "Invalid statement" and rest.startswith("//"):
+        return "a comment begins with #"
+    if said == "Cannot overwrite a value":
+        return "this key is written twice"
+    if said == "Invalid value":
+        if rest.startswith(("\u201c", "\u201d", "\u2018", "\u2019")):
+            return "these quotes are curly: type straight ones"
+        if rest.split("#")[0].strip() in ("True", "False", "TRUE", "FALSE"):
+            return "true and false are written in small letters"
+        return "text goes in quotes" if rest.strip() else "nothing is written after ="
+    return None
 
 
 def loads(text: str) -> dict[str, Any]:
@@ -88,7 +126,10 @@ def loads(text: str) -> dict[str, Any]:
     except TOMLDecodeError as error:
         marks = [number for number, line in enumerate(text.splitlines(), start=1) if line.startswith(("<<<<<<< ", ">>>>>>> "))]
         if not marks:
-            raise
+            meant = _meant(error.msg, text[error.pos:].partition("\n")[0], after_line=text[error.pos:error.pos + 1] in ("\n", ""))
+            if meant is None:
+                raise
+            raise TOMLDecodeError(f"{error.msg}: {meant}", text, error.pos) from None
         # As tomli's own, so that what reads a place out of it still does
         raise TOMLDecodeError(f"Git's conflict marks are in it, at line {marks[0]}: edit it to what it should say, and take them out", text, error.pos) from None
     except RecursionError as error:
@@ -113,7 +154,7 @@ def read(path: Union[str, Path]) -> dict[str, Any]:
     :raises NotUtf8Error: If it is not UTF-8 text.
     :raises TOMLDecodeError: If it is not TOML.
     """
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.small) as f:
         return load(f, path)
 
 

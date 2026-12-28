@@ -187,7 +187,8 @@ def add(folder, pipeline, target):
             raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()
         except ValueError:  # on another drive (Windows), where no relative path reaches it
             raw[pipeline] = target.as_posix()
-        path.touch()
+        if not path.exists():
+            path.touch()
         _write_in_its_place(path, tomli_w.dumps(raw))
     return path
 
@@ -219,7 +220,7 @@ def provenance(folder):
         try:
             commit = code_of(target).commit
             dirty = bool(uncommitted(target))
-        except Exception:
+        except Exception:  # noqa: BLE001 - both are shown as not known
             commit, dirty = None, None
         result.append({"pipeline": pipeline, "path": str(target), "commit": commit, "uncommitted": dirty})
     return result

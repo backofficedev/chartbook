@@ -8,13 +8,17 @@ import threading
 import warnings
 from pathlib import Path
 
+import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _surroundings, formats, lock, run, snapshot
+from chartbook import _surroundings, data, formats, lock, run, snapshot, tables, units
 from chartbook import store as stores
 from chartbook.cli import main
+from chartbook.errors import AssetNotDeclaredError, UnreadableTableError
 from chartbook.manifest import _warn_misspelled, load_manifest
+from chartbook.refs import KIND_TABLES
+from chartbook.resolve import resolve
 from chartbook.store import FolderStore
 
 
@@ -212,3 +216,211 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
     assert "if the data was meant to change, `chartbook lock outputs --update`, commit, then `chartbook snapshot`." in second.output
+
+
+class TestANameThatIsNotDeclared:
+    """What the error of a wrong name says to do has to work when it is done."""
+
+    @pytest.fixture
+    def folder(self, tmp_path):
+        (tmp_path / "chartbook.toml").write_text(
+            '[project]\nid = "acme/mine"\n\n[dataframes.fc]\npath = "./_data/fc.csv"\n\n'
+            '[dependencies]\n"acme/rates" = {}\n', encoding="utf-8", newline="\n",
+        )
+        return tmp_path
+
+    @staticmethod
+    def _error(folder, ref, kind="dataframe"):
+        with pytest.raises(AssetNotDeclaredError) as said:
+            resolve(ref, kind=kind, start_dirs=[folder])
+        return str(said.value)
+
+    @pytest.mark.parametrize("ref", ["yields", "rates"])
+    def test_a_dependencys_dataframe_without_its_pipeline(self, folder, ref):
+        kept = lock.Lock(root="acme/mine")
+        kept.assets = {
+            f"acme/rates:{name}": {"kind": "Table" if "/" in name else "Dataframe", "id": f"acme/rates:{name}", "pipeline": "acme/rates"}
+            for name in ("yields", "table/yields")
+        }
+        lock.write_lock(kept, folder / "chartbook.lock")
+        assert "refer to it as 'acme/rates:yields'.\n" in self._error(folder, ref)
+
+    def test_a_files_name(self, folder):
+        said = self._error(folder, "fc.csv")
+        assert "Did you mean 'fc'?" in said and "To register it" not in said
+
+    @pytest.mark.parametrize("kind", ["dataframe", "chart", "table", "claim", "model", "file", "note", "notebook"])
+    @pytest.mark.parametrize("name", ["other", "other.csv", "v1.2"])
+    def test_the_table_it_says_to_add_loads(self, folder, kind, name):
+        said = self._error(folder, f"{kind}/{name}", kind=None)
+        table = "\n".join(line.strip() for line in said.splitlines() if line.startswith("    "))
+        with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
+            file.write(f"\n{table}\n")
+        added = {k: v for k, v in load_manifest(folder).items() if isinstance(v, dict)}
+        assert name.removesuffix(".csv") in added[KIND_TABLES[kind]]
+
+
+@pytest.mark.parametrize("text, meant", [
+    ('a = ["x" "y"]', "a comma between two items"),
+    ('a = [\n  "x"\n  "y"\n]', "a comma between two items"),
+    ('[dataframes.my rates]', "with no space"),
+    ('[p]\npath = ./x.csv', "text goes in quotes"),
+    ('[p]\nname = \u201cRates\u201d', "type straight ones"),
+    ('[p]\nkeep = True', "in small letters"),
+    ('[p]\nname =', "nothing is written after ="),
+    ('[p]\nname = "Rates\npath = "x"', "the closing quote"),
+    ('[p]\npath = "_data\\rates.csv"\nx = "\\Users"', "write / and not"),
+    ('[p]\npath = "C:\\Users\\ann"', "write / and not"),
+    ('[claims.c]\nbody = "$\\alpha$ was high"', "in a formula, write each \\ twice, or put the text in single quotes"),
+    ('[p]\nname: "Rates"', "with = and not :"),
+    ('[p]\ndescription = "The "best" one"', "a quote inside a text"),
+    ('[p]\n// a comment', "begins with #"),
+    ('[p]\nacme/rates = {}', 'in quotes, as in "acme/rates"'),
+    ('[p]\na = 1\na = 2', "written twice"),
+])
+def test_a_slip_in_toml_is_said_in_words(tmp_path, text, meant):
+    """The parser says "Unclosed array" of a comma left out: true, and no help on a first day."""
+    (tmp_path / "chartbook.toml").write_text(text + "\n", encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=r"chartbook.toml is not valid TOML: .*\(at line \d") as said:
+        load_manifest(tmp_path)
+    assert meant in str(said.value)
+
+
+@pytest.mark.parametrize("name, what", [("rates.xlsx", "an Excel workbook"), ("rates.dta", "a Stata file"), ("rates.json", "a JSON file")])
+def test_a_table_of_another_program_is_said(tmp_path, name, what):
+    """`chartbook run` locked its bytes and said it was built; nothing said that no read takes it but the read."""
+    (tmp_path / "chartbook.toml").write_text(f'[dataframes.rates]\npath = "./{name}"\ndocs = "d"\n', encoding="utf-8", newline="\n")
+    (tmp_path / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (tmp_path / name).write_bytes(b"no table")
+    checked = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
+    assert checked.exit_code == 0 and f"[dataframes.rates] path: {name} is {what}" in " ".join(checked.output.split()), checked.output
+    with pytest.raises(UnreadableTableError, match=f"{name} is {what}.*declare the file under"):
+        data.load("rates", project_dir=tmp_path)
+
+
+def test_dependencies_written_as_pyproject_has_them(tmp_path):
+    (tmp_path / "chartbook.toml").write_text('[project]\nname = "Rates"\ndependencies = ["acme/rates"]\n', encoding="utf-8", newline="\n")
+    with pytest.warns(UserWarning, match=r"'dependencies' in \[project\] is ignored\. .*write \[dependencies\] on a line by itself"):
+        load_manifest(tmp_path)
+
+
+def test_get_docs_of_a_name_the_snapshot_has_not(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    folder = tmp_path / "rates"
+    folder.mkdir()
+    (folder / "chartbook.toml").write_text('[dataframes.yields]\npath = "./yields.csv"\n', encoding="utf-8", newline="\n")
+    (folder / "yields.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    for words in (["init", "-q"], ["add", "-A"], ["-c", "user.name=A", "-c", "user.email=a@example.invalid", "commit", "-qm", "x"]):
+        subprocess.run(["git", *words], cwd=folder, check=True)
+    snapshot.make(folder, FolderStore(tmp_path / "store"), ask=False)
+    said = CliRunner().invoke(main, ["get-docs", "rates:yield"])
+    assert said.exit_code == 1 and "did you mean 'yields'?" in said.output, said.output
+    assert "it has yields" in CliRunner().invoke(main, ["get-docs", "rates:prices"]).output
+
+
+def test_no_snapshot_is_made_that_could_not_be_read_again(tmp_path):
+    """`format = 3` went into the record, which every command then refused: `store gc` of the whole store, too."""
+    store = FolderStore(tmp_path / "store")
+    folder = _repository(tmp_path / "rates")
+    file = folder / "chartbook.toml"
+    file.write_text(file.read_text(encoding="utf-8") + '[dataframes.yields]\npath = "chartbook.toml"\nformat = 3\n', encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qam", "z"], cwd=folder, check=True)
+    with pytest.raises(snapshot.SnapshotError, match="yields' has a location.format that is not text. Correct its entry in chartbook.toml"):
+        snapshot.make(folder, store, ask=False)
+    assert snapshot.readable_snapshots(store) == ([], []) and store.records() == []
+
+
+def test_a_dataframe_that_no_step_of_the_build_makes(tmp_path, monkeypatch):
+    """The script's own `chartbook docs build` said to type `chartbook run`, which had just been typed."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_RUN_SCRIPT", "build")
+    (tmp_path / "chartbook.toml").write_text(
+        '[scripts]\nbuild = "doit"\n[dataframes.old]\npath = "./old.csv"\n[dataframes.gdp]\npath = "./gdp.csv"\n', encoding="utf-8", newline="\n"
+    )
+    (tmp_path / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (tmp_path / "old.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    said = " ".join(CliRunner().invoke(main, ["docs", "build", "--project-dir", str(tmp_path)]).output.split())
+    assert "dataframes.gdp.path" in said and "a task in dodo.py" in said and "`chartbook run` runs the build script" not in said, said
+
+
+def test_a_table_of_a_toml_file_is_no_dataframe(tmp_path):
+    """The message named `table_path`, a key that a manifest is refused for."""
+    (tmp_path / "chartbook.toml").write_text('[tables.fit]\npath = "./fit.toml"\n', encoding="utf-8", newline="\n")
+    (tmp_path / "fit.toml").write_text("alpha = 0.42\n", encoding="utf-8", newline="\n")
+    with pytest.raises(TypeError, match=r"keeps its values in a \.toml file, and only a table whose data is a \.csv") as said:
+        tables.load("fit", project_dir=tmp_path).to_dataframe()
+    assert "table_path" not in str(said.value)
+
+
+def test_path_of_a_name_with_no_kind_keeps_its_pipeline(tmp_path, monkeypatch):
+    """`chartbook path rates:yields` was told to write `<kind>/yields`: this pipeline's."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "chartbook.toml").write_text('[dependencies]\n"acme/rates" = {}\n', encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["path", "acme/rates:yields"]).output
+    assert "write it as acme/rates:<kind>/yields" in said, said
+
+
+@pytest.mark.parametrize("label, stored, said", [("5%", 0.05, True), ("50 bps", 0.005, True), ("5%", 0.06, False), ("5 USD", 0.05, False)])
+def test_a_share_stored_with_no_unit(label, stored, said):
+    """`5%` for a stored 0.05 was told only that 0 pct was expected."""
+    found = units.check_prose_match(stored, label)
+    assert not found.ok and (f'{{ value = {stored}, unit = "decimal" }}' in found.message) is said, found.message
+    assert not said or units.check_prose_match(stored, label, stored_unit="decimal").ok
+
+
+def test_the_format_given_with_no_name(tmp_path, monkeypatch):
+    """`data.load("yields", "pandas")` looked for a pipeline named yields in the catalog."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "catalog.toml").write_text(f'[stores.default]\nurl = "{tmp_path.as_posix()}"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(TypeError, match=r"data\.load\('yields', format='pandas'\)"):
+        data.load("yields", "pandas", catalog_path=tmp_path / "catalog.toml")
+
+
+def test_completion_names_the_modules():
+    """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
+    named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout
+    assert {"assets", "claims", "data", "files", "models", "tables"} <= set(named.split())
+
+
+def test_a_name_alone_outside_a_pipeline_says_how_to_name_one_in_the_store(tmp_path):
+    with pytest.raises(FileNotFoundError, match="data.load..rates:yields"):
+        data.load("yields", project_dir=tmp_path)
+
+
+def _paths_of(command, words=()):
+    """Every parameter of the tool that takes a path, as ("docs build", its name, its type)."""
+    for param in command.params:
+        if isinstance(param.type, click.Path):
+            yield " ".join(words), param.name, param.type
+    for name, under in getattr(command, "commands", {}).items():
+        yield from _paths_of(under, (*words, name))
+
+
+class TestAHomeFolderWrittenAsATilde:
+    """`--publish-dir=~/site`, or quoted, or in cmd.exe, made a folder named `~` in the project."""
+
+    def test_every_path_the_tool_takes_reads_it(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        (tmp_path / "there").mkdir()
+        (tmp_path / "there.csv").write_text("a\n", encoding="utf-8", newline="\n")
+        found = list(_paths_of(main))
+        assert len(found) > 40
+        literal = []
+        for command, name, kind in found:
+            given = "~/there.csv" if not kind.dir_okay else "~/there"
+            if Path(kind.convert(given, None, None)) != tmp_path / given[2:]:
+                literal.append(f"chartbook {command}: {name}")
+        assert not literal, literal
+
+    def test_no_folder_named_so_is_made(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        folder = tmp_path / "rates"
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text('[project]\nid = "rates"\nname = "Rates"\n', encoding="utf-8", newline="\n")
+        monkeypatch.chdir(folder)
+        made = CliRunner().invoke(main, ["publish", "--publish-dir", "~/public-site"])
+        assert made.exit_code == 0, made.output
+        assert (tmp_path / "public-site" / "rates" / "chartbook.toml").is_file()
+        assert not (folder / "~").exists()

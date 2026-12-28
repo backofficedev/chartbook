@@ -280,7 +280,7 @@ def repository_slug(url: str) -> Path:
     """
     text = strip_url_credentials(url.strip())
     scp_like = _SCP_LIKE.match(text)
-    with_scheme = re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?([^/:]*)(?::(\d+))?/(.*)$", text)
+    with_scheme = re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?([^/:]*)(?::(\d+))?/(.*)\Z", text)
     if with_scheme and not text.lower().startswith("file:"):
         host, port, path = with_scheme.group(1), with_scheme.group(2), with_scheme.group(3)
         if port:

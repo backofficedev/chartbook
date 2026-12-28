@@ -708,15 +708,15 @@ def _normalize_latex_value(raw: str) -> str:
 
 
 # Patterns for date recognition
-_ISO_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-_ISO_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
-_YEAR_RE = re.compile(r"^((?:19|20)\d{2})$")
-_QUARTER_A_RE = re.compile(r"^(\d{4})\s*[- ]?Q([1-4])$", re.IGNORECASE)
-_QUARTER_B_RE = re.compile(r"^Q([1-4])\s+(\d{4})$", re.IGNORECASE)
-_NAMED_MDY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{1,2}),\s*(\d{4})$")
-_NAMED_DMY_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]+)\.?,?\s+(\d{4})$")
-_NAMED_MY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{4})$")
-_SLASH_DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{2,4}$")
+_ISO_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\Z")
+_ISO_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})\Z")
+_YEAR_RE = re.compile(r"^((?:19|20)\d{2})\Z")
+_QUARTER_A_RE = re.compile(r"^(\d{4})\s*[- ]?Q([1-4])\Z", re.IGNORECASE)
+_QUARTER_B_RE = re.compile(r"^Q([1-4])\s+(\d{4})\Z", re.IGNORECASE)
+_NAMED_MDY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{1,2}),\s*(\d{4})\Z")
+_NAMED_DMY_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]+)\.?,?\s+(\d{4})\Z")
+_NAMED_MY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{4})\Z")
+_SLASH_DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{2,4}\Z")
 
 
 def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
@@ -782,7 +782,7 @@ def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
 # Numeric literal pattern with optional approximate marker, sign, currency, number, scale/unit
 # Linear: a digit, then anything up to the closing parenthesis. (Written as ``\d[\d,]*(?:\.\d+)?\s*[^)]*``
 # it matched the same texts, and backtracked over each digit run twice: a written ``(111...`` of 500 KB took minutes.)
-_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*(?:[+\-−$€£¥]\s*)?\d[^)]*\)$")
+_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*(?:[+\-−$€£¥]\s*)?\d[^)]*\)\Z")
 #: The longest label with a digit in it read as a value: a longer one is never a number someone wrote, and is refused unread
 MAX_VALUE_CHARS = 256
 _NUMERIC_LABEL_RE = re.compile(
@@ -792,7 +792,7 @@ _NUMERIC_LABEL_RE = re.compile(
     r"(?:(?P<sign2>[+\-−])\s*)?"
     # A thousands group never starts with 0: 0,500 is a European decimal, refused (below), never 500
     r"(?P<num>(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-    r"(?P<tail>.*)$"
+    r"(?P<tail>.*)\Z"
 )
 
 
@@ -1251,11 +1251,20 @@ def check_prose_match(
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
     stored_hint = f"{stored_value} {src_spec.canonical}" if src_spec is not None else f"{stored_value}"
+    meant = ""
+    if src_spec is None and parsed.unit is not None and "scale" not in q:
+        # A share kept as 0.05, with no unit to say so, and written as 5%
+        try:
+            as_share = convert(stored_value, parse_unit("decimal"), parsed.unit, allow_strip_period=True)
+        except UnitError:
+            as_share = None
+        if as_share is not None and abs(written - as_share) <= half_ulp:
+            meant = f" If {stored_value} is a share, store its unit with it: {{ value = {stored_value}, unit = \"decimal\" }}."
     return MatchResult(
         ok=False,
         message=(
             f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
-            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint})."
+            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint}).{meant}"
         ),
         expected_display=f"{rounded}{unit_hint}",
     )

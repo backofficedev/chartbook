@@ -19,7 +19,7 @@ The URL names the workspace's host, the warehouse's HTTP path (its
 name without them is found in. Every part is optional in a manifest, since
 the machine may supply it; a manifest's URL names no user, no token and no
 way of signing in. The driver is the Databricks SQL connector, which
-``pip install chartbook[databricks]`` installs.
+``pip install "chartbook[databricks]"`` installs.
 
 **The host comes from the machine, and so does the token.** A token is sent
 only to a host this machine names: the host of the machine's URL for the
@@ -474,7 +474,7 @@ class DatabricksBackend(Backend):
             finally:
                 try:
                     connection.close()
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001 - closing what is done with
                     pass
 
         # Each batch is checked in `checked`: validate_schema= came only in Polars 1.25

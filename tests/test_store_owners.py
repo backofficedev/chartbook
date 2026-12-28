@@ -175,6 +175,15 @@ class TestOwners:
         _as(monkeypatch, tmp_path, "")
         assert "git config --global user.email" in _say("own", "course", code=1)
 
+    def test_own_of_a_store_that_may_only_be_read_names_its_file_and_not_a_temporary_one(self, stores, tmp_path, monkeypatch):
+        def refused(source, target):
+            raise PermissionError(13, "Permission denied", str(source))
+
+        monkeypatch.setattr("chartbook.store.replace_when_let", refused)
+        _as(monkeypatch, tmp_path, SAM)
+        said = _say("own", "course", code=1)
+        assert "store.json: Permission denied. Its owner is as it was." in " ".join(said.split()) and ".tmp" not in said, said
+
     def test_info_says_whose_each_is(self, stores, tmp_path):
         _, course = stores
         course.set_owner(SAM)

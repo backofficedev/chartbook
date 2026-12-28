@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -48,6 +49,7 @@ where = json.loads(os.environ["PROBE_WHERE"])
 counts = {name: 0 for name in where}
 counts.update(programs=0, git=0, stats=0)
 started = []
+opening = [None]
 def place(path):
     try:
         path = os.path.normcase(os.path.abspath(os.fsdecode(path)))
@@ -56,8 +58,11 @@ def place(path):
     return next((name for name, folder in where.items() if path.startswith(folder)), None)
 def hook(event, args):
     if event in ("open", "os.listdir", "os.scandir") and args and not isinstance(args[0], int):
+        # An open() that is given an opener tells of two: itself, and the opener's os.open, whose mode is None. It is one
+        again = event == "open" and args[1] is None and opening[0] == args[0]
+        opening[0] = args[0] if event == "open" and args[1] is not None else None
         name = place(args[0] if args[0] is not None else ".")
-        if name:
+        if name and not again:
             counts[name] += 1
     elif event == "subprocess.Popen":
         words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line
@@ -295,7 +300,7 @@ BUDGETS = [
     Budget("store info", opens=81, each=10, stats=(160, 10), git=(6, 0)),
     Budget("store ls", opens=31, each=4, stats=(110, 14)),
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
-    Budget("store gc --dry-run", opens=256, each=63, stats=(590, 143), git=(5, 0)),
+    Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
     Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("run", opens=143, each=6, stats=(860, 14), git=(13, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
@@ -411,6 +416,28 @@ class TestEveryCommandHasABudget:
         # `store gc` skips a store that is another person's, and then costs nothing
         assert "yours" in small[[budget.args for budget in BUDGETS].index("store gc --dry-run")]["said"]
         assert not wrong, "\n".join(["Slower than its budget:", *wrong])
+
+    def test_a_gc_that_clears_twice_as_many_snapshots_costs_twice_as_much(self, tmp_path):
+        """It read every record of the store again for each one it cleared: a thousand took a million looks at the disk."""
+        world = _world(tmp_path.resolve(), 1)
+        store = Path(world.env["CHARTBOOK_STORE"])
+        newest = max((store / "snapshots" / "acme+up").glob("*Z_*"))
+        _done(world, world.project, "store", "gc", "--yes")  # what the scratch store itself can let go of
+        looks = []
+        for many in (20, 40, 80):
+            for number in range(many):  # snapshots of that many earlier commits, which nothing uses
+                commit, name = f"{number + 1:02x}" * 20, f"2020-01-01T0000{number % 60:02d}Z_" + f"{number + 1:02x}" * 6
+                folder = store / "snapshots" / "acme+up" / name
+                shutil.copytree(newest, folder)
+                record = folder / "_chartbook" / "snapshot.json"
+                document = json.loads(record.read_text(encoding="utf-8").replace(newest.name, name))
+                document["code"]["commit"], document["made_at"] = commit, f"2020-01-01T00:00:{number % 60:02d}.{number:06d}Z"
+                record.chmod(0o644)
+                record.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+            cost = _measure(world, ("store", "gc", "--yes"))
+            assert cost["code"] == 0 and f"Moved {many} snapshots" in cost["said"], cost["said"]
+            looks.append(cost["stats"] + cost["store"])
+        assert looks[2] - looks[1] < 2.3 * (looks[1] - looks[0]), f"looked at the disk {looks} times to clear 20, 40 and 80 snapshots"
 
     @pytest.mark.parametrize(
         ("args", "seconds"), [("run", 2.5), ("run --check", 1.5), ("lock --check", 0.8), ("lineage", 0.6), ("path dataframe/copy", 0.6)]

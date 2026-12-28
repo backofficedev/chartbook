@@ -1,4 +1,4 @@
-| Model Name                     | {{model_name | cell}}                                                                     |
+| Model Name                     | {{model_name | name | cell}}                                                                     |
 |--------------------------------|--------------------------------------------------------------------------------------|
 | Model ID                       | [`{{pipeline_id}}:model/{{model_id}}`]({{link_to_model_docs}})                         |
 | Description                    | {{model_manifest.description | cell}}                                                     |

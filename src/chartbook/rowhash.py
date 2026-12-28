@@ -69,6 +69,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional, Union
 
+from chartbook import jsonfile
+
 #: What every rows hash begins with: the name of the form. A change to the
 #: form takes another name here and another prefix on the hash.
 FORM = b"chartbook/rows/v1\n"
@@ -2247,7 +2249,7 @@ def _read_fields_cache(path: Optional[Path], key: str) -> Optional[dict]:
         return None
     try:
         with open(path, encoding="utf-8") as f:
-            payload = json.load(f)
+            payload = jsonfile.load(f)
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(payload, dict) or payload.get("key") != key:
@@ -2778,7 +2780,7 @@ def _hash_in(
     if ALL not in rows and not _dated_by(schema, date_col):
         try:
             total = int(table.scan().select(pl.len()).collect().item())
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - a count in a message, 0 where it cannot be read
             total = 0
         return Compared(sorted(rows) or [ALL], 0, 0, total, index_column, undated=True)
     if ALL in rows:

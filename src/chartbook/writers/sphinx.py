@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+import os
 import posixpath
 import re
 import string
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
+from urllib.parse import quote
 
 import jinja2
 import polars as pl
@@ -116,7 +118,7 @@ _CHART_PAGE = (
 
 #: The sections of a model page: title and freshness, the write-up, then the
 #: scores, versions, what it was trained on, files, panel and manifests.
-_MODEL_PAGE_HEAD = """# Model: `{{pipeline_id}}:model/{{model_id}}` - {{model_name}}
+_MODEL_PAGE_HEAD = """# Model: `{{pipeline_id}}:model/{{model_id}}` - {{model_name | heading}}
 
 {% include "freshness.md" %}
 
@@ -190,7 +192,7 @@ A version is made by a snapshot. Its name is the start of the model's content ha
 
 #: The sections of a files asset's page: title and freshness, the write-up,
 #: then its files, a preview, how to read it, the panel and the manifests.
-_FILES_PAGE_HEAD = """# Files: `{{pipeline_id}}:file/{{files_id}}` - {{files_name}}
+_FILES_PAGE_HEAD = """# Files: `{{pipeline_id}}:file/{{files_id}}` - {{files_name | heading}}
 
 {% include "freshness.md" %}
 
@@ -317,12 +319,23 @@ def _without_markup(value: object) -> str:
     return " ".join("".join(_without_html(c) for c in plain_line(value)).split())
 
 
+def _name_text(value: object) -> str:
+    """A name a person gave, as one line of Markdown in which no HTML starts. Emphasis, code and math in it are read.
+
+    A line break in a chart's name ended its heading, and the list of
+    charts, and what came after was a list or a heading of its own;
+    ``<!--`` in one commented out the rest of the page.
+    """
+    text = " ".join(str(value).split())
+    # What is in code is shown as it is. A look-alike, as for anyone else's text (_as_text): Sphinx's theme and ABlog
+    # take a page's title as text, and set it into other pages as HTML
+    return re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)|&(?=#?\w+;)|<(?=[A-Za-z/!?])", lambda found: found[0] if found[1] else {"&": "&amp;", "<": "‹"}[found[0]], text)
+
+
 def _heading_text(value: object) -> str:
-    """Text that ends a heading: Python-Markdown (MkDocs) takes a run of # at a heading's end for its closing marks, so they are escaped; CommonMark shows the escaped ones as written too."""
-    text = str(value)
+    """A name for the end of a heading: Python-Markdown (MkDocs) takes a run of # there for the heading's closing marks, and one that ends in a backslash for no heading, so both are escaped; CommonMark shows the escaped ones as written too."""
+    text = _name_text(value)
     stripped = text.rstrip("#")
-    if stripped == text:
-        return text
     # A backslash just before them would escape the first escape: each is doubled
     before = stripped.rstrip("\\")
     return before + "\\\\" * (len(stripped) - len(before)) + "\\#" * (len(text) - len(stripped))
@@ -355,9 +368,9 @@ def _readme_body(lines: list) -> str:
             break
     if rest and re.match(r"^ {0,3}#(?:[ \t]|$)", rest[0]):
         rest = rest[1:]
-    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*$", rest[0], re.I):
+    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*\Z", rest[0], re.I):
         rest = rest[1:]
-    elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+[ \t]*$", rest[1]):
+    elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+\s*\Z", rest[1]):
         rest = rest[2:]
     else:
         while whole and not whole[0].strip():
@@ -468,6 +481,11 @@ def _one_printed_line(value: object) -> str:
     from chartbook.identity import plain_line
 
     return plain_line(value) if isinstance(value, str) else ""
+
+
+def _place(part: object) -> str:
+    """Where a link to a value of a claim or a table lands on its page in a catalog: an empty element with the part's name; nothing for a part of odd characters."""
+    return f'<span id="{part}"></span>' if isinstance(part, str) and re.fullmatch(r"[\w./-]+", part) else ""
 
 
 def _texts(value: object, as_written: bool = False) -> list:
@@ -694,6 +712,51 @@ class SphinxWriter:
         filename = Path(loc["path"]).name if isinstance(loc.get("path"), str) and loc["path"] else f"{_local_name(record)}.ipynb"
         return f"cb/notebooks/{_slug(record['pipeline'])}/{filename}"
 
+    def notebook_link(self, page: str) -> str:
+        """A link to another page, as it is written in a notebook: Sphinx reads one there as it does in Markdown."""
+        return page
+
+    def linked_pages(self, texts: Iterable[str], written_in: Path, pipeline: dict, base_dir: Path, from_page: str) -> dict:
+        """The relative links of markdown read from *written_in* that name the file of a page of this site, by each as written: where that page is.
+
+        The file of a declared note or notebook, the README, or one of the pipeline's own site pages, a notebook among them too. The markdown
+        is shown on *from_page*, away from the folder its links were written from, and led nowhere.
+        """
+        from chartbook.sitefiles import site_notebook
+        from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
+
+        if self.theme != "pipeline":
+            return {}
+        readme = (pipeline.get("docs") or {}).get("path")
+        pages = {posixpath.normpath(readme): self.pipeline_page_path(pipeline)} if isinstance(readme, str) else {}
+        site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
+        try:
+            folder = posixpath.normpath(Path(os.path.relpath(Path(written_in).parent, base_dir)).as_posix())
+            under = Path(os.path.relpath(site_folder, base_dir)).as_posix() if site_folder else ""
+        except (OSError, ValueError):
+            return {}
+        for page in (pipeline.get("site_pages") or []) if site_folder else []:
+            if str(page).endswith(".md") and not str(page).endswith("_toc.md"):
+                pages[posixpath.normpath(posixpath.join(under, page))] = str(page)
+        for record in self.records.values():
+            named = (record.get("location") or {}).get("path")
+            if record.get("kind") in ("Notebook", "Note") and record.get("pipeline") == pipeline.get("id") and isinstance(named, str):
+                pages[posixpath.normpath(named.replace("\\", "/"))] = self.page_path(record)
+        moved = {}
+        for text in texts:
+            for written in link_targets(text):
+                split = relative_target(as_the_page_reads(written))
+                named = posixpath.normpath(posixpath.join(folder, split[0])) if split else ""
+                page = pages.get(named)
+                if page is None and site_folder and named.lower().endswith(".ipynb"):
+                    page = site_notebook(site_folder, posixpath.relpath(named, under))
+                if page is not None:
+                    # As an address: with a space in it, `[x](a page.md)` is no link
+                    link = quote(posixpath.relpath(page, posixpath.dirname(from_page) or "."))
+                    link += "#" + re.sub(r"[\s()<>]", lambda sign: quote(sign[0], safe=""), split[1]) if split[1] else ""
+                    moved[written] = self.notebook_link(link) if from_page.endswith(".ipynb") else link
+        return moved
+
     def has_page(self, record: dict) -> bool:
         """Whether this site has a page of the record: a catalog has none of a note or a notebook, which are on their pipeline's own site."""
         return self.theme == "pipeline" or record.get("kind") not in ("Note", "Notebook")
@@ -748,9 +811,7 @@ class SphinxWriter:
             return None
         from_dir = posixpath.dirname(from_page) or "."
         rel = posixpath.relpath(target_path, from_dir)
-        if part is not None:
-            from urllib.parse import quote
-
+        if part is not None and target_rec.get("kind") in ("Table", "Claim"):  # a dataframe's page has no place of its own for a column
             html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
             # the id of the part's row on its page is the part as written (_data_lines); a browser decodes the fragment
             return f"{html_rel}#{quote(part, safe=_FRAGMENT_SAFE)}", True
@@ -1695,7 +1756,7 @@ class SphinxWriter:
             dot_or_dotdot="cb",
             pipeline_id=pipeline_id,
             notebook_list=[
-                f"{r.get('name', _local_name(r))} <cb/notebooks/{slug}/{Path((r.get('location') or {}).get('path', '')).stem}>"
+                f"{' '.join(str(r.get('name') or _local_name(r)).split())} <cb/notebooks/{slug}/{Path((r.get('location') or {}).get('path', '')).stem}>"
                 for r in notebooks
             ],
             notes_list=[f"cb/{_local_name(r)}.md" for r in notes],
@@ -2365,11 +2426,13 @@ class SphinxWriter:
             pictures = markdown_pictures([text], base_dir / docs["path"], base_dir, untrusted=untrusted_source())
         except (OSError, ValueError):
             return lines
-        if not pictures:
+        linked = self.linked_pages([text], base_dir / docs["path"], pipeline, base_dir, self.pipeline_page_path(pipeline))
+        if not pictures and not linked:
             return lines
         under = f"{NOTEBOOK_FILES_DIR}/{_slug(pipeline['id'])}"
         moved = {written: f"{under}/{_plain_path(relative)}" for written, relative in pictures.items()}
         self.readme_pictures[pipeline["id"]] = {moved[written]: relative for written, relative in pictures.items()}
+        moved = {**linked, **moved}
         # readlines() again, not splitlines(): a form feed inside a line is not a line break to the page
         return io.StringIO(_rewritten(text, moved), newline="\n").readlines()
 
@@ -2648,7 +2711,8 @@ class SphinxWriter:
                 "file_count", "files", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         location = record.get("location") or {}
-        # The charts made from this dataframe, by their local names
+        # The charts made from this dataframe, by their local names: they are its pipeline's, and the page may be another's chart
+        shown["linked_charts_of"] = record["pipeline"]
         shown["linked_charts"] = sorted(
             _local_name(other)
             for other_id in self._reversed["used_by"].get(record["id"], [])
@@ -2818,7 +2882,7 @@ class SphinxWriter:
         if facts:
             lines += [environment.get_template("freshness.md").render(freshness=facts), ""]
         lines += [
-            f'`{record["id"]}` · a {word} of [{_as_text(pipeline.get("name")) or _as_text(pipeline["id"])}](<{pipeline_link}>)',
+            f'`{record["id"]}` · a {word} of [{pipeline.get("name") or _as_text(pipeline["id"])}](<{pipeline_link}>)',
             "",
             *self._as_of(record, prefix, word),
         ]
@@ -2964,21 +3028,25 @@ class SphinxWriter:
             if vals:
                 lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
                 for k in sorted(vals):
-                    v = vals[k]
+                    v, at = vals[k], _place(k)
                     if isinstance(v, dict) and "value" in v:
-                        lines.append(f"| {_code(k)} | {_code(v['value'])} | {_code(v.get('unit', ''))} |")
+                        lines.append(f"| {at}{_code(k)} | {_code(v['value'])} | {_code(v.get('unit', ''))} |")
                     elif isinstance(v, dict) and "values" in v:
-                        lines.append(f"| {_code(k)} | {_code(v['values'])} | {_code(v.get('unit', ''))} |")
+                        lines.append(f"| {at}{_code(k)} | {_code(v['values'])} | {_code(v.get('unit', ''))} |")
                     else:
-                        lines.append(f"| {_code(k)} | {_code(v)} | |")
+                        lines.append(f"| {at}{_code(k)} | {_code(v)} | |")
                 lines += [""]
             tbl = stored.get("table") if isinstance(stored.get("table"), dict) else {}
             if isinstance(tbl.get("columns"), list) and tbl["columns"]:
+                from chartbook.writers import values as values_mod
+
                 cols = [str(c) for c in tbl["columns"]]
+                key_cols = values_mod.key_columns(tbl)
                 lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
                 for row in (tbl.get("rows") or [])[:PAGE_ROWS]:
                     if isinstance(row, dict):
-                        lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
+                        at = _place(values_mod.row_key(row, key_cols)) if key_cols else ""
+                        lines.append("| " + at + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
                 lines += [""]
                 more = _first_of(PAGE_ROWS, len(tbl.get("rows") or []), "rows")
                 if more:
@@ -3224,6 +3292,7 @@ class SphinxWriter:
             "name": _as_text(record.get("name")) or _as_text(name),
             "pull_method": _as_text(stored.get("pull_method")),
             "provider_links": _links(stored.get("provider_links")),
+            "linked_charts_of": record["pipeline"],
             "linked_charts": sorted(
                 _local_name(other)
                 for other_id in self._reversed["used_by"].get(record["id"], [])
@@ -3737,6 +3806,7 @@ def _sandboxed(paths: list, own: Optional[Path] = None) -> jinja2.Environment:
     environment.filters["literal"] = _literal
     environment.filters["cell"] = _in_a_table_cell
     environment.filters["heading"] = _heading_text
+    environment.filters["name"] = _name_text
     return environment
 
 

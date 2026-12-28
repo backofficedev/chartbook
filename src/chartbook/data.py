@@ -524,7 +524,13 @@ def load(
                 "To load through a catalog, data.load() needs both a pipeline "
                 "and a dataframe: data.load(pipeline=..., dataframe=...)."
             )
-        location = resolve(dataframe, pipeline=pipeline, catalog_path=catalog_path, start_dirs=start_dirs)
+        try:
+            location = resolve(dataframe, pipeline=pipeline, catalog_path=catalog_path, start_dirs=start_dirs)
+        except LookupError:
+            if ref is None or dataframe not in ("polars", "polars_eager", "polars-lazyframe", "pandas"):
+                raise
+            # data.load("yields", "pandas"): it was looked for as a pipeline of that name
+            raise TypeError(f"The format goes by its name: data.load({ref!r}, format={dataframe!r}).") from None
     else:
         if ref is None:
             raise TypeError(

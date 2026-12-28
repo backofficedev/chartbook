@@ -47,10 +47,10 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import hashing, tomlfile, units
+from chartbook import hashing, jsonfile, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import rewrite_when_let
 from chartbook.resolve import ClaimLocation, caller_start_dirs, resolve
 
 __all__ = [
@@ -733,8 +733,9 @@ class ClaimData:
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
         if self.table is None:
             raise TypeError(
-                f"{self._noun} {self.ref!r} has format {self.data_format!r}, not a keyed CSV table (table_path). "
-                f"Access values via {self._noun.lower()}['<key>']."
+                f"{self._noun} {self.ref!r} keeps its values in {'a .toml file' if self.data_format == 'toml' else 'chartbook.toml'}, "
+                f"and only a table whose data is a .csv is read as a dataframe. Read a value by its key, "
+                f"{self._noun.lower()}['<key>']."
             )
         return self.table.to_dataframe()
 
@@ -1228,12 +1229,21 @@ def _atomic_write_text(target: Path, text: str) -> bool:
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline=newline)
-        replace_when_let(tmp, target)
+        rewrite_when_let(tmp, target)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise
     return True
+
+
+def _refuse_null(item: Any, where: str) -> None:
+    """:raises ValueError: Naming the place, if a value to be written is null or holds one: TOML has none."""
+    if item is None:
+        raise ValueError(f"{where}: null is no value. Give it one, or leave it out.")
+    inner = item.items() if isinstance(item, Mapping) else enumerate(item) if isinstance(item, (list, tuple)) else ()
+    for key, one in inner:
+        _refuse_null(one, f"{where}.{key}")
 
 
 def _normalize_write_payload(
@@ -1243,15 +1253,17 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+        _refuse_null(item, f"{where}.{key}")
         if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
         elif isinstance(item, dict):
             parsed = parse_toml_payload({key: item}, where=where)
             normalized[key] = parsed[key]
-        elif isinstance(item, (list, tuple)):
-            normalized[key] = ClaimVector(values=list(item))
         else:
-            normalized[key] = ClaimValue(value=item)
+            try:
+                normalized[key] = ClaimVector(values=list(item)) if isinstance(item, (list, tuple)) else ClaimValue(value=item)
+            except ValueError as error:
+                raise ValueError(f"{where}.{key}: {error}") from None
     # Validate bounds before touching disk
     for key, item in normalized.items():
         if isinstance(item, ClaimValue):
@@ -1366,7 +1378,7 @@ def read_data_file(path: Union[str, Path]) -> dict:
     """What a claim's or table's TOML or JSON data file holds. :raises ValueError: That names the file, where it is neither."""
     try:
         if str(path).endswith(".json"):
-            return json.loads(tomlfile.read_text(path))
+            return jsonfile.loads(tomlfile.read_text(path))
         return tomlfile.read(path)
     except tomlfile.NotUtf8Error:
         raise  # names the file already
@@ -1381,7 +1393,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     base_dir = location.base_dir
     definition: dict[str, Any] = {}
     if location.definition_path is not None and location.definition_path.is_file():
-        definition = json.loads(location.definition_path.read_text(encoding="utf-8"))
+        definition = jsonfile.loads(location.definition_path.read_text(encoding="utf-8"))
         # Populate missing structural fields from canonical definition.json (pinned store bundles)
         for k in ("body", "data_format", "depends_on", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
             if k in definition and k not in entry:

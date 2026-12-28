@@ -1,8 +1,8 @@
 ## Chart Specs
 
-| Chart Name             | {{name | cell}}                                          |
+| Chart Name             | {{name | name | cell}}                                          |
 |------------------------|------------------------------------------------------------|
-| Chart ID               | {{chart_id | cell}}                                               |
+| Chart ID               | {{chart_id | literal}}                                               |
 {% if tags %}| Tags                   | {{tags | join(', ') | cell}}                                      |
 {% endif %}{% if start_date %}| Data Series Start Date | {{start_date | cell}}                                             |
 {% endif %}{% if frequency %}| Data Frequency         | {{frequency | cell}}                                              |
@@ -19,7 +19,7 @@
 ## Inputs
 
 {% for inp in depends_on_inputs %}{% if inp.unpublished %}- `{{inp.label}}` *(unpublished)*
-{% elif inp.link %}- [{{inp.label}}]({{inp.link}})
+{% elif inp.link %}- [`{{inp.label}}`]({{inp.link}})
 {% else %}- `{{inp.label}}`
 {% endif %}{% endfor %}{% endif %}{% if dataframe_manifest %}
 ## Dataframe Manifest

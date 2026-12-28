@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Union
 
+from chartbook import jsonfile
 from chartbook.index import INDEX_FILE, published, published_view
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
@@ -256,7 +257,7 @@ def read_index(path: Union[str, Path]) -> dict:
         path = path / INDEX_FILE
     with open(path, encoding="utf-8") as f:
         try:
-            index = json.load(f)
+            index = jsonfile.load(f)
         except ValueError as error:
             raise ValueError(f"{path} is not JSON: {error}") from None
     if not isinstance(index, dict) or not isinstance(index.get("records"), list):

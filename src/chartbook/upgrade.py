@@ -187,10 +187,12 @@ def write(plan: Plan) -> list:
             with open(handle, "w", encoding="utf-8", newline="") as out:
                 out.write((BOM if upgraded.bom else "") + upgraded.after)
             shutil.copymode(upgraded.path, temporary)
-    except OSError as error:
+    except BaseException as error:  # Ctrl-C too: what is beside the files goes
         for temporary, _ in staged:
             temporary.unlink(missing_ok=True)
-        raise NotWritten(f"Nothing was written: {error}") from None
+        if isinstance(error, OSError):
+            raise NotWritten(f"Nothing was written: {error}") from None
+        raise
     written = []
     for n, (temporary, path) in enumerate(staged):
         try:
@@ -202,6 +204,10 @@ def write(plan: Plan) -> list:
             raise NotWritten(
                 f"{shown(path)} was not written: {error}." + (f" Already written: {done}." if done else " Nothing was written.")
             ) from None
+        except BaseException:
+            for left, _ in staged[n:]:
+                left.unlink(missing_ok=True)
+            raise
         written.append(path)
     return written
 
@@ -442,7 +448,7 @@ def _v1_project(v1: dict, project_type: str, by_hand: list) -> dict:
     if readme and readme.lstrip("./") != "README.md":
         project["readme"] = readme
     copyright_ = site.get("copyright", "")
-    if copyright_ and copyright_ != str(datetime.now().year):
+    if copyright_ and copyright_ != str(datetime.now().year):  # noqa: DTZ005 - the year it is here
         project["copyright"] = copyright_
     put("logo", site.get("logo_path"))
     put("favicon", site.get("favicon_path"))

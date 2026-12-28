@@ -318,6 +318,8 @@ class TestRef:
             ("select '--x' from t;", "select '--x' from t"),
             ('select "a;b" from t; -- c', 'select "a;b" from t'),
             ("select 1 /* ; */;", "select 1 /* ; */"),
+            ("select 1; /* one */ -- two", "select 1"),
+            ("select 1; /* one */\n/* two */", "select 1"),
             ("select 'open; -- x", "select 'open; -- x"),  # a string left open: the comment stays, and the engine says so
             ("select 'open; -- x;", "select 'open; -- x"),  # the semicolon goes whatever the scanner makes of the rest
             # DuckDB's other quotes, found by a second reviewer

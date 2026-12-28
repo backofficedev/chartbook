@@ -11,7 +11,6 @@ inversion (``docs_src/design/cross-links.md``).
 from __future__ import annotations
 
 import html
-import json
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
@@ -21,6 +20,7 @@ from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
+from chartbook import jsonfile
 from chartbook.identity import match_pipeline_ref
 from chartbook.refs import AssetRef, parse_asset_ref
 
@@ -42,7 +42,7 @@ _SKIP_DIRECTIVES = frozenset({
 })
 
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
-_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)$")
+_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)\Z")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 #: A comment or a code span, whichever starts first, as CommonMark reads them: `<!--` in code opens no comment
 _COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
@@ -125,7 +125,7 @@ def _blank_preserving_newlines(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
-_FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*$")
+_FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*\Z")
 
 
 class _FirstAtLeast:
@@ -1105,7 +1105,7 @@ def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
     from chartbook.utils import current_notebook
 
     try:
-        data = current_notebook(json.loads(notebook_path.read_text(encoding="utf-8")))
+        data = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return []
     cells = data.get("cells") if isinstance(data, dict) else None

@@ -523,7 +523,7 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
                 j = k
         return j
     if name in _LAST_ARGUMENT:
-        j = i
+        arg, j = None, i
         for _ in range(_LAST_ARGUMENT[name] + 1):
             _, j = _optional(text, j)
             arg, j = _group(text, j)

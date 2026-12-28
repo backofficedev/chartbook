@@ -138,7 +138,8 @@ def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes
     rewritten = sw.rewrite_cb(note_file.read_text(encoding="utf-8"), "cb/note1.md", pid)
     assert "](dataframes/notes_pipeline/dataframe_0.md)" in rewritten
     assert "](charts/notes_pipeline.chart_0_0.md)" in rewritten
-    assert '<a href="dataframes/notes_pipeline/dataframe_0.html#col_a">a specific column</a>' in rewritten
+    # A dataframe's page has no place of its own for a column
+    assert "[a specific column](dataframes/notes_pipeline/dataframe_0.md)" in rewritten
     cited_md = sw.cited_by_section(df_rec, sw.dataframe_page_path(df_rec))
     assert "## Cited By" in cited_md and "note1.md" in cited_md
 

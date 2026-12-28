@@ -47,9 +47,9 @@ from typing import Optional
 import tomli
 import tomli_w
 
-from chartbook import tomlfile
+from chartbook import jsonfile, tomlfile
 
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import replace_when_let, rewrite_when_let
 
 #: The environment variable that says where the store is, when it is set.
 STORE_ENV_VAR = "CHARTBOOK_STORE"
@@ -294,7 +294,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
                 f"or \"\" for none."
             )
         host = host.strip()
-        if not re.match(r"^([A-Za-z]:)?[\\/]$", host):
+        if not re.match(r"^([A-Za-z]:)?[\\/]\Z", host):
             host = host.rstrip("/\\")  # but a root folder, / or C:\\, keeps its separator
         if _is_folder(host):
             host = str(_absolute_if_folder(os.path.expanduser(host), origin))  # a folder of repositories
@@ -427,7 +427,8 @@ def get_default_catalog_path() -> Optional[Path]:
     # Fall back to the global catalog if it exists
     global_catalog = get_global_catalog_path()
     try:
-        if global_catalog.is_file():
+        # A link that leads nowhere is a catalog all the same: taken for none, its stores were unknown to every command
+        if global_catalog.is_file() or global_catalog.is_symlink():
             return global_catalog
     except PermissionError:
         return None
@@ -766,7 +767,7 @@ def _machine_file() -> tuple:
 def _kept_machines(path: Path) -> dict:
     """The names a ``machine-id`` file keeps, by machine identity; empty if it cannot be read."""
     try:
-        machines = json.loads(path.read_text(encoding="utf-8")).get("machines")
+        machines = jsonfile.loads(path.read_text(encoding="utf-8")).get("machines")
     except (OSError, ValueError, AttributeError):
         return {}
     if not isinstance(machines, dict):
@@ -1323,10 +1324,13 @@ def _write_trust(raw: dict) -> Path:
         with open(temporary, "wb") as f:
             f.write(_TRUST_HEADER.encode("utf-8"))
             tomli_w.dump({key: value for key, value in raw.items() if value not in ([], None)}, f)
-        replace_when_let(temporary, path)
+        rewrite_when_let(temporary, path)
     finally:
         if temporary.exists():
             temporary.unlink()
+    from chartbook.identity import forget_which_are_trusted
+
+    forget_which_are_trusted()
     return path
 
 
@@ -1736,9 +1740,12 @@ def write_global_settings(settings: dict) -> None:
     # Edited in place, so the comments and the order a person wrote are kept
     document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
     _keep_in_step(document, settings)
+    text = tomlkit.dumps(document)
+    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+        return
     staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        staged.write_text(text, encoding="utf-8", newline="\n")
         if path.is_file():
             shutil.copymode(path, staged)  # a file kept private stays so
         replace_when_let(staged, path)

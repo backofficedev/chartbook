@@ -607,11 +607,11 @@ def git_init_and_commit(project_dir: Path) -> None:
             f"finish by hand with: git init && git add --all && git commit"
         )
 
-    for command in init_attempts:
+    command, *others = init_attempts
+    result = _run(command, cwd=project_dir)
+    for command in others if result.returncode != 0 else []:
         result = _run(command, cwd=project_dir)
-        if result.returncode == 0:
-            break
-    else:
+    if result.returncode != 0:
         raise failed(command, result)
 
     for command in (

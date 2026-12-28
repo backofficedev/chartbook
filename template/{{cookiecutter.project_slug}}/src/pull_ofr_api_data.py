@@ -49,7 +49,7 @@ def pull_series_list(series_list=list(series_descriptions.keys())):
     for s in series_list:
         df = pull_series_from_ofr_api(mnemonic=s)
         df_list.append(df)
-    df = pd.concat(df_list, axis=1)
+    df = pd.concat(df_list, axis=1, sort=True)
     # The API returns each series to today; keep the committed window.
     return df.sort_index().loc[START_DATE:END_DATE]
 

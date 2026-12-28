@@ -115,11 +115,11 @@ def toctrees(text: str) -> list:
             entry = line.strip()
             if not entry:
                 continue
-            option = re.match(r"^:([\w-]+):\s*(.*)$", entry)
+            option = re.match(r"^:([\w-]+):\s*(.*)\Z", entry)
             if option:
                 options[option.group(1)] = option.group(2).strip()
                 continue
-            titled = re.match(r"^(.*\S)\s*<([^<>]+)>$", entry)
+            titled = re.match(r"^(.*\S)\s*<([^<>]+)>\Z", entry)
             entries.append((titled.group(1), titled.group(2).strip()) if titled else (None, entry))
         try:
             maxdepth = int(options.get("maxdepth", ""))
@@ -304,6 +304,18 @@ def unshown_notebooks(index_toc: Optional[str], pages: dict, notebooks: dict, si
             for name in resolve(target, INDEX_TOC, loose, toc["glob"] and title is None):
                 if name not in found:
                     found.append(name)
+    return found
+
+
+def unfound_entries(index_toc: Optional[str], pages: dict, notebooks: dict, site_files: Iterable[str]) -> list:
+    """What ``index_toc.md`` lists by name that is no page and no notebook: a misspelled one was left out without a word."""
+    names = [*pages, *notebooks, *(f for f in site_files if f.lower().endswith(".ipynb"))]
+    found: list = []
+    for toc in toctrees(index_toc) if index_toc else []:
+        for title, target, pages_found in toctree_entries(toc, INDEX_TOC, names):
+            pattern = toc["glob"] and title is None and any(c in target for c in "*?[")
+            if not (pages_found or pattern or is_web(target) or target.strip() in ("", "self") or target in found):
+                found.append(target)
     return found
 
 

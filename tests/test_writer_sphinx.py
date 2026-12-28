@@ -639,7 +639,7 @@ class TestWhatANewUserFound:
         for row in ("| Maintainer", "| Contributors", "| Repository", "| OS Compatibility"):
             assert row not in front and row not in chart, row
         # What is there still is
-        assert "| Chart ID               | rates_chart" in chart and "| Chart File" in chart
+        assert "| Chart ID               | `rates_chart`" in chart and "| Chart File" in chart
         assert "| Data available up to (max)     | 2024-03-01 00:00:00" in dataframe
         assert "| Linked Dataframes" in front and "| Date of Last Code Update" in front
 
@@ -779,7 +779,7 @@ class TestWhatANewUserFound:
         page = SphinxWriter(index, theme="pipeline", docs_src_dir=first_pipeline / "_docs_src").dataframe_page(record["id"])
         table = page[page.index("| Dataframe Name") :].split("\n\n", 1)[0]
         html = MarkdownIt("commonmark").enable("table").render(table)
-        (cell,) = [line for line in html.splitlines() if "<code>" in line]
+        (cell,) = [line for line in html.splitlines() if "<code>" in line and "href" not in line]  # not the ID's, which is a link
         expected = written.replace("\u202e", "").replace("&", "&amp;")
         assert cell == f"<td><code>{expected}</code></td>"
         assert html.count("<td>") == 2 * table.count("\n| ")  # every row is two cells

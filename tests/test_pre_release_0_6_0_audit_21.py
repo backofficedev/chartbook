@@ -744,6 +744,27 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         assert third.exit_code == 0 and "repositories now" not in third.output, third.output
 
 
+    def test_the_other_remedy_works_when_it_is_followed(self, tmp_path, monkeypatch):
+        """An ID of its own is for the next snapshot: this one keeps the old, and the catalog stopped on it still."""
+        import re
+
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        for name in ("first", "second"):
+            folder = pipeline(tmp_path / name)
+            _git(folder, "commit", "--quiet", "--amend", "-m", name)  # two commits, also within one second
+            monkeypatch.chdir(folder)
+            made = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+            assert made.exit_code == 0, made.output
+        lines = made.output.partition("If it is another pipeline")[2]
+        printed = re.search(r"^ +(\[pipelines\..*\])\n +(first_commit = .*)$", lines, re.M)
+        catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
+        catalog.write_text(catalog.read_text(encoding="utf-8") + f"\n{printed[1]}\n{printed[2]}\n", encoding="utf-8", newline="\n")
+        listed = CliRunner().invoke(main, ["ls"])
+        assert listed.exit_code == 0 and "acme/upstream" in listed.output, listed.output
+
+
 class TestAudit21TwoPipelinesWhoseIdsDifferOnlyInCase:
     def test_pruning_compares_names_as_a_disk_that_ignores_case_does(self, tmp_path):
         from chartbook import versions

@@ -340,9 +340,9 @@ the ID down.
 **Resolution** for `data.load(pipeline=...)`, `chartbook ls`, and friends:
 
 ```python
-data.load(pipeline="crsp_treasury", ...)                          # bare name
-data.load(pipeline="ftsfr/crsp_treasury", ...)                    # canonical scoped name
-data.load(pipeline="https://github.com/ftsfr/crsp_treasury", ...) # URL, normalized
+data.load(pipeline="crsp_treasury", dataframe="prices")                           # bare name
+data.load(pipeline="ftsfr/crsp_treasury", dataframe="prices")                     # canonical scoped name
+data.load(pipeline="https://github.com/ftsfr/crsp_treasury", dataframe="prices")  # URL, normalized
 ```
 
 - A scoped name matches its catalog key exactly.

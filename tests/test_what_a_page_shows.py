@@ -438,12 +438,16 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
 def test_an_old_notebook_in_the_site_folder_has_its_page_too(tmp_path, writer):
     """It is copied by another way than one that the manifest names, and still stopped an MkDocs build."""
-    folder = _project(tmp_path, "", {"docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD)})
+    folder = _project(tmp_path, '[charts.pie]\nname = "Pie"\npath = "./pie.html"\n', {
+        "docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD), "pie.html": "<p>pie</p>",
+    })
     _chartbook(folder, "trust", writer)
     _chartbook(folder, "docs build", writer)
     (page,) = (path for path in (folder / "docs/old.html", folder / "docs/old/index.html") if path.is_file())
     text = page.read_text(encoding="utf-8")
     assert "An old notebook" in text and "forty_two" in text and "ZeroDivisionError" in text
+    # As one that the manifest names is shown: its link leads to the chart, its code is Python
+    assert re.search(r'href="[^"]*pie[^"]*"', text) and "cb:chart/pie" not in text and "highlight-none" not in text
     assert json.loads((folder / "docs_src/site/old.ipynb").read_text(encoding="utf-8")) == OLD
 
 

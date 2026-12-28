@@ -180,14 +180,14 @@ def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any
         pipeline_id = (manifest.get("project") or {}).get("id") or base_dir.name
         deps = with_pinned_ids(manifest.get("dependencies") or {}, base_dir)
         known_ids = {pipeline_id, *deps}
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - the sheet is made without them
         return pipeline_id, deps, known_ids, review_by_id, asset_rows
 
     try:
         from chartbook.audit import audit_assets
 
         report = audit_assets(base_dir).to_dict()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - the sheet is made without them
         return pipeline_id, deps, known_ids, review_by_id, asset_rows
 
     seen_assets: set[str] = set()

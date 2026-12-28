@@ -25,14 +25,13 @@ Example::
 
 from __future__ import annotations
 
-import json
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.claims import (
     ClaimData,
     ClaimTable,
@@ -108,7 +107,7 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     entry = dict(location.entry or {})
     definition: dict[str, Any] = {}
     if location.definition_path is not None and Path(location.definition_path).is_file():
-        definition = json.loads(Path(location.definition_path).read_text(encoding="utf-8"))
+        definition = jsonfile.loads(Path(location.definition_path).read_text(encoding="utf-8"))
     # Its name, description and tags are never in definition.json (spec §3.2): a pinned table's
     # record carries them beside its bundle (:func:`chartbook.snapshot.table_presentation`)
     for key in ("depends_on", "units", "bounds", "verified_by", "docs"):

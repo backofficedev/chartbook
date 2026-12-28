@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
+from chartbook import jsonfile
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -458,7 +459,7 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
             "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select([_this_column(c) for c in columns]).iter_rows()],
         }
     }
-    if not (date_col and date_col in frame.columns and frame.schema[date_col].is_temporal() and len(frame)):
+    if not (date_col and date_col in frame.columns and frame.schema[date_col].base_type() in (pl.Date, pl.Datetime) and len(frame)):
         return out
     dates = frame[date_col].alias("dates")  # a method of a series named `^a$` reads the name as a pattern too
     first, last = dates.min(), dates.max()
@@ -1236,7 +1237,9 @@ class ReactWriter(SphinxWriter):
         if record["kind"] == "Pipeline":
             return self.pipeline_key(record["id"])
         digest = hashlib.sha256(record["id"].encode("utf-8")).hexdigest()[:10]
-        return f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}--{digest}"
+        # A long ID and a long name each fit in a file's name, and may not together: the hash tells it, so its start will do
+        readable = f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}"[:200]
+        return f"{readable}--{digest}"
 
     def page_path(self, record: dict) -> str:
         """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
@@ -1796,6 +1799,12 @@ class ReactWriter(SphinxWriter):
                 "the React site cannot show it. Declare it as a notebook in chartbook.toml to show it.",
                 stacklevel=2,
             )
+        unfound = react_nav.unfound_entries(index_toc, pages, notebooks, self._site_notebook_files(site_folder)) if index_toc else []
+        if unfound:
+            warnings.warn(
+                f"index_toc.md lists {', '.join(unfound)}, and the site folder has no page of that name: it is left out of the list.",
+                stacklevel=2,
+            )
         front = react_nav.without_toctrees(index_toc) if index_toc is not None else ""
         if front:
             view["front_text"] = front
@@ -1966,9 +1975,9 @@ class ReactWriter(SphinxWriter):
                 pages = self._site_pages(record)
                 index_toc = self._index_toc(record)
                 if pages or index_toc is not None:
-                    site_folder = Path(record["site_dir"]["resolved_path"])
-                    self._site_navigation(record, view, pages, index_toc, site_folder, html_dir)
+                    self._site_navigation(record, view, pages, index_toc, Path(record["site_dir"]["resolved_path"]), html_dir)
                 if pages:
+                    site_folder = Path(record["site_dir"]["resolved_path"])
                     view["pages"] = pages
                     page_links = {
                         page: links
@@ -2101,7 +2110,7 @@ class ReactWriter(SphinxWriter):
         if self.memory_file is None:
             return {}
         try:
-            kept = json.loads(Path(self.memory_file).read_text(encoding="utf-8"))
+            kept = jsonfile.loads(Path(self.memory_file).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         if not isinstance(kept, dict) or kept.get("chartbook") != fingerprint() or not isinstance(kept.get("entries"), dict):
@@ -2132,7 +2141,7 @@ class ReactWriter(SphinxWriter):
         if kept is not None:
             self._remembered[key] = kept
             return kept
-        value = json.loads(json.dumps(compute(), default=_jsonable))
+        value = jsonfile.loads(json.dumps(compute(), default=_jsonable))
         self._remembered[key] = value
         return value
 
@@ -2174,7 +2183,7 @@ class ReactWriter(SphinxWriter):
             self._remembered[key] = [*stamp, target.stat().st_size]
 
     def _copy_exhibit(self, source: Path, target: Path, root: Optional[Path], inside: bool) -> Optional[str]:
-        """Copy a chart's or table's file into the site; an HTML one with the scripts it loads from files beside it.
+        """Copy a chart's or table's file into the site; an HTML one with the scripts, styles and pictures it loads from files beside it.
 
         :param root: The pipeline's folder, which a script is taken from.
         :param inside: Whether the scripts go into the copy, and not beside it for several charts to share.
@@ -2187,17 +2196,19 @@ class ReactWriter(SphinxWriter):
             return None
         stamp = _stamp(source)
         found, missing = sitefiles.scripts_beside(source, root, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
-        if not found:
+        files, lacking = sitefiles.files_beside(source, root)
+        missing = missing + lacking
+        if not found and not files:
             self._copy(source, target)
             return "missing" if missing else None
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]
         self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
-        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies])
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]])
         there = _stamp(target)
         if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
             target.parent.mkdir(parents=True, exist_ok=True)
-            sitefiles.copy_with_scripts(source, target, found, copies, inside)
+            sitefiles.copy_with_scripts(source, target, found, copies, inside, root)
             there = _stamp(target)
         self._remembered[key] = [*stamp, there[1]]
         return "missing" if missing else None if inside else "beside"
@@ -2455,14 +2466,14 @@ class ReactWriter(SphinxWriter):
             if kind is not None:
                 view["file_kind"] = kind
                 size = path.stat().st_size
+                location = record.get("location") or {}
+                copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                 if size > MAX_DATA_BYTES:
                     view["too_large"] = size
                 elif suffix == ".svg" and untrusted:
                     view["withheld"] = "svg"
                 else:
-                    location = record.get("location") or {}
                     if location.get("kind") == "file":
-                        copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                         if kind != "html":
                             self._copy(path, copy)
                         view["file"] = copy.relative_to(html_dir).as_posix()
@@ -2474,7 +2485,7 @@ class ReactWriter(SphinxWriter):
                     sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
-                        shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
+                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if location.get("kind") == "file":
@@ -2671,7 +2682,7 @@ class ReactWriter(SphinxWriter):
             sources = [_stamp(nb_path), key, 2]
             shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
             if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
-                shown = json.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
+                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
                 self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
             view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
             if shown.get("cells"):
@@ -2689,7 +2700,7 @@ class ReactWriter(SphinxWriter):
             if links:
                 view["docs_links"] = {**(view.get("docs_links") or {}), **links}
             try:
-                nb_obj = json.loads(raw_text)
+                nb_obj = jsonfile.loads(raw_text)
                 cells_raw = notebook_page(nb_obj)["cells"]
                 markdown = "\n\n".join(c["src"] for c in cells_raw if c["t"] == "md")
             except (ValueError, TypeError, AttributeError, RecursionError):
@@ -2722,7 +2733,7 @@ class ReactWriter(SphinxWriter):
         """A notebook's cells, read from its JSON text and written to its data file, and what its page and the search read of it."""
         view: dict = {}
         try:
-            page = notebook_page(json.loads(raw_text))
+            page = notebook_page(jsonfile.loads(raw_text))
             cells = page["cells"]
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             view["unreadable"] = True

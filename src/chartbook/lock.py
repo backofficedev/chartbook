@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import formats, hashing, snapshot, standins, tomlfile
+from chartbook import formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -114,7 +114,7 @@ from chartbook.manifest import (
     with_requires_chartbook,
 )
 from chartbook.refs import KIND_TABLES, AssetRef
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import replace_when_let, rewrite_when_let
 from chartbook.resolve import MANIFEST_NAME, _same_directory, declared_files, locate_pipeline
 from chartbook.snapshot import asset_record as _asset_record
 from chartbook.store import LINKS as STORE_LINKS
@@ -565,14 +565,16 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     :raises LockError: If the file is not a lockfile this version reads.
     """
     path = Path(path)
-    if path.is_dir():
+    if path.is_dir() and path.name != LOCK_FILE:
         path = path / LOCK_FILE
     if not path.is_file():
+        if os.path.lexists(path):  # taken for no lockfile, its pins were unknown to every command
+            raise LockError(f"Cannot read {path}: it is {'a folder' if path.is_dir() else 'a link to a file that is not there'}, not a lockfile. Delete it, or put the project's own back from git")
         return None
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
-        with open(path, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), path))
+        with open(path, "rb", opener=jsonfile.small) as f:
+            document = jsonfile.record(tomlfile.text_of(f.read(), path))
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it
     except ValueError as error:
@@ -629,74 +631,6 @@ def _check_dependency_entries(dependencies: list, text, *, strict_v4: bool = Fal
     return None
 
 
-def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v4: bool = False) -> Optional[str]:
-    name = record.get("id")
-    if not text(name) or not name:
-        return f"it has a {record.get('kind') or 'record'} without an id that is a name"
-    for field_name in ("kind", "version", "content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
-        if field_name in record and record[field_name] is not None and not text(record[field_name]):
-            return f"its record of {name!r} has a {field_name} that is not text"
-    size = record.get("size_bytes")
-    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
-        return f"its record of {name!r} has a size_bytes that is not a whole number"
-    count = record.get("file_count")
-    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
-        return f"its record of {name!r} has a file_count that is not a whole number above zero"
-    if "rows" in record:
-        rows_val = record["rows"]
-        if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
-            return f"its record of {name!r} has a rows field that is not a table of text hashes"
-        if "all" in rows_val and len(rows_val) > 1:
-            return f"its record of {name!r} cannot mix 'all' with period keys in rows"
-    for which in COMPANIONS:
-        if which not in record:
-            continue
-        part = record[which]
-        if not isinstance(part, dict) or not all(text(part.get(field_name)) and part[field_name] for field_name in ("path", "content_hash")):
-            return f"its record of {name!r} has a {which} that is not an object with a path and a content_hash"
-        size = part.get("size_bytes")
-        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
-            return f"its record of {name!r} has a {which} whose size_bytes is not a whole number"
-    if "row_count" in record:
-        rc = record["row_count"]
-        if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
-            return f"its record of {name!r} has a row_count that is not a non-negative whole number"
-    if "not_hashed" in record:
-        nh = record["not_hashed"]
-        if not text(nh) or not nh:
-            return f"its record of {name!r} has a not_hashed that is not text"
-    if "rows" in record and "not_hashed" in record:
-        return f"its record of {name!r} cannot have both rows and not_hashed"
-    if strict_v4 and ("rows" in record) != ("row_count" in record):
-        return f"its record of {name!r} must have both rows and row_count together"
-    if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
-        return f"its record of {name!r} has as_of without rows and date_col"
-    ref = record.get("ref")
-    if isinstance(ref, dict) and not (text(ref.get("kind")) and text(ref.get("name"))):
-        return f"its record of {name!r} has a ref without a kind and a name"
-    location = record.get("location")
-    if isinstance(location, dict):
-        for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
-            if field_name in location and location[field_name] is not None and not text(location[field_name]):
-                return f"its record of {name!r} has a location.{field_name} that is not text"
-    if is_output:
-        for req_field in ("kind", "version"):
-            if not text(record.get(req_field)) or not record.get(req_field):
-                return f"its output record of {name!r} has no {req_field} that is text"
-        if "files" in record:
-            return f"its output record of {name!r} must not include a files array"
-        if "file_count" in record:
-            return f"its output record of {name!r} must not include a file_count"
-        ref = record.get("ref")
-        if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
-            return f"its output record of {name!r} has no ref.kind and ref.name"
-        col_kinds = record.get("column_kinds")
-        if col_kinds is not None:
-            if not isinstance(col_kinds, dict) or not all(text(k) and text(v) for k, v in col_kinds.items()):
-                return f"its output record of {name!r} has a column_kinds that is not a table of text kinds"
-    return None
-
-
 def _shape_problem(document: dict) -> Optional[str]:
     """What makes a lockfile's JSON one ChartBook did not write, where its values are of the wrong kind; None where none is.
 
@@ -732,7 +666,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its inputs.records is not a list of objects"
             ids: set = set()
             for record in records:
-                problem = _check_asset_record(record, text, is_output=False, strict_v4=True)
+                problem = snapshot.misshapen(record, is_output=False, strict_v4=True)
                 if problem is not None:
                     return problem
                 if record["id"] in ids:
@@ -750,7 +684,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its outputs.records is not a list of objects"
             seen_keys: set = set()
             for record in out_records:
-                problem = _check_asset_record(record, text, is_output=True, strict_v4=True)
+                problem = snapshot.misshapen(record, is_output=True, strict_v4=True)
                 if problem is not None:
                     return problem
                 local_key = (record["ref"]["kind"], record["ref"]["name"])
@@ -773,7 +707,7 @@ def _shape_problem(document: dict) -> Optional[str]:
     for record in records:
         if record.get("kind") == "Pipeline":
             continue
-        problem = _check_asset_record(record, text, is_output=False)
+        problem = snapshot.misshapen(record, is_output=False)
         if problem is not None:
             return problem
         name = record["id"]
@@ -963,7 +897,7 @@ def still_pinned(
                 for taken in builds
             )
         except (OSError, StoreError, snapshot.SnapshotError, KeyError, TypeError, ValueError):
-            read = False  # it cannot be told: kept, which loses nothing
+            read = False  # it cannot be told, as with a store that is away: kept, which loses nothing
         if not read:
             kept[asset_id] = record
     return kept
@@ -1111,15 +1045,15 @@ def cannot_be_raised(manifest_file: Union[str, Path], text: str, now: str) -> st
     return ""
 
 
-#: A file that a write of the manifest or of a lockfile makes beside it, then moves over it
-_BESIDE = re.compile(r"chartbook(?:\.links)?\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
+#: A file that a write of the manifest, a catalog or a lockfile makes beside it, then moves over it
+_BESIDE = re.compile(r"(?:catalog|chartbook(?:\.links)?)\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
 
 #: How old such a file is before it is no write's own any more
 _LEFT_AFTER_SECONDS = 3600
 
 
 def left_by_a_write(path: Union[str, Path]) -> bool:
-    """Whether a file is what a write of ``chartbook.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
+    """Whether a file is what a write of ``chartbook.toml``, ``catalog.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
     return _BESIDE.fullmatch(os.path.basename(path)) is not None
 
 
@@ -1140,7 +1074,7 @@ def _write_in_its_place(path: Path, text: str) -> None:
     disk that fills then leaves it cut short. The file a link points at is
     the one replaced, so the link stays; its mode is kept. A file with a
     second name (a hard link), or in a folder that takes no new file, is
-    written over where it is.
+    written over where it is. One that says *text* already is left alone.
 
     :raises PermissionError: If the file is read-only.
     """
@@ -1148,6 +1082,8 @@ def _write_in_its_place(path: Path, text: str) -> None:
     target = Path(os.path.realpath(path))
     if not os.access(target, os.W_OK):
         raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+    if target.read_bytes() == text.encode("utf-8"):
+        return
     if target.stat().st_nlink > 1 or not os.access(target.parent, os.W_OK):
         with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)
@@ -1434,7 +1370,7 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         temporary.write_text(text, encoding="utf-8", newline="\n")
-        replace_when_let(temporary, path)
+        rewrite_when_let(temporary, path)
     finally:
         if temporary.exists():
             from chartbook.replacing import unlink_when_let
@@ -2192,7 +2128,7 @@ def held_elsewhere(lock_path: Path) -> bool:
     """
     from chartbook.config import get_cache_path
 
-    name = hashlib.sha256(str(Path(lock_path).resolve()).encode()).hexdigest()[:24]
+    name = hashlib.sha256(os.path.realpath(lock_path).encode()).hexdigest()[:24]
     guard = _in_process_locks.get(name)
     if guard is not None and guard.locked():
         return True
@@ -2241,7 +2177,7 @@ def _one_at_a_time(lock_path: Path):
 
     from chartbook.config import get_cache_path
 
-    name = hashlib.sha256(str(Path(lock_path).resolve()).encode()).hexdigest()[:24]
+    name = hashlib.sha256(os.path.realpath(lock_path).encode()).hexdigest()[:24]
     guard = _in_process_locks.setdefault(name, threading.Lock())
     with guard:
         handle = None
@@ -3027,7 +2963,7 @@ def your_build(entry: dict, assets: dict, store: Store, snapshots: Callable[[], 
     try:
         found = standins.find(entry, assets, store, snapshots(), folder)
     except (OSError, StoreError, snapshot.SnapshotError):
-        return None  # a store that cannot be read now: said as bytes that are not there
+        return None  # a store that is away or cannot be read now: said as bytes that are not there
     return found if found.snapshot is not None else None
 
 
@@ -3143,7 +3079,7 @@ def whose_trash(store, pipeline: str, commit: str) -> Optional[str]:
             if hasattr(one, "in_trash") and one.in_trash(pipeline, commit):
                 owners.append(one.owner())
         except (StoreError, OSError):
-            continue  # a store that cannot be read now
+            continue  # a store that is away or cannot be read now
     if not owners:
         return None
     return "" if any(not owner or same_person(owner, get_person() or "") for owner in owners) else owners[0]
@@ -3320,7 +3256,7 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
             return False, ""
         store = with_dependencies(project_dir, store)
     except (LockError, StoreError, OSError, ValueError):
-        return False, ""  # said by what reads them
+        return False, ""  # said by what reads them, a store that is away too
     return note_this_machine(lock_path, locked, store, pins, only_there=True)
 
 
@@ -3498,7 +3434,7 @@ def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock]
 def _lock_from_text(text: str) -> Lock:
     """A lockfile as :func:`read_lock` would give it, from the text ``git show`` printed."""
     try:
-        document = json.loads(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
+        document = jsonfile.record(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
     except (ValueError, TypeError) as error:
         raise LockError(f"Cannot read lockfile text: {error}") from None
     return _lock_from_document(document, "git show")
@@ -3870,6 +3806,7 @@ def verify(
         )
         # Or, for a check (read_results), into a scratch store thrown away, with nothing fetched
         aside: Optional[Store] = None
+        held_aside: set = set()
         companions_aside: set = set()
         if read_results and not fetch and results_pinned_at_a_commit(entry) and any(
             _lacks_bytes(store, record, pinned_pipeline(entry)) for record in assets.values()
@@ -4821,7 +4758,7 @@ def by_its_id(key: str, pinned: Optional[dict], found: Callable[[], list]) -> st
                 (t.pipeline for t in found() if t.same_moment(location["commit"], pinned["snapshot"])), None
             )
         except (StoreError, snapshot.SnapshotError, OSError, ValueError):
-            pipeline_id = None  # a store that cannot be read: the key is said instead
+            pipeline_id = None  # a store that is away or cannot be read: the key is said instead
     if pipeline_id is None and "/" not in key:
         return f'"{key}" = {{ id = "<its ID>" }}'
     if pipeline_id is None or pipeline_id == key:
@@ -5367,12 +5304,12 @@ def _behind(
     """
     if not locked_commit or not getattr(newest, "commit", None) or _one_commit(newest.commit, locked_commit):
         return False
-    from chartbook.identity import _git_environment
+    from chartbook.identity import git_environment_for
 
     try:
         found = subprocess.run(
             ["git", "-C", str(directory), "merge-base", "--is-ancestor", newest.commit, locked_commit],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment(),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=git_environment_for(directory),
         )
     except OSError:
         found = None
@@ -6989,6 +6926,18 @@ def _sync_results_only_path(
     return records, new_listed
 
 
+def no_pipeline_at_its_top(checkout: Path) -> str:
+    """What to say of a ``git`` dependency whose repository has no chartbook.toml at its top: which folders have one."""
+    inside = sorted(found.parent.relative_to(checkout).as_posix() + "/" for found in checkout.glob("*/chartbook.toml"))
+    said = "its repository has no chartbook.toml at its top, and a git dependency is a repository that has one there"
+    if not inside:
+        return said
+    return (
+        f"{said}. It has one in {', '.join(inside[:5])}{', ...' if len(inside) > 5 else ''}: such a pipeline is read from its "
+        'snapshots, by its ID, "owner/name" = {}, or, inside the same repository, by its folder, { path = "../name" }'
+    )
+
+
 def _sync_dependency(
     key: str,
     directory: Optional[Path],
@@ -7026,7 +6975,9 @@ def _sync_dependency(
                 PinEvent(
                     "unreachable",
                     key,
-                    detail=f"no pipeline can be read at {directory} ({error})",
+                    detail=f"no pipeline can be read at {directory} ({error})"
+                    if (directory / "chartbook.toml").is_file()
+                    else no_pipeline_at_its_top(directory),
                 )
             )
         for record in pinned:
@@ -7554,7 +7505,7 @@ def _pin_asset(
     try:
         lacking = bool(unsynced and same and names) and store.lacks(old, names, single=single)
     except (OSError, StoreError):
-        lacking = False  # a store that cannot be asked now: said as before
+        lacking = False  # a store that is away or cannot be asked now: said as before
     if lacking:
         # The store has these bytes under another name only: two assets with
         # the same bytes, put back one at a time, or pinned by another
@@ -7564,7 +7515,7 @@ def _pin_asset(
         try:
             stored = store.put(absolute, links=PIN_LINKS, base=within, key=key)
         except (OSError, StoreError):
-            stored = None  # a store this user cannot write, or the file gone: said as before
+            stored = None  # a store that is away or this user cannot write, or the file gone: said as before
         if stored is not None and isinstance(store, _PutLater):
             # Put once the lockfile may be written, and said restored then if that makes it whole
             store.recheck[stored.content_hash] = (asset_id, had, of)
@@ -7837,7 +7788,7 @@ class _PutLater:
             validate_pipeline_id(pipeline)
             pending = self._store.begin(pipeline, commit, snapshot._now(), base=base, made_by="pin")
         except (ValueError, TypeError, StoreError):
-            pending = None  # no pipeline or commit to file it under: an object no pipeline owns
+            pending = None  # no pipeline or commit to file it under: an object no pipeline owns. With the store away, its put below says so
         stored = {}
         try:
             for stand_in, path, links, _, place in held:
@@ -7864,7 +7815,7 @@ class _PutLater:
                     try:
                         put = pending.put(path, place=place_at, links=PIN_LINKS)
                     except (OSError, StoreError):
-                        continue  # gone from the clone since: the table is its bundle, and that is put
+                        continue  # gone from the clone since: the table is its bundle, and that is put (and says so where the store is away)
                     companions.setdefault(asset_id, []).append((which, declared, put))
                     self.drawn.setdefault(asset_id, {})[which] = _companion_as_locked(declared, put.content_hash, put.size_bytes)
             wanted = {put.content_hash for put in stored.values() if put.stored}

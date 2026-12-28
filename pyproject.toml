@@ -277,12 +277,26 @@ select = [
     "B023",     # a function made in a loop that reads the loop's value later
     "B909",     # a list changed while it is looped over
     "W605",     # a backslash that is not an escape
+    "E722",     # `except:`, which takes Ctrl-C too
+    "BLE001",   # any exception caught, and dropped with no reason beside it (tests/test_source_rules.py)
+    "DTZ002", "DTZ003", "DTZ004", "DTZ005", "DTZ006", "DTZ011", "DTZ012",  # the clock asked with no zone: another day west of UTC
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "src/chartbook/__init__.py" = ["F822"]  # its names are given by __getattr__, so that `import chartbook` is quick
 # A test names its fixtures as arguments, imports them for that alone, and may catch anything
-"tests/*" = ["F401", "F811", "F841", "B018", "B023"]
+"tests/*" = ["F401", "F811", "F841", "B018", "B023", "BLE001", "DTZ"]
+
+# `uvx ty@1.5.0 check`: a name read where no line may have given it a value, which was an UnboundLocalError in the
+# place of the message meant for the person (4 bugs). Its other kinds are off: they say two thousand things of this
+# code, and none of those read was a bug. What ends the program is typed NoReturn, so that ty knows it
+[tool.ty.src]
+include = ["src/chartbook"]
+
+[tool.ty.rules]
+all = "ignore"
+possibly-unresolved-reference = "error"
+unresolved-reference = "error"
 
 [tool.pytest.ini_options]
 filterwarnings = ["ignore::Warning"]
@@ -291,6 +305,7 @@ filterwarnings = ["ignore::Warning"]
 tmp_path_retention_policy = "failed"
 markers = [
     "integration: needs tools that may not be installed (LaTeX); each such test skips itself when they are missing",
+    "a_dead_link(*texts): the project of this test has a link that leads nowhere, on purpose (tests/conftest.py)",
 ]
 addopts = "--doctest-modules"
 pythonpath = ["."]
