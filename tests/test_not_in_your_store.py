@@ -1141,7 +1141,7 @@ class TestACloneOnThisMachine:
             f"     git -C {_q(mid)} pull origin HEAD",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
-        assert _said(result)[7] == (
+        assert _said(result)[6] == (
             f"     What it reads in turn is not known: its clone, {mid}, has no commit yet; "
             "if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says."
         )
