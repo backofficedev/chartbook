@@ -13,7 +13,7 @@ if not re.match(r"^[a-z][a-z0-9_]*$", project_slug):
     print("  - Start with a lowercase letter")
     print("  - Contain only lowercase letters, numbers, and underscores")
     # What the second question offered, made from the first answer
-    suggested = "{% set slug = (cookiecutter.project_name | slugify(separator='_'))[:100].rstrip('_') %}{% set taken = slug in ('con', 'prn', 'aux', 'nul') or (slug[:3] in ('com', 'lpt') and slug[3:] | length == 1 and slug[3:].isdigit()) %}{{ slug if slug[:1].isalpha() and not taken else ('project_' ~ slug).rstrip('_') }}"
+    suggested = "{% set slug = (cookiecutter.project_name | slugify(separator='_'))[:100].rstrip('_') %}{% set taken = slug in ('con', 'prn', 'aux', 'nul', 'base', 'root') or (slug[:3] in ('com', 'lpt') and slug[3:] | length == 1 and slug[3:].isdigit()) %}{{ slug if slug[:1].isalpha() and not taken else ('project_' ~ slug).rstrip('_') }}"
     if suggested != project_slug and re.match(r"^[a-z][a-z0-9_]*$", suggested):
         print(f"Nothing was created. Run it again and press Enter at the second question to take '{suggested}'.")
     else:
