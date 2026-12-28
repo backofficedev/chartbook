@@ -3891,6 +3891,14 @@ def _assets_called(name, catalog) -> list:
     return []
 
 
+def _precision_said(item) -> str:
+    """What a value, as index.json holds it, has beside it, in brackets behind it: `` (se=0.15, ci=[4.7, 5.3], p=0.001, n=600)``; empty for none."""
+    ci = item.get("ci")
+    said = {"se": item.get("se"), "ci": f"[{', '.join(map(str, ci))}]" if ci else None, "p": item.get("p_value"), "n": item.get("n")}
+    shown = ", ".join(f"{label}={value}" for label, value in said.items() if value is not None)
+    return f" ({shown})" if shown else ""
+
+
 def _claim_values_said(values, indent=""):
     """A claim's values as index.json holds them, as Markdown list lines: ``- peak = 4.98 pct``."""
     lines = []
@@ -3898,8 +3906,7 @@ def _claim_values_said(values, indent=""):
         item = values[key]
         if isinstance(item, dict) and "value" in item:
             unit = f" {item['unit']}" if item.get("unit") else ""
-            extras = [f"{label}={item[field]}" for label, field in (("se", "se"), ("p", "p_value"), ("n", "n")) if item.get(field) is not None]
-            lines.append(f"{indent}- {key} = {item['value']}{unit}" + (f" ({', '.join(extras)})" if extras else ""))
+            lines.append(f"{indent}- {key} = {item['value']}{unit}{_precision_said(item)}")
         elif isinstance(item, dict) and "values" in item:
             unit = f" [{item['unit']}]" if item.get("unit") else ""
             lines.append(f"{indent}- {key}{unit} = {item['values']}")
@@ -9669,6 +9676,11 @@ def _echo_valued(data, facts) -> None:
         click.echo(line)
 
 
+def _cell_said(value) -> str:
+    """A value for a person or a script: an empty cell of a CSV is empty, as in the file."""
+    return "" if value is None else str(value)
+
+
 def _echo_values(data, most: int = 25) -> None:
     """The values of a claim or a table, or its rows, the first *most* of them."""
     if data.items:
@@ -9677,7 +9689,7 @@ def _echo_values(data, most: int = 25) -> None:
     elif data.table is not None:
         click.echo("")
         keys = data.table.keys()
-        rows = [[str(data.table.rows_by_key[key].get(column, "")) for column in data.table.columns] for key in keys[:most]]
+        rows = [[_cell_said(data.table.rows_by_key[key].get(column)) for column in data.table.columns] for key in keys[:most]]
         for line in _table([data.table.columns, *rows]):
             click.echo(line)
         if len(keys) > most:
@@ -9742,7 +9754,7 @@ def claims_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("claim", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 def _parse_cli_set_value(raw: str):
@@ -9973,8 +9985,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             _echo_claim_items(item, indent + "  ")
         elif isinstance(item, claims_mod.ClaimValue):
             u = f" {item.unit}" if item.unit else ""
-            extras = [f"{label}={v}" for label, v in (("se", item.se), ("p", item.p_value), ("n", item.n)) if v is not None]
-            click.echo(f"{indent}{k} = {item.value}{u}" + (f" ({', '.join(extras)})" if extras else ""))
+            click.echo(f"{indent}{k} = {item.value}{u}{_precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
             click.echo(f"{indent}{k}{u} = {item.values}")
@@ -10032,7 +10043,7 @@ def tables_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("table", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 @tables_group.command("write", short_help="Write a table's values to its data file")

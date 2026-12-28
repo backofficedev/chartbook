@@ -285,6 +285,27 @@ def test_the_workbook_of_a_paper_says_which_value_the_paper_prints_is_old(tmp_pa
     assert code == 1 and same == big and peak[1] == 5.02 and peak[3] == "FAIL" and "gives 4.98" in peak[4]
 
 
+# At the command line ---------------------------------------------------------------------------
+
+
+def test_a_value_is_printed_with_its_interval_and_an_empty_cell_is_empty(tmp_path):
+    """`claims show` left out `ci`, and `tables show` and `tables get` said `None` for a gap, which a script took for a word."""
+    data = {"peak": {"value": 5.02, "se": 0.15, "ci": [4.7, 5.3], "p_value": 0.01, "n": 60, "unit": "pct"}, "bare": 1}
+    folder = _project(tmp_path / "rates", claims={"n": {"body": "Words.", "data": data}}, tables={"t": {"path": "./t.csv", "key_col": "k"}})
+    (folder / "t.csv").write_text("k,x,y\na,,1\nb,2,\n", encoding="utf-8")
+
+    def said(*typed):
+        result = CliRunner().invoke(main, [*typed, "--project-dir", str(folder)])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    shown = said("claims", "show", "claim/n")
+    assert "  peak = 5.02 pct (se=0.15, ci=[4.7, 5.3], p=0.01, n=60)\n" in shown and "  bare = 1\n" in shown
+    shown = said("tables", "show", "table/t")
+    assert "None" not in shown and [line.split() for line in shown.splitlines()[-2:]] == [["a", "1"], ["b", "2"]]
+    assert said("tables", "get", "table/t#a/x") == "\n" and said("tables", "get", "table/t#a/y") == "1\n"
+
+
 # Scores --------------------------------------------------------------------------------------
 
 
