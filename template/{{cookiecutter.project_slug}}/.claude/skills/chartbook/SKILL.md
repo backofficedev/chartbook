@@ -153,8 +153,7 @@ For detailed catalog management commands, browsing, and data access workflows, s
 ├── git/                 # Clones of git dependencies ([git] path, CHARTBOOK_GIT_CACHE)
 ├── artifacts/           # Auxiliary files (e.g. cached data)
 ├── docs/                # Rendered catalog HTML (from `catalog build`)
-├── _docs/               # Temp Sphinx build dir (auto-cleaned)
-└── _docs_src/           # Temp source dir (auto-cleaned)
+└── _docs/, _docs_src/   # The build's own, cleaned by it
 ```
 
 **Catalog path resolution order:**
@@ -187,15 +186,6 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 A pipeline uses `chartbook.toml`; a catalog uses `catalog.toml` with `[stores]`. An explicit `type = "pipeline"`/`"catalog"` in `[project]` is allowed; contradictions with the file structure are errors. There is no format version key.
 
 For complete TOML field references, required fields, and full configuration examples, see **manifest_files.md**.
-
-### Pipeline disable/enable
-
-Pipelines in a catalog can be temporarily disabled by adding `disabled = true`:
-
-```toml
-[pipelines."ftsfr/sovereign_bonds"]
-disabled = true
-```
 
 
 ## Data Loading API
@@ -402,8 +392,6 @@ requires_chartbook = ">=0.8.0"   # Optional: an older ChartBook stops and says h
 How a site looks (`writer`, `theme`, `accent_color`) is not in `chartbook.toml`: it is `[site]` in
 `~/.chartbook/settings.toml` or the organization's settings, the same for every project
 (see manifest_files.md).
-
-Every key is optional — an empty `chartbook.toml` is a valid pipeline manifest.
 
 ## Troubleshooting
 
