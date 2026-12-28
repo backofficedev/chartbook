@@ -2212,7 +2212,7 @@ def _load_catalog_for_cli(catalog_path=None):
     from chartbook.snapshot import newest_unreadable
 
     for error in without_several(manifest):
-        _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved))))
+        _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved), at=resolved)))
     unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
     if unreadable:
         # Else its pipeline is missing from the list, or shown as it was, with no word why
@@ -3196,8 +3196,8 @@ def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
     :raises ValueError: If one has a pipeline that this is the name part of, or that differs by letter case: hiding
         nothing, and saying it was hidden, left it in the catalog.
     """
+    from chartbook.hubs import to_leave_out
     from chartbook.identity import in_another_case
-    from chartbook.missing import _quoted
     from chartbook.multi_store import Stores
     from chartbook.snapshot import readable_snapshots
     from chartbook.store import StoreError
@@ -3214,8 +3214,8 @@ def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
     meant = [one for one in held if one.rsplit("/", 1)[-1] == pipeline_id] or [one for one in [in_another_case(held, pipeline_id)] if one]
     if meant:
         raise ValueError(
-            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}: "
-            f"`chartbook catalog disable {_quoted(meant[0])}`. Nothing was changed."
+            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}:\n"
+            f"  {to_leave_out(meant[0], catalog_toml)}\nNothing was changed."
         )
     return True
 
@@ -5618,12 +5618,16 @@ def lineage_command(project_dir, check, rehash):
         for line in _lineage_lines(found.root):
             click.echo(line)
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
+        # One pinned from git is upstream too, and is no snapshot: none is no count to give
+        walked = f"{_counted(found.snapshots, 'snapshot')} upstream" if found.snapshots else ""
         if gaps:
-            click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))} in {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
-        elif found.root.children:  # one pinned from git is upstream too, and is no snapshot
-            click.echo(f"{_say.good('No gaps')}: {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
+            click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))}{f' in {walked}' if walked else ''}{rehashed}.")
+        elif found.root.children:
+            click.echo(f"{_say.good('No gaps')}{f': {walked}' if walked else ''}{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
+        if found.root.gaps:
+            _say.to_type("To see what to do about this pipeline's own pins:", f"chartbook lock inputs --check{_in_its_folder(project_dir)}")
     if check and gaps:
         raise SystemExit(1)
 
@@ -5969,7 +5973,7 @@ def _echo_snapshot(report, upstream=False, folder=None):
             from chartbook.missing import _quoted
 
             there = _in_its_folder(folder) if folder is not None else ""
-            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty")
+            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty -m \"Same data, new version\"")
             click.echo(f"    chartbook run --snapshot{there}")
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is

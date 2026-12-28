@@ -202,3 +202,44 @@ class TestRecordsThatCannotBeRead:
         record.chmod(0o644)
         record.write_text("{not json", encoding="utf-8")
         assert _typed(computer, "ls versions").count("Warning: Cannot read the snapshot") == 1
+
+
+class TestAnotherCatalog:
+    """A command that leaves a pipeline out names the catalog, where it is not the one read unasked."""
+
+    @pytest.fixture
+    def other(self, computer):
+        catalog = computer.here / "more" / "catalog.toml"
+        catalog.parent.mkdir(exist_ok=True)
+        catalog.write_text((computer.default.parent / "catalog.toml").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        return catalog
+
+    def test_a_pipeline_named_by_its_last_part(self, computer, other):
+        assert _next(_typed(computer, "catalog disable lone", code=1)) == ["chartbook catalog disable acme/lone"]
+        assert _next(_typed(computer, "catalog disable lone --catalog {here}/more/catalog.toml", code=1)) == [f"chartbook catalog disable acme/lone --catalog {_quoted(other)}"]
+
+    def test_one_id_in_two_projects(self, computer, other):
+        from chartbook.hubs import to_leave_out
+
+        assert to_leave_out("acme/lone", other).endswith(f" acme/lone --catalog {_quoted(other)}")
+
+    def test_one_that_is_no_toml_is_named(self, computer):
+        (computer.here / "more").mkdir(exist_ok=True)
+        (computer.here / "more" / "catalog.toml").write_text("[stores\n", encoding="utf-8")
+        said = _typed(computer, "config --catalog {here}/more/catalog.toml", where="out", code=1)
+        assert "catalog.toml is not valid TOML: " in said
+
+
+class TestWhereThereIsNone:
+    def test_a_store_with_no_snapshot_says_so_under_its_name(self, computer):
+        assert re.search(r"(?m)^course .*\n  No snapshots yet\.$", _typed(computer, "store ls"))
+
+    def test_a_lineage_with_no_snapshot_upstream_counts_none(self, computer):
+        said = _typed(computer, "lineage")
+        assert "0 snapshots" not in said and re.search(r"No gaps: \d+ snapshots? upstream\.", said)
+
+
+def test_a_pipeline_that_is_read_and_not_declared_is_added_to_this_project(computer):
+    """The warning that nothing records the read, with the command that declares it."""
+    assert "`chartbook add acme/lone` declares it" in _typed(computer, "path acme/lone:dataframe/few")
+    assert f"`chartbook add acme/lone --project-dir {_quoted(computer.study)}` declares it" in _typed(computer, "path acme/lone:dataframe/few --project-dir {here}/study", where="out")

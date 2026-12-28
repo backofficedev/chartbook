@@ -3303,7 +3303,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
             UnrecordedReadWarning(
                 f"{asset.pipeline_id} is not known to be a dependency of this pipeline: reading its newest "
                 f"snapshot, {newest.commit[:7]}, and recording nothing. `chartbook add "
-                f"{newest.pipeline}` declares it; until then a build under `chartbook run` refuses this read.{perhaps}"
+                f"{newest.pipeline}{_in_its_folder(manifest_dir)}` declares it; until then a build under `chartbook run` refuses this read.{perhaps}"
             )
         )
         return location

@@ -583,7 +583,7 @@ def generate_docs(
 
     # A catalog's site shows the rest of its pipelines where several projects have one's ID
     for error in without_several(manifest):
-        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"))))
+        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"), at=Path(project_dir) / "catalog.toml")))
     # The look, read once: a manifest that sets its own stops the build here, before anything else
     site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]

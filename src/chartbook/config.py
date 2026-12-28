@@ -1794,9 +1794,9 @@ def set_default_catalog_path(catalog_path: Path) -> None:
         raise FileNotFoundError(f"File not found: {catalog_path}")
 
     # Validate that it is a catalog-type manifest
-    from chartbook.manifest import V1FormatError, detect_v1_format, require_chartbook, resolve_project_type
+    from chartbook.manifest import V1FormatError, _parse_toml_file, detect_v1_format, require_chartbook, resolve_project_type
 
-    manifest = tomlfile.read(catalog_path)
+    manifest = _parse_toml_file(catalog_path)
 
     if detect_v1_format(manifest):
         raise V1FormatError(catalog_path)
