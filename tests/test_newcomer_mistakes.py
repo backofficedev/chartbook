@@ -14,7 +14,10 @@ from click.testing import CliRunner
 from chartbook import _surroundings, formats, lock, run, snapshot
 from chartbook import store as stores
 from chartbook.cli import main
+from chartbook.errors import AssetNotDeclaredError
 from chartbook.manifest import _warn_misspelled, load_manifest
+from chartbook.refs import KIND_TABLES
+from chartbook.resolve import resolve
 from chartbook.store import FolderStore
 
 
@@ -212,3 +215,45 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
     assert "if the data was meant to change, `chartbook lock outputs --update`, commit, then `chartbook snapshot`." in second.output
+
+
+class TestANameThatIsNotDeclared:
+    """What the error of a wrong name says to do has to work when it is done."""
+
+    @pytest.fixture
+    def folder(self, tmp_path):
+        (tmp_path / "chartbook.toml").write_text(
+            '[project]\nid = "acme/mine"\n\n[dataframes.fc]\npath = "./_data/fc.csv"\n\n'
+            '[dependencies]\n"acme/rates" = {}\n', encoding="utf-8", newline="\n",
+        )
+        return tmp_path
+
+    @staticmethod
+    def _error(folder, ref, kind="dataframe"):
+        with pytest.raises(AssetNotDeclaredError) as said:
+            resolve(ref, kind=kind, start_dirs=[folder])
+        return str(said.value)
+
+    @pytest.mark.parametrize("ref", ["yields", "rates"])
+    def test_a_dependencys_dataframe_without_its_pipeline(self, folder, ref):
+        kept = lock.Lock(root="acme/mine")
+        kept.assets = {
+            f"acme/rates:{name}": {"kind": "Table" if "/" in name else "Dataframe", "id": f"acme/rates:{name}", "pipeline": "acme/rates"}
+            for name in ("yields", "table/yields")
+        }
+        lock.write_lock(kept, folder / "chartbook.lock")
+        assert "refer to it as 'acme/rates:yields'.\n" in self._error(folder, ref)
+
+    def test_a_files_name(self, folder):
+        said = self._error(folder, "fc.csv")
+        assert "Did you mean 'fc'?" in said and "To register it" not in said
+
+    @pytest.mark.parametrize("kind", ["dataframe", "chart", "table", "claim", "model", "file", "note", "notebook"])
+    @pytest.mark.parametrize("name", ["other", "other.csv", "v1.2"])
+    def test_the_table_it_says_to_add_loads(self, folder, kind, name):
+        said = self._error(folder, f"{kind}/{name}", kind=None)
+        table = "\n".join(line.strip() for line in said.splitlines() if line.startswith("    "))
+        with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
+            file.write(f"\n{table}\n")
+        added = {k: v for k, v in load_manifest(folder).items() if isinstance(v, dict)}
+        assert name.removesuffix(".csv") in added[KIND_TABLES[kind]]
