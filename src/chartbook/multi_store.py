@@ -134,7 +134,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     except FileNotFoundError:
         return True
     except OSError:
-        return False
+        return not os.path.isdir(root)  # one that may not be opened is there; a drive that is not ready, or a dead mount, is not
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
@@ -188,7 +188,7 @@ def seen_and_missing_said(name, store) -> str:
     remove = f"chartbook store remove {_quoted(name)}" if name else "chartbook store remove NAME"
     add = f"chartbook store add {_quoted(name) if name else 'NAME'} {_quoted(store)}"
     return (
-        f"{named} {'has nothing of a store in its folder' if there else 'is not there'}, though this machine has seen a store there "
+        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there "
         f"before: its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew "
         f"in that place. Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog "
         f"(`{remove}`), {'' if there else 'make that folder, '}and add it again (`{add}`)."

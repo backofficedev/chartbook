@@ -830,7 +830,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         there = the_first_store_seen_and_away
         there["first"].mkdir()
         other = _pipeline(tmp_path / "other", "acme/other", rows=15)
-        with pytest.raises(StoreError, match="nothing of a store in its folder.*chartbook store remove first.*chartbook store add first "):
+        with pytest.raises(StoreError, match="nothing of a store is in its folder.*chartbook store remove first.*chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
         assert removed.exit_code == 0 and "New snapshots go to store second now" in removed.output
@@ -857,6 +857,25 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             theirs.chmod(0o755)
         assert "acme/prod" in listed.output and "theirs: not read" in listed.output and "Permission denied" in listed.output, listed.output
 
+    def test_a_folder_that_answers_with_another_error_is_away_too(self, tmp_path, monkeypatch):
+        """A drive that is not ready, or a mount whose server is gone, does not say "no such file"."""
+        import errno
+
+        from chartbook import multi_store
+
+        root = tmp_path / "drive"
+        root.mkdir()
+        (root / "store.json").write_text("{}", encoding="utf-8")
+        multi_store._remember(root)
+        (root / "store.json").unlink()
+        root.rmdir()
+
+        def not_ready(path):
+            raise OSError(errno.EIO, os.strerror(errno.EIO), str(path))
+
+        monkeypatch.setattr(multi_store.os, "listdir", not_ready)
+        assert multi_store.seen_and_missing(FolderStore(root))
+
     def test_a_store_named_through_a_link_can_be_started_again(self, tmp_path, monkeypatch):
         """Its folder was noted by its own path, and forgotten by the link's: every snapshot was refused, and the way out changed nothing."""
         (tmp_path / "drive" / "team").mkdir(parents=True)
@@ -871,7 +890,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         assert _run("store", "ls").exit_code == 0  # this machine has seen it
         (tmp_path / "drive" / "team").rename(tmp_path / "away")
         named.mkdir()
-        with pytest.raises(StoreError, match="nothing of a store in its folder"):
+        with pytest.raises(StoreError, match="nothing of a store is in its folder"):
             snapshot.make(prod, store_names=["team"], made_at=LATER)
         assert _run("store", "remove", "team").exit_code == 0
         added = _run("store", "add", "team", str(named))
