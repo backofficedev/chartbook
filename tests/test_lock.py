@@ -223,7 +223,7 @@ class TestFrozen:
         monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(downstream)])
         assert result.exit_code == 1 and "does not exist" in result.output
-        assert f"To put it right:\n  chartbook lock inputs{in_its_folder(downstream)}\n" in result.output and not (downstream / lock.LOCK_FILE).exists()
+        assert f"To put it right, and then commit the lockfile:\n  chartbook lock inputs{in_its_folder(downstream)}\n" in result.output and not (downstream / lock.LOCK_FILE).exists()
         _train(rates)
         pin_from_snapshots(downstream, store)
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(downstream)])

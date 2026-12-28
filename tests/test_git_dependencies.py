@@ -38,6 +38,7 @@ from chartbook.gitcache import (
 )
 from chartbook.lock import LOCK_FILE
 from chartbook.manifest import load_manifest, validate_dependencies
+from chartbook.missing import _quoted
 from chartbook.store import default_store
 from tests.fixtures import pin_from_snapshots
 
@@ -964,7 +965,7 @@ class TestCommands:
         ) in result.output
         monkeypatch.chdir(downstream.parent)
         result = self._run("lock", "inputs", "--project-dir", str(downstream))
-        assert f"    chartbook lock inputs --update acme/upstream --project-dir {downstream}\n" in result.output
+        assert f"    chartbook lock inputs --update acme/upstream --project-dir {_quoted(downstream)}\n" in result.output
 
     def test_one_that_is_pinned_from_git_is_read_from_too(self, downstream, monkeypatch):
         """It has no snapshot, and `lineage` lists it: the last line is not then that nothing is read."""

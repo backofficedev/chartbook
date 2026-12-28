@@ -5969,8 +5969,10 @@ def _echo_snapshot(report, upstream=False, folder=None):
         )
         if report.newer_why != "ahead":
             click.echo("  To have them get these files instead, make a new commit and a snapshot of it:")
+            from chartbook.missing import _quoted
+
             there = _in_its_folder(folder) if folder is not None else ""
-            click.echo(f"    git{there.replace(' --project-dir', ' -C', 1)} commit --allow-empty")
+            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty")
             click.echo(f"    chartbook run --snapshot{there}")
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is

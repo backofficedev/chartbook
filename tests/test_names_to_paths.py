@@ -109,6 +109,7 @@ AS_THE_USER_NAMED_IT = {"sitefiles._plain_path", "snapshot.record_name", "snapsh
 #: What cleans, joins or shortens text and makes no name of a file: what it makes, or where it is tested
 NO_NAME = {
     "catalog_config.route": "which store a write goes to", "claims._plain_key": "a key to suggest, in a sentence",
+    "sharing.export": "a time as a record holds it, to find a snapshot by",
     "errors._where_declared": "words of a sentence", "resolve.locate_in_catalog": "a name to look for, beside the one given",
     "create_data_glimpses.heading_anchors": "the places in one report: test_each_heading_of_a_report_has_a_place_of_its_own",
     "diagnostics._build_page_link": "the address of a page: test_the_diagnostics_lead_to_the_pages",

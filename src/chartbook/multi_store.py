@@ -76,9 +76,9 @@ class NamedStore:
         parent is not made yet, or one a catalog from a colleague routes a
         pipeline to, is made by the first snapshot written to it.
         """
-        if not self.reachable:
-            return True
-        return self.create and seen_and_missing(self.store)
+        if self.create and not self.read_only and not self.unavailable:
+            return seen_and_missing(self.store)  # which is all that makes such a store unreachable: its marker is asked for once
+        return not self.reachable or (self.create and seen_and_missing(self.store))
 
 
 def why_unread(entry, alone: bool = False) -> str:

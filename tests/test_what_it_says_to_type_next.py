@@ -13,6 +13,7 @@ from click.testing import CliRunner
 
 from chartbook.cli import main
 from chartbook.errors import DependencyNotDeclaredError
+from chartbook.missing import _quoted
 from chartbook.versions import _what_the_build_said
 from tests.every_command import Line
 
@@ -35,7 +36,7 @@ class TestFromAnotherFolder:
         there = _next(_typed(computer, f"{args} --project-dir {{here}}/{folder}", where="out", code=code))
         here = _next(_typed(computer, args, where=folder, code=code))
         assert here and not any("--project-dir" in one for one in here), "in the folder itself they are short"
-        assert there == [f"{one} --project-dir {computer.here / folder}" for one in here]
+        assert there == [f"{one} --project-dir {_quoted(computer.here / folder)}" for one in here]
         return here
 
     def test_outputs_that_changed_since_the_build(self, computer):
@@ -55,7 +56,7 @@ class TestFromAnotherFolder:
         manifest = computer.study / "chartbook.toml"
         for known, said in (({"acme/lone": None}, "chartbook add acme/lone"), ({}, "chartbook lock inputs")):
             error = DependencyNotDeclaredError("acme/lone:dataframe/few", "acme/lone", manifest, declared=["acme/up"], known=known)
-            assert _next(str(error)) == [f"{said} --project-dir {computer.study}"]
+            assert _next(str(error)) == [f"{said} --project-dir {_quoted(computer.study)}"]
 
 
 class TestItIsTrue:
