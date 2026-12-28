@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -171,7 +172,7 @@ class TestHundredsOfThem:
 
     def test_the_files_a_site_lacks(self, many):
         (many.up / "_data" / "returns.parquet").unlink()
-        for where, there, gone in (("up", "", "_data/returns.parquet"), ("out", " --project-dir {here}/up", None)):
+        for where, there, gone in (("up", "", str(Path("_data/returns.parquet"))), ("out", " --project-dir {here}/up", None)):
             said = _typed(many, f"docs build -f{there}", where=where, code=1).splitlines()
             first = said.index(next(line for line in said if line.startswith("Error: ")))
             assert re.fullmatch(r"Error: 20\d files that the chartbook.toml of acme/up names are not there\.", said[first])
@@ -236,7 +237,7 @@ class TestRecordsThatCannotBeRead:
         assert said.count("_chartbook") == 7 and said.count("sync") == 1, said
 
     def test_with_one_of_them_it_is_a_sentence(self, computer):
-        record = next(computer.team.rglob("snapshot.json"))
+        record = next((computer.team / "snapshots").rglob("snapshot.json"))  # not one in the trash
         record.chmod(0o644)
         record.write_text("{not json", encoding="utf-8")
         assert _typed(computer, "ls versions").count("Warning: Cannot read the snapshot") == 1

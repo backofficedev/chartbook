@@ -148,3 +148,16 @@ def test_an_id_that_is_nearly_one_is_not_written(computer):
                 wrong.append(f"chartbook {args}, in {line.where}: exit {ended.code}, and changed {computer.changed()[:5]}: {ended.crash or ended.said[-300:]!r}")
             computer.put_back()
     assert not wrong, "\n".join(wrong)
+
+
+def test_the_computer_is_put_back_with_what_git_had_staged(computer):
+    """After a test that committed, the next one began with that commit's files staged: "changes that are not committed", on Linux alone, where the tests are dealt out otherwise."""
+    import subprocess
+
+    for name in ("state.txt", "new.txt"):
+        (computer.up / name).write_text("9\n", encoding="utf-8")
+    computer.git(computer.up, "add", "-A")
+    computer.git(computer.up, "commit", "-q", "-m", "one more")
+    computer.put_back()
+    left = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
+    assert left == ""

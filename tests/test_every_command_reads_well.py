@@ -216,12 +216,13 @@ def test_from_another_folder_a_command_to_type_names_the_project(computer, said_
     wrong, named = [], 0
     for line, _, said in said_by(line._replace(args=f"{line.args} --project-dir {{here}}/{line.where}", where="out") for line in lines):
         folder = _quoted(computer.here / line.args.rpartition("/")[2])
+        as_typed = _quoted(f"{computer.here}/{line.args.rpartition('/')[2]}")  # `upgrade` says the folder as it was given
         for lead, command in to_type(said):
             option = "-C" if command.startswith("git ") else "--project-dir"
             if lead in FOR_ANOTHER_PROJECT or lead.startswith("In a clone of the repository of ") or not (of_a_project(command) or option == "-C"):
                 continue
             named += 1
-            if f" {option} {folder}" not in command:
+            if not any(f" {option} {one}" in command for one in (folder, as_typed)):
                 wrong.append(f"chartbook {line.args}, in {line.where}, does not name the project in: {command}")
     assert not wrong, "\n".join(wrong)
     assert named > 12, "it looked at too few"

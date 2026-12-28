@@ -2787,7 +2787,7 @@ def check_claims(
         deps_by_pipe[pipeline_id] = pm.get("dependencies") or {}
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
-        in_git = _is_git_repo(pipeline_dir)
+        in_git = not allow_untracked and _is_git_repo(pipeline_dir)
         git_status = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
@@ -2798,7 +2798,7 @@ def check_claims(
                 UserWarning,
                 stacklevel=2,
             )
-        if in_git and not allow_untracked:
+        if in_git:
             for inc_file in pm.get("_include_files") or ():
                 status = git_status.status(Path(inc_file))
                 if status != "tracked":
@@ -2810,7 +2810,7 @@ def check_claims(
                     problems.append(Problem(Path(inc_file), "project", "includes", detail))
 
         # 1b. Git-tracked invariant for Tier 2/3 structured [tables.*] data files
-        if in_git and not allow_untracked:
+        if in_git:
             for tname, tentry in sorted((pm.get("tables") or {}).items()):
                 if not isinstance(tentry, dict):
                     continue
@@ -2870,7 +2870,7 @@ def check_claims(
                         Problem(src_toml, table_label, path_field, f"file does not exist: {declared}")
                     )
                     continue
-                if in_git and not allow_untracked:
+                if in_git:
                     status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
@@ -2881,7 +2881,7 @@ def check_claims(
                         problems.append(Problem(src_toml, table_label, path_field, detail))
             # Its write-up, read from the commit by a dependant's pin: tracked too (a missing one is check_paths')
             docs_declared = entry.get("docs_path")
-            if in_git and not allow_untracked and isinstance(docs_declared, str) and docs_declared.strip():
+            if in_git and isinstance(docs_declared, str) and docs_declared.strip():
                 fp = Path(os.path.normpath(pipeline_dir / docs_declared))
                 status = git_status.status(fp) if fp.is_file() else "tracked"
                 if status != "tracked":
@@ -3412,7 +3412,7 @@ def check_output_locks(
                 problems.append(
                     Problem(
                         lock_path, "lock.outputs", "",
-                        "chartbook.lock has locked outputs but is not tracked by git: add it and commit it, or pass --allow-untracked while drafting.",
+                        "not tracked by git: commit it, or pass --allow-untracked while drafting.",
                     )
                 )
     try:
