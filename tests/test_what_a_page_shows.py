@@ -3,6 +3,7 @@
 ``tests/test_sites_in_a_browser.py`` opens them; these read what the writers wrote, and need no browser.
 """
 
+import base64
 import json
 import re
 import subprocess
@@ -303,3 +304,25 @@ def test_a_picture_in_a_block_of_html_is_in_the_site(tmp_path, writer, build):
     assert shown() == {b"again", b"b", b"d"}
     if writer == "sphinx":
         assert not [p for p in (folder / "docs").rglob("c*.png") if p.read_bytes() == PICTURE + b"c"]
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
+def test_a_picture_pasted_into_a_notebook_shows(tmp_path, writer):
+    """Jupyter keeps a pasted picture in its cell, under ``attachment:``; a Sphinx site showed a broken picture."""
+    def cell(end, name, link):
+        return {"cell_type": "markdown", "metadata": {}, "source": f"# Pasted\n\n![a picture]({link})\n",
+                "attachments": {name: {"image/png": base64.b64encode(PICTURE + end).decode("ascii")}}}
+
+    cells = [cell(b"one", "image.png", "attachment:image.png"), cell(b"two", "image.png", "attachment:image.png"), cell(b"three", "my shot.png", "attachment:my%20shot.png")]
+    folder = _project(tmp_path, '[notebooks.nb]\npath = "nb.ipynb"\n', {"nb.ipynb": json.dumps({"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 4})})
+    _chartbook(folder, "docs build", writer)
+    if writer == "react":
+        said = "".join(p.read_text(encoding="utf-8") for p in (folder / "docs" / "data" / "notebooks").glob("*.js"))
+        assert "attachment:" not in said and all(base64.b64encode(PICTURE + end).decode("ascii") in said for end in (b"one", b"two", b"three"))
+        return
+    page = next(p for p in (folder / "docs").rglob("*.html") if "notebooks" in p.parts and "a picture" in p.read_text(encoding="utf-8"))
+    shown = []
+    for tag in re.findall(r'<img[^>]*alt="a picture"[^>]*>', page.read_text(encoding="utf-8")):
+        src = re.search(r'src="([^"]*)"', tag)[1]
+        shown.append(base64.b64decode(src.split(",", 1)[1]) if src.startswith("data:") else (page.parent / src).read_bytes())
+    assert [one[len(PICTURE):] for one in shown] == [b"one", b"two", b"three"]

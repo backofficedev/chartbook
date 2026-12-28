@@ -11,6 +11,7 @@ the index says what the site has.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import math
@@ -972,6 +973,49 @@ def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Pat
     return changed
 
 
+#: What a picture pasted into a notebook's cell is saved as, by its MIME type
+_PASTED = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg"}
+
+
+def write_pasted_pictures(notebook: dict, copied: Path) -> int:
+    """Write the pictures pasted into a notebook's markdown (``![](attachment:image.png)``) beside its copy, and point its links there.
+
+    Jupyter keeps such a picture in the cell. Sphinx reads ``attachment:`` as
+    any other address, and showed a broken picture. Each goes to
+    ``_files/+pasted/<the notebook>/<the cell>/<its name>``; how many links were changed.
+    """
+    from urllib.parse import unquote
+
+    from chartbook.writers.react import as_the_page_reads, link_targets
+
+    changed = 0
+    for number, text in markdown_cells(notebook):
+        attached = notebook["cells"][number].get("attachments")
+        moved = {}
+        for written in link_targets(text) if isinstance(attached, dict) else []:
+            target = as_the_page_reads(written)
+            name = target[len("attachment:"):]
+            bundle = attached.get(name, attached.get(unquote(name))) if target.startswith("attachment:") else None
+            kinds = [kind for kind in _PASTED if kind in bundle] if isinstance(bundle, dict) else []
+            if not kinds or (untrusted_source() and kinds[0] == "image/svg+xml"):
+                continue
+            data = bundle[kinds[0]]
+            try:
+                content = base64.b64decode("".join(data) if isinstance(data, list) else data)
+            except (TypeError, ValueError):
+                continue
+            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".") or "picture"
+            plain = f"{NOTEBOOK_FILES_DIR}/+pasted/{_plain_path(copied.stem)}/{number}/{named}{_PASTED[kinds[0]]}"
+            target_file = copied.parent / plain
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            target_file.write_bytes(content)
+            moved[written] = plain
+        if moved:
+            notebook["cells"][number]["source"] = _rewritten(text, moved)
+            changed += len(moved)
+    return changed
+
+
 #: A picture written as HTML, and the address it names
 _PICTURE_IN_HTML = re.compile(r"""<(?:img|source)\b[^<>]{0,2000}?\ssrc\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\s"'<>]+))""", re.IGNORECASE)
 
@@ -1019,7 +1063,8 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
     each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
-    ended (:func:`settle_progress_bars`), and the pictures its
+    ended (:func:`settle_progress_bars`), the pictures pasted into it as files
+    (:func:`write_pasted_pictures`), and the pictures its
     markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
@@ -1042,7 +1087,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         notebook = _read_notebook(copied, record)
         # Both, every time: `or` would skip the second once the first changed something
-        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook)]
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook), write_pasted_pictures(notebook, copied)]
         source = location.get("resolved_path")
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))

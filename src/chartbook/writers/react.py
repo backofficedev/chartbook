@@ -771,7 +771,8 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     for name, bundle in (attachments or {}).items():
         for mime, data in (bundle or {}).items():
             if mime.startswith("image/"):
-                source = source.replace(f"attachment:{name}", f"data:{mime};base64,{_text(data).strip()}")
+                for written in dict.fromkeys((name, quote(name))):  # a name with a space is written my%20shot.png
+                    source = source.replace(f"attachment:{written}", f"data:{mime};base64,{_text(data).strip()}")
                 break
     return source
 
